@@ -1,0 +1,248 @@
+% !TeX program = lualatex
+% Overleaf: Main document = paper_en.tex; Compiler = LuaLaTeX.
+\documentclass{article}
+% The official template uses legacy Times fonts; select their encoding
+% explicitly so LuaLaTeX does not substitute missing TU font shapes.
+\usepackage[T1]{fontenc}
+\usepackage{iclr2027_conference,times}
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,graphicx}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{etoolbox}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue,pdftitle={Optimizer Memory and the Benefit of Larger Batches}}
+\setlength{\emergencystretch}{1.5em}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcommand{\norm}[1]{\lVert#1\rVert}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+% Keep the official style unmodified. This local working-copy switch changes
+% only the submission-status wording; it does not claim the paper is under review.
+% Set false only when preparing an actual anonymous submission after verification.
+\newif\ifcbsdraft
+\cbsdrafttrue
+\ifcbsdraft
+\makeatletter
+\patchcmd{\@maketitle}{Under review as a conference paper at ICLR 2027}{Research manuscript in ICLR 2027 format}{}{\errmessage{Header patch failed}}
+\patchcmd{\@maketitle}{Paper under double-blind review}{Draft for author verification}{}{\errmessage{Status patch failed}}
+\makeatother
+\fi
+\title{Optimizer Memory and the Benefit of Larger Batches}
+\author{Anonymous authors}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+How does optimizer memory change the benefit of increasing batch size? We study this question for the moment updates used by SOAP and KL-SOAP, at fixed parameters and in a fixed basis. The key distinction is that a larger batch changes both the gradient and the random denominator used to rescale it. We derive a finite-history expansion of optimally tuned one-step quadratic progress that separates update variance from a curvature-dependent shift in the mean update. Both terms depend on the correlation between first- and second-moment histories. Experiments with the authors' implementations confirm a batch penalty even when every gradient has the correct direction, while an exact finite-support calculation verifies opposite batch effects under different curvatures. We then ask whether update normalization removes the penalty. A quadratic magnitude--alignment condition explains why normalization helps with pure magnitude noise but can hurt when magnitude carries directional information. Finite-step tests on a scale-invariant loss reproduce both regimes. These local results explain how moment memory and normalization alter batch efficiency without assuming that more accurate gradients always improve the resulting update.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+Consider a stochastic gradient that always points in the correct direction, but whose magnitude varies between batches. Sign and spectral updates can remove this variability completely. An adaptive moment update need not: its numerator and denominator average the same gradients over different histories, so their ratio remains random. Increasing batch size can therefore improve an adaptive update even when it provides no additional directional information. The relevant noise is not just the noise in the current gradient.
+
+This distinction matters for SOAP and KL-SOAP. These optimizers combine matrix-based coordinate systems with Adam-type moment adaptation, and SOAP has already demonstrated improved large-batch efficiency and critical batch size (CBS) in language-model training \citep{soap}. The empirical advantage, however, does not make the effect of batch size uniform across gradient distributions, curvature, or moment settings. Our question is: \emph{which statistics of the moment history determine the local benefit of larger batches, and when does normalizing the update improve that benefit?}
+
+Our answer has two parts. First, the correlation between the moment histories changes both the variance of the update and its mean. The mean shift matters because coordinatewise normalization can change the direction of the expected update. Under non-isotropic curvature, reducing noise can remove a favorable distortion as well as an unfavorable one. Second, normalizing update length removes magnitude fluctuations, but those fluctuations are not necessarily wasteful: larger updates can be better aligned with the population gradient. These two effects connect moment adaptation and Hyperball-style normalization through the same question about how randomness enters the applied update.
+
+We make this argument in a setting where its components can be separated. Our main theorem gives the leading batch-size coefficient for joint first- and second-moment histories under general positive-definite quadratic curvature. The coefficient contains a variance term and a mean-shift term, with a finite-history correction that is important in direct implementation tests. We verify the coefficient in a positive-amplitude construction, test the curvature dependence while holding the entire gradient process fixed, and compare normalized and unnormalized updates on a true scale-invariant loss.
+
+The analysis concerns local progress at fixed parameters. It applies to the fixed-basis moment recurrence shared by SOAP and KL-SOAP, and also to Adam in those coordinates. It does not identify the dynamics of a learned basis with a fixed preconditioner, or equate a one-step saturation threshold with training CBS. This separation lets us give definite answers about moment memory and update normalization while keeping the question of learned-basis training dynamics distinct.
+
+\section{Local progress and optimizer state}\label{sec:setup}
+At a fixed parameter vector, write the batch gradient as $\widehat g_B=g+e_B$, with $\E e_B=0$ and $\Cov(e_B)=\Sigma/B$ for iid sampling. On a quadratic objective with curvature $H\succ0$, an update $-\eta u_B$ yields expected progress
+\begin{equation}\label{eq:progress}
+ D(B)=\max_{\eta\ge0}\left\{\eta g^\top\E u_B
+ -\frac{\eta^2}{2}\E[u_B^\top H u_B]\right\}
+ =\frac{[g^\top\E u_B]_+^2}{2\E[u_B^\top H u_B]},
+\end{equation}
+assuming a positive, finite denominator. The learning rate is a single deterministic scalar for the distribution being compared. Random histories are averaged \emph{before} optimization; choosing a separate learning rate for every history defines a different quantity.
+
+For a positive noise-free limit, let $R(B)=D(B)/D_\infty$ and $B_{90}=\min\{B\in\mathbb N:R(B)\ge.9\}$. This is a local first crossing, not a fitted training knee; nonmonotone curves must be inspected in full. For empirical finite-state probes we also use an explicit noiseless-history anchor $D_0$. An anchor is not automatically the $B\to\infty$ limit, particularly at zero-signal coordinates. We report absolute progress alongside ratios.
+
+\paragraph{What changes with batch size?}
+There are three different experiments. One can hold the incoming state fixed and vary only the current gradient batch; rebuild the state from a history at each batch size; or vary batch size along a training trajectory. Our main theory addresses the second intervention at fixed parameters. The first is a useful conditional control, but it still updates the current second moment. Training-level CBS concerns the third intervention, typically measured through steps to a common loss target \citep{mccandlish,shallue}.
+
+\paragraph{The moment recurrence.}
+For a fixed orthogonal coordinate map $Q$, write $x_t=Q^\top\widehat g_{B,t}$ and $\mu=Q^\top g$. Curvature and covariance in the remainder of the analysis are expressed in these coordinates, namely $Q^\top HQ$ and $Q^\top\Sigma Q$, and denoted by $H,\Sigma$ for simplicity. Starting from zero moments, consider
+\begin{equation}\label{eq:recurrence}
+ m_t=\beta_1m_{t-1}+(1-\beta_1)x_t,\qquad
+ v_t=\beta_2v_{t-1}+(1-\beta_2)x_t^{\odot2}.
+\end{equation}
+SOAP and KL-SOAP use such diagonal adaptation in their factor bases \citep{soap,lin}. With identical incoming bases and moments, their current directions agree up to matched scalar conventions. Their basis estimators differ, which is a separate source of variation.
+
+At a fixed number $K$ of moment updates, normalize the EMA weights as
+\begin{equation}\label{eq:weights}
+ w_{j,k}=\frac{(1-\beta_j)\beta_j^k}{1-\beta_j^K},\quad
+ \bar m=\sum_{k=0}^{K-1}w_{1,k}x_{K-k},\quad
+ \bar v=\sum_{k=0}^{K-1}w_{2,k}x_{K-k}^{\odot2}.
+\end{equation}
+The rotated update is $u=\bar m/\sqrt{\bar v}$ at zero damping. The corresponding uncorrected moment ratio differs by a deterministic scalar, absorbed by the optimized learning rate in~\eqref{eq:progress}. This observation does not remove the effects of positive damping, multiple parameter groups, or an evolving learning-rate schedule.
+
+\section{Correlated moment histories}\label{sec:theory}
+Assume that batches are iid sample means from the same fixed distribution, independent across update times, with bounded per-sample coordinates of fixed sign, each bounded away from zero. Coordinates may be correlated with one another. These assumptions keep inverse moments finite and the noise-free coordinate means nonzero. Define
+\begin{equation}\label{eq:notation}
+ s=\sign(\mu),\quad A=\diag(|\mu_i|^{-1}),\quad
+ r_i=\Sigma_{ii}/\mu_i^2,\quad a=\norm\mu_1,\quad q=s^\top Hs,
+\end{equation}
+and the squared-weight and cross-weight sums
+\begin{gather*}
+ \kappa_{j,K}=\sum_k w_{j,k}^2,\qquad
+ \kappa_{12,K}=\sum_k w_{1,k}w_{2,k},\\
+ C_K=\kappa_{1,K}+\kappa_{2,K}-2\kappa_{12,K},\qquad
+ M_K=-1+3\kappa_{2,K}-2\kappa_{12,K}.
+\end{gather*}
+
+\begin{theorem}[Joint-history batch response]\label{thm:joint}
+For the fixed-basis recurrence~\eqref{eq:weights}, fixed $K$ and $0<\beta_1,\beta_2<1$, under the assumptions above,
+\begin{equation}\label{eq:main}
+ \frac{D(B)}{D_\infty}=1-\frac{c_K}{B}+o(B^{-1}),\qquad
+ D_\infty=\frac{a^2}{2q},
+\end{equation}
+where
+\begin{equation}\label{eq:coefficient}
+ c_K=C_K\frac{\tr(H A\Sigma A)}q
+ +M_K\left\{\frac{s^\top H(s\odot r)}q
+       -\frac{\sum_i|\mu_i|r_i}a\right\}.
+\end{equation}
+The update covariance is $\Cov(u)=V/B+o(B^{-1})$, with $V=C_K A\Sigma A$, while the mean update is $s+b/B+o(B^{-1})$, with $b=(M_K/2)(s\odot r)$.
+\end{theorem}
+
+The first term in~\eqref{eq:coefficient} is the contribution of update variance. Its filter factor is $C_K=\sum_k(w_{1,k}-w_{2,k})^2$: numerator and denominator fluctuations partially cancel because they use the same gradients. The second term measures the effect of their nonlinear ratio on the mean update. It compares the mean shift's curvature cost with its gain in alignment. Unlike the variance term, it has no fixed sign.
+
+The proof expands the ratio jointly, rather than replacing its denominator by an expectation. For one coordinate, let $a_1,a_2$ be the two weighted averages of centered batch noise and let $d_2$ be the second filter's weighted average of squared noise. Then
+\[
+ \frac{\bar m_i}{\sqrt{\bar v_i}}
+ =s_i\left[1+\frac{a_{1,i}-a_{2,i}}{\mu_i}
+ +\frac{-d_{2,i}/2+3a_{2,i}^2/2-a_{1,i}a_{2,i}}{\mu_i^2}\right]
+ +o_{L^1}(B^{-1}).
+\]
+The covariance of the two filtered noises gives $\kappa_{12,K}$. Substitution of the resulting mean and covariance into~\eqref{eq:progress} gives the theorem; the remainder bounds and full proof are in Appendix~\ref{app:proofs}.
+
+\paragraph{Interpretation under diagonal curvature.}
+If $H=\diag(h_i)$, define $w_i^H=h_i/\sum_jh_j$ and $w_i^s=|\mu_i|/a$. The coefficient reduces to
+\begin{equation}\label{eq:diagonal}
+ c_K=C_K\E_{w^H}r+M_K(\E_{w^H}r-\E_{w^s}r).
+\end{equation}
+Thus coordinatewise noise-to-signal ratios matter through two different weightings. When the noisy coordinates carry more curvature cost than signal, their finite-batch attenuation can improve the expected direction. In particular, $c_K<0$ is possible: progress can approach its noise-free limit from above. This is a change in mean direction, not negative variance.
+
+\paragraph{Memory length is part of the comparison.}
+For EMA filters, the sums have closed forms
+\[
+ \kappa_{j,K}=\frac{1-\beta_j}{1+\beta_j}
+ \frac{1-\beta_j^{2K}}{(1-\beta_j^K)^2},\qquad
+ \kappa_{12,K}=\frac{(1-\beta_1)(1-\beta_2)}{1-\beta_1\beta_2}
+ \frac{1-(\beta_1\beta_2)^K}{(1-\beta_1^K)(1-\beta_2^K)}.
+\]
+At equal decays $C_K=0$, but $M_K$ generally remains nonzero: first-order variance cancellation does not imply that the batch effect vanishes. The stationary coefficients follow by taking $K\to\infty$. EMA variance factors and the dependence of adaptive updates on gradient variance are established tools \citep{balles}; here their joint contribution is evaluated in the loss-progress coefficient, with mean shift retained.
+
+\paragraph{Why a population denominator is a different model.}
+Replacing $\bar v_i$ by $\mu_i^2+\Sigma_{ii}/B$ removes its randomness and its correlation with $\bar m$. Such population approximations are useful for studying basis and noise effects \citep{liubasis}, but at finite second-moment memory they do not reproduce~\eqref{eq:coefficient}. Likewise, freezing only the incoming state is not the same as freezing the current denominator. Appendix~\ref{app:conditional} gives the corresponding conditional coefficient.
+
+\section{Testing the predicted batch response}\label{sec:experiments}
+We use controlled stochastic gradients to isolate the terms in the theorem. The tests have three levels: full author-implementation steps at fixed weights; an exact scalar reduction checked against those implementations; and finite-support integration of the general-curvature recurrence. None requires a training-trajectory approximation. Figure~\ref{fig:results} summarizes the amplitude and joint-history results alongside the normalization tests in Section~\ref{sec:normalization}.
+
+\subsection{A batch penalty with no directional uncertainty}
+Let each matrix gradient be $A_t I_2$, where $A_t=.1$ with probability $.99$ and $A_t=90.1$ otherwise. The mean amplitude is one and its variance is $80.19$. Every batch mean is positive. Consequently, sign and exact spectral updates are identically $I_2$, as are their momentum-matched sign and polar controls. In contrast, the SOAP-type update is $zI_2$, with random $z=\bar m/\sqrt{\bar v}$. Under $H=I$,
+\begin{equation}\label{eq:amplitude}
+ D(B)=\frac{(\E z)^2}{\E z^2},\qquad D_\infty=1.
+\end{equation}
+Variability in magnitude alone therefore reduces optimal expected progress.
+
+We run pinned author implementations of SOAP and KL-SOAP with $(\beta_1,\beta_2)=(.9,.98)$, zero weight decay, and FP32 optimizer arithmetic. There are three independent seeds, 24 histories per seed, and four current probes restored from each incoming state. Ninety-six history calls plus one current call give 96 actual moment updates, since initialization skips the first update. Statistics are accumulated in FP64. This is a finite-history experiment, not a stationary approximation.
+
+Table~\ref{tab:amplitude} reports progress relative to the matched noiseless-history anchor. The two methods agree in this identity-basis construction. Repeated QR updates with very small damping introduce precision artifacts, so we report two explicit controls: increased damping with the usual refresh interval, and frozen basis refresh with small damping. Their agreement isolates the moment effect. The baseline-precision failures are retained and documented in Appendix~\ref{app:implementation}.
+
+\begin{table}[t]
+\caption{Positive-amplitude gradients: relative local progress. Sign and polar directions, including matched momentum controls, are constant. The crossing between 16 and 64 is a coarse bracket, not an exact CBS estimate.}
+\label{tab:amplitude}
+\smallskip
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Update and control & $B=1$ & $B=16$ & $B=64$ & $B=1024$\\
+\midrule
+SOAP, frozen refresh & .5132 & .8772 & .9665 & .9982\\
+KL-SOAP, frozen refresh & .5132 & .8772 & .9665 & .9982\\
+SOAP, $\varepsilon=10^{-4}$ & .5134 & .8772 & .9665 & .9983\\
+KL-SOAP, $\varepsilon=10^{-4}$ & .5133 & .8772 & .9665 & .9982\\
+Sign / polar controls & 1 & 1 & 1 & 1\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Joint history versus a fixed denominator}
+We apply the theorem to the two active diagonal coordinates; identically zero off-diagonal coordinates are excluded from this reduction. Their numerical behavior in the full matrix implementation is checked separately.
+
+The common scalar direction makes the mean-shift contribution cancel in relative progress. The theorem predicts $c_K=80.19C_K$. For $K=96$, this is $2.1280$, compared with $2.3122$ under stationary joint moments and $4.2205$ with a stationary population denominator. We evaluate the exact scalar recurrence using 32,768 histories per seed and three seeds. Selected histories are also run through both author implementations; the maximum update difference after removing a common scalar is $3.33\times10^{-7}$.
+
+The measured $B(1-R)$ is $2.4880$ at $B=64$, $2.1974$ at $B=1024$, and $2.1463$ at $B=16384$. The last value has a Monte Carlo seed standard deviation of $.0085$. The curve approaches the finite-history coefficient, whereas the population-denominator approximation predicts nearly twice the observed deficit. Keeping the finite-history correction is important before attributing the difference to a basis effect.
+
+\subsection{Holding the gradients fixed and changing curvature}\label{sec:curvature}
+\input{paper_parts/curvature_result_en}
+
+\section{Does update normalization remove the penalty?}\label{sec:normalization}
+The amplitude experiment suggests normalizing the update. Hyperball combines such normalization with retraction to a parameter sphere \citep{hyperball}. Removing magnitude variation eliminates the penalty in~\eqref{eq:amplitude}, but this does not imply that normalization is always beneficial.
+
+\begin{proposition}[Magnitude and alignment]\label{prop:normalization}
+On an isotropic quadratic with curvature $hI$, write $u=\ell v$, where $\ell>0$ and $\norm v=1$, and put $A_g=g^\top v$. Assume finite second moments and $\E A_g,\E[\ell A_g]>0$. With a separately optimized deterministic learning rate for each method, replacing $u$ by $v$ improves or preserves expected progress if and only if
+\begin{equation}\label{eq:normalization}
+ \Cov(\ell,A_g)\le \E A_g\left(\sqrt{\E\ell^2}-\E\ell\right).
+\end{equation}
+\end{proposition}
+Indeed, $D_{\rm base}=(\E[\ell A_g])^2/(2h\E\ell^2)$ and $D_{\rm norm}=(\E A_g)^2/(2h)$. Magnitude noise uncorrelated with alignment is removable. A sufficiently strong positive association between magnitude and alignment instead makes normalization harmful. The proposition is a normalize-only quadratic comparison; finite-step retraction requires a separate objective-level check.
+
+\paragraph{A finite-step test.}
+We use $L(w)=-t^\top w/\norm w$ at $w=e_0\in\mathbb R^4$, with $t=(\cos\theta,-g_{1:3})$, $\norm g=\sin\theta$, and $\theta=.3$. This loss is exactly scale-invariant, so radial retraction is loss-neutral. For any base update $u$, the expected improvement is
+\begin{equation}\label{eq:sphere}
+ \E\left[\frac{t_0-\eta t^\top u}{\sqrt{1-2\eta u_0+\eta^2\norm u^2}}\right]-t_0.
+\end{equation}
+The normalized branch substitutes $u/\norm u$. We optimize a common learning rate numerically in each condition and evaluate the true finite-step loss, not a quadratic surrogate.
+
+The SOAP branch has identity basis, $(\beta_1,\beta_2)=(.9,.999)$, and $\varepsilon=10^{-8}$. Its incoming second moment is the per-sample population second moment, held fixed across batch sizes. We compare two prescribed first-moment states and distributions.
+
+\paragraph{Magnitude noise with a reliable direction.}
+Set $g=\sin(.3)(0,1,1,1)/\sqrt3$, sample gradients $(1+\xi)g$ with $\xi\sim\mathrm{Unif}[-9,9]$, and incoming $m=g$. The momentum numerator is always a positive multiple of $g$, and equal active coordinates preserve the update direction after denominator scaling. Normalization therefore gives a deterministic direction. With a learning rate selected on 65,536 independent samples and evaluated on three held-out seeds of 32,768 samples, the base branch has $R(1)=.7973$ and $R(4)=.9428$; the normalized branch has $R=1$. Matched Signum and momentum-polar already have $R=1$ in this condition.
+
+\paragraph{Magnitude carrying useful directional information.}
+Let tangent sample gradients be proportional to $(100,1,.1)$ with probability $.1$ and $(.1,1,.1)$ otherwise, rescaled so $\norm g=\sin(.3)$. With incoming $m=0$, rare large first-coordinate updates are more aligned with the mean. Exact summation over the binomial support and numerical learning-rate maximization give $R(8)=.9484$ for the base branch and $.8752$ after normalization. Integer first crossings are 4 and 11, respectively. Restoring incoming $m=g$ at the same $\beta_1=.9$ makes both first crossings one: at $B=1$, the base and normalized ratios are $.9945$ and $.9877$. Normalization remains slightly worse, but the effect size and the crossings depend on the incoming state.
+
+The two branches share the same noiseless reference within each condition, but this reference differs across conditions and methods. In the second condition it is approximately $.00394$ for SOAP, versus $.01838$ for sign and $.02696$ for polar. A smaller relative crossing alone is not evidence of faster optimization.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/stateful_batch_response.png}
+\caption{Local batch response and normalization. (a) Author implementations with increased damping agree in the positive-amplitude construction. (b) Joint finite-history theory predicts the scalar recurrence more closely than a population denominator. (c,d) Normalization helps when length is noise and hurts when length carries alignment information. Panel (c) uses independent learning-rate selection and held-out evaluation; (d) uses finite-support expectations. Error bars in (a--c) are standard deviations across three Monte Carlo seeds. Curves are local comparisons, not training-speed rankings.}
+\label{fig:results}
+\end{figure}
+
+\section{Related work}\label{sec:related}
+\paragraph{Batch size and optimizer geometry.}
+Empirical CBS relates steps and sample efficiency to batch size \citep{mccandlish,shallue}. Non-Euclidean noise scales provide guarantees and batching methods for sign and spectral descent \citep{naganuma}; Muon also has a convergence-bound CBS analysis \citep{sato}. Spectral-versus-Euclidean progress depends on gradient and activation rank conditions \citep{davis}. Our quantity is an expected local loss decrease under specified state distributions, rather than a distribution-free progress guarantee or an estimate of a training knee.
+
+\paragraph{Adaptive moments and learned bases.}
+The variance dependence of Adam's magnitude and the role of exponential averaging are well established \citep{balles}. Batch-dependent second-moment targets and constructions that remove this dependence have also been studied \citep{batchinvariant}. \citet{liubasis} compare basis alignment and gradient noise for Adam- and Gauss--Newton-type scaling. SOAP's own experiments include a CBS comparison \citep[Section 6.3]{soap}, while KL-SOAP changes the factor estimation underlying its basis \citep{lin}. Our finite-memory analysis retains the correlation between numerator and denominator and evaluates its mean-shift and variance contributions under general curvature. It applies to the shared fixed-basis recurrence; it does not establish a separation between the learned SOAP and KL-SOAP bases.
+
+\paragraph{Memory, training horizon, and normalization.}
+Large-batch studies identify stale-basis issues in SOAP \citep{khona}. Overtraining studies show that preferred memory and optimizer rankings change with horizon, with batch comparisons for AdamW and ADANA in supplementary experiments \citep{everett}. These results motivate keeping memory conventions explicit when varying batch size. Hyperball modifies update length and parameter norms \citep{hyperball}, and HyperTransfer identifies conditions for equivalence to a base optimizer \citep{hypertransfer}. Our normalization comparison concerns one step with a deterministic learning rate for each distribution. It is compatible with trajectory equivalence under a history-dependent mapping of effective learning rates.
+
+\section{Discussion}\label{sec:discussion}
+The batch penalty of an adaptive update is not determined by the accuracy of the current gradient alone. Moment histories can cancel first-order fluctuations while shifting the mean direction; curvature determines whether that shift is helpful. Normalization removes magnitude variability, but can hurt when magnitude is too strongly positively associated with directional quality. These observations explain why two reasonable simplifications---fixing the denominator and removing update length---can change the answer to a batch-size comparison.
+
+The main limitation is the fixed coordinate system and fixed parameter vector. In SOAP and KL-SOAP training, batch size can change the basis, the moments represented in it, and the gradient distribution along the trajectory. Substituting a batch-dependent learned basis into Theorem~\ref{thm:joint} does not account for these dependencies or for moment transport. Establishing their effect requires interventions on basis and moment state along actual training trajectories, followed by common-target efficiency measurements. The present results specify what such experiments must control; they do not establish an optimizer ranking or a training-CBS predictor.
+
+\section*{Reproducibility statement}
+Appendix~\ref{app:proofs} gives the proof of the joint-history coefficient. Appendix~\ref{app:implementation} specifies the author-code versions, state construction, precision controls, sampling, and numerical learning-rate search. The accompanying scripts and saved results retain the tested conditions and failed numerical controls. High-sample scalar checks and full author-implementation probes are identified separately.
+
+\section*{AI use statement}
+Generative AI tools assisted with literature retrieval, refinement of the research question, mathematical derivations and proofs, experiment design, implementation of synthetic experiments, interpretation of results, preparation of figures, manuscript drafting, and Japanese explanation and translation. Numerical cross-checks and source comparisons are described in the paper and appendix. These checks do not constitute an independent human verification of the manuscript. Human authors must verify the claims, citations, code, and disclosure before submission and remain responsible for the final content.
+
+\bibliographystyle{iclr2027_conference}
+\bibliography{references_reframed,references_stateful}
+\appendix
+\input{paper_parts/proofs_en}
+\input{paper_parts/implementation_en}
+\end{document}

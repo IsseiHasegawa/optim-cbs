@@ -1,0 +1,2917 @@
+{
+  "scope": "Idealized local quadratic controls; no neural-network training.",
+  "seeds": [
+    17,
+    29,
+    43,
+    71
+  ],
+  "samples_per_seed": 65536,
+  "python": "3.9.6",
+  "numpy": "2.0.2",
+  "platform": "macOS-15.6-arm64-arm-64bit",
+  "source_sha256": "93fc5760ce0154c6646f2c2235bb5c77560fd91899dc5938892f60786f8d6374",
+  "elapsed_seconds": 14.302824020385742,
+  "exact_b1": {
+    "symmetric_sign": 0.846861444197776,
+    "symmetric_spectral": 1.0,
+    "skew_sign": 1.0,
+    "skew_spectral": 0.8387543334634744
+  },
+  "reversal": [
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 1,
+      "ratio": 0.846862938865509
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 1,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 2,
+      "ratio": 0.8647232522906863
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 2,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 3,
+      "ratio": 0.8722776663809773
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 3,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 4,
+      "ratio": 0.8800633268192412
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 4,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 5,
+      "ratio": 0.8866463648247396
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 5,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 6,
+      "ratio": 0.8927174830048976
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 6,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 7,
+      "ratio": 0.8979573743838124
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 7,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 8,
+      "ratio": 0.9030195483124581
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 8,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 9,
+      "ratio": 0.9067705306871252
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 9,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 10,
+      "ratio": 0.9109515384202468
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 10,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 11,
+      "ratio": 0.9149185622584084
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 11,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 12,
+      "ratio": 0.9183767775065531
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 12,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 13,
+      "ratio": 0.9217827373952848
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 13,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 14,
+      "ratio": 0.9244082311761753
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 14,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 15,
+      "ratio": 0.9272786133901284
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 15,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 16,
+      "ratio": 0.9301614965954627
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 16,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 24,
+      "ratio": 0.9477586397367764
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 24,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 32,
+      "ratio": 0.9598742859770784
+    },
+    {
+      "seed": 17,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 32,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 1,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 1,
+      "ratio": 0.8382936146069796
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 2,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 2,
+      "ratio": 0.910974106623537
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 3,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 3,
+      "ratio": 0.9375911446986616
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 4,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 4,
+      "ratio": 0.9516707446647523
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 5,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 5,
+      "ratio": 0.9605572936935906
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 6,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 6,
+      "ratio": 0.9667980982801313
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 7,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 7,
+      "ratio": 0.9714763659592828
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 8,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 8,
+      "ratio": 0.974817525835557
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 9,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 9,
+      "ratio": 0.977434183729345
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 10,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 10,
+      "ratio": 0.9796693896040016
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 11,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 11,
+      "ratio": 0.9814031249505865
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 12,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 12,
+      "ratio": 0.9828880223720083
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 13,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 13,
+      "ratio": 0.9840922878761438
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 14,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 14,
+      "ratio": 0.9852480781073375
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 15,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 15,
+      "ratio": 0.986198885071242
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 16,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 16,
+      "ratio": 0.9870180755013085
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 24,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 24,
+      "ratio": 0.9912536788284197
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "sign",
+      "batch": 32,
+      "ratio": 1.0
+    },
+    {
+      "seed": 17,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 32,
+      "ratio": 0.9934107395876891
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 1,
+      "ratio": 0.847165145234876
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 1,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 2,
+      "ratio": 0.8649251051083828
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 2,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 3,
+      "ratio": 0.8723608358654219
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 3,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 4,
+      "ratio": 0.8803113472543178
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 4,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 5,
+      "ratio": 0.8869739329545256
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 5,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 6,
+      "ratio": 0.8923467960140491
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 6,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 7,
+      "ratio": 0.8982975749265191
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 7,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 8,
+      "ratio": 0.9029587284544562
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 8,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 9,
+      "ratio": 0.9076849671742651
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 9,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 10,
+      "ratio": 0.9114296765971129
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 10,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 11,
+      "ratio": 0.9153072192570526
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 11,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 12,
+      "ratio": 0.918408779112907
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 12,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 13,
+      "ratio": 0.9219644231592026
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 13,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 14,
+      "ratio": 0.9248470685282089
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 14,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 15,
+      "ratio": 0.9275707204951852
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 15,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 16,
+      "ratio": 0.9303708473444546
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 16,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 24,
+      "ratio": 0.9475175450922892
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 24,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 32,
+      "ratio": 0.9601251276446722
+    },
+    {
+      "seed": 29,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 32,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 1,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 1,
+      "ratio": 0.8385042698616031
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 2,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 2,
+      "ratio": 0.9107841658161281
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 3,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 3,
+      "ratio": 0.9374022220511066
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 4,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 4,
+      "ratio": 0.9517557985007257
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 5,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 5,
+      "ratio": 0.9607911514556144
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 6,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 6,
+      "ratio": 0.9668077413644911
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 7,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 7,
+      "ratio": 0.9713816294578762
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 8,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 8,
+      "ratio": 0.9747705262550642
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 9,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 9,
+      "ratio": 0.9774219105464729
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 10,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 10,
+      "ratio": 0.9796652479893734
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 11,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 11,
+      "ratio": 0.9814390602468175
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 12,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 12,
+      "ratio": 0.9829469817143838
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 13,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 13,
+      "ratio": 0.9842370804356559
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 14,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 14,
+      "ratio": 0.9853476543565806
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 15,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 15,
+      "ratio": 0.986265992546619
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 16,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 16,
+      "ratio": 0.9870845880222601
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 24,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 24,
+      "ratio": 0.991249036409589
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "sign",
+      "batch": 32,
+      "ratio": 1.0
+    },
+    {
+      "seed": 29,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 32,
+      "ratio": 0.9934149751200035
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 1,
+      "ratio": 0.8470370851063275
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 1,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 2,
+      "ratio": 0.8655230381772517
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 2,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 3,
+      "ratio": 0.8727715433118849
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 3,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 4,
+      "ratio": 0.8804027320126244
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 4,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 5,
+      "ratio": 0.8875453565310907
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 5,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 6,
+      "ratio": 0.8931171750581707
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 6,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 7,
+      "ratio": 0.8981683438756634
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 7,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 8,
+      "ratio": 0.9028344507660527
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 8,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 9,
+      "ratio": 0.9074914392745789
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 9,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 10,
+      "ratio": 0.9114031100739611
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 10,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 11,
+      "ratio": 0.9146976502131862
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 11,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 12,
+      "ratio": 0.9183047759308057
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 12,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 13,
+      "ratio": 0.9217506770601577
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 13,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 14,
+      "ratio": 0.9249701757549907
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 14,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 15,
+      "ratio": 0.9281202208598933
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 15,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 16,
+      "ratio": 0.930534586780965
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 16,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 24,
+      "ratio": 0.9478805531970523
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 24,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 32,
+      "ratio": 0.960040601247984
+    },
+    {
+      "seed": 43,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 32,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 1,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 1,
+      "ratio": 0.8391271183548017
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 2,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 2,
+      "ratio": 0.911488215593912
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 3,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 3,
+      "ratio": 0.9379378647088815
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 4,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 4,
+      "ratio": 0.9521509805683331
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 5,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 5,
+      "ratio": 0.9609965663015265
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 6,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 6,
+      "ratio": 0.9670667593647585
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 7,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 7,
+      "ratio": 0.9714875577301794
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 8,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 8,
+      "ratio": 0.9747835044899533
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 9,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 9,
+      "ratio": 0.9774743658027647
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 10,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 10,
+      "ratio": 0.979585552280748
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 11,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 11,
+      "ratio": 0.9813625414437592
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 12,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 12,
+      "ratio": 0.9828824586952705
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 13,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 13,
+      "ratio": 0.9841739776992212
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 14,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 14,
+      "ratio": 0.9852593825800869
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 15,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 15,
+      "ratio": 0.986262545689685
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 16,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 16,
+      "ratio": 0.9870924751381126
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 24,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 24,
+      "ratio": 0.9912786767176817
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "sign",
+      "batch": 32,
+      "ratio": 1.0
+    },
+    {
+      "seed": 43,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 32,
+      "ratio": 0.9933983621846173
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 1,
+      "ratio": 0.8469372049257181
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 1,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 2,
+      "ratio": 0.8653910092082703
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 2,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 3,
+      "ratio": 0.8727611444624713
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 3,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 4,
+      "ratio": 0.8807996579902346
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 4,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 5,
+      "ratio": 0.8871102191149383
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 5,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 6,
+      "ratio": 0.893364397805235
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 6,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 7,
+      "ratio": 0.8988911021640008
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 7,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 8,
+      "ratio": 0.9034294746812324
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 8,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 9,
+      "ratio": 0.9081118619151463
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 9,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 10,
+      "ratio": 0.9116369087660092
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 10,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 11,
+      "ratio": 0.9154137150299617
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 11,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 12,
+      "ratio": 0.9193530773288895
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 12,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 13,
+      "ratio": 0.9223465560465384
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 13,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 14,
+      "ratio": 0.9255885120081584
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 14,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 15,
+      "ratio": 0.9280290729584657
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 15,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 16,
+      "ratio": 0.9307466641840431
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 16,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 24,
+      "ratio": 0.9484360359553989
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 24,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 32,
+      "ratio": 0.9605123606330445
+    },
+    {
+      "seed": 71,
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 32,
+      "ratio": 0.9999999999988654
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 1,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 1,
+      "ratio": 0.838389160768393
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 2,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 2,
+      "ratio": 0.9116857838265547
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 3,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 3,
+      "ratio": 0.9379216419222444
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 4,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 4,
+      "ratio": 0.9520774214822082
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 5,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 5,
+      "ratio": 0.961067450235611
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 6,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 6,
+      "ratio": 0.9673619869104981
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 7,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 7,
+      "ratio": 0.9716994859179869
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 8,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 8,
+      "ratio": 0.9751323902014575
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 9,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 9,
+      "ratio": 0.977758942839956
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 10,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 10,
+      "ratio": 0.9797613752792712
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 11,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 11,
+      "ratio": 0.9815419410147841
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 12,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 12,
+      "ratio": 0.9830778804006993
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 13,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 13,
+      "ratio": 0.9843126282475853
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 14,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 14,
+      "ratio": 0.9853945026850124
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 15,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 15,
+      "ratio": 0.9863206130318173
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 16,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 16,
+      "ratio": 0.987146698371213
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 24,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 24,
+      "ratio": 0.9913416186320957
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "sign",
+      "batch": 32,
+      "ratio": 1.0
+    },
+    {
+      "seed": 71,
+      "case": "skew",
+      "method": "spectral",
+      "batch": 32,
+      "ratio": 0.9934553082166563
+    }
+  ],
+  "reversal_summary": [
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 1,
+      "ratio_mean": 0.8470005935331076,
+      "ratio_seed_sd": 0.00013086356830605702
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 2,
+      "ratio_mean": 0.8651406011961478,
+      "ratio_seed_sd": 0.0003784093417552763
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 3,
+      "ratio_mean": 0.8725427975051889,
+      "ratio_seed_sd": 0.0002603872687670667
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 4,
+      "ratio_mean": 0.8803942660191044,
+      "ratio_seed_sd": 0.0003059469446723258
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 5,
+      "ratio_mean": 0.8870689683563235,
+      "ratio_seed_sd": 0.0003725018078910861
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 6,
+      "ratio_mean": 0.8928864629705882,
+      "ratio_seed_sd": 0.00044775157781613774
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 7,
+      "ratio_mean": 0.8983285988374989,
+      "ratio_seed_sd": 0.00040035889032464795
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 8,
+      "ratio_mean": 0.9030605505535498,
+      "ratio_seed_sd": 0.0002577305114073712
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 9,
+      "ratio_mean": 0.9075146997627789,
+      "ratio_seed_sd": 0.0005597387161598355
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 10,
+      "ratio_mean": 0.9113553084643325,
+      "ratio_seed_sd": 0.0002887586024471752
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 11,
+      "ratio_mean": 0.9150842866896522,
+      "ratio_seed_sd": 0.0003342525557379096
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 12,
+      "ratio_mean": 0.9186108524697889,
+      "ratio_seed_sd": 0.0004967243766779104
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 13,
+      "ratio_mean": 0.9219610984152958,
+      "ratio_seed_sd": 0.00027366551333254637
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 14,
+      "ratio_mean": 0.9249534968668833,
+      "ratio_seed_sd": 0.00048722482137557305
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 15,
+      "ratio_mean": 0.927749656925918,
+      "ratio_seed_sd": 0.0003955128347097936
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 16,
+      "ratio_mean": 0.9304533987262313,
+      "ratio_seed_sd": 0.0002480710338844482
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 24,
+      "ratio_mean": 0.9478981934953792,
+      "ratio_seed_sd": 0.0003889962083106696
+    },
+    {
+      "case": "symmetric",
+      "method": "sign",
+      "batch": 32,
+      "ratio_mean": 0.9601380938756947,
+      "ratio_seed_sd": 0.0002703967138818748
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 1,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 2,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 3,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 4,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 5,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 6,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 7,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 8,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 9,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 10,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 11,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 12,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 13,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 14,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 15,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 16,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 24,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "symmetric",
+      "method": "spectral",
+      "batch": 32,
+      "ratio_mean": 0.9999999999988654,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 1,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 2,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 3,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 4,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 5,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 6,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 7,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 8,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 9,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 10,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 11,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 12,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 13,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 14,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 15,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 16,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 24,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "sign",
+      "batch": 32,
+      "ratio_mean": 1.0,
+      "ratio_seed_sd": 0.0
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 1,
+      "ratio_mean": 0.8385785408979444,
+      "ratio_seed_sd": 0.00037572207714528305
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 2,
+      "ratio_mean": 0.9112330679650329,
+      "ratio_seed_sd": 0.0004237239980131878
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 3,
+      "ratio_mean": 0.9377132183452236,
+      "ratio_seed_sd": 0.0002617422691009461
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 4,
+      "ratio_mean": 0.9519137363040049,
+      "ratio_seed_sd": 0.00023598514428625682
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 5,
+      "ratio_mean": 0.9608531154215857,
+      "ratio_seed_sd": 0.00022939601514410752
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 6,
+      "ratio_mean": 0.9670086464799698,
+      "ratio_seed_sd": 0.0002664081937585943
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 7,
+      "ratio_mean": 0.9715112597663313,
+      "ratio_seed_sd": 0.00013417956293134683
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 8,
+      "ratio_mean": 0.9748759866955079,
+      "ratio_seed_sd": 0.00017208069120061532
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 9,
+      "ratio_mean": 0.9775223507296347,
+      "ratio_seed_sd": 0.00015931104816958966
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 10,
+      "ratio_mean": 0.9796703912883485,
+      "ratio_seed_sd": 7.18869499300755e-05
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 11,
+      "ratio_mean": 0.9814366669139869,
+      "ratio_seed_sd": 7.68288422098654e-05
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 12,
+      "ratio_mean": 0.9829488357955904,
+      "ratio_seed_sd": 9.084811438052681e-05
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 13,
+      "ratio_mean": 0.9842039935646515,
+      "ratio_seed_sd": 9.358658805529547e-05
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 14,
+      "ratio_mean": 0.9853124044322543,
+      "ratio_seed_sd": 7.054991886481699e-05
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 15,
+      "ratio_mean": 0.9862620090848409,
+      "ratio_seed_sd": 4.978359705278798e-05
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 16,
+      "ratio_mean": 0.9870854592582236,
+      "ratio_seed_sd": 5.272817487975573e-05
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 24,
+      "ratio_mean": 0.9912807526469465,
+      "ratio_seed_sd": 4.2614117348730345e-05
+    },
+    {
+      "case": "skew",
+      "method": "spectral",
+      "batch": 32,
+      "ratio_mean": 0.9934198462772416,
+      "ratio_seed_sd": 2.466965308757355e-05
+    }
+  ],
+  "spectral_coefficient": [
+    {
+      "seed": 17,
+      "pair": "weak_pair",
+      "batch": 4096,
+      "ratio": 0.9544100433103208,
+      "quadrature_ratio": 0.9546279483951539,
+      "scaled_deficit": 186.7364626009262,
+      "quadrature_scaled_deficit": 185.8439233734498,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 17,
+      "pair": "weak_pair",
+      "batch": 16384,
+      "ratio": 0.9854131818828507,
+      "quadrature_ratio": 0.9855086720291443,
+      "scaled_deficit": 238.9904280313749,
+      "quadrature_scaled_deficit": 237.42591747450024,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 17,
+      "pair": "weak_pair",
+      "batch": 65536,
+      "ratio": 0.9960207901801926,
+      "quadrature_ratio": 0.9960498107887575,
+      "scaled_deficit": 260.78149475089594,
+      "quadrature_scaled_deficit": 258.8796001479859,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 17,
+      "pair": "weak_pair",
+      "batch": 262144,
+      "ratio": 0.9989801115649378,
+      "quadrature_ratio": 0.9989877727552509,
+      "scaled_deficit": 267.3576339209394,
+      "quadrature_scaled_deficit": 265.3492988475191,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 17,
+      "pair": "strong_pair",
+      "batch": 4096,
+      "ratio": 0.9812264540819512,
+      "quadrature_ratio": 0.9813606322995267,
+      "scaled_deficit": 76.89644408032791,
+      "quadrature_scaled_deficit": 76.34685010113844,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 17,
+      "pair": "strong_pair",
+      "batch": 16384,
+      "ratio": 0.9951270261850029,
+      "quadrature_ratio": 0.9951634398223869,
+      "scaled_deficit": 79.83880298491204,
+      "quadrature_scaled_deficit": 79.24220195001362,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 17,
+      "pair": "strong_pair",
+      "batch": 65536,
+      "ratio": 0.9987696254476922,
+      "quadrature_ratio": 0.9987789251567499,
+      "scaled_deficit": 80.63382666004327,
+      "quadrature_scaled_deficit": 80.02436092723656,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 17,
+      "pair": "strong_pair",
+      "batch": 262144,
+      "ratio": 0.9996916322858872,
+      "quadrature_ratio": 0.9996939697623441,
+      "scaled_deficit": 80.83674604838598,
+      "quadrature_scaled_deficit": 80.2239906200557,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 29,
+      "pair": "weak_pair",
+      "batch": 4096,
+      "ratio": 0.954649001325342,
+      "quadrature_ratio": 0.9546279483951539,
+      "scaled_deficit": 185.75769057139905,
+      "quadrature_scaled_deficit": 185.8439233734498,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 29,
+      "pair": "weak_pair",
+      "batch": 16384,
+      "ratio": 0.9855226113450742,
+      "quadrature_ratio": 0.9855086720291443,
+      "scaled_deficit": 237.19753572230366,
+      "quadrature_scaled_deficit": 237.42591747450024,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 29,
+      "pair": "weak_pair",
+      "batch": 65536,
+      "ratio": 0.9960539261085858,
+      "quadrature_ratio": 0.9960498107887575,
+      "scaled_deficit": 258.60989854772197,
+      "quadrature_scaled_deficit": 258.8796001479859,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 29,
+      "pair": "weak_pair",
+      "batch": 262144,
+      "ratio": 0.9989888175404016,
+      "quadrature_ratio": 0.9989877727552509,
+      "scaled_deficit": 265.0754146889667,
+      "quadrature_scaled_deficit": 265.3492988475191,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 29,
+      "pair": "strong_pair",
+      "batch": 4096,
+      "ratio": 0.9813799341243137,
+      "quadrature_ratio": 0.9813606322995267,
+      "scaled_deficit": 76.26778982681117,
+      "quadrature_scaled_deficit": 76.34685010113844,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 29,
+      "pair": "strong_pair",
+      "batch": 16384,
+      "ratio": 0.9951684415133106,
+      "quadrature_ratio": 0.9951634398223869,
+      "scaled_deficit": 79.16025424591862,
+      "quadrature_scaled_deficit": 79.24220195001362,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 29,
+      "pair": "strong_pair",
+      "batch": 65536,
+      "ratio": 0.9987801788396221,
+      "quadrature_ratio": 0.9987789251567499,
+      "scaled_deficit": 79.94219956652523,
+      "quadrature_scaled_deficit": 80.02436092723656,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 29,
+      "pair": "strong_pair",
+      "batch": 262144,
+      "ratio": 0.9996942832103587,
+      "quadrature_ratio": 0.9996939697623441,
+      "scaled_deficit": 80.1418221037311,
+      "quadrature_scaled_deficit": 80.2239906200557,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 43,
+      "pair": "weak_pair",
+      "batch": 4096,
+      "ratio": 0.9547660705806252,
+      "quadrature_ratio": 0.9546279483951539,
+      "scaled_deficit": 185.27817490175903,
+      "quadrature_scaled_deficit": 185.8439233734498,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 43,
+      "pair": "weak_pair",
+      "batch": 16384,
+      "ratio": 0.9855811375518452,
+      "quadrature_ratio": 0.9855086720291443,
+      "scaled_deficit": 236.23864235056863,
+      "quadrature_scaled_deficit": 237.42591747450024,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 43,
+      "pair": "weak_pair",
+      "batch": 65536,
+      "ratio": 0.9960728743230685,
+      "quadrature_ratio": 0.9960498107887575,
+      "scaled_deficit": 257.36810836338555,
+      "quadrature_scaled_deficit": 258.8796001479859,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 43,
+      "pair": "weak_pair",
+      "batch": 262144,
+      "ratio": 0.9989939419005757,
+      "quadrature_ratio": 0.9989877727552509,
+      "scaled_deficit": 263.7320944154926,
+      "quadrature_scaled_deficit": 265.3492988475191,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 43,
+      "pair": "strong_pair",
+      "batch": 4096,
+      "ratio": 0.9814665039339114,
+      "quadrature_ratio": 0.9813606322995267,
+      "scaled_deficit": 75.91319988669875,
+      "quadrature_scaled_deficit": 76.34685010113844,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 43,
+      "pair": "strong_pair",
+      "batch": 16384,
+      "ratio": 0.9951927031639276,
+      "quadrature_ratio": 0.9951634398223869,
+      "scaled_deficit": 78.76275136221011,
+      "quadrature_scaled_deficit": 79.24220195001362,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 43,
+      "pair": "strong_pair",
+      "batch": 65536,
+      "ratio": 0.9987864361752202,
+      "quadrature_ratio": 0.9987789251567499,
+      "scaled_deficit": 79.53211882076721,
+      "quadrature_scaled_deficit": 80.02436092723656,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 43,
+      "pair": "strong_pair",
+      "batch": 262144,
+      "ratio": 0.9996958600808679,
+      "quadrature_ratio": 0.9996939697623441,
+      "scaled_deficit": 79.7284549609758,
+      "quadrature_scaled_deficit": 80.2239906200557,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 71,
+      "pair": "weak_pair",
+      "batch": 4096,
+      "ratio": 0.9543703288127862,
+      "quadrature_ratio": 0.9546279483951539,
+      "scaled_deficit": 186.89913318282788,
+      "quadrature_scaled_deficit": 185.8439233734498,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 71,
+      "pair": "weak_pair",
+      "batch": 16384,
+      "ratio": 0.9854028789590299,
+      "quadrature_ratio": 0.9855086720291443,
+      "scaled_deficit": 239.15923113525423,
+      "quadrature_scaled_deficit": 237.42591747450024,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 71,
+      "pair": "weak_pair",
+      "batch": 65536,
+      "ratio": 0.996018633863852,
+      "quadrature_ratio": 0.9960498107887575,
+      "scaled_deficit": 260.92281109859323,
+      "quadrature_scaled_deficit": 258.8796001479859,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 71,
+      "pair": "weak_pair",
+      "batch": 262144,
+      "ratio": 0.9989796363774577,
+      "quadrature_ratio": 0.9989877727552509,
+      "scaled_deficit": 267.48220146773383,
+      "quadrature_scaled_deficit": 265.3492988475191,
+      "coefficient_full": 267.6363636363636,
+      "coefficient_variance_only": 654.2222222222222
+    },
+    {
+      "seed": 71,
+      "pair": "strong_pair",
+      "batch": 4096,
+      "ratio": 0.9812156549614077,
+      "quadrature_ratio": 0.9813606322995267,
+      "scaled_deficit": 76.94067727807396,
+      "quadrature_scaled_deficit": 76.34685010113844,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 71,
+      "pair": "strong_pair",
+      "batch": 16384,
+      "ratio": 0.9951246959880438,
+      "quadrature_ratio": 0.9951634398223869,
+      "scaled_deficit": 79.87698093189101,
+      "quadrature_scaled_deficit": 79.24220195001362,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 71,
+      "pair": "strong_pair",
+      "batch": 65536,
+      "ratio": 0.9987690763855867,
+      "quadrature_ratio": 0.9987789251567499,
+      "scaled_deficit": 80.6698099941932,
+      "quadrature_scaled_deficit": 80.02436092723656,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    },
+    {
+      "seed": 71,
+      "pair": "strong_pair",
+      "batch": 262144,
+      "ratio": 0.9996914973315847,
+      "quadrature_ratio": 0.9996939697623441,
+      "scaled_deficit": 80.87212350906339,
+      "quadrature_scaled_deficit": 80.2239906200557,
+      "coefficient_full": 80.2909090909091,
+      "coefficient_variance_only": 58.88
+    }
+  ],
+  "fixed_preconditioner": [
+    {
+      "case": "noise_on_amplified_axis",
+      "raw_gns": 2.02,
+      "transformed_gns": 3.7670588235294122,
+      "continuous_b90_sgd": 18.18,
+      "continuous_b90_preconditioned": 33.90352941176471,
+      "b90_ratio": 1.8648806057076297
+    },
+    {
+      "case": "noise_on_suppressed_axis",
+      "raw_gns": 2.02,
+      "transformed_gns": 0.27294117647058824,
+      "continuous_b90_sgd": 18.18,
+      "continuous_b90_preconditioned": 2.456470588235294,
+      "b90_ratio": 0.1351193942923704
+    }
+  ]
+}

@@ -1,0 +1,398 @@
+% Bibliography for the CBS/GNS working draft.
+% Entries whose arXiv ids come from the research handoff; verify metadata before submission.
+
+@article{naganuma2026adaptive,
+  title   = {Adaptive Batch Sizes Using Non-Euclidean Gradient Noise Scales for Stochastic Sign and Spectral Descent},
+  author  = {Naganuma, Hiroki and others},
+  journal = {arXiv preprint arXiv:2602.03001},
+  year    = {2026},
+  note    = {v2, ICML 2026}
+}
+
+@article{wen2026hyperball,
+  title   = {Fantastic Pretraining Optimizers and Where to Find Them {II}: Hyperball Optimization},
+  author  = {Wen, Kaiyue and others},
+  journal = {arXiv preprint arXiv:2606.16899},
+  year    = {2026}
+}
+
+@article{lin2025understanding,
+  title   = {Understanding and Improving Shampoo and {SOAP} via {Kullback--Leibler} Minimization},
+  author  = {Lin, Wu and others},
+  journal = {arXiv preprint arXiv:2509.03378},
+  year    = {2025},
+  note    = {Consult v10 or later; see its Section 3.2 for the short-sided KL-Shampoo / scaled Muon connection}
+}
+
+@article{vyas2024soap,
+  title   = {{SOAP}: Improving and Stabilizing Shampoo using {Adam}},
+  author  = {Vyas, Nikhil and others},
+  journal = {arXiv preprint arXiv:2409.11321},
+  year    = {2024}
+}
+
+@article{yuan2026hypertransfer,
+  title   = {{HyperTransfer}: Understanding the Equivalence between Base Optimizer and Hyperball},
+  author  = {Yuan, [given name] and others},
+  journal = {arXiv preprint arXiv:2609.07017},
+  year    = {2026},
+  note    = {v1, 2026-09-07; author list to be confirmed from the arXiv page}
+}
+
+@article{xiao2026hyperball,
+  title   = {Hyperball May Not Be a Free Lunch},
+  author  = {Xiao, [given name] and others},
+  journal = {arXiv preprint arXiv:2607.22444},
+  year    = {2026},
+  note    = {Abstract/location confirmed at handoff time; full text and code not yet cross-checked}
+}
+
+@article{mccandlish2018empirical,
+  title   = {An Empirical Model of Large-Batch Training},
+  author  = {McCandlish, Sam and Kaplan, Jared and Amodei, Dario and {OpenAI Dota Team}},
+  journal = {arXiv preprint arXiv:1812.06162},
+  year    = {2018}
+}
+
+@article{frechetpolar2016,
+  title   = {Computing the {Fr\'echet} Derivative of the Polar Decomposition},
+  author  = {{[authors to be confirmed from arXiv:1608.04491]}},
+  journal = {arXiv preprint arXiv:1608.04491},
+  year    = {2016}
+}
+
+@misc{muonimpl,
+  title  = {{Muon} optimizer implementation},
+  author = {{Keller Jordan}},
+  year   = {2026},
+  note   = {\url{https://github.com/KellerJordan/Muon}, file \texttt{muon.py}, commit f98f1cacc0263b04290753e32be8d498c1efc806}
+}
+
+@misc{klmethodsimpl,
+  title  = {{KL-Methods} optimizer implementation},
+  author = {{Wu Lin}},
+  year   = {2026},
+  note   = {\url{https://github.com/yorkerlin/KL-Methods}, file \texttt{optim/kl\_opt.py}, commit a02e6221556301cf84f9607c73f327910afb2b95}
+}
+
+@misc{tinyshakespeare,
+  title  = {TinyShakespeare dataset},
+  author = {Karpathy, Andrej},
+  year   = {2015},
+  note   = {\url{https://github.com/karpathy/char-rnn}, file \texttt{data/tinyshakespeare/input.txt}}
+}
+
+% ---- Broader-context references added 2026-09-13 (positioning review) ----
+
+@inproceedings{zhang2019algorithmic,
+  title     = {Which Algorithmic Choices Matter at Which Batch Sizes? {I}nsights From a Noisy Quadratic Model},
+  author    = {Zhang, Guodong and Li, Lala and Nado, Zachary and Martens, James and Sachdeva, Sushant and Dahl, George E. and Shallue, Christopher J. and Grosse, Roger B.},
+  booktitle = {Advances in Neural Information Processing Systems 32 (NeurIPS 2019)},
+  year      = {2019}
+}
+
+@inproceedings{malladi2022sdes,
+  title     = {On the {SDEs} and Scaling Rules for Adaptive Gradient Algorithms},
+  author    = {Malladi, Sadhika and Lyu, Kaifeng and Panigrahi, Abhishek and Arora, Sanjeev},
+  booktitle = {Advances in Neural Information Processing Systems 35 (NeurIPS 2022)},
+  year      = {2022}
+}
+
+@article{shallue2019measuring,
+  title   = {Measuring the Effects of Data Parallelism on Neural Network Training},
+  author  = {Shallue, Christopher J. and Lee, Jaehoon and Antognini, Joseph and Sohl-Dickstein, Jascha and Frostig, Roy and Dahl, George E.},
+  journal = {Journal of Machine Learning Research},
+  volume  = {20},
+  number  = {112},
+  pages   = {1--49},
+  year    = {2019}
+}
+
+@inproceedings{yin2018gradient,
+  title     = {Gradient Diversity: a Key Ingredient for Scalable Distributed Learning},
+  author    = {Yin, Dong and Pananjady, Ashwin and Lam, Max and Papailiopoulos, Dimitris and Ramchandran, Kannan and Bartlett, Peter},
+  booktitle = {Proceedings of the Twenty-First International Conference on Artificial Intelligence and Statistics (AISTATS 2018)},
+  year      = {2018}
+}
+
+@inproceedings{smith2018bayesian,
+  title     = {A {Bayesian} Perspective on Generalization and Stochastic Gradient Descent},
+  author    = {Smith, Samuel L. and Le, Quoc V.},
+  booktitle = {International Conference on Learning Representations (ICLR 2018)},
+  year      = {2018}
+}
+
+@inproceedings{smith2018dont,
+  title     = {Don't Decay the Learning Rate, Increase the Batch Size},
+  author    = {Smith, Samuel L. and Kindermans, Pieter-Jan and Ying, Chris and Le, Quoc V.},
+  booktitle = {International Conference on Learning Representations (ICLR 2018)},
+  year      = {2018}
+}
+
+@inproceedings{qiao2021pollux,
+  title     = {{Pollux}: Co-adaptive Cluster Scheduling for Goodput-Optimized Deep Learning},
+  author    = {Qiao, Aurick and Choe, Sang Keun and Subramanya, Suhas Jayaram and Neiswanger, Willie and others},
+  booktitle = {15th USENIX Symposium on Operating Systems Design and Implementation (OSDI 2021)},
+  year      = {2021}
+}
+
+@article{devarakonda2017adabatch,
+  title   = {{AdaBatch}: Adaptive Batch Sizes for Training Deep Neural Networks},
+  author  = {Devarakonda, Aditya and Naumov, Maxim and Garland, Michael},
+  journal = {arXiv preprint arXiv:1712.02029},
+  year    = {2017},
+  note    = {NeurIPS 2017 workshop}
+}
+
+@inproceedings{balles2017coupling,
+  title     = {Coupling Adaptive Batch Sizes with Learning Rates},
+  author    = {Balles, Lukas and Romero, Javier and Hennig, Philipp},
+  booktitle = {Proceedings of the Thirty-Third Conference on Uncertainty in Artificial Intelligence (UAI 2017)},
+  year      = {2017}
+}
+
+@inproceedings{de2017big,
+  title     = {Automated Inference with Adaptive Batches},
+  author    = {De, Soham and Yadav, Abhay and Jacobs, David and Goldstein, Tom},
+  booktitle = {Proceedings of the 20th International Conference on Artificial Intelligence and Statistics (AISTATS 2017)},
+  year      = {2017}
+}
+
+@article{bollapragada2018adaptive,
+  title   = {Adaptive Sampling Strategies for Stochastic Optimization},
+  author  = {Bollapragada, Raghu and Byrd, Richard and Nocedal, Jorge},
+  journal = {SIAM Journal on Optimization},
+  volume  = {28},
+  number  = {4},
+  pages   = {3312--3343},
+  year    = {2018}
+}
+
+@article{vanlaarhoven2017l2,
+  title   = {{L2} Regularization versus Batch and Weight Normalization},
+  author  = {van Laarhoven, Twan},
+  journal = {arXiv preprint arXiv:1706.05350},
+  year    = {2017},
+  note    = {NeurIPS 2017 workshop}
+}
+
+@inproceedings{li2020exponential,
+  title     = {An Exponential Learning Rate Schedule for Deep Learning},
+  author    = {Li, Zhiyuan and Arora, Sanjeev},
+  booktitle = {International Conference on Learning Representations (ICLR 2020)},
+  year      = {2020}
+}
+
+@inproceedings{wan2021spherical,
+  title     = {Spherical Motion Dynamics: Learning Dynamics of Normalized Neural Network using {SGD} and Weight Decay},
+  author    = {Wan, Ruosi and Zhu, Zhanxing and Zhang, Xiangyu and Sun, Jian},
+  booktitle = {Advances in Neural Information Processing Systems 34 (NeurIPS 2021)},
+  year      = {2021}
+}
+
+@inproceedings{kodryan2022training,
+  title     = {Training Scale-Invariant Neural Networks on the Sphere Can Happen in Three Regimes},
+  author    = {Kodryan, Maxim and Lobacheva, Ekaterina and Nakhodnov, Maksim and Vetrov, Dmitry},
+  booktitle = {Advances in Neural Information Processing Systems 35 (NeurIPS 2022)},
+  year      = {2022}
+}
+
+@article{bernstein2024old,
+  title   = {Old Optimizer, New Norm: An Anthology},
+  author  = {Bernstein, Jeremy and Newhouse, Laker},
+  journal = {arXiv preprint arXiv:2409.20325},
+  year    = {2024}
+}
+
+@article{pethick2025scion,
+  title   = {Training Deep Learning Models with Norm-Constrained {LMOs}},
+  author  = {Pethick, Thomas and others},
+  journal = {arXiv preprint arXiv:2502.07529},
+  year    = {2025},
+  note    = {Scion; metadata to verify}
+}
+
+@misc{jordan2024muon,
+  title  = {{Muon}: An Optimizer for Hidden Layers in Neural Networks},
+  author = {Jordan, Keller and others},
+  year   = {2024},
+  note   = {Technical report/blog post; metadata to verify}
+}
+
+@article{liu2025muon,
+  title   = {{Muon} is Scalable for {LLM} Training},
+  author  = {Liu, Jingyuan and others},
+  journal = {arXiv preprint arXiv:2502.16982},
+  year    = {2025},
+  note    = {metadata to verify}
+}
+
+@inproceedings{carlson2015preconditioned,
+  title     = {Preconditioned Spectral Descent for Deep Learning},
+  author    = {Carlson, David and Collins, Edo and Hsieh, Ya-Ping and Carin, Lawrence and Cevher, Volkan},
+  booktitle = {Advances in Neural Information Processing Systems 28 (NIPS 2015)},
+  year      = {2015}
+}
+
+@inproceedings{bernstein2018signsgd,
+  title     = {{signSGD}: Compressed Optimisation for Non-Convex Problems},
+  author    = {Bernstein, Jeremy and Wang, Yu-Xiang and Azizzadenesheli, Kamyar and Anandkumar, Animashree},
+  booktitle = {Proceedings of the 35th International Conference on Machine Learning (ICML 2018)},
+  year      = {2018}
+}
+
+@inproceedings{cutkosky2020momentum,
+  title     = {Momentum Improves Normalized {SGD}},
+  author    = {Cutkosky, Ashok and Mehta, Harsh},
+  booktitle = {Proceedings of the 37th International Conference on Machine Learning (ICML 2020)},
+  year      = {2020}
+}
+
+@inproceedings{gupta2018shampoo,
+  title     = {{Shampoo}: Preconditioned Stochastic Tensor Optimization},
+  author    = {Gupta, Vineet and Koren, Tomer and Singer, Yoram},
+  booktitle = {Proceedings of the 35th International Conference on Machine Learning (ICML 2018)},
+  year      = {2018}
+}
+
+@article{anil2020scalable,
+  title   = {Scalable Second Order Optimization for Deep Learning},
+  author  = {Anil, Rohan and Gupta, Vineet and Koren, Tomer and Regan, Kevin and Singer, Yoram},
+  journal = {arXiv preprint arXiv:2002.09018},
+  year    = {2020}
+}
+
+@inproceedings{shi2023distributed,
+  title     = {Distributed {Shampoo}: Scalable and Communication-Efficient Second-Order Optimization},
+  author    = {Shi, Hao-Jun Michael and Lee, Tsung-Hsien and Iwasaki, Shintaro and others},
+  booktitle = {Proceedings of the 40th International Conference on Machine Learning (ICML 2023)},
+  year      = {2023}
+}
+
+@inproceedings{morwani2024new,
+  title     = {A New Perspective on {Shampoo}'s Preconditioner},
+  author    = {Morwani, Depen and Shapira, Itai and Vyas, Nikhil and Malach, Eran and Kakade, Sham M. and Janson, Lucas},
+  booktitle = {Proceedings of the 41st International Conference on Machine Learning (ICML 2024)},
+  year      = {2024},
+  note      = {venue to verify}
+}
+
+@inproceedings{martens2015optimizing,
+  title     = {Optimizing Neural Networks with {Kronecker}-factored Approximate Curvature},
+  author    = {Martens, James and Grosse, Roger},
+  booktitle = {Proceedings of the 32nd International Conference on Machine Learning (ICML 2015)},
+  year      = {2015}
+}
+
+@inproceedings{george2018fast,
+  title     = {Fast Approximate Natural Gradient Descent in a {Kronecker}-factored Eigenbasis},
+  author    = {George, Thomas and Laurent, C{\'e}sar and Bouthillier, Xavier and Ballas, Nicolas and Vincent, Pascal},
+  booktitle = {Advances in Neural Information Processing Systems 31 (NeurIPS 2018)},
+  year      = {2018}
+}
+
+@inproceedings{simsekli2019tail,
+  title     = {A Tail-Index Analysis of Stochastic Gradient Noise in Deep Neural Networks},
+  author    = {Simsekli, Umut and Sagun, Levent and Gurbuzbalaban, Mert},
+  booktitle = {Proceedings of the 36th International Conference on Machine Learning (ICML 2019)},
+  year      = {2019}
+}
+
+@inproceedings{zhang2020why,
+  title     = {Why Are Adaptive Methods Good for Attention Models?},
+  author    = {Zhang, Jingzhao and Karimireddy, Sai Praneeth and Veit, Andreas and Kim, Seungyeon and Reddi, Sashank and Kumar, Sanjiv and Sra, Suvrit},
+  booktitle = {Advances in Neural Information Processing Systems 33 (NeurIPS 2020)},
+  year      = {2020}
+}
+
+@article{you2017large,
+  title   = {Large Batch Training of Convolutional Networks},
+  author  = {You, Yang and Gitman, Igor and Ginsburg, Boris},
+  journal = {arXiv preprint arXiv:1708.03888},
+  year    = {2017},
+  note    = {LARS}
+}
+
+@inproceedings{you2020large,
+  title     = {Large Batch Optimization for Deep Learning: Training {BERT} in 76 minutes},
+  author    = {You, Yang and Li, Jing and Reddi, Sashank and others},
+  booktitle = {International Conference on Learning Representations (ICLR 2020)},
+  year      = {2020}
+}
+
+@inproceedings{rainforth2018nesting,
+  title     = {On Nesting {Monte Carlo} Estimators},
+  author    = {Rainforth, Tom and Cornish, Robert and Yang, Hongseok and Warrington, Andrew and Wood, Frank},
+  booktitle = {Proceedings of the 35th International Conference on Machine Learning (ICML 2018)},
+  year      = {2018}
+}
+
+@article{golub1973differentiation,
+  title   = {The Differentiation of Pseudo-Inverses and Nonlinear Least Squares Problems Whose Variables Separate},
+  author  = {Golub, Gene H. and Pereyra, Victor},
+  journal = {SIAM Journal on Numerical Analysis},
+  volume  = {10},
+  number  = {2},
+  pages   = {413--432},
+  year    = {1973}
+}
+
+@article{bonnabel2013stochastic,
+  title   = {Stochastic Gradient Descent on {Riemannian} Manifolds},
+  author  = {Bonnabel, Silv{\`e}re},
+  journal = {IEEE Transactions on Automatic Control},
+  volume  = {58},
+  number  = {9},
+  pages   = {2217--2229},
+  year    = {2013}
+}
+
+@inproceedings{keskar2017large,
+  title     = {On Large-Batch Training for Deep Learning: Generalization Gap and Sharp Minima},
+  author    = {Keskar, Nitish Shirish and Mudigere, Dheevatsa and Nocedal, Jorge and Smelyanskiy, Mikhail and Tang, Ping Tak Peter},
+  booktitle = {International Conference on Learning Representations (ICLR 2017)},
+  year      = {2017}
+}
+
+@article{golmant2018computational,
+  title   = {On the Computational Inefficiency of Large Batch Sizes for Stochastic Gradient Descent},
+  author  = {Golmant, Noah and Vemuri, Nikita and Yao, Zhewei and others},
+  journal = {arXiv preprint arXiv:1811.12941},
+  year    = {2018}
+}
+
+@article{masters2018revisiting,
+  title   = {Revisiting Small Batch Training for Deep Neural Networks},
+  author  = {Masters, Dominic and Luschi, Carlo},
+  journal = {arXiv preprint arXiv:1804.07612},
+  year    = {2018}
+}
+@article{sato2026muoncbs,
+  title   = {Convergence Bound and Critical Batch Size of Muon Optimizer},
+  author  = {Sato, Ryoma and Naganuma, Hiroki and Iiduka, Hideaki},
+  journal = {arXiv preprint arXiv:2507.01598},
+  year    = {2026},
+  note    = {v5}
+}
+
+@article{beneventano2026spectral,
+  title   = {The Spectral Dynamics and Noise Geometry of Muon},
+  author  = {Beneventano, Pierfrancesco and Abdelmoneum, Mahmoud and Poggio, Tomaso},
+  journal = {arXiv preprint arXiv:2606.08388},
+  year    = {2026},
+  note    = {v1}
+}
+@inproceedings{merrill2025critical,
+  title   = {Critical Batch Size Revisited: A Simple Empirical Approach to Large-Batch Language Model Training},
+  author  = {Merrill, William and Arora, Shane and Groeneveld, Dirk and Hajishirzi, Hannaneh},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year    = {2025},
+  note    = {arXiv:2505.23971}
+}
+
+@article{sakip2026copus,
+  title   = {COPUS: Co-adaptive Parallelism and Batch Size Selection in Large Language Model Training},
+  author  = {Sakip, Akhmed and Fuadi, Erland Hilman and Sayedelahl, Omar and Li, Zonghang and She, Jianshu and Aji, Alham Fikri and Liu, Steve and Xing, Eric and Ho, Qirong},
+  journal = {arXiv preprint arXiv:2604.26687},
+  year    = {2026}
+}

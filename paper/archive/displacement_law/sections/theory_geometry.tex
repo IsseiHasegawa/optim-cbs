@@ -1,0 +1,182 @@
+\section{Geometry of normalization and sphere constraints}\label{sec:theory-geometry}
+
+This section collects the geometric facts that organize our study of Hyperball-wrapped updates: what the wrapper is and is not (Section~\ref{sec:geo-wrapper}), an exact scale-invariance identity that makes the sphere retraction one-step trivial (Section~\ref{sec:geo-scale-inv}), the control conditions needed to attribute effects to update normalization versus retraction (Section~\ref{sec:geo-controls}), a tangent-space linearization of the effective update direction (Section~\ref{sec:geo-tangent}), and spectral diagnostics based on the polar derivative, together with an exact counterexample showing its limits (Section~\ref{sec:geo-spectral}). Throughout, $F_S$ denotes the update map with optimizer state $S$ held fixed, as in Section~\ref{sec:setup-update-gns}.
+
+\subsection{The Hyperball wrapper and comparison units}\label{sec:geo-wrapper}
+
+\begin{definition}[Hyperball wrapper \cite{wen2026hyperball}]\label{def:hyperball}
+Let $u$ be the update produced by a base optimizer and let $R > 0$ be a fixed radius. The \emph{Hyperball wrapper} replaces the base step by
+\[
+W_{\mathrm{next}} \;=\; R\,\mathrm{Normalize}\bigl(W - \eta\, R\, \mathrm{Normalize}(u)\bigr),
+\qquad
+\mathrm{Normalize}(X) = \frac{X}{\norm{X}},
+\]
+where $\norm{\cdot}$ is the Frobenius norm for matrix parameters (the Euclidean norm for vectors). That is, the base update is normalized to unit norm, scaled by $\eta R$, subtracted from the current weights, and the resulting candidate is retracted onto the radius-$R$ sphere.
+\end{definition}
+
+\begin{remark}[What Hyperball is not]\label{rem:not-riemannian}
+The wrapper of Definition~\ref{def:hyperball} is \emph{not} Riemannian optimization on a Poincar\'e ball or on any other hyperbolic space, and we do not identify it with Spectral Sphere Optimization or with any other hyperspherical method. Early notes used names such as ``Hyperbolic Sphere'', ``HyperSphere'', or ``MIONH''; the only object studied in this manuscript is the sphere-constrained wrapper above, and we do not invent a separate method under those names.
+\end{remark}
+
+\begin{remark}[Comparison units]\label{rem:comparison-units}
+Because Hyperball is a wrapper around a base optimizer, the primary comparisons are \emph{paired}: Muon vs.\ MuonH (Muon under the wrapper), KL-SOAP vs.\ KL-SOAP-H, and Muon vs.\ KL-SOAP as base methods. When needed we extend to Adam vs.\ AdamH, vanilla SOAP vs.\ SOAP-H, and KL-Shampoo vs.\ KL-Shampoo-H. We never present Muon, KL-SOAP, and Hyperball as three independent base methods.
+\end{remark}
+
+\begin{remark}[Exact spectral descent vs.\ practical Muon]\label{rem:muon-vs-spectral}
+For theory, \emph{exact spectral descent} computes $\polar(G) = UV^\top$ from the exact SVD $G = U\diag(s)V^\top$. Practical Muon includes momentum, Nesterov, a finite Newton--Schulz iteration (five iterations, in BF16 in the authors' implementation \cite{muonimpl}), shape scaling, and implementation-level numerical precision. Results about the exact polar map are therefore \emph{not} exact theorems about practical Muon; we keep the two objects separate throughout.
+\end{remark}
+
+\begin{remark}[SOAP-family distinctions]\label{rem:soap-variants}
+We treat as distinct objects: vanilla SOAP \cite{vyas2024soap}, KL-SOAP and KL-Shampoo \cite{lin2025understanding}, \emph{fixed} KL-type preconditioners (idealized versions with the preconditioner frozen, used for exact analysis), and the authors' stateful implementations \cite{klmethodsimpl}, whose preconditioner state is updated from history. A full comparison of vanilla SOAP and AdamH has not been carried out yet.
+\end{remark}
+
+\subsection{Scale invariance and the retraction identity}\label{sec:geo-scale-inv}
+
+Consider the per-sample loss, with $z = w/\norm{w}$,
+\[
+\ell(w;\xi) = \tfrac{1}{2}\norm{Tz - y}^2 + \xi^\top z ,
+\]
+which depends on $w$ only through its direction $z$.
+
+\begin{lemma}[Gradient orthogonality]\label{lem:grad-orthogonal}
+For the loss above, every per-sample gradient $\nabla_w \ell(w;\xi)$ is orthogonal to $w$.
+\end{lemma}
+\status{exact identity}
+
+\begin{proposition}[Scale-invariance identity]\label{prop:scale-invariance}
+For any nonzero candidate point $Y$ and any $R > 0$,
+\[
+\ell\bigl(RY/\norm{Y};\xi\bigr) = \ell(Y;\xi) .
+\]
+\end{proposition}
+\status{exact identity}
+
+\begin{corollary}[Retraction is one-step trivial]\label{cor:retraction}
+Under the loss above, retracting to the sphere \emph{after} forming the same candidate point changes neither the one-step loss improvement nor the local $\Bninety$ of Definition~\ref{def:local-b90}.
+\end{corollary}
+\status{exact identity; numerically confirmed in v2 (maximum discrepancy $\approx 3.55\times 10^{-15}$)}
+
+\begin{remark}[Long horizons can still differ]\label{rem:long-horizon}
+Corollary~\ref{cor:retraction} is a one-step statement. Over long horizons, trajectories can still differ through the weight norm, the effective learning rate, and the optimizer state.
+\end{remark}
+
+\subsection{Ablation controls}\label{sec:geo-controls}
+
+Table~\ref{tab:hyperball-controls} lists the control conditions that separate the effect of update normalization from the effect of the sphere retraction.
+
+\begin{table}[t]
+\centering
+\caption{Control conditions isolating the two ingredients of the Hyperball wrapper.}
+\label{tab:hyperball-controls}
+\begin{tabular}{lcc}
+\toprule
+Condition & Update normalization & Weights retracted to sphere \\
+\midrule
+Base & No & No \\
+Normalize-only & Yes & No \\
+Sphere-only & No & Yes \\
+Hyperball & Yes & Yes \\
+Relative-only & Yes, update length $\propto \norm{w}$ & No \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{proposition}[Hyperball--Relative-only trajectory coincidence]\label{prop:trajectory-coincidence}
+Assume the loss is fully scale-invariant, i.e.\ $\ell(cw;\xi) = \ell(w;\xi)$ for all $c > 0$ and all samples $\xi$; the update is stateless; and the update direction is invariant to positive rescaling of the gradient, i.e.\ $F(\lambda \hat g)/\norm{F(\lambda \hat g)} = F(\hat g)/\norm{F(\hat g)}$ for all $\lambda > 0$. Let both methods use the \emph{same} step-size schedule $(\eta_t)_{t \ge 0}$: Hyperball updates by Definition~\ref{def:hyperball} with step size $\eta_t$ at step $t$, and Relative-only applies the displacement
+\[
+\delta_t \;=\; -\,\eta_t\, \norm{w_t}\, \hat u_t,
+\qquad
+\hat u_t \;=\; \frac{F(\hat g_t)}{\norm{F(\hat g_t)}},
+\]
+i.e.\ the update length is proportional to the current weight norm with proportionality constant $1$. Then, under common noise and a common initial direction, the direction trajectories $w_t/\norm{w_t}$ of Hyperball and of Relative-only coincide at every step.
+\end{proposition}
+\status{theorem with stated assumptions; Monte-Carlo verified in v2, 200 steps}
+
+\begin{remark}[State alignment]\label{rem:state-alignment}
+With momentum or adaptive preconditioning, trajectory coincidence additionally requires alignment of the optimizer states; Proposition~\ref{prop:trajectory-coincidence} as stated covers the stateless case only.
+\end{remark}
+
+\begin{remark}[Controls and positioning, not contributions]\label{rem:geometry-controls-positioning}
+The material of Sections~\ref{sec:geo-scale-inv}--\ref{sec:geo-tangent} --- the scale-invariance identity (Proposition~\ref{prop:scale-invariance}), the one-step triviality of the retraction (Corollary~\ref{cor:retraction}), the trajectory coincidence (Proposition~\ref{prop:trajectory-coincidence}), and the tangent Jacobian (Proposition~\ref{prop:tangent-jacobian}) --- is presented as \emph{controls and positioning}, not as a contribution. Trajectory- and effective-learning-rate equivalence between a base optimizer and its Hyperball-wrapped version is the subject of the concurrent work HyperTransfer \cite{yuan2026hypertransfer} (v1, 2026-09-07) and of angle-based analyses \cite{xiao2026hyperball}; the effective-learning-rate literature on scale-invariant weights is classical \cite{vanlaarhoven2017l2,li2020exponential,wan2021spherical,kodryan2022training}; and our Relative-only control resembles the layer-wise trust ratio of LARS \cite{you2017large}. What this paper claims is only the \emph{use} of these controls to isolate the effect of update noise on the critical batch size, together with the rejection rules that keep the comparisons honest.
+\end{remark}
+\status{positioning remark}
+
+\subsection{Tangent-space local sensitivity}\label{sec:geo-tangent}
+
+Let $\norm{w} = R$, let $P = I - ww^\top/R^2$ be the projector onto the tangent space of the sphere at $w$, and let $v = F(g)/\norm{F(g)}$ be the normalized update. For a small step, the effective tangent direction is $h = Pv$.
+
+\begin{proposition}[Tangent Jacobian]\label{prop:tangent-jacobian}
+As a function of the gradient, the local Jacobian of $h$ at $g$ is
+\[
+J_h = \frac{P\,(I - vv^\top)\,J_F}{\norm{F(g)}},
+\qquad
+J_F = DF(g).
+\]
+\end{proposition}
+\status{exact identity (first-order local linearization)}
+
+\begin{remark}[Do not truncate the model]\label{rem:tangent-caveats}
+The linearization of Proposition~\ref{prop:tangent-jacobian} must not drop the finite-step mean bias, the retraction curvature, or the optimizer history; any of these can dominate at finite batch size.
+\end{remark}
+
+\noindent\textbf{Four distinct noise notions.} We keep the following quantities separate throughout:
+\begin{itemize}[nosep]
+\item ambient Euclidean displacement GNS (Definitions~\ref{def:nupdate-lin}--\ref{def:nupdate-b} applied to the raw displacement);
+\item tangent-direction GNS (the same definitions applied to $h = Pv$, linearized by Proposition~\ref{prop:tangent-jacobian});
+\item angular-change noise (noise of the update direction seen as a point on the sphere);
+\item function-change / loss-improvement noise (noise of the induced change of the loss).
+\end{itemize}
+
+\begin{remark}[Novelty caution]\label{rem:novelty-caution}
+This geometric organizing alone is dangerous as the core novelty of the paper: overlap with HyperTransfer \cite{yuan2026hypertransfer} and with \cite{xiao2026hyperball} must be checked before any such claim is made.
+\end{remark}
+
+\subsection{Spectral diagnostics: the polar derivative and its limits}\label{sec:geo-spectral}
+
+\begin{theorem}[Polar derivative \cite{frechetpolar2016}]\label{thm:polar-derivative}
+Let $G = U\diag(s)V^\top$ be square and nonsingular, and let $E$ be a perturbation with $K = U^\top E V$. Then the Fr\'echet derivative of the polar factor at $G$ in the direction $E$ is
+\[
+D\polar_G[E] = U\Omega V^\top,
+\qquad
+\Omega_{ij} = \frac{K_{ij} - K_{ji}}{s_i + s_j}.
+\]
+\end{theorem}
+\status{theorem with stated assumptions (square, nonsingular); classical result \cite{frechetpolar2016}, not claimed as novel}
+
+\begin{remark}[Two failure modes of the local formula]\label{rem:polar-rectangular}
+(i) The square-matrix formula of Theorem~\ref{thm:polar-derivative} must not be transplanted to rectangular matrices while ignoring the additional terms that appear there; the classical reference for the derivative of the pseudoinverse, from which the rectangular polar formulas follow, is Golub and Pereyra \cite{golub1973differentiation}. (ii) Near small singular values the denominators $s_i + s_j$ are small, and finite noise can leave the regime in which the local derivative is a valid description at all.
+\end{remark}
+
+\begin{example}[Equal $\Nnuc$, different update sensitivity]\label{ex:counterexample}
+Let $G = sI_2$ and let the per-sample noise be $Z = \xi M$ with $\xi = \pm a$ with equal probability, $0 < a < s$, for two choices of $M$: the symmetric $M = I_2$ and the skew-symmetric $M = J = \bigl[\begin{smallmatrix}0 & 1\\ -1 & 0\end{smallmatrix}\bigr]$. Both choices have $C_{\mathrm{row}} = \E[ZZ^\top] = a^2 I_2$ and hence the same nuclear GNS $\Nnuc = a^2/s^2$ (Definition~\ref{def:noneuclid}). Nevertheless:
+\begin{itemize}[nosep]
+\item \emph{Symmetric noise.} $\polar(G + \bar Z) = I_2$ at \emph{every} batch size $B$: the update is completely insensitive to the noise.
+\item \emph{Skew-symmetric noise.} Writing $\bar\xi$ for the batch mean of $\xi$, the ratio of the actual change of the update direction to the change predicted by the noiseless local derivative --- equivalently, the cosine alignment between the noisy and noiseless update directions --- is
+\[
+\rho(\bar\xi) = \frac{s}{\sqrt{s^2 + \bar\xi^2}} .
+\]
+Its expectation is exactly computable from the binomial distribution of $\bar\xi$, and satisfies
+\[
+\E[\rho] = 1 - \frac{a^2}{2s^2 B} + O(B^{-2})
+\qquad (B \to \infty).
+\]
+\end{itemize}
+Full computations are given in Appendix~\ref{app:proofs-geometry}.
+\end{example}
+\status{exact identities and exact binomial expectation; the $1 - a^2/(2s^2B) + O(B^{-2})$ form is an asymptotic approximation}
+
+\begin{remark}[Interpretation]\label{rem:counterexample-interpretation}
+Example~\ref{ex:counterexample} shows that the single scalar $\Nnuc$ is not a sufficient statistic for the actual update sensitivity. It does \emph{not} refute the descent lower bounds of \cite{naganuma2026adaptive}, from which $\Nnuc$ is derived; and since under a Gaussian assumption the pair $(g,\Sigma)$ determines the full batch-mean distribution, it also does \emph{not} say that the full covariance is useless.
+\end{remark}
+
+\paragraph{Sign-stratified variance.}
+For square matrices, stratify by the determinant sign $Z_{\mathrm{sign}} = \signop(\det(\hat G_B))$ and decompose
+\[
+\Cov(U) = \E\bigl[\Cov(U \mid Z_{\mathrm{sign}})\bigr] + \Cov\bigl(\E[U \mid Z_{\mathrm{sign}}]\bigr),
+\]
+the law of total covariance applied to the polar factor $U$ of $\hat G_B$. In our experiments, the hump of the finite-batch variance beyond the local-Jacobian prediction corresponded to the region where the between-sign component $\Cov(\E[U \mid Z_{\mathrm{sign}}])$ is large.
+\status{the decomposition is the law of total covariance (exact identity); the hump correspondence is an exploratory observation}
+
+\begin{remark}[What is not claimed]\label{rem:sign-caveats}
+The determinant sign is not used for rectangular matrices. Neither the law of total covariance nor the polar derivative is claimed as novel. Concurrent work \cite{beneventano2026spectral} uses the same polar-Jacobian machinery to derive a variance-only critical batch size for polar-map SGD with post-orthogonalization heavy-ball momentum; Section~\ref{sec:related} positions that object as our variance-only baseline and states the differences (mean bias, pre-orthogonalization history, abstention). Turning these diagnostics into a contribution would require: a delineated validity range, finite-$B$ corrections, estimation cost, prediction accuracy on unobserved problems, and a connection to actual loss improvement and CBS.
+\end{remark}

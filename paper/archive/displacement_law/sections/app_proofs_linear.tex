@@ -1,0 +1,714 @@
+\section{Proofs for Section~\ref{sec:theory-linear}}\label{app:proofs-linear}
+
+\providecommand{\fnorm}[1]{\lVert #1 \rVert_{\mathrm{F}}}
+
+\begin{proof}[Proof of Theorem~\ref{thm:exact-decomp}]
+On the quadratic local model of Definition~\ref{def:quad-model}, the improvement is exactly
+\[
+\Delta L = L(w) - L(w + \delta) = -\, g^\top \delta - \tfrac12\, \delta^\top H \delta .
+\]
+Both terms are integrable because $\delta$ has finite second moments. Taking expectations,
+\[
+\E[\Delta L] = -\, g^\top \mu - \tfrac12\, \E\bigl[\delta^\top H \delta\bigr] .
+\]
+For the second term, cycle the trace and use $\E[\delta \delta^\top] = \Cov(\delta) + \E[\delta]\,\E[\delta]^\top = C + \mu \mu^\top$:
+\[
+\E\bigl[\delta^\top H \delta\bigr]
+= \E\bigl[\tr\bigl(H\, \delta \delta^\top\bigr)\bigr]
+= \tr\bigl(H\, \E[\delta \delta^\top]\bigr)
+= \tr(HC) + \mu^\top H \mu .
+\]
+No property of the distribution of $\delta$ beyond finite second moments was used, so the identity holds for any, possibly nonlinear or Hyperball-wrapped, displacement.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:fixed-precond-cbs}]
+We first check the signs of $q$ and $v$. Since $a = g^\top A g > 0$, we have $Ag \neq 0$, and positive definiteness of $H$ gives $q = (Ag)^\top H (Ag) > 0$. Moreover $A^\top H A$ is positive semidefinite, so
+\[
+v = \tr(A^\top H A\, \Sigma)
+= \tr\Bigl((A^\top H A)^{1/2}\, \Sigma\, (A^\top H A)^{1/2}\Bigr) \ge 0,
+\]
+as the trace of a positive semidefinite matrix.
+
+Since $A$ is deterministic and independent of the current batch noise, the displacement $\delta = -\eta\, A \hat{g}_B = -\eta\, A g - \eta\, A \epsilon_B$ has
+\[
+\mu = \E[\delta] = -\eta\, A g,
+\qquad
+C = \Cov(\delta) = \eta^2 A\, \Cov(\epsilon_B)\, A^\top = \frac{\eta^2}{B}\, A\, \Sigma\, A^\top,
+\]
+by Assumption~\ref{asm:iid}. Substituting into Theorem~\ref{thm:exact-decomp},
+\[
+\E[\Delta L(B,\eta)]
+= \eta\, g^\top A g \;-\; \tfrac12\, \eta^2\, g^\top A^\top H A\, g \;-\; \frac{\eta^2}{2B}\, \tr\bigl(H A\, \Sigma\, A^\top\bigr)
+= \eta\, a - \tfrac12\, \eta^2 \Bigl(q + \frac{v}{B}\Bigr),
+\]
+where $\tr(H A \Sigma A^\top) = \tr(A^\top H A\, \Sigma) = v$ by cyclicity of the trace. For each $B \ge 1$ we have $q + v/B > 0$, so $\eta \mapsto \E[\Delta L(B,\eta)]$ is strictly concave on $\eta \ge 0$, with unique maximizer and maximal value
+\[
+\eta^\star(B) = \frac{a}{q + v/B} > 0,
+\qquad
+\Dstar(B) = \frac{a^2}{2\,\bigl(q + v/B\bigr)} .
+\]
+In particular $\Dstar(\infty) = a^2/(2q)$, and with $\Nloss = v/q$,
+\[
+\frac{\Dstar(B)}{\Dstar(\infty)} = \frac{q}{q + v/B} = \frac{1}{1 + \Nloss / B} .
+\]
+The right-hand side is continuous and strictly increasing in the real variable $B$, equals $9/10$ iff $B = 9\,\Nloss$, and exceeds $9/10$ iff $B > 9\,\Nloss$. Hence the local $\Bninety$ of Definition~\ref{def:local-b90} is exactly $\Bninety = 9\,\Nloss$.
+\end{proof}
+
+\begin{proof}[Proof of Corollary~\ref{cor:state-conditioned}]
+Conditional on $S$, the preconditioner $A(S)$ is deterministic and independent of the current batch noise $\epsilon_B$, so the expected-improvement identity of Theorem~\ref{thm:fixed-precond-cbs} applies state by state:
+\[
+\E\bigl[\Delta L(B,\eta) \,\big|\, S\bigr] \;=\; \eta\, a_S \;-\; \tfrac12\, \eta^2\, \Bigl(q_S + \frac{v_S}{B}\Bigr)
+\qquad\text{almost surely.}
+\]
+Since $a_S > 0$, $q_S > 0$, and $v_S \ge 0$ almost surely, the positive part $\eta\, a_S$ and the negative part $-\tfrac12\,\eta^2\,(q_S + v_S/B)$ of the right-hand side are separately integrable with respect to the law of $S$ by the assumed finiteness of $\E_S[a_S]$, $\E_S[q_S]$, and $\E_S[v_S]$. Taking $\E_S$ of both sides (iterated expectations) gives the claim.
+\end{proof}
+
+\begin{proof}[Proof of Proposition~\ref{prop:nupdate-vs-nloss}]
+For $u_B = A \hat{g}_B$ with deterministic $A$, we have exactly $\E[u_B] = Ag$ and $\Cov(u_B) = A\, \Sigma\, A^\top / B$, so
+\[
+\Nupdate(B)
+= \frac{B \cdot \tr\bigl(\Cov(u_B)\bigr)}{\norm{\E[u_B]}^2}
+= \frac{\tr(A\, \Sigma\, A^\top)}{\norm{A g}^2},
+\]
+which is independent of $B$ and equals the linearized coefficient $\Nupdate^{\mathrm{lin}}$ of Definition~\ref{def:nupdate-lin}, since $DF(g) = A$ and $F(g) = Ag$. By cyclicity of the trace, $\tr(A \Sigma A^\top) = \tr(A^\top A\, \Sigma)$ and $\norm{Ag}^2 = g^\top A^\top A g$, so $\Nupdate$ is the same functional as $\Nloss$ with $H$ replaced by the identity; the two coincide whenever $H = c\,I$ with $c > 0$. That they differ in general is shown by the example $H = \diag(2,1)$, $A = I$, $\Sigma = I$, $g = e_1$: then
+\[
+\Nloss = \frac{\tr(H)}{e_1^\top H e_1} = \frac{3}{2},
+\qquad
+\Nupdate = \frac{\tr(I)}{\norm{e_1}^2} = 2 . \qedhere
+\]
+\end{proof}
+
+\begin{proof}[Proof of Lemma~\ref{lem:update-moments}]
+Write the third-order Taylor expansion of $F$ at $g$: with $M_3 := \sup_x \norm{D^3F(x)} < \infty$,
+\[
+F(g + \epsilon) = u_0 + J \epsilon + \tfrac12\, D^2F(g) : (\epsilon \otimes \epsilon) + R(\epsilon),
+\qquad
+\norm{R(\epsilon)} \le \frac{M_3}{6}\, \norm{\epsilon}^3,
+\]
+and, from the second-order expansion with $M_2 := \sup_x \norm{D^2F(x)}_{\mathrm{F}} < \infty$, also $\norm{R(\epsilon)} \le M_2\, \norm{\epsilon}^2$; here $\norm{D^2F(x)}_{\mathrm{F}}^2 := \sum_{i,j,k} \bigl(\partial^2_{jk} F_i(x)\bigr)^2$ is the Frobenius (contraction) norm of the Hessian tensor, which is the norm compatible with the contraction bounds below (an operator-norm choice for $M_2$ would incur an additional factor of $\sqrt{d}$ per contraction; the rates are unchanged).
+
+\emph{Mean.} Taking expectations and using $\E[\epsilon_B] = 0$ and $\E[\epsilon_B \epsilon_B^\top] = \Cov(\epsilon_B) = \Sigma / B$ (Assumption~\ref{asm:iid}),
+\[
+\E[u_B]
+= u_0 + \tfrac12\, D^2F(g) : \E\bigl[\epsilon_B \epsilon_B^\top\bigr] + \E\bigl[R(\epsilon_B)\bigr]
+= u_0 + \frac{b}{B} + \E\bigl[R(\epsilon_B)\bigr],
+\]
+where $\norm{\E[R(\epsilon_B)]} \le \tfrac{M_3}{6}\, \E\norm{\epsilon_B}^3 = O(B^{-3/2}) = o(B^{-1})$ by Assumption~\ref{asm:nonlinear-state-fixed}.
+
+\emph{Covariance.} Decompose the centered update as
+\[
+u_B - \E[u_B] = T_1 + T_2 + T_3,
+\]
+with the zero-mean terms
+\[
+T_1 := J \epsilon_B,
+\qquad
+T_2 := \tfrac12\, D^2F(g) : \Bigl(\epsilon_B \epsilon_B^\top - \Sigma/B\Bigr),
+\qquad
+T_3 := R(\epsilon_B) - \E\bigl[R(\epsilon_B)\bigr] .
+\]
+Then $\Cov(u_B) = \sum_{i,j} \E\bigl[T_i T_j^\top\bigr]$. The leading term is
+\[
+\E\bigl[T_1 T_1^\top\bigr] = J\, \E\bigl[\epsilon_B \epsilon_B^\top\bigr]\, J^\top = \frac{J\, \Sigma\, J^\top}{B} = \frac{V}{B} .
+\]
+For the remaining terms, Assumption~\ref{asm:nonlinear-state-fixed} gives
+\[
+\E\norm{T_1}^2 = \frac{\tr(V)}{B} = O(B^{-1}),
+\]
+and, by componentwise Cauchy--Schwarz for the Frobenius contraction, $\bigl|T_{2,i}\bigr| = \tfrac12\,\bigl|\bigl\langle D^2F_i(g),\, \epsilon_B \epsilon_B^\top - \Sigma/B \bigr\rangle_{\mathrm{F}}\bigr| \le \tfrac12\,\norm{D^2F_i(g)}_{\mathrm{F}}\,\bigl\|\epsilon_B \epsilon_B^\top - \Sigma/B\bigr\|_F$, summed over $i$,
+\[
+\E\norm{T_2}^2
+\le \frac{M_2^2}{4}\, \E\Bigl\|\epsilon_B \epsilon_B^\top - \Sigma/B\Bigr\|_F^2
+= \frac{M_2^2}{4}\, \Bigl(\E\norm{\epsilon_B}^4 - \bigl\|\Sigma/B\bigr\|_F^2\Bigr)
+\le \frac{M_2^2}{4}\, \E\norm{\epsilon_B}^4
+= O(B^{-2}),
+\]
+using $\|\epsilon \epsilon^\top\|_F^2 = \norm{\epsilon}^4$, and
+\[
+\E\norm{T_3}^2 \le \E\norm{R(\epsilon_B)}^2 \le M_2^2\, \E\norm{\epsilon_B}^4 = O(B^{-2}) .
+\]
+Hence every cross term with $i \neq j$ satisfies
+\[
+\bigl\|\E\bigl[T_i T_j^\top\bigr]\bigr\| \le \bigl(\E\norm{T_i}^2\bigr)^{1/2} \bigl(\E\norm{T_j}^2\bigr)^{1/2} = O(B^{-3/2}),
+\]
+by Cauchy--Schwarz, and $\E[T_2 T_2^\top]$ and $\E[T_3 T_3^\top]$ are $O(B^{-2})$. Collecting all terms,
+\[
+\Cov(u_B) = \frac{V}{B} + O(B^{-3/2}) = \frac{V}{B} + o(B^{-1}) . \qedhere
+\]
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:nonlinear-cbs}]
+Assumption~\ref{asm:iid} is used essentially: it gives $\E[\epsilon_B] = 0$ and $\Cov(\epsilon_B) = \Sigma/B$ \emph{exactly}, which is what identifies the $1/B$ coefficients of Lemma~\ref{lem:update-moments}; together with Assumption~\ref{asm:nonlinear-state-fixed}, its hypotheses are met. With $\delta = -\eta\, u_B$ on the quadratic local model of Definition~\ref{def:quad-model},
+\[
+\E[\Delta L(B,\eta)] = \eta\, g^\top \E[u_B] - \tfrac12\, \eta^2\, \E\bigl[u_B^\top H u_B\bigr] .
+\]
+Define the $\eta$-independent coefficients
+\[
+a_B := g^\top \E[u_B],
+\qquad
+q_B := \E\bigl[u_B^\top H u_B\bigr] = \tr\bigl(H\, \Cov(u_B)\bigr) + \E[u_B]^\top H\, \E[u_B] .
+\]
+By Lemma~\ref{lem:update-moments}, with $\alpha := g^\top b$ and $\beta := \tr(HV) + 2\, u_0^\top H b$,
+\[
+a_B = a + \frac{\alpha}{B} + o(B^{-1}),
+\qquad
+q_B = q + \frac{\beta}{B} + o(B^{-1}) .
+\]
+Since $\E[\Delta L(B,\eta)] = \eta\, a_B - \tfrac12\, \eta^2\, q_B$ is exactly quadratic in $\eta$, and $q_B \to q > 0$ implies $q_B > 0$ for all sufficiently large $B$, the unique maximizer and the maximal expected improvement are exactly
+\[
+\eta^\star(B) = \frac{a_B}{q_B},
+\qquad
+\Dstar(B) = \frac{a_B^2}{2\, q_B} .
+\]
+Expanding both,
+\[
+\eta^\star(B) = \eta_0 + \frac{\eta_1}{B} + o(B^{-1}),
+\qquad
+\eta_1 := \frac{\alpha - \eta_0\, \beta}{q},
+\]
+and, using $\Dinf = a^2/(2q)$,
+\[
+\Dstar(B)
+= \frac{a^2 + 2a\alpha/B + o(B^{-1})}{2q\,\bigl(1 + \beta/(qB) + o(B^{-1})\bigr)}
+= \Dinf \Bigl(1 + \frac{2\alpha/a - \beta/q}{B}\Bigr) + o(B^{-1}) .
+\]
+Therefore $\Dstar(B)/\Dinf = 1 - \cfull/B + o(B^{-1})$ with $\cfull = \beta/q - 2\alpha/a$. It remains to identify the two summands. Using $\eta_0 = a/q$ and $2\,\Dinf = a^2/q$,
+\[
+\cvar = \frac{\eta_0^2\, \tr(HV)}{2\,\Dinf} = \frac{\tr(HV)}{q},
+\qquad
+\cbias = \frac{\eta_0^2\, u_0^\top H b - \eta_0\, g^\top b}{\Dinf} = \frac{2\, u_0^\top H b}{q} - \frac{2\, g^\top b}{a},
+\]
+so $\cvar + \cbias = \bigl(\tr(HV) + 2\,u_0^\top H b\bigr)/q - 2\alpha/a = \beta/q - 2\alpha/a = \cfull$.
+
+Finally, the envelope interpretation of Remark~\ref{rem:envelope}: writing
+\[
+D_0(\eta) := \eta\, a - \tfrac12\, \eta^2 q,
+\qquad
+D_1(\eta) := \eta\, \alpha - \tfrac12\, \eta^2 \beta,
+\]
+we have $\E[\Delta L(B,\eta)] = D_0(\eta) + D_1(\eta)/B + o(B^{-1})$ with an $\eta$-independent remainder, and the expansion above is equivalently
+\[
+\Dstar(B) = D_0(\eta_0) + \frac{D_1(\eta_0)}{B} + o(B^{-1}),
+\]
+because $D_1(\eta_0) = \eta_0\, \alpha - \tfrac12 \eta_0^2\, \beta = -\Dinf\, \cfull$. Thus the $1/B$ coefficient is $D_1$ evaluated at the \emph{noiseless} optimizer $\eta_0$: the $O(B^{-1})$ shift $\eta_1/B$ of the maximizer changes the value only at order $B^{-2}$, since stationarity $D_0'(\eta_0) = 0$ gives
+\[
+D_0\Bigl(\eta_0 + \frac{\eta_1}{B}\Bigr) = D_0(\eta_0) + \tfrac12\, D_0''(\eta_0)\, \frac{\eta_1^2}{B^2} + o(B^{-2}) .
+\]
+This is the envelope theorem for the perturbed maximization, and it proves Remark~\ref{rem:envelope}.
+\end{proof}
+
+\begin{lemma}[Localization: the expansion survives a singular complement]\label{lem:localization}
+Let $g \in \R^d$ and let $F : \R^d \to \R^p$ be a measurable update map. Assume:
+\begin{enumerate}[label=(\alph*)]
+\item \emph{Local smoothness.} There exist a radius $\rho > 0$ and constants $M_2, M_3 < \infty$ such that $F$ is three times continuously differentiable on the closed ball $\overline{\mathcal{B}}_\rho(g) := \{x : \norm{x - g} \le \rho\}$, with $\norm{D^2F(x)}_{\mathrm{F}} \le M_2$ and $\norm{D^3F(x)} \le M_3$ for all $x \in \overline{\mathcal{B}}_\rho(g)$ (same norm conventions as in the proof of Lemma~\ref{lem:update-moments});
+\item \emph{Global boundedness.} $\sup_x \norm{F(x)} \le C_F < \infty$;
+\item \emph{Sub-Gaussian batch noise.} $\E[\epsilon_B] = 0$, $\Cov(\epsilon_B) = \Sigma/B$, and $\epsilon_B$ is sub-Gaussian with proxy $\varsigma^2/B$: for every unit vector $v$ and every $\lambda \in \R$, $\E\bigl[e^{\lambda\, v^\top \epsilon_B}\bigr] \le e^{\lambda^2 \varsigma^2 / (2B)}$.
+\end{enumerate}
+Then the exit event $E_B := \{\hat{g}_B \notin \overline{\mathcal{B}}_\rho(g)\} = \{\norm{\epsilon_B} > \rho\}$ is exponentially unlikely in $B$,
+\[
+\Pr(E_B) \;\le\; 2d\, \exp\Bigl(-\frac{B\,\rho^2}{2d\,\varsigma^2}\Bigr),
+\]
+and the conclusions of Lemma~\ref{lem:update-moments} still hold at $g$:
+\[
+\E[u_B] = u_0 + \frac{b}{B} + o(B^{-1}),
+\qquad
+\Cov(u_B) = \frac{V}{B} + o(B^{-1}),
+\]
+with $u_0 = F(g)$, $V = J\,\Sigma\,J^\top$, and $b = \tfrac12\, D^2F(g) : \Sigma$ formed from the \emph{local} derivatives at $g$.
+\end{lemma}
+\status{theorem with stated assumptions}
+
+\begin{proof}[Proof sketch of Lemma~\ref{lem:localization}]
+\emph{Exit probability.} If $\norm{\epsilon_B} > \rho$ then $|\epsilon_{B,i}| > \rho/\sqrt{d}$ for some coordinate $i$. Each coordinate $\epsilon_{B,i} = e_i^\top \epsilon_B$ is sub-Gaussian with proxy $\varsigma^2/B$, so $\Pr\bigl(|\epsilon_{B,i}| > t\bigr) \le 2\, e^{-B t^2/(2\varsigma^2)}$, and a union bound over the $d$ coordinates gives the displayed bound. (For sample means of sub-Gaussian per-sample noise the proxy $\varsigma^2/B$ is standard; our synthetic Gaussian batch means satisfy it with $\varsigma^2 = \lambda_{\max}(\Sigma)$.)
+
+\emph{Truncation corrections are exponentially small.} Write $\mathbf{1}_B$ for the indicator of $E_B$. The sub-Gaussian proxy implies $\E\norm{\epsilon_B}^{2k} = O(B^{-k})$ for every fixed order $k$ (sum coordinate-wise moment bounds). Hence, for every fixed $k$, Cauchy--Schwarz gives
+\[
+\Bigl\|\E\bigl[\epsilon_B^{\otimes k}\, \mathbf{1}_B\bigr]\Bigr\| \;\le\; \bigl(\E\norm{\epsilon_B}^{2k}\bigr)^{1/2}\, \Pr(E_B)^{1/2} \;=\; O\bigl(B^{-k/2}\, e^{-cB}\bigr),
+\qquad c := \frac{\rho^2}{4d\,\varsigma^2} > 0,
+\]
+so every such truncated moment is $o(B^{-1})$. In particular the moments used in Lemma~\ref{lem:update-moments} are unchanged to order $o(B^{-1})$: $\E\bigl[\epsilon_B\,(1 - \mathbf{1}_B)\bigr] = -\E[\epsilon_B\,\mathbf{1}_B] = o(B^{-1})$ and $\E\bigl[\epsilon_B \epsilon_B^\top (1 - \mathbf{1}_B)\bigr] = \Sigma/B + o(B^{-1})$.
+
+\emph{Mean.} Split $\E[u_B] = \E\bigl[F(g + \epsilon_B)\,(1 - \mathbf{1}_B)\bigr] + \E\bigl[F(g + \epsilon_B)\,\mathbf{1}_B\bigr]$. On the complement of $E_B$ the third-order Taylor expansion with the local constants $M_2, M_3$ applies verbatim, and evaluating it against the truncated moments above contributes $u_0\,\Pr(E_B^c) + b/B + o(B^{-1})$; the correction $u_0\,\Pr(E_B^c) = u_0 + o(B^{-1})$ uses $\norm{u_0} \le C_F$. On $E_B$ itself, global boundedness gives $\bigl\|\E\bigl[F(g+\epsilon_B)\,\mathbf{1}_B\bigr]\bigr\| \le C_F\, \Pr(E_B) = o(B^{-1})$. Combining, $\E[u_B] = u_0 + b/B + o(B^{-1})$.
+
+\emph{Covariance.} Use $\Cov(u_B) = \E[u_B u_B^\top] - \E[u_B]\,\E[u_B]^\top$. On $E_B$, $\norm{u_B u_B^\top} \le C_F^2$, so the exit event contributes $O(\Pr(E_B)) = o(B^{-1})$; and $\E[u_B]\,\E[u_B]^\top = u_0 u_0^\top + O(B^{-1})$ by the mean expansion. On the complement of $E_B$, the decomposition $u_B - \E[u_B] = T_1 + T_2 + T_3$ of Lemma~\ref{lem:update-moments} is algebraic and remains valid with the local constants $M_2, M_3$; its second-moment computations are unchanged to order $o(B^{-1})$ because every truncation correction is exponentially small by the Cauchy--Schwarz bound above. Collecting terms gives $\Cov(u_B) = V/B + o(B^{-1})$.
+
+\emph{Application to the polar map.} For $F = \polar$ at a full-rank matrix $G$ with smallest singular value $s_{\min} > 0$, take $\rho = s_{\min}/2$: every $X \in \overline{\mathcal{B}}_\rho(G)$ is full rank, and $\polar$ is real-analytic on the full-rank set, so its derivatives up to order three are bounded on this compact ball. Global boundedness holds with $C_F^2 = \min(m,n)$, since the polar factor has orthonormal columns. Hence the expansion holds at every nonsingular $G$.
+
+\emph{Non-uniformity caveat.} The constants $\rho, M_2, M_3$ --- and hence the $o(B^{-1})$ remainder --- depend on $g$ and degrade as $g$ approaches the singular set of $F$ (for $\polar$, as $s_{\min} \to 0$). The statement is pointwise in $g$, not uniform over neighborhoods of the singular set; this is exactly why the expansion cannot describe the near-singular finite-batch variance hump (Remark~\ref{rem:expansion-regime}).
+\end{proof}
+
+\subsection{Master identity: Theorem~\ref{thm:master-identity}}\label{app:proof-master-identity}
+
+\begin{proof}[Proof of Theorem~\ref{thm:master-identity}]
+On the quadratic local model of Definition~\ref{def:quad-model}, the displacement $\delta_B = -\eta\, u_B$ has mean $\mu = -\eta\, \E[u_B]$ and covariance $C = \eta^2\, \Cov(u_B)$, both finite by assumption. Theorem~\ref{thm:exact-decomp} (which needs only finite second moments of $\delta$, and is applied here with expectations over the joint law of the state $S$ and the current batch noise) gives, exactly,
+\[
+\E[\Delta L(B,\eta)]
+= \eta\, g^\top \E[u_B] \;-\; \frac{\eta^2}{2}\,\Bigl(\tr\bigl(H\,\Cov(u_B)\bigr) + \E[u_B]^\top H\, \E[u_B]\Bigr)
+= \eta\, a_B - \tfrac12\, \eta^2 q_B .
+\]
+Since $H$ is positive semidefinite, $q_B = \E[u_B^\top H u_B] \ge 0$. The degenerate case $q_B = 0$ means $H^{1/2} u_B = 0$ almost surely: the objective is then the linear function $\eta\, a_B$, which is unbounded on $\eta \ge 0$ when $a_B > 0$; the theorem assumes $q_B > 0$, excluding this branch. Under $a_B > 0$ and $q_B > 0$, the objective $\eta \mapsto \eta\, a_B - \tfrac12 \eta^2 q_B$ is strictly concave, its unconstrained maximizer $\eta^\star(B) = a_B / q_B$ is positive, hence feasible, with maximal value $\Dstar(B) = a_B^2 / (2 q_B)$. The noiseless limit ($B \to \infty$, state at its noiseless value $S_0$) is deterministic: $u_B \to u_0^0$, so $a_B \to a_0$, $q_B \to q_0$, and $\Dinf = a_0^2/(2 q_0)$. Dividing,
+\[
+\frac{\Dstar(B)}{\Dinf}
+= \frac{a_B^2 / q_B}{a_0^2 / q_0}
+= \frac{\bigl(a_B/a_0\bigr)^2}{q_B/q_0}
+= \frac{\rho(B)^2}{\chi(B)} .
+\]
+If $a_B \le 0$, the objective is nonincreasing on $\eta \ge 0$, so the constrained maximum is $\Dstar(B) = 0$ at $\eta = 0$. No property of $F_S$ or of the law of $S$ beyond finite second moments was used, and no approximation was made: the identity holds at every $B$.
+\end{proof}
+
+\subsection{Embedding theorem: Theorem~\ref{thm:embedding}}\label{app:proof-embedding}
+
+\begin{proof}[Proof of Theorem~\ref{thm:embedding}(a): the sign branch via Cantelli]
+Fix a coordinate $i$. If $g_i = 0$, both $g_i\, \signop(\hat g_{B,i})$ and $|g_i|$ vanish and the coordinate contributes nothing to either side, so assume $g_i \neq 0$; without loss $g_i > 0$. With the convention $\signop(0) = 0$, the sign-error probability is
+\[
+P_i := \Pr\bigl(\signop(\hat g_{B,i}) \neq 1\bigr) = \Pr\bigl(\hat g_{B,i} \le 0\bigr) = \Pr\bigl(\hat g_{B,i} - g_i \le -g_i\bigr) .
+\]
+The batch mean has $\E[\hat g_{B,i}] = g_i$ and $\Var(\hat g_{B,i}) = \sigma_i^2 / B$ (Assumption~\ref{asm:iid}); no further distributional structure is assumed. Cantelli's one-sided inequality ($\Pr(X - \E X \le -t) \le \tau^2/(\tau^2 + t^2)$ for $\Var(X) = \tau^2$, $t > 0$) gives
+\[
+P_i \;\le\; \frac{\sigma_i^2 / B}{\sigma_i^2 / B + g_i^2} = \frac{\sigma_i^2}{\sigma_i^2 + B\, g_i^2} .
+\]
+Then, since $g_i\, \signop(\hat g_{B,i})$ equals $g_i$ on correct sign, $-g_i$ on incorrect sign, and $0$ at $\hat g_{B,i} = 0$,
+\[
+\E\bigl[g_i\, \signop(\hat g_{B,i})\bigr] = g_i\,(1 - 2 P_i) \;\ge\; g_i - \frac{2 g_i\, \sigma_i^2}{\sigma_i^2 + B g_i^2} .
+\]
+For $\sigma_i > 0$, set $x_i := \sqrt{B}\, g_i / \sigma_i$; the cap $2x \le 1 + x^2$ (AM--GM, equality iff $x = 1$) gives
+\[
+\frac{2 g_i\, \sigma_i^2}{\sigma_i^2 + B g_i^2}
+= \frac{\sigma_i}{\sqrt{B}} \cdot \frac{2 x_i}{1 + x_i^2}
+\;\le\; \frac{\sigma_i}{\sqrt{B}},
+\]
+and the same bound holds trivially when $\sigma_i = 0$ (the left side is $0$). Summing over $i = 1, \dots, d$,
+\[
+\E\bigl[g^\top \signop(\hat g_B)\bigr] \;\ge\; \norm{g}_1 - \frac{\norm{\sigma}_1}{\sqrt{B}} .
+\]
+Since $a_0 = g^\top \signop(g) = \norm{g}_1$, dividing by $\norm{g}_1$ yields
+\[
+\rho_{\signop}(B) \;\ge\; 1 - \frac{\norm{\sigma}_1}{\norm{g}_1\, \sqrt{B}} = 1 - \sqrt{\frac{\Nlone}{B}},
+\qquad
+\Nlone = \frac{\norm{\sigma}_1^2}{\norm{g}_1^2} .
+\]
+\emph{Agreement with the original derivation.} The chain of \cite[Lemmas~A.1--A.2]{naganuma2026adaptive} is different but lands on the same constant: their Lemma~A.1 gives $\E\langle g, p_B\rangle \ge \norm{g}_1 - \E\norm{g - \hat g_B}_1$ for the steepest-descent direction $p_B = \signop(\hat g_B)$ (dual-norm definition plus H\"older), and their Lemma~A.2 bounds $\E\norm{g - \hat g_B}_1 \le \sum_i \sqrt{\E[(g_i - \hat g_{B,i})^2]} = \norm{\sigma}_1/\sqrt{B}$ by per-coordinate Jensen. The Cantelli chain above re-derives the identical constant $\norm{\sigma}_1/\sqrt{B}$ through sign-error probabilities; the two chains are recorded here as equivalent, and neither is claimed as a new constant.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:embedding}(b): the spectral branch, with verified constants]
+Write $\hat G_B = G + \bar Z_B$ with $\bar Z_B$ the batch-mean noise, so $\E[\bar Z_B \bar Z_B^\top] = C_{\mathrm{row}}/B$ by the i.i.d.\ batch mean (Assumption~\ref{asm:iid}). Since $P_B := \polar(\hat G_B)$ is the steepest-descent direction for the spectral norm, $\langle \hat G_B, P_B\rangle = \nnorm{\hat G_B}$ (definition of the dual norm) and $\opnorm{P_B} \le 1$. Hence, exactly as in \cite[Lemma~A.1]{naganuma2026adaptive},
+\[
+\langle G, P_B\rangle
+= \langle \hat G_B, P_B\rangle - \langle \bar Z_B, P_B\rangle
+= \nnorm{\hat G_B} - \langle \bar Z_B, P_B\rangle
+\;\ge\; \nnorm{\hat G_B} - \nnorm{\bar Z_B},
+\]
+the last step being H\"older's inequality for Schatten norms, $\langle \bar Z_B, P_B\rangle \le \nnorm{\bar Z_B}\, \opnorm{P_B} \le \nnorm{\bar Z_B}$. Taking expectations and applying Jensen \emph{to the first term only} --- the nuclear norm is convex, so $\E\,\nnorm{\hat G_B} \ge \nnorm{\E\,\hat G_B} = \nnorm{G}$ --- gives
+\[
+\E\langle G, P_B\rangle \;\ge\; \nnorm{G} - \E\,\nnorm{\bar Z_B} .
+\]
+For the second term, exactly as in \cite[Lemma~A.3]{naganuma2026adaptive}, $\nnorm{X} = \tr\sqrt{X X^\top}$ and the matrix square root is operator-concave on the positive semidefinite cone, so Jensen applies once more:
+\[
+\E\,\nnorm{\bar Z_B}
+= \E\,\tr\sqrt{\bar Z_B \bar Z_B^\top}
+\;\le\; \tr\sqrt{\E\bigl[\bar Z_B \bar Z_B^\top\bigr]}
+= \tr\sqrt{C_{\mathrm{row}}/B}
+= \frac{\tr\sqrt{C_{\mathrm{row}}}}{\sqrt{B}} .
+\]
+Since $a_0 = \langle G, \polar(G)\rangle = \nnorm{G}$, dividing by $\nnorm{G}$ yields
+\[
+\rho_{\polar}(B) \;\ge\; 1 - \frac{\tr\sqrt{C_{\mathrm{row}}}}{\nnorm{G}\,\sqrt{B}} = 1 - \sqrt{\frac{\Nnuc}{B}},
+\qquad
+\Nnuc = \frac{\bigl(\tr\sqrt{C_{\mathrm{row}}}\bigr)^2}{\nnorm{G}^2} .
+\]
+\emph{Constant verification (cross-checked against arXiv:2602.03001v2, Appendix~A, Lemmas~A.1 and~A.3, on 2026-09-13).} The verified chain has constant $1$ in front of $\E\nnorm{\bar Z_B}$: the Jensen step $\E\nnorm{\hat G_B} \ge \nnorm{G}$ is applied to the dual norm of the \emph{noisy} gradient, so no triangle-inequality detour is needed. The alternative chain $\nnorm{\hat G_B} \ge \nnorm{G} - \nnorm{\bar Z_B}$ (triangle inequality) substituted into the same display would give $\langle G, P_B\rangle \ge \nnorm{G} - 2\,\nnorm{\bar Z_B}$, i.e.\ a factor $2$ in front of the noise term and $4$ in front of $\Nnuc$ after squaring; that looser chain is \emph{not} what the original Appendix~A proves, and we flag it as a spurious constant. The row/column convention is separately flagged in Remark~\ref{rem:row-column}: the bound is valid with $C_{\mathrm{row}}$ or $C_{\mathrm{col}}$, but the two give different numbers in general.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:embedding}(c): the saturation law as a one-sided corollary]
+Under $H = I$, the noiseless curvature is $q_0 = \norm{u_0^0}_{\mathrm F}^2$. For $F = \signop$ with no zero coordinates of $g$, $q_0 = d$, and noise without atoms at $0$ gives $\norm{\signop(\hat g_B)}^2 = d$ almost surely, so $\chi(B) = \E\norm{\signop(\hat g_B)}^2 / d = 1$ exactly. For $F = \polar$ on $G \in \R^{m \times n}$ of full row rank $m \le n$, $q_0 = \norm{\polar(G)}_{\mathrm F}^2 = m$, and atomless noise makes $\hat G_B$ full rank almost surely, so $\norm{\polar(\hat G_B)}_{\mathrm F}^2 = m$ almost surely and $\chi(B) = 1$ exactly. (The two hypotheses act in \emph{opposite} directions and must not be dropped together. Dropping atomlessness while keeping nondegenerate signal can only remove mass from the nondifferentiability set, so $\norm{\signop(\hat g_B)}^2 \le d = q_0$ and $\chi(B) \le 1$ --- which still suffices for the one-sided direction below. Dropping nondegeneracy reverses the inequality: if $g$ has $d_0 < d$ nonzero coordinates then $q_0 = d_0$ while atomless noise still gives $\norm{\signop(\hat g_B)}^2 = d$ a.s., so $\chi(B) = d/d_0 > 1$ and the one-sided corollary fails by that factor --- e.g.\ $\chi = 2$ for $g = (1,0)$. The analogous statement holds for $\polar$ with the row rank in place of $d_0$.) The master identity (Theorem~\ref{thm:master-identity}) then reads, exactly,
+\[
+\frac{\Dstar(B)}{\Dinf} = \rho(B)^2 .
+\]
+For $B > N$ the right-hand side of part (a) or (b) is nonnegative, and squaring the one-sided bound $\rho(B) \ge 1 - \sqrt{N/B} \ge 0$ (both sides nonnegative, so squaring preserves the inequality) gives
+\[
+\max_{\eta \ge 0}\, \E[\Delta L(B,\eta)] \;=\; \Dstar(B) \;\ge\; \Dinf\,\Bigl(1 - \sqrt{\tfrac{N}{B}}\Bigr)^2,
+\qquad B > N .
+\]
+Solving $\bigl(1 - \sqrt{N/B}\bigr)^2 \ge \kappa$ for $B$ gives the certified batch size $B_\kappa = N / \bigl(1 - \sqrt{\kappa}\bigr)^2$; at $\kappa = 0.9$, $\bigl(1 - \sqrt{0.9}\bigr)^{-2} = \bigl(0.0513167\ldots\bigr)^{-2} \approx 379.7$. Optimizing the \emph{lower bound} $\eta\, a_0 \bigl(1 - \sqrt{N/B}\bigr) - \tfrac12 \eta^2 q_0$ over $\eta$ gives the bound-optimal step size $\eta^\star_{\mathrm{bound}}(B) = \bigl(a_0/q_0\bigr)\bigl(1 - \sqrt{N/B}\bigr)$, which is positive exactly when $B > N$; for $B \le N$ the certified bound is vacuous. These are precisely Eqs.~(12), (16), (18), (39), and~(43) of \cite{naganuma2026adaptive} (with their $d$, resp.\ $r$, equal to our $q_0$ under $H = I$), there derived as the optimized lower bound; the positive-learning-rate condition $B > N$ is their regime of validity (their Eq.~(39) is stated for $B > N$). Under a general geometry-matched curvature bound $u^\top H u \le q_0$ on the range of $F$, one has $\chi(B) \le 1$ and the same one-sided corollary follows from $\Dstar/\Dinf = \rho^2/\chi \ge \rho^2$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:embedding}(d): exact branches]
+\emph{Gaussian sign law.} Let $\hat g_B \sim \mathcal N(g, \Sigma/B)$ with coordinate variances $\sigma_i^2/B$. For each coordinate with $g_i \neq 0$,
+\[
+\E\bigl[\signop(\hat g_{B,i})\bigr]
+= \Pr\bigl(\hat g_{B,i} > 0\bigr) - \Pr\bigl(\hat g_{B,i} < 0\bigr)
+= 1 - 2\,\Phi\Bigl(-\frac{\sqrt{B}\, |g_i|}{\sigma_i}\Bigr)
+= \erf\Bigl(\frac{\sqrt{B}\, |g_i|}{\sqrt{2}\, \sigma_i}\Bigr) \cdot \signop(g_i),
+\]
+so $\E[g_i\, \signop(\hat g_{B,i})] = |g_i|\, \erf\bigl(\sqrt{B} |g_i| / (\sqrt{2}\, \sigma_i)\bigr)$ (and coordinates with $g_i = 0$ contribute $0$). Summing and dividing by $\norm{g}_1$ gives the stated law. The classical asymptotic $1 - \erf(x) = e^{-x^2}\bigl(\sqrt{\pi}\, x\bigr)^{-1} \bigl(1 + O(x^{-2})\bigr)$ as $x \to \infty$ shows that each coordinate approaches its correct sign exponentially fast in $B$, so the exact Gaussian law saturates exponentially faster than the distribution-free bound $1 - \sqrt{\Nlone/B}$ of part (a): the bound is generically strict with an exponential-versus-algebraic gap.
+
+\emph{Linear rational law.} For $F_S(g) = Ag$ with $A$ deterministic, $\E[u_B] = Ag$ gives $\rho(B) = 1$ exactly, and $\Cov(u_B) = A \Sigma A^\top / B$ gives
+\[
+\chi(B) = \frac{\tr\bigl(H A \Sigma A^\top / B\bigr) + g^\top A^\top H A g}{q} = 1 + \frac{v}{q B} = 1 + \frac{\Nloss}{B},
+\]
+so the master identity returns the exact rational law $\Dstar(B)/\Dinf = 1/(1 + \Nloss/B)$ and $\Bninety = 9\,\Nloss$ of Theorem~\ref{thm:fixed-precond-cbs}.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:embedding}(e): strictness]
+We exhibit the strictness of each relaxation in the chains of parts (a)--(b).
+\emph{(i) Cantelli.} Equality in Cantelli's inequality at a given $t > 0$ characterizes a two-point distribution (supported on $\{-t, \tau^2/t\}$); any other law --- in particular any light-tailed law --- makes the inequality strict. Quantitatively, for Gaussian noise the true sign-error probability is $\Phi(-\sqrt{B}|g_i|/\sigma_i) \le e^{-B g_i^2/(2\sigma_i^2)}$, exponentially smaller than the Cantelli bound $\sigma_i^2/(\sigma_i^2 + B g_i^2) \sim \sigma_i^2/(B g_i^2)$.
+\emph{(ii) The cap.} $2x/(1+x^2) = 1$ iff $x = 1$; hence the summed bound is strict unless \emph{every} coordinate with $\sigma_i > 0$ satisfies the measure-zero coincidence $\sqrt{B}\, |g_i| = \sigma_i$.
+\emph{(iii) Operator-concave Jensen.} The matrix square root is strictly operator-concave on the positive semidefinite cone, so $\E\,\tr\sqrt{\bar Z_B \bar Z_B^\top} < \tr\sqrt{\E[\bar Z_B \bar Z_B^\top]}$ unless $\bar Z_B \bar Z_B^\top$ is almost surely constant.
+\emph{(iv) Nuclear-norm Jensen.} $\E\,\nnorm{\hat G_B} > \nnorm{\E\,\hat G_B}$ whenever the nuclear norm is not linear on the support of $\hat G_B$; e.g.\ for nondegenerate Gaussian $\bar Z_B$ the inequality is strict.
+\emph{(v) Witness.} In Example~\ref{ex:counterexample}, the symmetric-noise instance has $\polar(\hat G_B) = I_2$ exactly at every $B$, hence $\rho_{\polar}(B) = 1$ exactly, while the bound of part (b) certifies only $\rho_{\polar}(B) \ge 1 - a/(s\sqrt{B}) < 1$: a strict gap at every $B$, at an $\Nnuc$ identical to the skew-symmetric instance, for which $\rho_{\polar}(B) = \E\bigl[s/\sqrt{s^2 + \bar\xi^2}\bigr] < 1$. The bound is therefore not attained, and the two instances show that the gap is distribution-dependent at fixed $\Nnuc$.
+\end{proof}
+
+\subsection{Rotational/shrinkage dichotomy: Corollary~\ref{cor:dichotomy}}\label{app:proof-dichotomy}
+
+\begin{proof}[Proof of Corollary~\ref{cor:dichotomy}]
+From the proof of Theorem~\ref{thm:nonlinear-cbs} (with $\eta_0 = a/q$ and $2\,\Dinf = a^2/q$),
+\[
+\cbias = \frac{2\, u_0^\top H b}{q} - \frac{2\, g^\top b}{a} .
+\]
+The map $b \mapsto \cbias(b)$ is linear, and for any $t \in \R$,
+\[
+\cbias(b + t u_0) - \cbias(b)
+= 2t\Bigl(\frac{u_0^\top H u_0}{q} - \frac{g^\top u_0}{a}\Bigr)
+= 2t\Bigl(\frac{q}{q} - \frac{a}{a}\Bigr) = 0,
+\]
+so $\cbias$ factors through the quotient $b \bmod \mathrm{span}(u_0)$. (i) If $b = \lambda u_0$ then $\cbias = 2\lambda - 2\lambda = 0$; the envelope reading is that a parallel shift of the mean update is a first-order change of the \emph{length} of the displacement, which the $O(B^{-1})$ shift of $\eta^\star(B)$ undoes at zero first-order cost by stationarity at $\eta_0$ (Remark~\ref{rem:envelope}). (ii) Writing $b = \bigl(g^\top b / a\bigr) u_0 + b_\perp$ with $g^\top b_\perp = 0$, the invariance gives $\cbias(b) = \cbias(b_\perp) = 2\, u_0^\top H b_\perp / q$. (iii) is the sign statement of (ii).
+\end{proof}
+
+\subsection{Retraction-aware expansion: proof of Theorem~\ref{thm:retraction-expansion}}\label{app:proof-retraction}
+
+\begin{proof}[Proof of Theorem~\ref{thm:retraction-expansion}]
+\emph{(i) Deterministic retraction expansion.} Fix a unit vector $\hat u$ and write $c := c(z,\hat u) = z^\top \hat u \in [-1,1]$. The candidate is $Y = R\,(z - \eta \hat u)$; with
+\[
+q(\eta) := \norm{z - \eta \hat u}^2 = 1 - 2c\eta + \eta^2,
+\qquad
+s(\eta) := q(\eta)^{-1/2},
+\]
+the retracted point is $R\,(z - \eta\hat u)\, s(\eta)$ and $\delta(\eta) = R\,\bigl[(z - \eta\hat u)\, s(\eta) - z\bigr]$. By the reverse triangle inequality $q(\eta) \ge (1-\eta)^2$, so for any $\bar\eta \in (0,1)$ the function $s$ is smooth on $[0,\bar\eta]$ with $q(\eta) \ge (1-\bar\eta)^2 > 0$ there, uniformly in $c \in [-1,1]$. Its derivatives at $0$ are $s(0) = 1$, $s'(0) = c$, $s''(0) = 3c^2 - 1$, and
+\[
+s'''(\eta) = \frac{9}{2}\, q'(\eta)\, q(\eta)^{-5/2} - \frac{15}{8}\, q'(\eta)^3\, q(\eta)^{-7/2},
+\qquad
+q'(\eta) = 2(\eta - c) .
+\]
+Since $|q'(\eta)| \le 2(1 + \bar\eta)$ on $[0,\bar\eta]$,
+\[
+M_3^s(\bar\eta)
+:= \sup_{\eta \in [0,\bar\eta],\; c \in [-1,1]} |s'''(\eta)|
+\le 9\,(1+\bar\eta)\,(1-\bar\eta)^{-5} + 15\,(1+\bar\eta)^3\,(1-\bar\eta)^{-7} < \infty ,
+\]
+and Taylor's theorem with Lagrange remainder gives, uniformly over unit $\hat u$ and $\eta \in [0,\bar\eta]$,
+\[
+\Bigl|\, s(\eta) - 1 - c\,\eta - \tfrac{3c^2 - 1}{2}\, \eta^2 \,\Bigr| \;\le\; \frac{M_3^s(\bar\eta)}{6}\, \eta^3 .
+\]
+Substituting into $\delta(\eta)/R = z\,\bigl(s(\eta) - 1\bigr) - \eta\, \hat u\, s(\eta)$,
+\[
+\frac{\delta(\eta)}{R}
+= -\eta\, \bigl(\hat u - c z\bigr) + \eta^2\Bigl(\frac{3c^2 - 1}{2}\, z - c\, \hat u\Bigr) + \rho(\eta),
+\]
+with $\rho(\eta) = z\,\bigl(s(\eta) - 1 - c\eta - \tfrac{3c^2-1}{2}\eta^2\bigr) - \eta\, \hat u\, \bigl(s(\eta) - 1 - c\eta\bigr)$. Since $|3c^2 - 1|/2 \le 1$ for $c \in [-1,1]$ and $\bigl|s(\eta) - 1 - c\eta\bigr| \le \eta^2 + \frac{M_3^s(\bar\eta)}{6}\,\eta^3$,
+\[
+\norm{\rho(\eta)} \;\le\; C_3(\bar\eta)\, \eta^3,
+\qquad
+C_3(\bar\eta) := 1 + \frac{(1 + \bar\eta)\, M_3^s(\bar\eta)}{6},
+\]
+uniformly over unit $\hat u$. Since $\hat u - (z^\top \hat u)\, z = P_z \hat u$, this is the stated expansion with the explicit uniform remainder $\norm{\rho(\eta)} \le C_3(\bar\eta)\, \eta^3$. For a purely radial update $\hat u = z$ one has $c = 1$ and $\kappa(z,z) = \tfrac{3-1}{2} z - z = 0$; more is true exactly: the candidate $R(1-\eta) z$ is a positive multiple of $z$ for $\eta < 1$, so the retraction returns $Rz = w$ and $\delta(\eta) = 0$ identically. Purely radial updates vanish after retraction.
+
+\emph{(ii) Double expansion.} Both $w$ and the retracted point lie on the sphere of radius $R$, so $\norm{\delta_B(\eta)} \le 2R$ for every realization: the displacement is uniformly bounded, all moments below exist without further qualification, and the exact decomposition of Theorem~\ref{thm:exact-decomp} applies:
+\[
+\E[\Delta L(B,\eta)] = -\, g^\top \E[\delta_B(\eta)] - \tfrac12\, \E\bigl[\delta_B(\eta)^\top H \delta_B(\eta)\bigr] .
+\]
+
+\emph{Step 1: moments of the normalized update.} Write $\Psi := \mathrm{Normalize} \circ F_S$. Since $\norm{F_S(g)} \ge c_F > 0$ and $F_S$ is $C^3$ near $g$ (under either hypothesis of the theorem), there is a radius $\rho > 0$ such that $\norm{F_S(x)} \ge c_F/2$ on $\overline{\mathcal{B}}_\rho(g)$; on this ball $\Psi$ is $C^3$ with bounded derivatives of orders $1$--$3$ (they are polynomials in the derivatives of $F_S$ and in $1/\norm{F_S}$), and $\norm{\Psi} = 1$ globally. Let $E_B := \{\norm{\epsilon_B} > \rho\}$. Under Assumption~\ref{asm:nonlinear-state-fixed}, Markov's inequality with the fourth-moment bound gives $\Pr(E_B) \le \E\norm{\epsilon_B}^4 / \rho^4 = O(B^{-2})$, and the truncation corrections are
+\[
+\bigl\|\E\bigl[\epsilon_B\, \mathbf 1_{E_B}\bigr]\bigr\| \le \bigl(\E\norm{\epsilon_B}^2\, \Pr(E_B)\bigr)^{1/2} = O(B^{-3/2}),
+\qquad
+\bigl\|\E\bigl[\epsilon_B \epsilon_B^\top\, \mathbf 1_{E_B}\bigr]\bigr\| \le \bigl(\E\norm{\epsilon_B}^4\, \Pr(E_B)\bigr)^{1/2} = O(B^{-2}),
+\]
+both $o(B^{-1})$; the contribution of $E_B$ to the $k$-th moment of $\hat u_B$ is at most $2^k \Pr(E_B) = O(B^{-2})$, since $\norm{\hat u_B} = 1$. The computation of Lemma~\ref{lem:update-moments} on $E_B^c$ with the local constants therefore applies verbatim and yields
+\[
+\E[\hat u_B] = \hat u_0 + \frac{b^{\hat u}}{B} + o(B^{-1}),
+\qquad
+\Cov(\hat u_B) = \frac{V^{\hat u}}{B} + o(B^{-1}),
+\]
+with $b^{\hat u} = \tfrac12 D^2\Psi(g) : \Sigma$ and $V^{\hat u} = J_\Psi\, \Sigma\, J_\Psi^\top$, $J_\Psi = \bigl(I - \hat u_0 \hat u_0^\top\bigr) J_F / \norm{F_S(g)}$ (Proposition~\ref{prop:tangent-jacobian}). This is the localized expansion of Lemma~\ref{lem:localization} with its sub-Gaussian hypothesis replaced by the fourth-moment bound of Assumption~\ref{asm:nonlinear-state-fixed}: the tail bound is used there only to make the exit event negligible at order $o(B^{-1})$ against bounded integrands, and $\Pr(E_B) = O(B^{-2})$ suffices because $\Psi$ is globally bounded. (Under the sub-Gaussian hypothesis of Lemma~\ref{lem:localization} the same conclusions hold with $\Pr(E_B)$ exponentially small.) We also need the third moment of the error $\Delta_B := \hat u_B - \hat u_0$: on $E_B^c$, $\norm{\Delta_B} \le L_\Psi \norm{\epsilon_B}$ with $L_\Psi$ the Lipschitz constant of $\Psi$ on $\overline{\mathcal{B}}_\rho(g)$, and on $E_B$, $\norm{\Delta_B} \le 2$; hence
+\[
+\E\norm{\Delta_B}^3 \;\le\; L_\Psi^3\, \E\norm{\epsilon_B}^3 + 8\, \Pr(E_B) \;=\; O(B^{-3/2}) .
+\]
+
+\emph{Step 2: delta method on the exact noiseless objective.} For $\bar\eta \in (0,1)$ fixed, the map $(\eta, \hat u) \mapsto \mathcal{L}(\eta, \hat u)$ is continuous on the compact set $[0,\bar\eta] \times \mathbb{S}^{d-1}$ and smooth in $\hat u$ (the candidate norm obeys $\norm{w - \eta R\, \hat u} \ge R(1-\bar\eta) > 0$), so its $\hat u$-derivatives of orders $1$--$3$ are uniformly bounded there:
+\[
+M_k^{\mathcal L}(\bar\eta) := \sup_{\eta \in [0,\bar\eta],\; \hat u \in \mathbb{S}^{d-1}} \bigl\| D^k_{\hat u}\, \mathcal{L}(\eta, \hat u) \bigr\| < \infty,
+\qquad k = 1, 2, 3 .
+\]
+A second-order Taylor expansion of $\mathcal{L}(\eta, \cdot)$ at $\hat u_0$ with Lagrange remainder, followed by expectation, gives
+\[
+\E\bigl[\mathcal{L}(\eta, \hat u_B)\bigr]
+= \mathcal{L}(\eta, \hat u_0)
++ D_{\hat u}\mathcal{L}(\eta, \hat u_0)\, \E[\Delta_B]
++ \tfrac12\, D^2_{\hat u}\mathcal{L}(\eta, \hat u_0) : \E\bigl[\Delta_B \Delta_B^\top\bigr]
++ R_3(\eta),
+\]
+with $|R_3(\eta)| \le \frac{M_3^{\mathcal L}(\bar\eta)}{6}\, \E\norm{\Delta_B}^3 = O(B^{-3/2}) = o(B^{-1})$ uniformly in $\eta$. By Step 1, $\E[\Delta_B] = b^{\hat u}/B + o(B^{-1})$ and
+\[
+\E\bigl[\Delta_B \Delta_B^\top\bigr] = \Cov(\hat u_B) + \E[\Delta_B]\, \E[\Delta_B]^\top = \frac{V^{\hat u}}{B} + o(B^{-1}),
+\]
+and since $\bigl\|D_{\hat u}\mathcal{L}(\eta,\hat u_0)\bigr\| \le M_1^{\mathcal L}(\bar\eta)$ and $\bigl\|D^2_{\hat u}\mathcal{L}(\eta,\hat u_0)\bigr\| \le M_2^{\mathcal L}(\bar\eta)$ uniformly in $\eta$, the $o(B^{-1})$ errors propagate uniformly:
+\[
+\E\bigl[\Delta L(B,\eta)\bigr]
+= \E\bigl[\mathcal{L}(\eta, \hat u_B)\bigr]
+= \Delta L_0(\eta) + \frac{\mathcal{D}_1(\eta)}{B} + o(B^{-1})
+\qquad \text{uniformly over } \eta \in [0,\bar\eta],
+\]
+with $\Delta L_0(\eta) = \mathcal{L}(\eta, \hat u_0)$ the exact noiseless objective and $\mathcal{D}_1(\eta) = D_{\hat u}\mathcal{L}(\eta, \hat u_0)\, b^{\hat u} + \tfrac12\, D^2_{\hat u}\mathcal{L}(\eta, \hat u_0) : V^{\hat u}$ as stated.
+
+\emph{Step 3: truncation in the step size.} Part (i) applied at $\hat u_0$ gives $\delta_0(\eta) = -\eta R\, P_z \hat u_0 + \eta^2 R\, \kappa(z,\hat u_0) + R\,\rho_0(\eta)$ with $\norm{\rho_0(\eta)} \le C_3(\bar\eta)\,\eta^3$; substituting into $\Delta L_0 = -g^\top \delta_0 - \tfrac12\, \delta_0^\top H \delta_0$ and using $\norm{P_z \hat u_0} \le 1$ and $\norm{\kappa(z,\hat u_0)} \le \tfrac{|3c_0^2-1|}{2} + |c_0| \le 2$ gives $\Delta L_0(\eta) = D_0(\eta) + r_0(\eta)$ with
+\[
+|r_0(\eta)| \;\le\; \Bigl[ R\, \norm{g}\, C_3(\bar\eta) + \tfrac{R^2}{2}\, \opnorm{H}\, \bigl( 4 + 4\bar\eta + 2\bar\eta(1 + 2\bar\eta)\, C_3(\bar\eta) + \bar\eta^3 C_3(\bar\eta)^2 \bigr) \Bigr]\, \eta^3 ,
+\]
+the advertised $O(\eta^3)$ term, uniform in $B$ with an explicit constant. For $\mathcal{D}_1$, differentiate $\mathcal{L}$ in $\hat u$:
+\[
+D_{\hat u}\mathcal{L}(\eta,\hat u)[h] = -\,\bigl(g + H \delta(\eta;\hat u)\bigr)^\top D_{\hat u}\delta(\eta;\hat u)[h],
+\]
+\[
+D^2_{\hat u}\mathcal{L}(\eta,\hat u)[h,h] = -\,\bigl(g + H \delta(\eta;\hat u)\bigr)^\top D^2_{\hat u}\delta(\eta;\hat u)[h,h] - \bigl(D_{\hat u}\delta(\eta;\hat u)[h]\bigr)^\top H\, \bigl(D_{\hat u}\delta(\eta;\hat u)[h]\bigr) .
+\]
+Since $\delta$ is smooth in $(\eta, \hat u)$ on the compact set $[0,\bar\eta] \times \mathbb{S}^{d-1}$, the expansion of part (i) differentiates in $\hat u$ with the same uniform $O(\eta^3)$ remainder (with a larger constant $C_3'(\bar\eta)$):
+\[
+D_{\hat u}\delta(\eta;\hat u)[h] = -\eta R\, P_z h + \eta^2 R\, D_{\hat u}\kappa[z,\hat u][h] + O(\eta^3),
+\qquad
+D^2_{\hat u}\delta(\eta;\hat u)[h,h] = \eta^2 R\, D^2_{\hat u}\kappa[z,\hat u][h,h] + O(\eta^3),
+\]
+the linear term $-\eta R\, P_z \hat u$ contributing no second derivative. Substituting $\delta_0(\eta) = -\eta R\, P_z \hat u_0 + O(\eta^2)$ and collecting powers of $\eta$ gives $\mathcal{D}_1(\eta) = D_1(\eta) + O(\eta^3)$ with
+\[
+D_1(\eta)
+= \eta R\, g^\top P_z\, b^{\hat u}
+- \eta^2\Bigl[ R\, g^\top \kappa_1
++ R^2\, (P_z \hat u_0)^\top H P_z\, b^{\hat u}
++ \tfrac{R^2}{2}\, \tr\bigl(P_z H P_z\, V^{\hat u}\bigr) \Bigr],
+\]
+as stated, where $\kappa_1 = D_{\hat u}\kappa[z,\hat u_0]\, b^{\hat u} + \tfrac12\, D^2_{\hat u}\kappa[z,\hat u_0] : V^{\hat u}$. The derivatives of the retraction curvature are explicit: with $c_0 = z^\top \hat u_0$,
+\[
+D_{\hat u}\kappa[z,\hat u][h] = 3\,(z^\top \hat u)\,(z^\top h)\, z - (z^\top h)\, \hat u - (z^\top \hat u)\, h,
+\qquad
+D^2_{\hat u}\kappa[z,\hat u][h,k] = 3\,(z^\top h)\,(z^\top k)\, z - (z^\top h)\, k - (z^\top k)\, h,
+\]
+so $\kappa_1 = 3 c_0\, (z^\top b^{\hat u})\, z - (z^\top b^{\hat u})\, \hat u_0 - c_0\, b^{\hat u} + \tfrac32\, (z^\top V^{\hat u} z)\, z - V^{\hat u} z$. (Since $\kappa(z,\cdot)$ is a quadratic polynomial, the expansion $\E[\kappa(z,\hat u_B)] = \kappa(z,\hat u_0) + \kappa_1/B + o(B^{-1})$ carries no Taylor remainder of its own; the $o(B^{-1})$ error is inherited entirely from the moment expansions of Step 1.)
+
+\emph{(iii) Envelope.} Write $f_B(\eta) := \E[\Delta L(B,\eta)]$ and $f(\eta) := \Delta L_0(\eta)$ on the compact interval $[0,\bar\eta]$. By part (ii),
+\[
+f_B(\eta) = f(\eta) + \frac{\mathcal{D}_1(\eta)}{B} + o(B^{-1})
+\qquad \text{uniformly on } [0,\bar\eta],
+\]
+and $f$ is continuous with a unique maximizer $\eta_0^{\mathrm{HB}}$ in the interior, $f''(\eta_0^{\mathrm{HB}}) < 0$. Let $\eta_B \in \arg\max_{[0,\bar\eta]} f_B$. For any neighborhood $U \ni \eta_0^{\mathrm{HB}}$, the gap $\gamma_U := f(\eta_0^{\mathrm{HB}}) - \max_{[0,\bar\eta] \setminus U} f$ is positive (uniqueness plus compactness), and $\sup_{[0,\bar\eta]} |f_B - f| \to 0$ forces $\eta_B \in U$ for all large $B$; hence $\eta_B \to \eta_0^{\mathrm{HB}}$. Moreover,
+\begin{align*}
+f(\eta_B)
+&\;\ge\; f_B(\eta_B) - \mathcal{D}_1(\eta_B)/B - o(B^{-1})
+\;\ge\; f_B\bigl(\eta_0^{\mathrm{HB}}\bigr) - \mathcal{D}_1(\eta_B)/B - o(B^{-1}) \\
+&\;=\; f\bigl(\eta_0^{\mathrm{HB}}\bigr) + \bigl(\mathcal{D}_1\bigl(\eta_0^{\mathrm{HB}}\bigr) - \mathcal{D}_1(\eta_B)\bigr)/B - o(B^{-1}),
+\end{align*}
+and the second term is $o(B^{-1})$ since $\mathcal{D}_1$ is continuous and $\eta_B \to \eta_0^{\mathrm{HB}}$; so $f(\eta_B) \ge f(\eta_0^{\mathrm{HB}}) - o(B^{-1})$. Since $f(\eta_B) \le f(\eta_0^{\mathrm{HB}})$ and $f''(\eta_0^{\mathrm{HB}}) < 0$, Taylor expansion at the maximizer gives
+\[
+f\bigl(\eta_0^{\mathrm{HB}}\bigr) - f(\eta_B) = \tfrac12\, \bigl|f''\bigl(\eta_0^{\mathrm{HB}}\bigr)\bigr|\, \bigl(\eta_B - \eta_0^{\mathrm{HB}}\bigr)^2\, \bigl(1 + o(1)\bigr) = o(B^{-1}) .
+\]
+Finally,
+\[
+\Dstar(B) = f_B(\eta_B) = f(\eta_B) + \frac{\mathcal{D}_1(\eta_B)}{B} + o(B^{-1})
+= f\bigl(\eta_0^{\mathrm{HB}}\bigr) + \frac{\mathcal{D}_1\bigl(\eta_0^{\mathrm{HB}}\bigr)}{B} + o(B^{-1}),
+\]
+using $f(\eta_B) = f(\eta_0^{\mathrm{HB}}) + o(B^{-1})$ and $\mathcal{D}_1(\eta_B) = \mathcal{D}_1(\eta_0^{\mathrm{HB}}) + o(1)$. Dividing by $\Dinf = f(\eta_0^{\mathrm{HB}}) = \Delta L_0(\eta_0^{\mathrm{HB}})$ gives the claim with $\cfull^{\mathrm{HB}} = -\mathcal{D}_1(\eta_0^{\mathrm{HB}})/\Delta L_0(\eta_0^{\mathrm{HB}})$. This is the envelope theorem of Remark~\ref{rem:envelope} applied to the exact noiseless objective: the $O(B^{-1})$ shift of the maximizer enters the value only at order $o(B^{-1})$, by stationarity.
+
+\emph{(iv) Exact collapse on scale-invariant losses.} On the loss of Section~\ref{sec:geo-scale-inv}, Proposition~\ref{prop:scale-invariance} applies sample by sample to the candidate $Y = w - \eta R\, \hat u_B$: $\ell\bigl(RY/\norm{Y};\xi\bigr) = \ell(Y;\xi)$ for every sample $\xi$ and every noise realization, so the retracted Hyperball step and the un-retracted candidate step have exactly equal one-step improvements. The candidate displacement $\delta_{\mathrm{cand}} = -\eta R\, \hat u_B = -(\eta R)\, \Psi(\hat g_B)$ is $\eta$-linear in the update map $\Psi = \mathrm{Normalize} \circ F_S$ with effective step size $\eta R$, so the master identity (Theorem~\ref{thm:master-identity}) and the smooth-branch expansion (Theorem~\ref{thm:nonlinear-cbs}) apply to it directly, with $(g, H)$ those of the scale-invariant loss at $w$. The v2 control of Corollary~\ref{cor:retraction} (maximum discrepancy $\approx 3.55\times 10^{-15}$) is the numerical witness of this exact collapse.
+\end{proof}
+
+\medskip
+\noindent\emph{Boundary of the envelope statement (what the truncation does and does not say).} The envelope of part (iii) is proved for the \emph{exact} noiseless objective $\Delta L_0$, whose maximizer $\eta_0^{\mathrm{HB}}$ is an $O(1)$ quantity in general. If instead the quadratic truncation $D_0$ is optimized, the truncated maximizer $\eta_0^{D_0} = \frac{R\, g^\top P_z \hat u_0}{2 R\, g^\top \kappa(z,\hat u_0) + R^2 (P_z \hat u_0)^\top H (P_z \hat u_0)}$ satisfies $\Delta L_0'(\eta_0^{D_0}) = O\bigl((\eta_0^{D_0})^2\bigr)$, so $|\eta_0^{\mathrm{HB}} - \eta_0^{D_0}| = O\bigl((\eta_0^{D_0})^2\bigr)$ and $\Delta L_0(\eta_0^{D_0}) = \Dinf + O\bigl((\eta_0^{D_0})^3\bigr)$: the truncated envelope $\Dstar(B)/\Dinf = 1 - c_{\mathrm{full,tr}}^{\mathrm{HB}}/B + o(B^{-1})$ with $c_{\mathrm{full,tr}}^{\mathrm{HB}} = -D_1(\eta_0^{D_0})/D_0(\eta_0^{D_0})$ is an asymptotic equality only in the joint small-step regime $(\eta_0^{D_0})^3 = o(B^{-1})$. At fixed $O(1)$ step sizes the retraction curvature shifts the noiseless optimizer at order one and only the exact form of part (iii) is valid. This is the precise sense in which the retraction branch reduces to the smooth branch of Theorem~\ref{thm:nonlinear-cbs} only for small effective steps; part (iv) is the regime where the reduction is exact at every step size.
+
+\subsection{Linearization certificate: proof of Theorem~\ref{thm:linearization-certificate}}\label{app:proof-certificate}
+
+\begin{proof}[Proof of Theorem~\ref{thm:linearization-certificate}]
+Write $s_- := \smin(G)/2$ for the uniform lower bound on singular values on $E_B$ (part (a)) and $r := \min(m,n)$. We assume $m \le n$ without loss of generality (for $m > n$, apply the argument to $G^\top$ and transpose back). Then on $E_B$ every $X$ has full row rank, and
+\[
+\polar(X) = S(X)^{-1} X,
+\qquad
+S(X) := \bigl(X X^\top\bigr)^{1/2} \in \R^{m \times m} \text{ positive definite},
+\qquad
+\fnorm{\polar(X)}^2 = m .
+\]
+We abbreviate $S = S(X)$, $Q := \polar(X) = S^{-1} X$ (so $\opnorm{Q} = 1$), and write $\{A, B\} := AB + BA$ for the anticommutator. The classical ingredients are Weyl's perturbation inequality for singular values and the Sylvester-equation form of the polar Fr\'echet derivative (Theorem~\ref{thm:polar-derivative}; \cite{frechetpolar2016}, with the rectangular case via \cite{golub1973differentiation}); the derivative bounds of part (c) are the explicit form of the Wedin / Li--Higham polar perturbation bounds, and the truncation is that of Lemma~\ref{lem:localization}.
+
+\emph{(a) Full rank with margin.} Weyl's inequality, $\bigl|s_i(X) - s_i(Y)\bigr| \le \opnorm{X - Y}$ for every $i$, applied to $(G, \hat G_B)$ gives, on $E_B$,
+\[
+\smin(\hat G_B) \;\ge\; \smin(G) - \opnorm{\epsilon_B} \;\ge\; \smin(G) - s_- \;=\; s_- \;>\; 0 .
+\]
+
+\emph{(b) Determinant sign.} For $m = n$, the operator-norm ball $\mathcal{B} := \{X : \opnorm{X - G} \le s_-\}$ is a norm ball, hence convex, hence connected; by (a), $\det X \neq 0$ on $\mathcal{B}$; since $\det$ is continuous, $\signop(\det X)$ is constant on the connected set $\mathcal{B}$ and equals $\signop(\det G)$. Consequently the sign-stratified between-group component $\Cov\bigl(\E[U \mid Z_{\mathrm{sign}}]\bigr)$ of Section~\ref{sec:geo-spectral} vanishes on $E_B$: the hump mechanism lives in $E_B^c$.
+
+\emph{(c) Derivative control.} We bound the Fr\'echet derivatives of $\polar$ as maps on $\bigl(\R^{m \times n}, \fnorm{\cdot}\bigr)$, uniformly over $X \in E_B$. Throughout, $s_i$ denotes the singular values of $X$, which satisfy $s_i \ge s_-$ on $E_B$ by (a).
+
+\emph{The square-root factor is $1$-Lipschitz.} Differentiating $S^2 = XX^\top$, the map $DS[E]$ solves the Sylvester equation $S\, DS[E] + DS[E]\, S = EX^\top + XE^\top$. In the left singular basis of $X$ (thin SVD $X = U \Sigma V^\top$, $\tilde E := U^\top E V$), the right-hand side is $\tilde E \Sigma + \Sigma \tilde E^\top$, so
+\[
+\bigl(U^\top DS[E]\, U\bigr)_{ij} \;=\; \frac{s_j}{s_i + s_j}\, \tilde E_{ij} + \frac{s_i}{s_i + s_j}\, \tilde E_{ji},
+\]
+a convex combination of $\tilde E_{ij}$ and $\tilde E_{ji}$. By Jensen's inequality for $x \mapsto x^2$ and reindexing the second sum,
+\[
+\fnorm{DS[E]}^2 \;\le\; \sum_{i,j} \Bigl(\frac{s_j}{s_i+s_j} + \frac{s_i}{s_i+s_j}\Bigr)\, \tilde E_{ij}^2 \;=\; \fnorm{\tilde E}^2 \;\le\; \fnorm{E}^2 .
+\tag{C.1}
+\]
+
+\emph{First derivative.} Differentiating $\polar(X) = S^{-1} X$,
+\[
+D\polar_X[E] = -\,S^{-1}\, DS[E]\, Q + S^{-1} E ,
+\]
+so by (C.1) and $\opnorm{S^{-1}} = 1/s_{\min}(X) \le 1/s_-$,
+\[
+\fnorm{D\polar_X[E]} \;\le\; \frac{2}{s_-}\, \fnorm{E} \;=\; \frac{4}{\smin(G)}\, \fnorm{E} .
+\tag{C.2}
+\]
+More explicitly, decomposing $E = EVV^\top + E(I - VV^\top)$ and solving the Sylvester equation entrywise gives the rectangular form of Theorem~\ref{thm:polar-derivative},
+\[
+D\polar_X[E] = U \Omega V^\top + S^{-1} E\, \bigl(I - V V^\top\bigr),
+\qquad
+\Omega_{ij} = \frac{\tilde E_{ij} - \tilde E_{ji}}{s_i + s_j},
+\tag{C.3}
+\]
+in which the second term --- the additional rectangular term flagged in Remark~\ref{rem:polar-rectangular} --- vanishes for square $X$, and each piece is separately bounded by $\fnorm{E}/s_-$ in Frobenius norm, giving the same constant $2/s_-$.
+
+\emph{Second and third derivatives.} Differentiating the Sylvester equation twice more gives the recursion
+\[
+S\, D^2S[E,F] + D^2S[E,F]\, S = EF^\top + FE^\top - \bigl\{DS[E],\, DS[F]\bigr\},
+\]
+\[
+S\, D^3S[E,F,K] + D^3S[E,F,K]\, S = -\,\bigl\{DS[K],\, D^2S[E,F]\bigr\} - \bigl\{DS[E],\, D^2S[F,K]\bigr\} - \bigl\{DS[F],\, D^2S[E,K]\bigr\} .
+\]
+A Sylvester solution $Y$ of $SY + YS = Z$ with $S \succeq s_- I$ obeys $\fnorm{Y} \le \fnorm{Z}/(2s_-)$ (entrywise in the eigenbasis of $S$). With (C.1), $\fnorm{DS[\cdot]} \le \fnorm{\cdot}$, hence
+\[
+\fnorm{D^2S[E,F]} \;\le\; \frac{2}{s_-}\, \fnorm{E}\, \fnorm{F},
+\qquad
+\fnorm{D^3S[E,F,K]} \;\le\; \frac{6}{s_-^2}\, \fnorm{E}\, \fnorm{F}\, \fnorm{K} .
+\tag{C.4}
+\]
+Differentiating $D\polar_X[E] = -S^{-1}\, DS[E]\, Q + S^{-1} E$ along $F$, using $D(S^{-1})[F] = -S^{-1}\, DS[F]\, S^{-1}$ and $DQ[F] = -S^{-1}\, DS[F]\, Q + S^{-1} F$,
+\[
+\begin{aligned}
+D^2\polar_X[E,F]
+=\; & S^{-1} DS[F]\, S^{-1} DS[E]\, Q \;-\; S^{-1}\, D^2S[E,F]\, Q \;+\; S^{-1} DS[E]\, S^{-1} DS[F]\, Q \\
+& -\; S^{-1} DS[E]\, S^{-1} F \;-\; S^{-1} DS[F]\, S^{-1} E .
+\end{aligned}
+\tag{C.5}
+\]
+Bounding each of the five terms by (C.1), (C.4), $\opnorm{S^{-1}} \le 1/s_-$, and $\opnorm{Q} = 1$,
+\[
+\fnorm{D^2\polar_X[E,F]} \;\le\; \frac{1 + 2 + 1 + 1 + 1}{s_-^2}\, \fnorm{E}\, \fnorm{F} \;=\; \frac{6}{s_-^2}\, \fnorm{E}\, \fnorm{F} \;=\; \frac{24}{\smin(G)^2}\, \fnorm{E}\, \fnorm{F} .
+\tag{C.6}
+\]
+Differentiating (C.5) once more along $K$: each factor $S^{-1}$ (norm $1/s_-$) differentiates to $-S^{-1} DS[K] S^{-1}$ (norm $\fnorm{K}/s_-^2$, a relative factor $\fnorm{K}/s_-$), each $DS[\cdot]$ (norm $\le 1$) to $D^2S[\cdot, K]$ (norm $\le 2\fnorm{K}/s_-$, relative factor $2\fnorm{K}/s_-$), the factor $D^2S[E,F]$ (norm $\le 2/s_-$) to $D^3S[E,F,K]$ (norm $\le 6\fnorm{K}/s_-^2$, relative factor $3\fnorm{K}/s_-$), and $Q$ to $DQ[K]$ (norm $\le 2\fnorm{K}/s_-$ by (C.2), relative factor $2\fnorm{K}/s_-$). The five terms of (C.5) have base norms $1, 1, 2, 1, 1$ times $\fnorm{E}\fnorm{F}/s_-^2$ and factor counts giving relative-factor sums $(1{+}2{+}1)$, $(1{+}2{+}1{+}2{+}2)$, $(1{+}3{+}2)$, $(1{+}2{+}1{+}2{+}2)$, $(1{+}2{+}1)$, so their derivatives contribute $4, 8, 12, 8, 4$ times $\fnorm{E}\fnorm{F}\fnorm{K}/s_-^3$ respectively, and
+\[
+\fnorm{D^3\polar_X[E,F,K]} \;\le\; \frac{4 + 8 + 12 + 8 + 4}{s_-^3}\, \fnorm{E}\, \fnorm{F}\, \fnorm{K}
+\;=\; \frac{288}{\smin(G)^3}\, \fnorm{E}\, \fnorm{F}\, \fnorm{K} .
+\tag{C.7}
+\]
+The bounds (C.2), (C.6), (C.7) are uniform on $E_B$ with dimension-free constants; passing from Frobenius to operator norms on the derivative maps costs at most a factor of $\sqrt{r}$, so $\opnorm{D\polar_X} = O(\smin(G)^{-1})$ and $\opnorm{D^2\polar_X} = O(\smin(G)^{-2})$ with constants depending only on $(m,n)$, as stated.
+
+\emph{(d) Delta-method error.} Let $J := D\polar_G$ and $V := J\, \Sigma\, J^\top$ with $\Sigma = \Cov(Z_\ell) = B\, \Cov(\epsilon_B)$ (Assumption~\ref{asm:iid}). Since $\mathcal{B}$ is convex, the segment $[G, \hat G_B]$ lies in $\mathcal{B}$ whenever $\hat G_B \in E_B$, so the second-order Taylor expansion with the third-derivative bound (C.7) applies on $E_B$:
+\[
+u_B = \polar(G) + J \epsilon_B + \tfrac12\, Q_B + r_B,
+\qquad
+Q_B := D^2\polar_G[\epsilon_B, \epsilon_B],
+\qquad
+\fnorm{r_B} \;\le\; \frac{M_3}{6}\, \fnorm{\epsilon_B}^3,
+\tag{C.8}
+\]
+with $M_1 := 4/\smin(G)$, $M_2 := 24/\smin(G)^2$, $M_3 := 288/\smin(G)^3$ the uniform derivative bounds of (c). Write $\bar u := \E[u_B]$ and $\mathbf{1}$, $\mathbf{1}^c$ for the indicators of $E_B$, $E_B^c$, and $p^c := \Pr(E_B^c)$. Then
+\[
+\tr \Cov(u_B) = \E\bigl[\fnorm{u_B - \bar u}^2\, \mathbf{1}\bigr] + \E\bigl[\fnorm{u_B - \bar u}^2\, \mathbf{1}^c\bigr],
+\tag{C.9}
+\]
+and the exit term satisfies $\E[\fnorm{u_B - \bar u}^2 \mathbf{1}^c] \le 4r\, p^c$ since $\fnorm{\polar(X)}^2 \le r$ on the full-rank set (and any measurable polar selection at rank-deficient $X$ obeys the same bound). On $E_B$, (C.8) gives $u_B - \bar u = J\epsilon_B + W_B$ with $W_B := \tfrac12 Q_B + r_B - (\bar u - \polar(G))$, and expanding the square:
+\[
+\E\bigl[\fnorm{u_B - \bar u}^2\, \mathbf{1}\bigr]
+= \E\bigl[\fnorm{J \epsilon_B}^2\, \mathbf{1}\bigr]
++ 2\, \E\bigl[(J \epsilon_B)^\top W_B\, \mathbf{1}\bigr]
++ \E\bigl[\fnorm{W_B}^2\, \mathbf{1}\bigr] .
+\tag{C.10}
+\]
+We bound each term. First,
+\[
+\E\bigl[\fnorm{J \epsilon_B}^2\bigr] = \tr\bigl(J\, \Cov(\epsilon_B)\, J^\top\bigr) = \frac{\tr(V)}{B},
+\qquad
+\bigl|\E\bigl[\fnorm{J \epsilon_B}^2\, \mathbf{1}^c\bigr]\bigr| \;\le\; M_1^2\, \bigl(\E\fnorm{\epsilon_B}^4\bigr)^{1/2}\, \sqrt{p^c},
+\tag{C.11}
+\]
+the truncation being exponentially small by (e). Second, the cross term splits as
+\[
+2\, \E\bigl[(J \epsilon_B)^\top W_B\, \mathbf{1}\bigr]
+= \E\bigl[(J \epsilon_B)^\top Q_B\bigr]
+\;+\; 2\, \E\bigl[(J \epsilon_B)^\top r_B\, \mathbf{1}\bigr]
+\;-\; \E\bigl[(J \epsilon_B)^\top Q_B\, \mathbf{1}^c\bigr]
+\;-\; 2\, \E\bigl[(J \epsilon_B)^\top \mathbf{1}\bigr]\, (\bar u - \polar(G)) .
+\tag{C.12}
+\]
+The first summand is the third-moment term: since $\epsilon_B = B^{-1} \sum_{\ell} Z_\ell$ is a batch mean of i.i.d.\ centered matrices, $\E\bigl[\epsilon_B \otimes \epsilon_B \otimes \epsilon_B\bigr] = \mu_3 / B^2$ with $\mu_3 := \E\bigl[Z_\ell^{\otimes 3}\bigr]$ (centeredness kills every summand with a distinct index), so
+\[
+\E\bigl[(J \epsilon_B)^\top Q_B\bigr] = \frac{\gamma}{B^2},
+\qquad
+\gamma := \bigl\langle J,\; D^2\polar_G : \mu_3 \bigr\rangle,
+\qquad
+|\gamma| \;\le\; M_1\, M_2\, \fnorm{\mu_3},
+\tag{C.13}
+\]
+with the natural tensor contraction; $\gamma = 0$ for symmetrically distributed $Z_\ell$ (then $\mu_3 = 0$), in particular for Gaussian batch means. Under the per-sample operator tail $\Pr(\opnorm{Z_\ell} \ge t) \le (m+n)\, e^{-t^2/(2\sigop^2)}$ --- the primitive consistent with the assumed batch-mean proxy $\sigop^2/B$ --- integration by parts gives $\fnorm{\mu_3} \le \E\fnorm{Z_\ell}^3 \le r^{3/2}\, \E\opnorm{Z_\ell}^3 \le 3\sqrt{\pi/2}\; r^{3/2}\, (m+n)\, \sigop^3$, so $|\gamma| \le 288\sqrt{\pi/2}\; r^{3/2}\, (m+n)\, \sigop^3 / \smin(G)^3$. The second summand of (C.12) obeys
+\[
+\bigl|2\, \E\bigl[(J \epsilon_B)^\top r_B\, \mathbf{1}\bigr]\bigr| \;\le\; \frac{M_1 M_3}{3}\, \E\fnorm{\epsilon_B}^4,
+\tag{C.14}
+\]
+and the last two are exponentially small in $B$: $\bigl|\E[(J\epsilon_B)^\top Q_B\, \mathbf{1}^c]\bigr| \le M_1 M_2\, \bigl(\E\fnorm{\epsilon_B}^6\bigr)^{1/2} \sqrt{p^c}$ and $\bigl|\E[(J\epsilon_B)^\top \mathbf{1}]\bigr| = \bigl|\E[(J\epsilon_B)^\top \mathbf{1}^c]\bigr| \le M_1\, \bigl(\E\fnorm{\epsilon_B}^2\bigr)^{1/2} \sqrt{p^c}$, while $|\bar u - \polar(G)| \le \tfrac{M_2}{2}\, \E\fnorm{\epsilon_B}^2 + \tfrac{M_3}{6}\, \E\fnorm{\epsilon_B}^3 + \sqrt{r}\, p^c$ is $O(B^{-1})$. Third,
+\[
+\E\bigl[\fnorm{W_B}^2\, \mathbf{1}\bigr]
+\;\le\; \frac{M_2^2}{4}\, \E\fnorm{\epsilon_B}^4
++ \frac{M_2 M_3}{6}\, \E\fnorm{\epsilon_B}^5
++ \frac{M_3^2}{36}\, \E\fnorm{\epsilon_B}^6
++ 2\fnorm{m_B} \bigl( \tfrac{M_2}{2}\, \E\fnorm{\epsilon_B}^2 + \tfrac{M_3}{6}\, \E\fnorm{\epsilon_B}^3 \bigr)
++ \fnorm{m_B}^2,
+\tag{C.15}
+\]
+with $m_B := \bar u - \polar(G)$ the mean shift: expanding (C.8) in expectation gives $m_B = b/B + O(B^{-3/2})$ with $b = \tfrac12\, D^2\polar_G : \Sigma$, so $\fnorm{b} \le \tfrac{M_2}{2}\, \fnorm{\Sigma}$ and $\fnorm{\Sigma} \le \E\fnorm{Z_\ell}^2 \le 2r(m+n)\, \sigop^2$, hence $\fnorm{m_B} \le M_2\, r\, (m+n)\, \sigop^2 / B + O(B^{-3/2})$.
+
+It remains to insert the moment bounds. The assumed operator tail of $\epsilon_B$ gives, for every integer $k \ge 1$,
+\[
+\E\opnorm{\epsilon_B}^k
+\;=\; \int_0^\infty k t^{k-1}\, \Pr\bigl(\opnorm{\epsilon_B} \ge t\bigr)\, dt
+\;\le\; (m+n)\, k\, 2^{k/2 - 1}\, \Gamma(k/2)\, \Bigl(\frac{\sigop^2}{B}\Bigr)^{k/2},
+\tag{C.16}
+\]
+so $\E\fnorm{\epsilon_B}^k \le r^{k/2}\, \E\opnorm{\epsilon_B}^k$ yields $\E\fnorm{\epsilon_B}^4 \le 8 r^2 (m+n)\, \sigop^4 / B^2$, $\E\fnorm{\epsilon_B}^5 \le \tfrac{15\sqrt{2\pi}}{2}\, r^{5/2} (m+n)\, \sigop^5 / B^{5/2}$, and $\E\fnorm{\epsilon_B}^6 \le 48 r^3 (m+n)\, \sigop^6 / B^3$. Collecting (C.9)--(C.15), multiplying by $B$, and using the operating-regime condition $B \ge \sigop^2/\smin(G)^2$ to absorb the $B^{-5/2}$ and $B^{-3}$ terms into the quartic one (each carries an extra factor of $\sigop/(\smin(G)\sqrt{B}) \le 1$),
+\[
+\Bigl| B\, \tr \Cov(u_B) - \tr(V) \Bigr|
+\;\le\; \frac{C_3(m,n)\, \sigop^3}{\smin(G)^3\, B} + \frac{C_4(m,n)\, \sigop^4}{\smin(G)^4\, B} + \varepsilon_{\mathrm{trunc}}(B),
+\tag{C.17}
+\]
+with the explicit constants
+\[
+C_3(m,n) = 288\sqrt{\pi/2}\; r^{3/2}\, (m+n) \;\le\; 362\, (m+n)^{5/2},
+\]
+\[
+C_4(m,n) = 4224\, r^2 (m+n) + 1728\, r^2 (m+n)^2 + 8640\sqrt{2\pi}\; r^{5/2}\, (m+n) + 110592\, r^3 (m+n) \;\le\; 1.4 \times 10^5\, (m+n)^4 ,
+\]
+and $\varepsilon_{\mathrm{trunc}}(B)$ collecting the exit and truncation contributions identified in (C.9)--(C.12): each is a polynomial in $\bigl(\smin(G)^{-1}, \sigop, \sqrt{r}, \sqrt{m+n}, \sqrt{B}\bigr)$ times $\sqrt{p^c}$ or $p^c$, so with $\sqrt{p^c} \le \sqrt{m+n}\, e^{-B \smin(G)^2 / (16 \sigop^2)}$ and the elementary bound $u^k e^{-u} \le (k/e)^k$ applied with $u = B\,\smin(G)^2/(64\,\sigop^2)$ to absorb the polynomial factors,
+\[
+\varepsilon_{\mathrm{trunc}}(B) \;\le\; C_{\mathrm{tr}}(m,n)\, \Bigl(1 + \frac{\sigop^2}{\smin(G)^2}\Bigr)^{3} \exp\Bigl(-\frac{B\, \smin(G)^2}{64\, \sigop^2}\Bigr),
+\tag{C.18}
+\]
+with $C_{\mathrm{tr}}(m,n)$ the sum of the constituent constants above. For symmetrically distributed per-sample noise the cubic term in (C.17) is absent ($\gamma = 0$), leaving the quartic term alone.
+
+\emph{(e) Exit probability.} The assumed operator-norm tail at $t = \smin(G)/2$ gives
+\[
+p^c = \Pr\bigl(\opnorm{\epsilon_B} > \smin(G)/2\bigr) \;\le\; (m+n)\, \exp\Bigl(-\frac{B\, \smin(G)^2}{8\, \sigop^2}\Bigr),
+\tag{C.19}
+\]
+i.e.\ $c = 1/8$. For sums of independent centered sub-Gaussian random matrices this tail is the matrix Bernstein inequality; for Gaussian batch means it is equivalently a min-singular-value anti-concentration (Wishart tail) statement.
+
+\emph{Certificate rule.} Requiring $p^c \le \delta$ in (C.19) yields the explicit sufficient condition
+\[
+B \;\ge\; B_{\mathrm{cert}}(\delta) \;=\; \frac{8\, \sigop^2}{\smin(G)^2}\, \log\frac{m+n}{\delta},
+\]
+which also implies the operating-regime condition $B \ge \sigop^2/\smin(G)^2$ of (d), since $8 \log\bigl((m+n)/\delta\bigr) \ge 8 \log 2 > 1$. On $E_B$ the linearized prediction then carries the explicit error bound (C.17); relative to the typical scale $\tr(V) \asymp \sigop^2/\smin(G)^2$ of the linearized variance (when $\tr(V)$ is nondegenerate), the absolute error is of relative size $O\bigl(\sigop/(\smin(G)\sqrt{B})\bigr)$, which is small in the same regime. With estimated quantities $\hat \sigop, \hat s_{\min}$ plugged in, the rule trusts $\Nupdate^{\mathrm{lin}}$ at level $\delta$ only for $B \ge B_{\mathrm{cert}}(\delta)$ and abstains below it (Remark~\ref{rem:rejection-rules}). The rule is useful only if its boundary actually separates the measured hump region of Section~\ref{sec:exp-spectral-hump} (ratio $4.9$ at singular-value ratio $0.01$ on the $4\times 4$ control, $1.6$ on $8\times 8$, no hump on $4\times 8$) from the asymptotic regime; that check is validated on the saved spectral diagnostics (hump recall $1.00$ in all hump cells, boundary scaling $1/\smin^2$ with log-log slope $-2.00$; Section~\ref{sec:exp-spectral-hump}). The separation is one-sided: recall is $1.00$ but the boundary also lies above part of the in-regime range, so the rule conservatively covers the hump rather than isolating it.
+\end{proof}

@@ -1,0 +1,145 @@
+\section{Proofs for Section~\ref{sec:theory-geometry}}\label{app:proofs-geometry}
+
+\subsection{Scale invariance: Lemma~\ref{lem:grad-orthogonal}, Proposition~\ref{prop:scale-invariance}, Corollary~\ref{cor:retraction}}
+
+\begin{proof}[Proof of Lemma~\ref{lem:grad-orthogonal}]
+Write $z = w/\norm{w}$ and $\phi(z) = \tfrac12\norm{Tz - y}^2 + \xi^\top z$, so that $\ell(w;\xi) = \phi(z)$. Since $z$ is homogeneous of degree $0$ in $w$, $\ell(cw;\xi) = \ell(w;\xi)$ for all $c > 0$; differentiating this identity in $c$ at $c = 1$ gives $\nabla_w \ell(w;\xi)^\top w = 0$. Explicitly, by the chain rule,
+\[
+\nabla_w \ell(w;\xi) = \frac{1}{\norm{w}}\,(I - zz^\top)\bigl(T^\top(Tz - y) + \xi\bigr),
+\]
+which lies in the range of $I - zz^\top$ and hence is orthogonal to $w$.
+\end{proof}
+
+\begin{proof}[Proof of Proposition~\ref{prop:scale-invariance}]
+The loss depends on $w$ only through its direction $z = w/\norm{w}$. For any nonzero $Y$ and any $R > 0$, the direction of $RY/\norm{Y}$ is $Y/\norm{Y}$, which is also the direction of $Y$. Hence $\ell(RY/\norm{Y};\xi) = \ell(Y;\xi)$ for every sample $\xi$.
+\end{proof}
+
+\begin{proof}[Proof of Corollary~\ref{cor:retraction}]
+Fix the current iterate $w$ and any displacement $\delta$ (produced by a wrapped or unwrapped update, at any learning rate), and form the candidate $Y = w + \delta$. Compare the next point $Y$ with its retraction $RY/\norm{Y}$. By Proposition~\ref{prop:scale-invariance} applied sample by sample, $\ell(RY/\norm{Y};\xi) = \ell(Y;\xi)$ for every $\xi$, so the one-step improvement $\ell(w;\xi) - \ell(Y;\xi)$ is unchanged by the retraction for every sample, hence also in expectation over the batch and the noise, at every learning rate. The curve $D_j(B) = \max_\alpha \E[\Delta L_j(B,\alpha)]$ of Definition~\ref{def:local-b90} is therefore unchanged, and so is the local $\Bninety$.
+\end{proof}
+
+\subsection{Trajectory coincidence: Proposition~\ref{prop:trajectory-coincidence}}
+
+\begin{proof}[Proof of Proposition~\ref{prop:trajectory-coincidence}]
+We induct on $t$. Both methods start from a common direction $z_0 = w_0/\norm{w_0}$. Suppose that at step $t$ the Hyperball iterate is $w_t^{\mathrm{H}} = R z_t$ and the Relative-only iterate is $w_t^{\mathrm{R}} = r_t z_t$ with $r_t > 0$: the directions coincide.
+
+By full scale invariance, $\ell(cw;\xi) = \ell(w;\xi)$ for all $c > 0$; applying the chain rule as in Lemma~\ref{lem:grad-orthogonal} gives $\nabla \ell(cz;\xi) = c^{-1}\nabla \ell(z;\xi)$. Hence, under common noise (the same per-sample $\xi$'s feeding both methods), the batch-mean gradients seen by the two methods are positive scalar multiples of one another:
+\[
+\hat g^{\mathrm{H}} = \tfrac{1}{R}\,\hat g^{(1)},
+\qquad
+\hat g^{\mathrm{R}} = \tfrac{1}{r_t}\,\hat g^{(1)},
+\]
+where $\hat g^{(1)}$ is the batch-mean gradient at the unit-norm point $z_t$. Since the update is stateless and its direction is invariant to positive rescaling of the gradient, both methods form the same normalized update
+\[
+\hat u_t = \frac{F(\hat g^{(1)})}{\norm{F(\hat g^{(1)})}} .
+\]
+
+At step $t$ both methods use the same step size $\eta_t$ from the common schedule. Hyperball forms the candidate $R z_t - \eta_t R\, \hat u_t = R\,(z_t - \eta_t\, \hat u_t)$ and retracts it to the sphere, giving the next direction $(z_t - \eta_t\, \hat u_t)/\norm{z_t - \eta_t\, \hat u_t}$, provided $z_t \neq \eta_t\, \hat u_t$. Relative-only applies its defining displacement $\delta_t = -\eta_t\, \norm{w_t^{\mathrm{R}}}\, \hat u_t = -\eta_t\, r_t\, \hat u_t$ (update length proportional to the current weight norm with constant $1$), forming $w_{t+1}^{\mathrm{R}} = r_t z_t - \eta_t r_t\, \hat u_t = r_t\,(z_t - \eta_t\, \hat u_t)$, whose direction is the same, and whose norm stays positive: $r_{t+1} = r_t\, \norm{z_t - \eta_t\, \hat u_t} > 0$. Thus $z_{t+1}$ coincides for the two methods, completing the induction.
+\end{proof}
+
+\subsection{Tangent Jacobian: Proposition~\ref{prop:tangent-jacobian}}
+
+\begin{proof}[Proof of Proposition~\ref{prop:tangent-jacobian}]
+The projector $P = I - ww^\top/R^2$ depends on $w$ only and is constant as a function of the gradient. For $v(g) = F(g)/\norm{F(g)}$, differentiating the normalization (using $d\,\norm{F} = v^\top dF$) gives
+\[
+Dv(g) = \frac{(I - vv^\top)\,J_F}{\norm{F(g)}} .
+\]
+Since $h = Pv$ with $P$ constant in $g$, the chain rule yields
+\[
+J_h = P\,Dv(g) = \frac{P\,(I - vv^\top)\,J_F}{\norm{F(g)}} .
+\]
+\end{proof}
+
+\subsection{Polar derivative: Theorem~\ref{thm:polar-derivative}}
+
+\begin{proof}[Proof sketch; see \cite{frechetpolar2016}]
+Write the polar decomposition $G = PH$ with $P = \polar(G)$ orthogonal and $H$ symmetric positive definite, and differentiate $G + tE = P(t)H(t)$ at $t = 0$:
+\[
+E = \dot P H + P \dot H .
+\]
+Since $P(t)$ is orthogonal, $\widetilde\Omega = P^\top \dot P$ is skew-symmetric, while $\dot H$ is symmetric. Left-multiplying the displayed equation by $P^\top$ and subtracting the transpose of the result eliminates $\dot H$:
+\[
+P^\top E - E^\top P = \widetilde\Omega H + H \widetilde\Omega .
+\]
+Now substitute the SVD $G = U\diag(s)V^\top$, so $P = UV^\top$ and $H = V\diag(s)V^\top$, and write $K = U^\top E V$ and $\widetilde\Omega = V\Omega V^\top$ (equivalently $\Omega = U^\top \dot P V$, again skew-symmetric). Then $P^\top E = VKV^\top$ and $E^\top P = VK^\top V^\top$, so the equation becomes the diagonal Sylvester equation
+\[
+K - K^\top = \Omega\,\diag(s) + \diag(s)\,\Omega,
+\qquad\text{i.e.}\qquad
+(K - K^\top)_{ij} = \Omega_{ij}\,(s_i + s_j) .
+\]
+Since $G$ is nonsingular, $s_i + s_j > 0$, so $\Omega_{ij} = (K_{ij} - K_{ji})/(s_i + s_j)$, and $\dot P = P\widetilde\Omega = U\Omega V^\top$.
+\end{proof}
+
+\subsection{Exact computations for Example~\ref{ex:counterexample}}
+
+\paragraph{Common noise statistics.}
+For both choices $M \in \{I_2, J\}$ we have $MM^\top = I_2$ (using $J^\top = -J$ and $J^2 = -I_2$), so
+\[
+C_{\mathrm{row}} = \E[ZZ^\top] = \E[\xi^2]\,MM^\top = a^2 I_2,
+\qquad
+\tr\sqrt{C_{\mathrm{row}}} = 2a .
+\]
+With $\norm{G}_* = \tr\sqrt{G^\top G} = 2s$, both noise types give the same nuclear GNS,
+\[
+\Nnuc = \frac{(2a)^2}{(2s)^2} = \frac{a^2}{s^2} .
+\]
+
+\paragraph{Symmetric noise: exact insensitivity.}
+The batch-mean noisy gradient is $\hat G_B = G + \bar Z = (s + \bar\xi)I_2$, where $\bar\xi = B^{-1}\sum_{i=1}^B \xi_i$ satisfies $|\bar\xi| \le a < s$. Hence $s + \bar\xi > 0$, so $\hat G_B$ is symmetric positive definite and
+\[
+\polar(\hat G_B) = I_2 = \polar(G)
+\qquad\text{at every batch size } B .
+\]
+The update is exactly insensitive to this noise: $\Cov(\polar(\hat G_B)) = 0$ and $\E[\polar(\hat G_B)] = \polar(G)$.
+
+\paragraph{Skew-symmetric noise: exact polar factor.}
+Now $\hat G_B = sI_2 + \bar\xi J$. Since
+\[
+\hat G_B \hat G_B^\top = (sI_2 + \bar\xi J)(sI_2 - \bar\xi J) = (s^2 + \bar\xi^2)\,I_2 ,
+\]
+the polar factor is the rotation
+\[
+\polar(\hat G_B) = \frac{sI_2 + \bar\xi J}{\sqrt{s^2 + \bar\xi^2}} = \cos\theta\, I_2 + \sin\theta\, J,
+\qquad
+\theta = \arctan(\bar\xi/s),
+\]
+while the noiseless update is $\polar(G) = I_2$.
+
+\paragraph{Ratio to the local-derivative prediction.}
+Theorem~\ref{thm:polar-derivative} with $U = V = I_2$ and $K = \bar\xi J$ gives the local prediction
+\[
+D\polar_G[\bar Z] = \frac{\bar\xi}{s}\,J .
+\]
+The actual change of the polar factor along the predicted direction $J$ is the coefficient $\sin\theta = \bar\xi/\sqrt{s^2 + \bar\xi^2}$, so the ratio of the actual direction change to the local-derivative prediction is
+\[
+\rho(\bar\xi) = \frac{\sin\theta}{\bar\xi/s} = \frac{s}{\sqrt{s^2 + \bar\xi^2}} .
+\]
+The same quantity is the cosine alignment between the noisy and noiseless updates:
+\[
+\frac{\langle \polar(\hat G_B),\, \polar(G)\rangle_{\mathrm{F}}}{\norm{\polar(\hat G_B)}_{\mathrm{F}}\,\norm{\polar(G)}_{\mathrm{F}}}
+= \frac{\tr(\polar(\hat G_B)^\top)}{2} = \cos\theta = \frac{s}{\sqrt{s^2 + \bar\xi^2}} .
+\]
+
+\paragraph{Exact binomial expectation.}
+Write $\bar\xi = a(2K - B)/B$ with $K \sim \mathrm{Binomial}(B, \tfrac12)$. Then the exact expectation is
+\[
+\E[\rho]
+= 2^{-B}\sum_{k=0}^{B} \binom{B}{k}\left(1 + \frac{a^2}{s^2}\,\frac{(2k - B)^2}{B^2}\right)^{-1/2} .
+\]
+For the large-$B$ expansion, set $X_B = (2K - B)/\sqrt{B}$, so that $\E[X_B^2] = 1$ exactly and $\E[X_B^4] = 3 - 2/B$. Since $|\bar\xi| \le a < s$, the argument $x = (a^2/s^2)X_B^2/B$ is uniformly bounded by $a^2/s^2 < 1$, and the binomial expansion $(1 + x)^{-1/2} = 1 - \tfrac{x}{2} + \tfrac{3x^2}{8} - \cdots$ can be taken expectation term by term:
+\[
+\E[\rho]
+= 1 - \frac{a^2}{2s^2 B}\,\E[X_B^2] + \frac{3a^4}{8s^4 B^2}\,\E[X_B^4] - \cdots
+= 1 - \frac{a^2}{2s^2 B} + O(B^{-2}) .
+\]
+
+\paragraph{Consequence for the mean update.}
+By the symmetry of the distribution of $\bar\xi$, $\E[\sin\theta] = 0$, so
+\[
+\E[\polar(\hat G_B)] = \E[\cos\theta]\, I_2 = \left(1 - \frac{a^2}{2s^2 B} + O(B^{-2})\right) I_2 :
+\]
+the mean noisy update is shrunk relative to the noiseless $I_2$ by a finite-$B$ mean bias of order $a^2/(2s^2 B)$. Meanwhile the leading variance term agrees with the local-derivative prediction: using $\norm{\polar(\hat G_B)}_{\mathrm F}^2 = 2$,
+\[
+\tr\Cov(\polar(\hat G_B)) = 2 - 2\,\bigl(\E\cos\theta\bigr)^2 = \frac{2a^2}{s^2 B} + O(B^{-2}),
+\]
+which matches $B\tr\Cov\bigl((\bar\xi/s)J\bigr) = B\,\E[\bar\xi^2]\,\tr(JJ^\top)/s^2 = 2a^2/s^2$ after multiplying by $B$. Thus, in this example, the finite-$B$ deviation from the noiseless update appears first in the \emph{mean}, not in the leading variance --- while the symmetric noise, with an identical $\Nnuc$, has zero sensitivity at every $B$.

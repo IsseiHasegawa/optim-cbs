@@ -1,0 +1,87 @@
+% The proposed predictor: estimand, probe design, abstention, ablations, evaluation discipline.
+% Everything in this section is a design proposal, not a result.
+\section{The proposed predictor: state- and mean-aware CBS estimation with abstention}\label{sec:estimators}
+
+This section turns the mechanisms of Sections~\ref{sec:theory-linear}--\ref{sec:history} into a concrete, falsifiable predictor design. None of it is an established result: each piece is a design proposal, and the \status{...} tags below say so explicitly. Throughout, the comparison unit is the base optimizer versus its Hyperball-wrapped variant (e.g.\ Muon vs.\ MuonH, KL-SOAP vs.\ KL-SOAP-H) in the sense of \cite{wen2026hyperball,muonimpl,klmethodsimpl}.
+
+\subsection{The main hypothesis, stated testably}\label{sec:estimators-hypothesis}
+
+\begin{quote}
+\emph{Main hypothesis.} If history and the change of the mean of the nonlinear update are taken into account, one can predict finite-batch loss improvement and CBS of Hyperball/SOAP-family optimizers more accurately than with any single-scalar GNS.
+\end{quote}
+
+\status{untested hypothesis / design proposal}
+
+Two target quantities must be kept apart when testing this statement:
+\begin{itemize}
+\item the \emph{local} $\Bninety$ of Definition~\ref{def:local-b90}, which our current fixed-weight experiments measure; and
+\item the \emph{training-level} CBS of Definition~\ref{def:train-cbs}, which we ultimately want to predict \cite{mccandlish2018empirical,shallue2019measuring}.
+\end{itemize}
+A predictor validated against the local $\Bninety$ has not thereby been validated against the training-level CBS; passing from one to the other is itself part of the evaluation (Section~\ref{sec:estimators-eval}). We do not force training-level fits when the target loss is not reached, the batch range is insufficient, curves are non-monotone, or seed variance is large, and a small CBS is not equated with small total compute or large parallel efficiency.
+
+\subsection{The estimand: mean and covariance of the applied displacement}\label{sec:cand-c}
+
+The predictor's target is fixed by Theorem~\ref{thm:exact-decomp}: on the quadratic local model, the expected improvement of \emph{any} update rule is determined by the mean $\mu$ and covariance $C$ of the actually applied displacement $\delta$, through $-g^\top \mu - \tfrac12 \mu^\top H \mu - \tfrac12 \tr(HC)$. This is the loss-improvement-aligned noise metric that integrates the sphere constraint of Hyperball \cite{wen2026hyperball}, the preconditioning of the SOAP family \cite{vyas2024soap,lin2025understanding}, and the history randomness of Section~\ref{sec:history} --- the three candidate-C ingredients --- because:
+\begin{itemize}
+\item \emph{Displacement reduction $\neq$ function improvement.} A reduction of the Euclidean-displacement GNS must be distinguished from an improvement of the objective (Proposition~\ref{prop:nupdate-vs-nloss}; the $B=1024$ dissociation of Section~\ref{sec:exp-hyperball-gns}); the estimand targets the expected loss decrease, so the mean direction, its length, and its interaction with curvature all enter, not $\Nupdate$ alone.
+\item \emph{Aligned controls.} Controls must align the effective learning rate, the tangent direction, and the optimizer state across compared methods; trajectory- and angle-based analyses of Hyperball \cite{yuan2026hypertransfer,xiao2026hyperball} constrain what ``aligned'' can mean (Section~\ref{sec:theory-geometry}).
+\item \emph{Connection to real models.} The estimand must be estimable on real models --- in the first instance the small byte-level language model on TinyShakespeare \cite{tinyshakespeare} --- not only on synthetic quadratics.
+\end{itemize}
+
+\status{untested hypothesis / design proposal (the estimand itself is the exact identity of Theorem~\ref{thm:exact-decomp})}
+
+\subsection{The predictor: probing history variance and mean bias}\label{sec:cand-a}
+
+Build a predictor of finite-batch loss improvement and local $\Bninety$ from a \emph{small number of gradient/update probes} that carry (i) information about the optimizer state (history) and (ii) the change of the mean update, rather than a single scalar computed from $\Sigma$ alone. Concretely, the design probes:
+\begin{itemize}
+\item \emph{History variance.} The nested Monte Carlo estimator of Definition~\ref{def:nested-mc} supplies $V_{\mathrm{within}}$ and $V_{\mathrm{history}}$ for the applied displacement, with independent histories as the error-bar unit and no clipping of negative $V_{\mathrm{history}}$.
+\item \emph{Mean bias.} Antithetic pairs of probes at two batch sizes estimate the $1/B$ mean-shift direction $b$ of the update map (Section~\ref{sec:theory-linear}); the cancellation of first-order Monte Carlo fluctuation makes this measurable with few trials.
+\item \emph{Local sensitivity.} Jacobian-vector products (or finite differences) of the state-fixed update map $F_S$ estimate $V = J_F \Sigma J_F^\top$ without materializing $J_F$.
+\item \emph{Curvature.} On synthetic problems $H$ is known; on the language model, Hessian-vector products with explicit handling of non-positive-definite curvature and the quadratic remainder (Section~\ref{sec:gaps-next}).
+\end{itemize}
+These probes feed the plug-in estimate of $\cfull = \cvar + \cbias$ and of the $\Dstar(B)$ curve of Theorem~\ref{thm:nonlinear-cbs} (with the state-conditioned exact identity of Corollary~\ref{cor:state-conditioned} for preconditioner state), yielding a predicted improvement curve and a formal $\Bninety$ --- subject to the abstention layer below.
+
+\paragraph{Baselines at unseen $B$.} The predictor must be validated at \emph{unseen} batch sizes against: the raw GNS $\Nraw$ (Definition~\ref{def:nraw}); the non-Euclidean GNS of \cite{naganuma2026adaptive} (Definition~\ref{def:noneuclid}); Jacobian-variance-only predictors based on $\Nupdate^{\mathrm{lin}}$ (Definition~\ref{def:nupdate-lin}); gradient diversity \cite{yin2018gradient}; and, critically, the \emph{trivial baseline}: a McCandlish-style GNS measured directly on the preconditioned/normalized update \cite{mccandlish2018empirical}. Our Proposition~\ref{prop:nupdate-vs-nloss} and the history finding of Section~\ref{sec:exp-history} are precisely the evidence that this trivial baseline should fail for this optimizer family; if it does not fail, the predictor contribution collapses, and that outcome must be reportable.
+
+\paragraph{Cost is part of the evaluation.} Estimation cost (number of probes, extra gradient evaluations, state rebuilds) is reported alongside accuracy, with a pre-registered cap: the predictor's measurement cost must not exceed $10\%$ of directly measuring the predicted curve segment (Appendix~\ref{app:protocol-budget}). A predictor whose cost approaches that of direct measurement is not a useful predictor.
+
+\status{untested hypothesis / design proposal}
+
+\subsection{The abstention layer: validity conditions and finite-$B$ corrections}\label{sec:cand-b}
+
+For nonlinear matrix updates such as the polar map \cite{frechetpolar2016,golub1973differentiation}, the linearized prediction $\Nupdate^{\mathrm{lin}}$ can leave its regime of validity at finite $B$, in particular near small singular values (Section~\ref{sec:exp-spectral-hump}). The abstention layer has three parts:
+\begin{itemize}
+\item \emph{Valid-region prediction.} Predict the region where the linearization is valid from the smallest singular value of the batch-mean gradient, the operator norm of the noise, and sign-stratified components (for square matrices, the split by $\signop(\det \hat{G}_B)$).
+\item \emph{Rejection mechanism.} Predictions made outside the predicted valid region are rejected (abstention), never reported as point estimates; the rejection rate is itself a reported metric (Section~\ref{sec:estimators-eval}), and rejection events are accounted for exactly like NaN saturation values (Appendix~\ref{app:protocol-nan}).
+\item \emph{Joint finite-$B$ correction and mean bias.} The finite-batch correction handles the variance coefficient $\cvar$ and the mean-bias coefficient $\cbias$ of the $1/B$ expansion together: $\cbias$ can have either sign, so variance-only corrections can be pessimistic (Section~\ref{sec:exp-mean-bias}), and $\cfull = \cvar + \cbias$ is estimated as a whole. No CBS is fabricated by absolute values or forced clipping when $\cfull$ is negative, near zero, the improvement curve is non-monotone, or the expansion is out of regime (Remark~\ref{rem:rejection-rules}).
+\end{itemize}
+Two further abstention triggers come from the noise model itself: an empirical check of the $\Sigma/B$ scaling on real data, and a heavy-tail diagnostic, since the moment conditions behind the expansion can fail for heavy-tailed gradient noise \cite{simsekli2019tail,zhang2020why} (Appendix~\ref{app:protocol-sigma-b}).
+
+\status{untested hypothesis / design proposal}
+
+\subsection{Ablation design: which part of the history matters}\label{sec:estimators-ablation}
+
+To attribute the history effects measured with the estimator of Definition~\ref{def:nested-mc}, design interventions that separate the contributions of the first moment, the second moment, and the basis update of Muon \cite{muonimpl} and KL-SOAP \cite{lin2025understanding,klmethodsimpl}. The KL analysis \cite[v10, Section~3.2]{lin2025understanding} --- momentum-disabled short-sided KL-Shampoo coincides with scaled Muon --- implies that in that limit any noise difference between Muon and KL-SOAP must originate in state construction, which is what this ablation measures.
+\begin{itemize}
+\item \emph{Basis consistency.} KL-SOAP's momentum must be consistent with its basis: momentum tensors living in different bases are never swapped directly; when a comparison requires it, they are first transformed to common coordinates \cite{lin2025understanding,klmethodsimpl}.
+\item \emph{No fake additivity.} Differences obtained from component-wise interventions must not be called additive variance decompositions: such a reading ignores cross-covariances between the intervened components.
+\item \emph{Dependence checks.} Check the dependence of the attributed effects on history length $32/64/128/256$, on the pilot condition, and on the basis-update timing.
+\end{itemize}
+
+\status{untested hypothesis / design proposal}
+
+\subsection{Held-out evaluation discipline}\label{sec:estimators-eval}
+
+\paragraph{Seed discipline.} Develop on seeds $0$--$2$ and hold out seeds $\ge 3$. Seed-$0$ figures have already been seen and are not unobserved data. Maintain a registry of used seeds; once a seed has been inspected for any purpose, it is marked as used.
+
+\paragraph{Problem diversity.} Extend shapes beyond $4 \times 4$ and $4 \times 8$ to $8 \times 8$, $8 \times 16$; vary the noise orientation, its alignment with $H$, and the singular-value ratio.
+
+\paragraph{Fix-then-evaluate.} Fix the predictor and all calibration constants \emph{before} looking at the evaluation curves; any constant of any baseline or candidate is calibrated on development data only. The evaluation protocol is frozen, timestamped, and hashed before held-out data is touched (Appendix~\ref{app:protocol-prereg}).
+
+\paragraph{Metrics.} (i) log error of the predicted $\Bninety$; (ii) the fraction of predictions within a factor $2$ of the measured value; (iii) ranking accuracy across methods; (iv) the rejection rate of the abstention mechanism (Section~\ref{sec:cand-b}); (v) estimation cost against the pre-registered cap.
+
+\paragraph{Scoring population.} The comparison is not symmetric, and the asymmetry is pre-registered rather than incidental, so we state it. Each baseline is scored on every cell with a valid measured $\Bninety$, while the predictor is scored only on the cells it does not abstain on. Because abstention removes exactly the cells the predictor finds hardest and the baselines retain them, this \emph{own-cells} rule --- the one pre-registered --- favours the predictor. We therefore report it alongside the \emph{common-cells} comparison on the cells all estimators cover, and label which rule any margin is computed under (Section~\ref{sec:exp-confirm-e2}).
+
+\paragraph{Failure attribution.} When a baseline metric mispredicts, distinguish ``the bound constant of \cite{naganuma2026adaptive} is merely conservative'' from ``the metric lacks necessary information'': the former is a calibration issue, fixable on development data; the latter requires new measurements, e.g.\ history probes (Section~\ref{sec:history}) or mean-bias probes (Section~\ref{sec:cand-b}).
+
+\status{held-out tests executed: prospective confirm meets the pre-registered $2\times$ bar at $2.82\times$ under own-cells scoring, $1.55\times$ and a miss on common cells (Section~\ref{sec:exp-confirm-e2}); the state-marginalized variant covers the flagship random-history KL-SOAP regime at $100\%$ coverage for the ratio prediction, with sub-$1\%$ unseen-$B$ ratio error, though $29$--$31\%$ of those cells return no $\Bninety$ (Section~\ref{sec:exp-sm-predictor}); on the real LM, $3.6\%$ median ratio error at unobserved batch sizes, $4$--$5\times$ over the raw-GNS baseline, with abstention transferring (Section~\ref{sec:exp-lm})}

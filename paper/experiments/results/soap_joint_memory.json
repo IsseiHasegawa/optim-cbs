@@ -1,0 +1,168 @@
+{
+  "scope": "Exact scalar reduction of fixed-basis SOAP/KL-SOAP with joint finite m/v history; author steps checked on subsets.",
+  "samples_per_seed": 32768,
+  "seeds": [
+    17,
+    29,
+    43
+  ],
+  "horizon_updates": 96,
+  "betas": [
+    0.9,
+    0.98
+  ],
+  "amplitude_distribution": {
+    ".1": 0.99,
+    "90.1": 0.01
+  },
+  "finite_horizon_coefficient": 2.1280186167677506,
+  "stationary_joint_coefficient": 2.312221231043709,
+  "stationary_population_v_only_coefficient": 4.220526315789472,
+  "author_checks": [
+    {
+      "method": "soap",
+      "batch": 64,
+      "draws": 16,
+      "max_error_after_common_scalar": 2.4445911472274904e-07
+    },
+    {
+      "method": "klsoap",
+      "batch": 64,
+      "draws": 16,
+      "max_error_after_common_scalar": 8.71640023319915e-08
+    },
+    {
+      "method": "soap",
+      "batch": 4096,
+      "draws": 16,
+      "max_error_after_common_scalar": 3.3222776207582537e-07
+    },
+    {
+      "method": "klsoap",
+      "batch": 4096,
+      "draws": 16,
+      "max_error_after_common_scalar": 2.2838801355355902e-07
+    }
+  ],
+  "rows": [
+    {
+      "seed": 17,
+      "batch": 64,
+      "ratio": 0.9610834508126593,
+      "scaled_deficit": 2.4906591479898026
+    },
+    {
+      "seed": 17,
+      "batch": 256,
+      "ratio": 0.9908632329725492,
+      "scaled_deficit": 2.3390123590274072
+    },
+    {
+      "seed": 17,
+      "batch": 1024,
+      "ratio": 0.9978350035119214,
+      "scaled_deficit": 2.2169564037924374
+    },
+    {
+      "seed": 17,
+      "batch": 4096,
+      "ratio": 0.9994716226973722,
+      "scaled_deficit": 2.164233431563389
+    },
+    {
+      "seed": 17,
+      "batch": 16384,
+      "ratio": 0.9998690215779149,
+      "scaled_deficit": 2.1459504674421623
+    },
+    {
+      "seed": 29,
+      "batch": 64,
+      "ratio": 0.9611659718628507,
+      "scaled_deficit": 2.485377800777556
+    },
+    {
+      "seed": 29,
+      "batch": 256,
+      "ratio": 0.9908513611115571,
+      "scaled_deficit": 2.3420515554413726
+    },
+    {
+      "seed": 29,
+      "batch": 1024,
+      "ratio": 0.9978491706284168,
+      "scaled_deficit": 2.20244927650117
+    },
+    {
+      "seed": 29,
+      "batch": 4096,
+      "ratio": 0.9994786067288312,
+      "scaled_deficit": 2.1356268387075943
+    },
+    {
+      "seed": 29,
+      "batch": 16384,
+      "ratio": 0.9998684715416155,
+      "scaled_deficit": 2.154962262171466
+    },
+    {
+      "seed": 43,
+      "batch": 64,
+      "ratio": 0.9611248981225416,
+      "scaled_deficit": 2.4880065201573345
+    },
+    {
+      "seed": 43,
+      "batch": 256,
+      "ratio": 0.9910519218789198,
+      "scaled_deficit": 2.290707998996538
+    },
+    {
+      "seed": 43,
+      "batch": 1024,
+      "ratio": 0.9978782486325605,
+      "scaled_deficit": 2.172673400258077
+    },
+    {
+      "seed": 43,
+      "batch": 4096,
+      "ratio": 0.9994789559054484,
+      "scaled_deficit": 2.134196611283187
+    },
+    {
+      "seed": 43,
+      "batch": 16384,
+      "ratio": 0.9998695082546538,
+      "scaled_deficit": 2.137976755751879
+    }
+  ],
+  "curves": [
+    {
+      "batch": 64,
+      "scaled_deficit_mean": 2.4880144896415644,
+      "scaled_deficit_seed_sd": 0.002640682625493909
+    },
+    {
+      "batch": 256,
+      "scaled_deficit_mean": 2.323923971155106,
+      "scaled_deficit_seed_sd": 0.028805985203421314
+    },
+    {
+      "batch": 1024,
+      "scaled_deficit_mean": 2.197359693517228,
+      "scaled_deficit_seed_sd": 0.022575960482753947
+    },
+    {
+      "batch": 4096,
+      "scaled_deficit_mean": 2.144685627184723,
+      "scaled_deficit_seed_sd": 0.016943992435117308
+    },
+    {
+      "batch": 16384,
+      "scaled_deficit_mean": 2.146296495121836,
+      "scaled_deficit_seed_sd": 0.00849803850596033
+    }
+  ],
+  "elapsed_seconds": 2.107158899307251,
+  "source_sha256": "18f0dea08435f5cd2149cea75a792c206d88a2c3ccfbe515a27e4d8011ffb95c"
+}

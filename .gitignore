@@ -1,0 +1,6 @@
+.venv/
+wandb/
+__pycache__/
+.DS_Store
+checkpoints/
+*.pt

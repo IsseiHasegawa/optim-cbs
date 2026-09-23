@@ -1,0 +1,550 @@
+% !TeX program = pdflatex
+% Archived manuscript. Compile from the project root.
+\documentclass{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{graphicx}
+% Tighten float spacing (defaults: 20/12/12/10pt) to keep figures near their discussion.
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\floatsep}{9pt plus 2pt minus 2pt}
+\setlength{\intextsep}{9pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{6pt}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{xurl}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue}
+\setlength{\emergencystretch}{2em}
+
+% ---------------- Shared notation ----------------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\polar}{\operatorname{polar}}
+\newcommand{\signop}{\operatorname{sign}}
+\newcommand{\norm}[1]{\lVert #1 \rVert}
+\newcommand{\Nraw}{N_{\mathrm{raw}}}
+\newcommand{\Nlone}{N_{\ell_1}}
+\newcommand{\Nnuc}{N_{\mathrm{nuc}}}
+\newcommand{\Nupdate}{N_{\mathrm{update}}}
+\newcommand{\Nloss}{N_{\mathrm{loss}}}
+\newcommand{\Bninety}{B_{90}}
+\newcommand{\cvar}{c_{\mathrm{variance}}}
+\newcommand{\cbias}{c_{\mathrm{bias}}}
+\newcommand{\cfull}{c_{\mathrm{full}}}
+\newcommand{\Dstar}{D_{\star}}
+\newcommand{\Dinf}{D_{\infty}}
+\newcommand{\smin}{s_{\min}}
+\newcommand{\sigop}{\sigma_{\mathrm{op}}}
+\newcommand{\opnorm}[1]{\lVert #1 \rVert_{\mathrm{op}}}
+\newcommand{\nnorm}[1]{\lVert #1 \rVert_{*}}
+\newcommand{\fnorm}[1]{\lVert #1 \rVert_{\mathrm{F}}}
+\newcommand{\erf}{\operatorname{erf}}
+\newcommand{\Normalize}{\mathrm{Normalize}}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title{One Displacement Law for Critical Batch Size:\\from Sign and Spectral Descent to Stateful Preconditioned Optimizers}
+\author{}
+\date{September 14, 2026}
+
+\begin{document}
+
+\maketitle
+\begin{abstract}
+Which noise scale predicts the batch size at which an optimizer stops improving? For the emerging family of stateful, normalized, preconditioned optimizers --- Muon, KL-Shampoo/KL-SOAP, and their Hyperball-wrapped variants --- no gradient noise scale (GNS) is known to predict the critical batch size (CBS), and the default carries no usable information: because both our synthetic designs hold $\Nraw$ fixed, the textbook prediction $9\,\Nraw$ is a constant across cells and so orders them no better than chance (Kendall $\tau = 0$), while its absolute error is a property of the design rather than of the estimator --- a median factor of $42$ on our held-out confirm profile, but $1.12$ on the $196$-member fixed-preconditioner family in the same study. The question is therefore discrimination, not calibration, and it must be settled against a \emph{varying} baseline. Modeling an optimizer step as a state, an update map, and a displacement rule, we show that the expected per-step improvement of \emph{any} such step on a quadratic local model factors exactly as $\Dstar(B)/\Dinf = \rho(B)^2/\chi(B)$, with $\rho$ a signal-retention and $\chi$ a curvature-inflation function of the applied displacement. The non-Euclidean GNS theory of sign and spectral descent \cite{naganuma2026adaptive} is recovered as the stateless, distribution-free, lower-bound branch: its saturation law $(1-\sqrt{N/B})^2$ is the square of a lower bound on $\rho(B)$, and the constants $379.7$, $9$, and $10$ are regime constants of one object. The general theory identifies two mechanisms, invisible to the special case, by which single-scalar noise scales mispredict saturation: update noise is dominated by the randomness of the optimizer's own \emph{history} ($80\%$ of KL-SOAP's update variance at batch $1024$ is between-history, versus $39\%$ for Muon, so frozen-state probes can understate CBS tenfold), and the finite-batch \emph{mean} of a nonlinear update shifts at order $1/B$, cancelling much of the pessimism of variance-only predictions. We then design a low-cost CBS predictor that probes history variance and mean bias and abstains out of regime. In a prospective held-out synthetic evaluation with all components pre-registered and frozen, it beats the best baseline by $2.82\times$ in median log CBS error when each estimator is scored on the cells it covers, and by $1.55\times$ when both are scored on the $337$ cells they share, at $1.0$--$1.7\%$ measurement cost; and it covers the random-history KL-SOAP regime at $100\%$ coverage for the ratio prediction (Muon: $50$--$52\%$, a structural abstention) with sub-$1\%$ ratio error at unobserved batch sizes, though $29$--$31\%$ of those KL-SOAP cells return no $\Bninety$. At a real language-model checkpoint the history mechanism is confirmed with real gradients (between-history share $0.43$ for Muon versus $0.82$ for KL-SOAP, matching the precision-matched synthetic split), and the predictor's small-batch probes forecast one-step improvement ratios at unobserved batch sizes with $3.6\%$ median error --- $4$--$5\times$ better than the raw-GNS baseline --- with its abstention rule transferring. All experiments are small-scale: synthetic Monte Carlo controls and a $0.44$M-parameter probe model, where the training-level CBS question is shown not to bite yet; validation at noise-dominated scale is pre-registered future work.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+The critical batch size (CBS) --- beyond which enlarging the batch stops buying proportional progress --- should drive batch-size schedules, data-parallelism choices, and compute budgets. For SGD, the gradient noise scale (GNS) of \cite{mccandlish2018empirical} predicts it well. For the optimizer family that now dominates frontier practice --- Muon \cite{jordan2024muon}, Shampoo/SOAP and their KL variants \cite{gupta2018shampoo,vyas2024soap,lin2025understanding}, and Hyperball-wrapped variants \cite{wen2026hyperball} --- no noise scale is known to predict the CBS, and the default scalar is uninformative rather than merely inaccurate. Both of our synthetic designs hold $\Nraw$ fixed at $64$, so the textbook prediction $9\,\Nraw = 576$ is the same number in every cell: it cannot rank cells at all (Kendall $\tau = 0$), and whether it looks accurate depends only on where the design places the true CBS. On our held-out confirm profile, whose measured $\Bninety$ has median $13.8$, it is off by a median factor of $42$ (Figure~\ref{fig:overshoot}); on the $196$-member fixed-preconditioner family of the same study, whose exact $\Bninety$ has median $583$, the identical constant is within $1.12\times$. We report both, and draw no conclusion from either: an estimator that is constant by construction is neither validated by the second number nor refuted by the first. What the default cannot do is discriminate, and that is what we test --- against the strongest \emph{varying} scalar baseline (Section~\ref{sec:experiments}), and on real gradients where nothing is held fixed by design.
+
+A first step toward a non-Euclidean theory \cite{naganuma2026adaptive} derived geometry-matched noise scales for two \emph{idealized, stateless} updates --- stochastic sign and spectral descent --- and turned them into certified saturation laws, leaving open the extensions that matter for practice: stateful optimizers, preconditioned optimizers, and general Hessian structure. This paper carries out that generalization, which changes the picture qualitatively.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\linewidth]{archive/displacement_law/figures/fig_overshoot.pdf}
+\caption{The default cannot rank; the predictor can. Predicted versus measured local CBS $\Bninety$ (log--log; dashed $=$ perfect, gray band $=$ factor $2$) on $484$ held-out synthetic cells (eight fresh seeds). \emph{Left:} the raw Euclidean GNS predicts a constant $\Bninety = 576$ --- constant \emph{by construction}, since the design fixes $\norm{g}$ and $\tr\Sigma$ --- so the informative feature of this panel is that it is a horizontal band, i.e.\ Kendall $\tau = 0$ against the measured values. Its height relative to the diagonal ($42\times$ median, per-cell $2.3$--$122\times$, $0\%$ within factor $2$) is set by where this design places $\Bninety$ (median $13.8$) and is not a verdict on the estimator: on the $196$-member fixed-preconditioner family (median exact $\Bninety$ $583$) the same constant sits within $1.12\times$. \emph{Right:} the state- and mean-aware predictor, frozen before seeing these problems, tracks the diagonal on its $337$ covered cells (median $|\log$ error$|$ $0.253$, i.e.\ $1.29\times$; $86\%$ within factor $2$). Discrimination is judged against the varying trivial baseline $9\cdot\widehat{\mathrm{GNS}}(64)$ (Figure~\ref{fig:guards}), not against the left panel.}
+\label{fig:overshoot}
+\end{figure}
+
+\paragraph{What the generalization is.} We model an optimizer step as a triple --- a random \emph{state} (built from past gradients), a state-conditioned \emph{update map}, and a \emph{displacement rule} --- and prove that on a quadratic local model the optimally tuned expected improvement of \emph{any} such step factors exactly as $\Dstar(B)/\Dinf = \rho(B)^2/\chi(B)$, with $\rho$ a signal-retention function and $\chi$ a curvature-inflation function of the applied displacement (Theorem~\ref{thm:master-identity}). The original non-Euclidean laws are the stateless, distribution-free, \emph{lower-bound} branch of this identity: their saturation law $(1-\sqrt{N/B})^2$ is the square of a one-sided bound on $\rho(B)$, and the three constants that appear across the literature --- $379.7$ (certified distribution-free), $9$ (exact linear), $10$ (asymptotic smooth) --- are regime constants of one object (Theorem~\ref{thm:embedding}). This is not a re-derivation exercise: the framework makes predictions the special case cannot express (Section~\ref{sec:mechanisms}), and those predictions drive the predictor design.
+
+\paragraph{What the general theory sees.} Two mechanisms, invisible to any stateless single-scalar theory, govern the stateful family:
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{History dominates the noise.} For a state estimated from past gradients, the update variance splits into a current-batch part (vanishing as $1/B$) and a \emph{between-history} part, a property of the trajectory. We measure $80\%$ of KL-SOAP's update variance at batch $1024$ as between-history versus $39\%$ for Muon; the \emph{momentum buffer} is the sole carrier in both families, and the split is confirmed with real gradients at a real language-model checkpoint ($0.43$ vs $0.82$). Frozen-state probes --- standard practice --- can therefore understate the CBS by an order of magnitude.
+\item \textbf{The mean moves at order $1/B$.} For a nonlinear update map the finite-batch \emph{mean} shifts at order $1/B$; for the polar map this term is negative and cancels much of the pessimism of variance-only predictions. Only the \emph{rotational} component of the bias enters the saturation law (Corollary~\ref{cor:dichotomy}) --- pure shrinkage is absorbed by learning-rate re-optimization.
+\end{itemize}
+
+\paragraph{What we build on top.} The mechanisms say what a predictor must measure: not one scalar, but the history variance and the mean bias of the applied displacement. Ours (Section~\ref{sec:predictor}) probes the update rule at small batch sizes, marginalizes over resampled histories, carries an abstention rule backed by a linearization certificate, and accounts for its own estimation cost. Evaluated prospectively --- all components frozen and pre-registered before touching held-out problems --- it beats the best baseline by $2.82\times$ in median log CBS error on each estimator's own covered cells, and by $1.55\times$ on the cells both cover, at $1.0$--$1.7\%$ measurement cost, with its own error stable across an eleven-guard robustness battery (the margin is stable across all eleven guards under a fixed scoring rule); on a real language model its probes forecast one-step improvement at unobserved batch sizes with $3.6\%$ median error, $4$--$5\times$ better than the raw-GNS baseline, with the abstention rule transferring to real gradients (Section~\ref{sec:experiments}).
+
+\paragraph{Contributions.}
+\begin{enumerate}[label=\Alph*.,leftmargin=2em,nosep]
+\item \emph{Framework.} The displacement-law identity $\Dstar/\Dinf = \rho^2/\chi$ for arbitrary stateful, normalized, preconditioned, and sphere-constrained steps, with the original non-Euclidean GNS theory embedded as its stateless lower-bound branch (Theorems~\ref{thm:master-identity}, \ref{thm:embedding}), plus a retraction-aware expansion for Hyperball and a linearization certificate for the polar map, both with explicit constants.
+\item \emph{Mechanisms.} History dominance and mean bias, with exact controls (an exactly solvable EMA model), component ablations (the momentum buffer carries the history effect), precision-matched controls (on the real model the effect is design, not BF16 rounding; on the synthetic control precision accounts for $\approx 20\%$ of the gap), and real-model confirmation.
+\item \emph{Predictor.} A state- and mean-aware CBS predictor with abstention and cost accounting, validated prospectively on held-out synthetic problems ($2.82\times$ over the best baseline on each estimator's own covered cells, $1.55\times$ on the cells both cover) and on a real language model ($3.6\%$ median ratio error at unobserved batch sizes).
+\end{enumerate}
+
+\paragraph{Scope.} All experiments are small-scale by design: synthetic Monte Carlo controls and a $0.44$M-parameter probe model, where we show the training-level CBS question does not yet bite (the target loss is crossed in the high-signal transient). Validation at noise-dominated scale is pre-registered future work (Section~\ref{sec:limitations}). We never claim a general superiority ranking among optimizers.
+
+\section{Setup}\label{sec:setup}
+
+\paragraph{Probabilistic model.} At a fixed weight $w$, with per-sample gradient $g + \epsilon$, $\E[\epsilon] = 0$, $\Cov(\epsilon) = \Sigma$, the batch-mean gradient over $B$ independent samples is $\hat g_B = g + \epsilon_B$ with $\Cov(\epsilon_B) = \Sigma/B$. We work on the quadratic local model $L(w + \delta) = L(w) + g^\top \delta + \tfrac12 \delta^\top H \delta$ with $H$ symmetric positive semidefinite.
+
+\paragraph{The object of study.} The \emph{local} critical batch size $\Bninety$: writing the one-step improvement as $\Delta L(B,\eta) := L(w) - L(w + \delta_B)$, with $D(B) := \max_{\eta \ge 0} \E[\Delta L(B,\eta)]$ the optimally tuned expected improvement and $R(B) := D(B)/D(\infty)$, $\Bninety$ is the smallest $B$ with $R(B) \ge 0.9$. Two clarifications, both inherited from \cite{naganuma2026adaptive} and both load-bearing. \emph{(i) What the threshold is applied to.} Like \cite{naganuma2026adaptive} we threshold a step-size-optimized improvement \emph{ratio} at $\kappa = 0.9$, but we threshold the \emph{exact or measured} ratio, whereas \cite{naganuma2026adaptive} --- whose nonsmooth maps admit no exact expression --- thresholds a certified \emph{lower bound}, giving $B_\kappa = N/(1-\sqrt\kappa)^2$. On the isotropic branch where that bound applies the two are ordered unconditionally, no monotonicity needed: $\rho(B_\kappa) \ge \sqrt\kappa$ by Theorem~\ref{thm:embedding}(a)--(b) and $\chi \le 1$ there, so $R(B_\kappa) = \rho^2/\chi \ge \kappa$ and $\Bninety \le B_\kappa$. The bound-based CBS is thus a conservative \emph{upper} estimate of the measured one, generically very loose (we measure $70$--$280\times$ on signSGD and $1100$--$4500\times$ on Signum), and the two must never be interchanged. \emph{(ii) Well-definedness.} $R(B) = \rho(B)^2/\chi(B)$ need not be monotone for nonlinear update maps, so ``the smallest $B$ above the threshold'' is reported together with the guard used to read it off a noisy measured curve, and non-monotone cells are abstained on rather than assigned a number (Section~\ref{sec:predictor}, Figure~\ref{fig:guards}). This is a single-step, fixed-weight object; the \emph{training-level} CBS of \cite{mccandlish2018empirical} (steps-to-target scaling) is a different quantity, and we never conflate them.
+
+\paragraph{Noise scales.} Three scalar compressions appear throughout: the raw Euclidean GNS $\Nraw = \tr(\Sigma)/\norm{g}^2$; the non-Euclidean GNS of \cite{naganuma2026adaptive} ($\Nlone$ for sign, $\Nnuc$ for spectral); and the \emph{measured displacement GNS} $\Nupdate(B) = B\,\tr\Cov\bigl(F_S(\hat g_B)\bigr)/\norm{\E[F_S(\hat g_B)]}^2$, which for nonlinear $F_S$ genuinely depends on $B$ and is the quantity our probes estimate. It is always evaluated on the \emph{actually applied} displacement --- for Hyperball, \emph{after} wrapping --- never the base update's GNS for a wrapped variant. A central message is that none of these scalars is the loss-relevant object for the stateful family --- the pair $(\rho, \chi)$ is.
+
+\section{The displacement law}\label{sec:law}
+
+\subsection{Optimizer steps as state-conditioned displacement rules}
+
+\begin{definition}[Optimizer step]\label{def:optimizer-step}
+An \emph{optimizer step} at $w$ is a triple $(S, F_S, \Phi_\eta)$: a random \emph{state} $S$, measurable with respect to past gradients (hence independent of the current batch noise); a state-conditioned \emph{update map} $F_S$ producing $u_B = F_S(\hat g_B)$; and a \emph{displacement rule} $\delta_B = \Phi_\eta(w, u_B)$, called \emph{$\eta$-linear} if $\Phi_\eta(w,u) = -\eta u$. The \emph{all-noiseless update} is $u_0^0 := F_{S_0}(g)$ with $S_0$ the state built from a history of mean gradients.
+\end{definition}
+
+Noise enters through two channels: the \emph{current-batch channel} $\Sigma/B$, and the \emph{history channel} --- the law of $S$. The law of total covariance separates them exactly:
+\[
+\Cov(u_B) = \E_S\bigl[\Cov(u_B \mid S)\bigr] + \Cov_S\bigl(\E[u_B \mid S]\bigr),
+\]
+and confusing the first summand with the total is the failure mode behind frozen-state probes. The split says \emph{where} the variance comes from, not how it scales in $B$; the two questions must be kept apart. Our synthetic estimand is \emph{batch-coupled}: the state is built from batches of the same size $B$ at which the step is evaluated, so a measurement at $B$ answers ``what would this step do if training ran at batch size $B$''. Both channels then shrink together --- the between-history \emph{share} is constant in $B$ ($0.80$--$0.82$ for KL-SOAP and $0.39$--$0.44$ for Muon at every $B$ from $1$ to $1024$) --- so the history channel adds no floor to $\chi$ but \emph{inflates the $1/B$ coefficient}, which is precisely why frozen-state probes, seeing only the first summand, understate $\Bninety$. Consequently $\Dstar(B) \to \Dinf$ there (measured ratio $0.994$/$0.999$ at $B = 1024$), so normalizing by the all-noiseless $\Dinf = a_0^2/2q_0$ of Theorem~\ref{thm:master-identity} agrees with normalizing by $\lim_{B\to\infty}\Dstar(B)$. Our real-model estimand is deliberately different: histories are resampled at a \emph{fixed} batch size while the evaluated $B$ grows, so the history channel \emph{does} leave a floor, $\Dstar(\infty) < \Dinf$, and the saturation curve flattens early --- one reason the measured real-model ratios have little dynamic range (Section~\ref{sec:experiments}). Whenever we normalize we state which reference is used. The third regime --- a single deployed trajectory, whose state randomness no resampling reproduces --- is the source of the trajectory-lag gap we report and do not claim to have validated.
+
+\subsection{The master identity}
+
+\begin{theorem}[Master identity]\label{thm:master-identity}
+Let the quadratic local model hold at $w$, and let $(S, F_S, \Phi_\eta)$ have an $\eta$-linear rule with $u_B$ square-integrable (expectations over both the batch noise and the law of $S$). Suppose $a_0 := g^\top u_0^0 > 0$ and $q_0 := (u_0^0)^\top H u_0^0 > 0$, and define
+\[
+\rho(B) := \frac{\E\bigl[g^\top u_B\bigr]}{a_0},
+\qquad
+\chi(B) := \frac{\E\bigl[u_B^\top H u_B\bigr]}{q_0}
+= \frac{\tr\bigl(H\,\Cov(u_B)\bigr) + \E[u_B]^\top H\, \E[u_B]}{q_0}.
+\]
+Then for every $B$, every $F_S$, and every law of $S$ with $a_B := \E[g^\top u_B] > 0$ and $q_B := \E[u_B^\top H u_B] > 0$:
+\[
+\eta^\star(B) = \frac{a_B}{q_B},
+\qquad
+\frac{\Dstar(B)}{\Dinf} = \frac{\rho(B)^2}{\chi(B)},
+\qquad
+\Dinf = \frac{a_0^2}{2 q_0}.
+\]
+\end{theorem}
+
+The factors carry distinct content: $\rho$ the \emph{mean bias} of the nonlinear map; $\chi$ the variance, the mean shift, and --- through the total-covariance split --- the \emph{between-history} variance. Because they enter only as $\rho^2/\chi$, variance inflation can be offset by signal retention: the formal content of the cancellations we measure (Section~\ref{sec:mechanisms}).
+
+\subsection{The original non-Euclidean laws as one-sided corollaries}
+
+\begin{theorem}[Embedding theorem, informal statement]\label{thm:embedding}
+Let $F \in \{\signop, \polar\}$ be stateless and degree-$0$ homogeneous.
+\begin{enumerate}[label=(\alph*),leftmargin=1.8em,nosep]
+\item \emph{Sign branch.} $\rho_{\signop}(B) \ge 1 - \sqrt{\Nlone/B}$ (Cantelli's inequality; the same constant as the dual-norm chain of \cite{naganuma2026adaptive}).
+\item \emph{Spectral branch.} $\rho_{\polar}(B) \ge 1 - \sqrt{\Nnuc/B}$ (operator-concave Jensen; verified constant, no factor $2$).
+\item \emph{The original saturation law is the square of a one-sided bound on $\rho$.} Assume the isotropic-curvature model of \cite{naganuma2026adaptive} ($H = I$), noise without atoms on the nondifferentiability set, and \emph{nondegenerate signal} ($g$ has no zero coordinate for the sign map; $G \in \R^{m\times n}$ has full row rank $m \le n$ for the polar map), so that $\norm{\signop(\hat g_B)}^2 = d = \norm{\signop(g)}^2$ and $\norm{\polar(\hat G_B)}_{\mathrm F}^2 = m$ almost surely. (The nondegeneracy is not decoration: for $g = (1,0)$ the noiseless sign update has squared norm $1$ while the noisy one has $2$ a.s., giving $\chi = 2$ and breaking the corollary by that factor.) Then $\chi(B) = 1$ exactly, so $\Dstar/\Dinf = \rho^2$ exactly, and (a)--(b) give $\Dstar(B) \ge \Dinf\,(1 - \sqrt{N/B})^2$ for $B > N$ (vacuous otherwise) with $B_\kappa = N/(1-\sqrt\kappa)^2$ --- at $\kappa = 0.9$, the coefficient $379.7$. The relationship is a generically strict one-sided corollary, not an exact recovery --- and the strictness is a prediction, not a defect: it is what makes the measured $70$--$4500\times$ looseness of the certified law on the sign arm (Section~\ref{sec:experiments}) a \emph{consequence} of the framework.
+\item \emph{Exact branches of the same identity.} For Gaussian batch means the sign branch saturates \emph{exponentially} per coordinate (not $1/\sqrt{B}$); for a fixed linear preconditioner, $\rho = 1$ and $\chi = 1 + \Nloss/B$ give the exact rational law with $\Bninety = 9\,\Nloss$.
+\end{enumerate}
+\end{theorem}
+
+Three constants --- $9$ (exact linear), $10$ (asymptotic smooth), $379.7$ (certified distribution-free) --- are thus regime constants of one object, and the arithmetic shows it: the exact rational law $1/(1+N/B) = 0.9$ gives $\Bninety = 9N$, its first-order truncation $1 - N/B = 0.9$ gives $10N$ (an $11\%$ overstatement, the price of the asymptotic form), and thresholding the distribution-free \emph{bound} $(1-\sqrt{N/B})^2 = 0.9$ gives $379.7\,N$. The exponent signs the branch: $1/B$ from exact or delta-method evaluations of smooth maps, $1/\sqrt{B}$ from distribution-free relaxations of nonsmooth maps. Table~\ref{tab:branches} instantiates the framework across the optimizers we study.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Optimizer steps as triples $(S, F_S, \Phi_\eta)$ and their branch of the framework: B1 exact linear, B2 smooth $1/B$, B3 distribution-free nonsmooth, B4 retraction, B5 stateful.}
+\label{tab:branches}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{1.4cm}@{}}
+\toprule
+Method & State $S$ & Update map $F_S$ & Rule $\Phi_\eta$ & Branch \\
+\midrule
+SGD \cite{mccandlish2018empirical} & none & identity & $-\eta u$ & B1 \\
+Fixed preconditioner & fixed $A$ & $g \mapsto Ag$ & $-\eta u$ & B1 \\
+signSGD \cite{bernstein2018signsgd,naganuma2026adaptive} & none & $\signop$ & $-\eta u$ & B3 \\
+Spectral descent \cite{carlson2015preconditioned,naganuma2026adaptive} & none & $\polar$ & $-\eta u$ & B3 \\
+Muon \cite{jordan2024muon} & Nesterov momentum & Newton--Schulz $\approx \polar$ & $-\eta u$ & B3$+$B5 \\
+KL-SOAP \cite{lin2025understanding} & moments $+$ basis & preconditioned & $-\eta u$ & B5$+$B2 \\
+Hyperball wrapper \cite{wen2026hyperball} & base state & normalized $F_S$ & retraction & B4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Retraction and certificate}
+
+Two load-bearing extensions complete the framework (full proofs with explicit constants in the supplementary report). (i) The \emph{retraction-aware expansion} handles the Hyperball rule $w' = R\,\Normalize\bigl(w - \eta R\,\Normalize(u)\bigr)$, nonlinear in $\eta$: the double expansion in $(\eta, 1/B)$ closes, and on scale-invariant losses the retraction branch collapses \emph{exactly} to the $\eta$-linear branch --- so the sphere retraction alone changes neither one-step improvement nor local CBS (explicit constants, and the collapse, in \S\ref{sec:instantiate}). (ii) The \emph{linearization certificate} makes the polar map's near-singularity caveat checkable: with $\hat\sigop$ an operator-norm noise proxy and $\hat s_{\min}$ the smallest singular value of the mean gradient (both from probes), trust the linearized prediction only if $B \ge B_{\mathrm{cert}}(\delta) = 8\,\hat\sigop^2 \hat s_{\min}^{-2} \log((m{+}n)/\delta)$, else abstain. It conservatively covers the measured \emph{variance hump}, the finite-$B$ region where the ratio of actual to linearized polar-update variance, $B\,\tr\Cov(\polar(\hat G_B))/\tr(J\Sigma J^\top)$, rises to $4.9$ at singular-value ratio $0.01$ on the $4\times 4$ control ($1.6$ on $8\times 8$; no hump on $4\times 8$), with hump recall $1.00$.
+
+\subsection{Instantiating the law: KL-SOAP and Hyperball}\label{sec:instantiate}
+
+The two headline optimizers sit on opposite sides of the framework's closed-form boundary --- a contrast that is itself a result (Appendices~\ref{app:sketches}--\ref{app:per-optimizer}).
+
+\paragraph{Hyperball has a closed form, and the retraction is an exact null result.} The wrapper factors as $F_S = \Normalize \circ F_{S,\mathrm{base}}$ with a \emph{retraction} displacement rule (branch B4), and both factors are analyzable. The retraction expands with an explicit curvature constant,
+\[
+\delta(\eta) = -\eta R\, P_z \hat u + \eta^2 R\, \kappa(z,\hat u) + O(\eta^3),
+\qquad
+\kappa(z,\hat u) = \frac{3c^2 - 1}{2}\, z \;-\; c\, \hat u,
+\qquad
+c := z^\top \hat u,
+\]
+while the normalization contributes the \emph{tangent Jacobian} $J_\Psi = (I - \hat u_0 \hat u_0^\top) J_F / \norm{F_S(g)}$, hence the update covariance $V^{\hat u} = J_\Psi \Sigma J_\Psi^\top$ that enters $\chi$; the envelope then gives $\cfull^{\mathrm{HB}}$ in closed form (Appendix~\ref{app:sk-retraction}). On a scale-invariant loss the retracted point and the un-retracted candidate have equal loss sample by sample, so the applied step has \emph{exactly} the one-step improvement of $\delta_{\mathrm{cand}} = -\eta R\,\hat u_B$, which is $\eta$-linear in $\Normalize \circ F_S$ with effective step $\eta R$: Theorem~\ref{thm:master-identity} applies verbatim, and the retraction leaves $\rho$, $\chi$, and the one-step $\Bninety$ unchanged (numerical control: loss change $\le 3.55\times10^{-15}$). The null result is not vacuous: the quadratic in our headline experiments is \emph{not} scale-invariant, and there Hyperball does change improvement --- at $B = 1024$ KL-SOAP's displacement GNS falls $16.56 \to 15.57$ and its improvement $0.1356 \to 0.1295$, a cost of $\approx 5\%$ (Muon: GNS $6.21 \to 5.71$, cost $-2.7\%$ on independent reimplementation) --- and it does so through the \emph{mean} displacement, not the variance: the sphere projection zeroes a radial component that was descending usefully, while the noise contribution is negligible (Appendix~\ref{app:hb-controls}). The wrapper moves $\rho$, not $\chi$.
+
+\paragraph{KL-SOAP has none, and the framework is what tells us so.} Its state is a first-moment EMA (decay $0.9$), a second-moment EMA (decay $0.98$), and a Kronecker eigenbasis refreshed every $10$ steps \cite{gupta2018shampoo,vyas2024soap,lin2025understanding,klmethodsimpl}: branch B5$+$B2. The smooth-branch formulas cannot be evaluated on it, for a stated reason: the state is a \emph{nonlinear} functional of the gradient history, so the exactly solvable plain-EMA covariance $\Cov(m_{T+1}) = c_T\,\Sigma/B$, $c_T = \frac{1-\beta}{1+\beta}(1-\beta^{2(T+1)})$ --- a geometric-series computation valid for \emph{linear} filters only --- must not be substituted for KL-SOAP's adaptive states or basis refresh, and the between-history term of the total-covariance split must be \emph{estimated}; nor may the exact fixed-preconditioner law be applied unconditionally to SOAP-family updates, whose preconditioner is built from noisy gradients. The estimator is therefore constructed, not derived: nested Monte Carlo over resampled histories for the between-history term, a per-state fit of $1 - \hat c/B$ with $\hat c = \hat c_{\mathrm{var}} + \hat c_{\mathrm{bias}}$, marginalization over the state ensemble, and abstention where the per-state gate fails. It is anchored by the \emph{fixed} KL-SOAP idealization --- a Kronecker basis $Q = Q_L \otimes Q_R$ fitted to the surrogate second moment $M = gg^\top + \Sigma/B_{\mathrm{ref}} + \mathrm{ridge}\cdot I$ at $B_{\mathrm{ref}} = 32$ (Appendix~\ref{app:klsoap}) --- which \emph{is} a fixed linear preconditioner, so $\rho = 1$, $\chi = 1 + \Nloss/B$, and $\Bninety = 9\,\Nloss$ exactly: on the $4\times 8$ control its measured update GNS is $106.6$ against an exact $\Bninety = 1106.56$. The gates differ accordingly: the linearization certificate is $\polar$-specific and does \emph{not} apply to KL-SOAP's update map, so KL-SOAP cells are gated by the state-marginalized $1/B$ law and the absolute-effect gate instead. This is a feature, not an apology: the law says which quantities come in closed form --- fixed preconditioners, normalized and retracted maps, the polar map's certificate --- and which must be measured with abstention, namely stateful adaptive preconditioners. That division is the calibrated-versus-abstain design the paper already advertises.
+
+\section{Two mechanisms the special case cannot see}\label{sec:mechanisms}
+
+\paragraph{History dominates the update noise.} Freezing the state and resampling only the current gradient measures $\E_S[\Cov(u_B \mid S)]$ and misses $\Cov_S(\E[u_B \mid S])$ entirely. An exactly solvable exponential-moving-average (EMA) control makes the gap precise: with decay $\beta$ and $T$ steps of random history, the variance inflation over the frozen-state value is $(1-\beta^{2(T+1)})/(1-\beta^2) \to 1/(1-\beta^2)$ --- at $\beta = 0.95$, a $10\times$ understatement of the CBS. On the real optimizers, nested Monte Carlo over resampled histories measures the between-history share of update variance at batch $1024$: $80\%$ for KL-SOAP versus $39\%$ for Muon (Figure~\ref{fig:history}). The share is flat in $B$ --- $0.80$--$0.82$ (KL-SOAP) and $0.39$--$0.44$ (Muon) at every $B$ from $1$ to $1024$ --- as the batch-coupled estimand of Section~\ref{sec:law} requires, so the history channel enters the $1/B$ coefficient rather than adding a floor. A component ablation identifies the carrier: freezing KL-SOAP's basis or second moment leaves the share at $0.80$, while removing momentum collapses it to $\approx 0.01$ in \emph{both} families --- the momentum buffer alone carries the history effect, and Nesterov acceleration acts as Muon's share reducer. The split survives precision matching (an FP32-Newton--Schulz Muon replica shifts it by only $+0.02$ on the real model) and is confirmed with real gradients at real LM checkpoints ($0.43$ vs $0.82$, stable along the trajectory).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.82\linewidth]{archive/displacement_law/figures/fig_history.pdf}
+\caption{History dominates the update noise, and the momentum buffer carries it. \emph{Left:} between-history share of update variance (batch $1024$), Muon versus KL-SOAP: synthetic random history ($0.39$ / $0.80$; design seeds $0$--$2$, held-out reproductions $0.41$ / $0.81$ and $0.37$ / $0.80$), synthetic fixed-history control ($\approx 0$ by construction), real LM mid/final checkpoints ($0.41$ / $0.83$ and $0.42$ / $0.81$), and the precision-matched FP32-Newton--Schulz Muon replica ($0.44$) --- a design effect, not a rounding artifact. \emph{Right:} component ablation --- freezing KL-SOAP's basis or second moment leaves the share at $0.80$, while removing momentum collapses both families to $0.01$; removing Muon's Nesterov \emph{raises} its share to $0.62$.}
+\label{fig:history}
+\end{figure}
+
+\paragraph{The mean moves at order $1/B$.} For a smooth nonlinear update map, $\E[u_B] = u_0 + b/B + o(1/B)$ with $b = \tfrac12 D^2F(g) : \Sigma$, and with $V = J\Sigma J^\top$ the linearized update covariance ($J = DF(g)$), $a = g^\top u_0$, $q = u_0^\top H u_0$, $\eta_0 = a/q$, the saturation law becomes
+\[
+\frac{\Dstar(B)}{\Dinf} = 1 - \frac{\cfull}{B} + o(B^{-1}),
+\quad
+\cfull = \cvar + \cbias,
+\quad
+\cvar = \frac{\eta_0^2\,\tr(HV)}{2\Dinf},
+\quad
+\cbias = 2\Bigl(\frac{u_0^\top H b}{q} - \frac{g^\top b}{a}\Bigr),
+\]
+so that $\Bninety \approx 10\,\cfull$ where the expansion is in regime --- the smooth branch's regime constant $10$. Learning-rate re-optimization does not alter the $1/B$ coefficient, by stationarity at the noiseless optimum.
+
+\begin{corollary}[Rotational/shrinkage dichotomy]\label{cor:dichotomy}
+$\cbias$ is invariant under shifts of $b$ along $u_0$: pure shrinkage of the mean is absorbed by learning-rate re-optimization and is \emph{free} at order $1/B$; only the component of $b$ that rotates the update off its noiseless line (orthogonally to the gradient readout) enters, and it \emph{helps} ($\cbias < 0$) exactly when the rotation turns the mean away from the curvature-heavy direction.
+\end{corollary}
+
+For the polar map the measured bias is strongly negative ($\cbias \approx -1777$ against $\cvar \approx 2421$ on the $4\times 4$ control of \cite{naganuma2026adaptive}): variance-only predictions are systematically pessimistic, and on the $4\times 8$ and $8\times 8$ controls measured here the sign reproduces and the variance-plus-bias prediction tracks the Monte-Carlo curve.
+
+\paragraph{Scalar compression is decision-wrong.} The framework's refusal to compress $(\rho, \chi)$ into one number is vindicated exactly where it matters: update-space noise scales rank two fixed preconditioners \emph{oppositely} to their true local CBS in $12.7\%$ of all $19{,}110$ pairs of a $196$-member preconditioner family --- a deliberately designed construction, not a random sample --- rising to $26.5\%$ of the $7{,}140$ pairs inside the iso-update stratum, where the update-space scalars are near-tied by construction. The curvature-weighted loss noise scale $\Nloss$ is exact in every pair --- Kendall $\tau = 1.000$, zero reversals out of $19{,}110$ --- and the failure is not specific to update-space geometry: the strongest scalar baseline $9\cdot\widehat{\mathrm{GNS}}(64)$ reverses at essentially the same rate ($12.8\%$, $\tau = 0.744$), and nuclear GNS worse ($14.4\%$, $\tau = 0.712$). Raw GNS registers zero reversals here only because it is constant, which is the same artifact that makes its magnitude error uninformative. The real model makes the same point outside the designed family, on the coarsest possible decision. At a shared checkpoint, Muon-base and Muon-hyper have displacement GNS within $0.9\%$ of each other ($22.90$ versus $22.70$ at $B=4$) yet fixed-budget final losses $0.29$ nats apart ($1.734$ versus $2.022$, seed sd $\approx 0.011$); and Muon carries $8$--$17\times$ KL-SOAP's displacement GNS across the batch grid while degrading $4.4\times$ \emph{less} from $B=4$ to $B=64$ ($+0.16$ versus $+0.71$ nats). An optimizer-aware noise scalar --- ours included --- therefore does not by itself order methods by batch tolerance. We claim only this negative direction: the fixed-budget degradation these numbers compare is a training-level quantity, and at this scale the training-level CBS is not fittable at all (Section~\ref{sec:experiments}), so they refute scalar sufficiency without establishing that our predictor would succeed where the scalars fail.
+
+\section{A state- and mean-aware CBS predictor}\label{sec:predictor}
+
+The mechanisms dictate the design. The predictor (i) probes the update rule at small batch sizes with nested Monte Carlo over resampled histories, estimating the mean and covariance of the \emph{applied displacement}, the estimand the exact decomposition makes loss-relevant; (ii) fits the within-state $1/B$ law plus a constant between-history term (the \emph{state-marginalized} construction), so the random-history regime is covered rather than abstained on --- the headline predictor of Section~\ref{sec:experiments} \emph{is} this construction with the gates of (iii); (iii) carries an \emph{abstention layer}: the linearization certificate flags out-of-regime predictions, an absolute-effect gate rejects cells whose predicted effect is indistinguishable from zero, and non-monotone or signal-free cells return NaN rather than a clipped number; and (iv) accounts for its own estimation cost --- probe gradients as a fraction of the cost of directly measuring the predicted curve segment, against a pre-registered $10\%$ cap. Three baselines are scored against it: the raw GNS $\Nraw$; a Jacobian-variance-only baseline ($10\,\hat c_{\mathrm{var}}^{\mathrm{Jac}}$, from state-fixed central finite differences); and the \emph{trivial baseline} $9 \cdot \widehat{\mathrm{GNS}}(64)$ --- the exact linear-branch law $\Bninety = 9\,\Nloss$ with $\Nloss$ replaced by the displacement GNS at batch $64$; since the constant $9$ is the framework's own exact branch, this is the strongest scalar the special case can offer. The non-Euclidean GNS of \cite{naganuma2026adaptive} is not defined for these stateful update maps and is therefore evaluated separately, on the sign arm and on the preconditioner-ordering family, rather than as a $\Bninety$ baseline here. Gradient diversity \cite{yin2018gradient} is subsumed: under our controls ($\norm{g}$ and $\tr\Sigma$ constant across cells) it rescales $\Nraw$ by a constant. The scoring rule is not symmetric, and we state it explicitly. Each baseline is scored on every cell with a valid measured $\Bninety$ (all $484$), while the predictor is scored only on the $337$ cells it does not abstain on. Because abstention removes the cells the predictor finds hardest and the baselines retain them, this \emph{own-cells} rule --- the one pre-registered --- favours the predictor. We therefore report both it and the \emph{common-cells} comparison on the $337$ cells all estimators cover (Section~\ref{sec:experiments}). The own-cells rule is not, however, merely self-serving, and there is a test that settles this without reference to our gates. The baselines cannot see the gates, so their performance on the declined cells is a property of those cells alone: the varying baselines are $4.4$--$4.5\times$ worse there than on the covered cells in median $|\log \Bninety$ error$|$ (trivial $0.393 \to 1.730$, Jacobian-variance $0.466 \to 2.107$), and the fraction of cells on which \emph{every} baseline is wrong by more than $2\times$ rises from $22\%$ to $89\%$. The measured $\Bninety$ itself barely moves (median $13.9$ covered, $13.5$ abstained), so this is difficulty and not a change of scale. The gate is therefore selecting intrinsically hard cells rather than the predictor's own mistakes --- which justifies reporting the own-cells number, but does not make it the symmetric comparison, so we keep both.
+
+\section{Experiments}\label{sec:experiments}
+
+All experiments are small-scale by design: synthetic Monte Carlo controls (Gaussian quadratics, $4\times 8$ and $8\times 8$, condition numbers $100$/$8$, with $\norm{g} = 1$ and $\tr\Sigma = 64$, so $\Nraw = 64$ and the raw-GNS prediction is the constant $9 \times 64 = 576$) and a $0.44$M-parameter byte-level decoder LM on TinyShakespeare \cite{tinyshakespeare}, with pinned, hash-verified optimizer implementations \cite{muonimpl,klmethodsimpl}. Design seeds ($0$--$2$) are separated from held-out evaluation seeds throughout; every headline number is from held-out seeds, with two disclosed exceptions: the synthetic panels of the mechanism Figure~\ref{fig:history} are design-seed measurements (held-out reproductions $0.41$/$0.81$ and $0.37$/$0.80$ are within one standard deviation), and the selected learning rates quoted later in this section come from the design-seed hyperparameter sweep.
+
+\paragraph{The default cannot discriminate; the strongest scalar can be outperformed.} On the prospective confirm-profile evaluation (eight fresh held-out seeds, all components frozen beforehand), the raw Euclidean GNS misses the measured local CBS by a median factor of $42$. That number is not evidence about the raw GNS, and we do not use it as such. The design deliberately fixes $\norm{g}$ and $\tr\Sigma$, so the prediction $9\,\Nraw = 576$ is constant across all $484$ cells by construction --- a horizontal band in Figure~\ref{fig:overshoot} (left) --- which has two consequences. Its ranking ability is nil, Kendall $\tau = 0$ against the measured $\Bninety$, and that is the defensible negative claim. Its \emph{magnitude} error, by contrast, is a statement about where the family's CBS sits and nothing more: this profile's measured $\Bninety$ has median $13.8$, giving the factor of $42$, whereas the $196$-member fixed-preconditioner family of Section~\ref{sec:mechanisms} has exact $\Bninety$ of median $583$, where the same constant $576$ is within $1.12\times$ (median $|\log|$ error $0.109$). A reader should therefore treat neither figure as a verdict on the default; the honest summary is that the scalar a practitioner would reach for carries no cell-to-cell information in either family, and its apparent accuracy is ours to set by choosing a design. \emph{Discrimination} is the real test, and it is settled against the varying trivial baseline $9\cdot\widehat{\mathrm{GNS}}(64)$, and because the scoring rule is asymmetric we report both readings. Under the pre-registered own-cells rule the predictor wins by $2.82\times$ in median $|\log \Bninety$ error$|$ ($0.253$ on its $337$ covered cells versus $0.714$ on all $484$; in fold-error terms $1.29\times$ versus $2.04\times$); scored on the $337$ cells both cover, the margin is $1.55\times$ ($0.253$ versus $0.393$; fold-error $1.29\times$ versus $1.48\times$). The gap between the two readings is the price of abstention, and it runs one way: the predictor declines exactly the cells it finds hardest while the baseline keeps them. The raw-GNS figures are insensitive to the choice of population --- median $3.73$ on all $484$ cells, $3.72$ on the common $337$ --- so the scoring asymmetry bears only on the predictor-versus-varying-baseline margin, which is the comparison that carries the claim. Measurement cost is $1.0$--$1.7\%$ (pooled median $1.3\%$, max $2.1\%$, against a pre-registered $10\%$ cap). Four of five pre-registered criteria pass as pre-registered, the factor-2 fraction narrowly missing ($0.861$ vs $0.90$); on the common-cell comparison the margin criterion also misses its $2\times$ bar, giving three of five. The win is carried by the random-history regime ($2.4$--$5.9\times$ own-cells, $1.9$--$3.2\times$ common-cells); in fixed-history KL-SOAP the trivial baseline wins narrowly under either rule --- where the state is frozen, the state-aware machinery has nothing to correct. An eleven-guard battery (Figure~\ref{fig:guards}) gives guard-insensitive predictor error ($0.24$--$0.27$) and an own-cells margin above $2\times$ under all non-censoring guards ($2.80$--$2.97\times$); the four guards that drop it below the pre-registered bar do so by censoring $39$--$59\%$ of cells --- exactly where the baseline errs most --- and even there the own-cells margin is $1.51$--$1.78\times$. The same battery scored on common cells gives $1.55$--$1.61\times$ under the non-censoring guards and $0.98$--$1.41\times$ under the censoring ones, so the predictor still wins under ten of the eleven guards, but the $2\times$ bar is met only under own-cells scoring. The state-marginalized construction covers random-history KL-SOAP at $100\%$ coverage for the ratio prediction, with sub-$1\%$ ratio error at unobserved batch sizes (Figure~\ref{fig:ratio}, left), though $29$--$31\%$ of those cells have $\hat c_{\mathrm{sm}} \le 0$ and so return no $\Bninety$ at all; Muon random-history is covered at $50$--$52\%$ --- a structural abstention, not a failure: the per-state gate correctly identifies cells where the $1/B$ law does not apply, and the declined cells are independently confirmed to be the hard ones ($89\%$ of them defeat every baseline by more than $2\times$, against $22\%$ of the covered cells; Section~\ref{sec:predictor}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.90\linewidth]{archive/displacement_law/figures/fig_ratio.pdf}
+\caption{Predicting improvement at unobserved batch sizes. \emph{Left:} measured saturation ratio $\Dstar(B)/\Dinf$ versus $B$ on two example held-out synthetic cells, with the state-marginalized predictor's curve $1 - \hat c/B$ fit from probes at $B \le 64$ only (shaded: unobserved; dotted: the $0.9$ level defining $\Bninety$). \emph{Right:} the same prediction on the real language model at on-trajectory checkpoints --- predicted versus measured one-step improvement ratios at unobserved $B \in \{64,128,256\}$ ($24$ points from $8$ covered cells; median error $3.6\%$ on those points versus $18.3\%$ for the raw-GNS baseline on all $30$ points, or $15.1\%$ on the same $24$; $2$ of $10$ cells correctly abstained).}
+\label{fig:ratio}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.76\linewidth]{archive/displacement_law/figures/fig_guards.pdf}
+\caption{Robustness of the headline across the eleven-guard battery (eleven labels at eight distinct positions: the three SE$+$tolerance guards coincide with the primary prefix guard). Guards are alternative rules for reading $\Bninety$ off a noisy measured curve: \emph{prefix} (primary, pre-registered) averages prefix-stable regions; \emph{all-pairs} and the \emph{tolerance} guards avoid interpolation; \emph{raw}, \emph{truncation}, and \emph{isotonic} vary the curve-shape assumption. \emph{Left:} median $|\log \Bninety$ error$|$ of the predictor (flat at $0.24$--$0.27$) versus the best baseline, per guard, under own-cells scoring. The predictor wins under every guard here; the $2\times$ margin holds under all non-censoring guards, and the four guards where it falls to $1.51$--$1.78\times$ censor $39$--$59\%$ of cells (right) --- exactly the cells where the baseline errs most (baseline-side reweighting, not predictor failure). Scored on common cells instead, the same margins become $1.55$--$1.61\times$ and $0.98$--$1.41\times$, and one censoring guard reverses the winner.}
+\label{fig:guards}
+\end{figure}
+
+\paragraph{Accuracy and recommendation safety are different things.} Median $|\log \Bninety$ error$|$ is symmetric in the two ways a batch-size recommendation can be wrong, and those two ways have nothing like the same cost. We therefore also score every estimator by what its recommendation actually delivers, on the $337$ common cells and with no cost model assumed: the measured saturation ratio $R(\hat B)$ at the recommended batch (log-linear interpolation in $B$ on the measured grid), and the excess factor $\hat B/\Bninety$. The predictor lands closest to the target from both sides --- median achieved ratio $0.906$ and median excess $1.12\times$ ($p_{90}$ $1.72\times$), against $0.925$ and $1.44\times$ ($p_{90}$ $6.27\times$) for the trivial baseline --- but it crosses \emph{below} the $0.9$ target far more often: in $41\%$ of cells strictly, $29\%$ allowing a $0.01$ tolerance, with a worst case of $0.32$, versus $11\%$ / $4\%$ and a worst case of $0.823$ for the trivial baseline, which never falls below $0.8$. Raw GNS never undershoots at all, because it overshoots by a median factor of $41$: on the batch-selection regret $1 - R(\hat B)/R(\Bninety)$ it posts the \emph{best} median of any estimator ($-0.108$, against $-0.027$ for the trivial baseline and $-0.007$ for the predictor), so a one-sided metric would rank the least informative estimator first. The honest reading is that the baselines buy their safety with wasted samples and the predictor spends that margin, so on the metric we pre-registered the predictor wins, while on the metric a practitioner would care about if undershooting is expensive it does not. Nothing here is a defect of the $1/B$ law --- the abstention gates were tuned for accuracy, not for asymmetric loss --- but the correct fix is a loss-aware decision rule, which we have not built.
+
+\paragraph{The mechanisms are real.} The history-dominance split and its momentum-buffer carrier (Figure~\ref{fig:history}), the negative mean-bias cancellation, the ordering reversals, and the certificate's flagging of the variance hump are all as predicted; on the sign arm, the certified distribution-free law over-predicts the measured CBS by $70$--$280\times$ on signSGD and $1100$--$4500\times$ on Signum while the framework's probes correctly abstain (the $1/B$ expansion does not apply to sign-flip tails).
+
+\paragraph{Real-model validation.} On the LM: the $\Sigma/B$ scaling holds on real gradients (log-log slope $-1.003$); the history split reproduces at on-trajectory checkpoints ($0.43$/$0.82$, precision-matched, stable along the trajectory); the noise-relaxation signature predicted by the $\eta^\star(B)$ law appears in the selected learning rates (Muon-base shifts up from $0.01$--$0.02$ to $0.04$ at $B \ge 16$; these selections are the second design-seed exception disclosed above, so we read them as a qualitative signature only); and the predictor, probed at $B \le 32$, forecasts one-step improvement ratios at unobserved $B \in \{64, 128, 256\}$ with $3.6\%$ median error on its $24$ covered points versus $18.3\%$ for the raw-GNS baseline on all $30$, or $15.1\%$ on the same $24$ --- that is, $4.2$--$5.0\times$ better depending on the scoring population --- abstaining correctly on $2$ of $10$ cells (Figure~\ref{fig:ratio}, right). Two honest disclosures. First, at this scale the measured ratios have little dynamic range --- predictions fall in $0.94$--$1.00$ against measurements spanning $0.88$--$1.16$ --- so a trivial predict-$1$ baseline is nearly as accurate; the real-model result establishes that the probes and the abstention rule \emph{transfer}, not that the predictor is discriminative at $0.44$M parameters. Second, the synthetic sub-$1\%$ precision survives only partially (the KL cells miss the $5\%$ bar), the residual error dominated by reference weakness and sign-unstable per-state bias estimates.
+
+\paragraph{What this scale cannot answer.} The training-level CBS is not fittable at $0.44$M parameters, for any method: the pre-specified target loss is crossed in the high-signal initial transient (steps-to-target flat at $\approx 6$--$7$ across $B \in \{4, \dots, 64\}$), so the knee lies below the measured range, and fixed-budget final loss degrades monotonically in $B$ for three of the four methods, Muon-hyper dipping by $0.03$ nats from $B = 4$ to $B = 8$ before degrading, so the budget-optimal batch is at or near the smallest measured at this scale (sweep tabulated in the supplementary report). A fixed-state control on the real trajectory also reveals \emph{trajectory lag}: the deployed optimizer state carries EMA lag from the moving trajectory (per-method median one-step ratios $0.15$--$0.77$, per cell $0.08$--$1.01$, versus $\approx 1.0$ for the replay ensemble, with one KL-SOAP cell showing no measurable lag), an effect the fixed-weight ensemble does not model --- the validated estimand is the freshly switched state, precisely the deployment regime of an adaptive batch schedule.
+
+\section{Related work}\label{sec:related}
+
+The GNS and the empirical steps-to-target model are due to \cite{mccandlish2018empirical}; \cite{shallue2019measuring} measured optimizer- and stage-dependence of the CBS, and \cite{merrill2025critical} measure the training-level CBS by branched training, reporting the GNS proxy unreliable for Adam --- complementary to our repair of the proxy itself. SDE-based scaling rules for adaptive optimizers \cite{malladi2022sdes} prescribe how to move hyperparameters with the batch size, not how per-step improvement saturates; noisy-quadratic analyses \cite{zhang2019algorithmic} study momentum and preconditioning versus batch size without normalization, sphere constraints, or state randomness. Adaptive batch scheduling has substantial prior art \cite{smith2018dont,devarakonda2017adabatch,balles2017coupling,de2017big,bollapragada2018adaptive,qiao2021pollux,sakip2026copus}; notably COPUS reports that an Adam-preconditioned GNS did not improve decision quality --- consistent with our finding that single-scalar compressions miss the state-driven structure. Muon \cite{jordan2024muon,liu2025muon}, Shampoo/SOAP \cite{gupta2018shampoo,anil2020scalable,vyas2024soap} --- whose Section~6.3 is the only prior empirical CBS result for the family --- and the KL view \cite{lin2025understanding} supply the methods we study; Hyperball \cite{wen2026hyperball} supplies the wrapper, while \cite{yuan2026hypertransfer,xiao2026hyperball} analyze its deterministic trajectory and effective-LR equivalence --- we cede those results and study the noise side they do not cover. Concurrent noise-side theory for Muon \cite{sato2026muoncbs,beneventano2026spectral} derives a trajectory-level CBS lower bound and a polar-Jacobian variance CBS; both are variance-only, Muon-only, and model momentum as post-orthogonalization --- the history decomposition and mean bias we identify are exactly what they lack (\cite{sato2026muoncbs} is a companion work by the present authors). The steepest-descent-under-a-norm frame \cite{bernstein2024old,pethick2025scion} fixes the deterministic geometry; our object is what gradient noise and optimizer state do on top of it.
+
+\section{Limitations and future work}\label{sec:limitations}
+
+The evidence is small-scale: synthetic quadratics and a $0.44$M probe model. The training-level CBS question requires a noise-dominated regime this scale does not reach; the end-to-end benefit of predictor-driven adaptive batch scheduling is untested; the trajectory-lag gap --- between the validated replay-ensemble estimand and the continuously moving deployed state --- is the framework's stated next extension; and the heavy-tailed part of the noise-distribution prediction is open. One further gap is a target we chose rather than a scale we could not reach: the predictor is accurate under a symmetric error metric but not safe under an asymmetric one, undershooting the $0.9$ ratio in $41\%$ of cells where the trivial baseline undershoots in $11\%$, because its gates were tuned for $|\log \Bninety$ error$|$ and not for the cost of a batch that fails to deliver. A decision rule that accepts a known excess factor in exchange for a bounded shortfall probability --- and abstention thresholds chosen against that objective --- is the change we would make first, and it needs no new theory, only a different loss. Proofs of the retraction expansion and the linearization certificate with explicit constants, the full experimental protocol (seed registries, pre-registered criteria, guard battery, cost accounting), and all per-cell measurements are in the supplementary report submitted with this paper.
+
+\bibliographystyle{plain}
+\bibliography{archive/displacement_law/references}
+
+\appendix
+
+\section{Proof sketches}\label{app:sketches}
+
+These are argument skeletons: the steps, the key algebraic move, and the constants, in the order a reader would check them. Full rigorous proofs --- with every remainder constant, every truncation bound, and the localization lemmas --- are in the supplementary report.
+
+\subsection{Master identity (Theorem~\ref{thm:master-identity})}\label{app:sk-master}
+
+\emph{Step 1: an exact decomposition, needing only two moments.} On the quadratic local model the improvement is exactly $\Delta L = -\,g^\top \delta - \tfrac12\, \delta^\top H \delta$. Both terms are integrable because $\delta$ has finite second moments. Taking expectations and cycling the trace with $\E[\delta\delta^\top] = \Cov(\delta) + \E[\delta]\E[\delta]^\top$,
+\[
+\E[\Delta L] = -\,g^\top \mu - \tfrac12\, \mu^\top H \mu - \tfrac12 \tr(HC),
+\qquad \mu := \E[\delta],\; C := \Cov(\delta).
+\]
+No distributional property of $\delta$ beyond finite second moments is used, so this holds for a nonlinear, preconditioned, or Hyperball-wrapped displacement alike.
+
+\emph{Step 2: the objective is exactly quadratic in $\eta$.} For an $\eta$-linear rule $\delta_B = -\eta\, u_B$ we have $\mu = -\eta\,\E[u_B]$ and $C = \eta^2 \Cov(u_B)$, so Step 1 collapses to
+\[
+\E[\Delta L(B,\eta)] = \eta\, a_B - \tfrac12\, \eta^2 q_B,
+\qquad
+a_B := g^\top \E[u_B],
+\qquad
+q_B := \E\bigl[u_B^\top H u_B\bigr],
+\]
+with the two coefficients independent of $\eta$ and the expectations taken over the \emph{joint} law of the state $S$ and the current batch noise. This is the only place the $\eta$-linearity is used, and it is what the Hyperball rule violates (Appendix~\ref{app:sk-retraction}).
+
+\emph{Step 3: optimize.} Under $a_B > 0$ and $q_B > 0$ the objective is strictly concave on $\eta \ge 0$, so its unconstrained maximizer $\eta^\star(B) = a_B/q_B$ is positive, hence feasible, with value $\Dstar(B) = a_B^2/(2q_B)$.
+
+\emph{Step 4: normalize.} The all-noiseless limit is deterministic ($u_B \to u_0^0$, $a_B \to a_0$, $q_B \to q_0$), so $\Dinf = a_0^2/(2q_0)$, which is positive and finite precisely under the standing hypotheses $a_0 > 0$, $q_0 > 0$. Dividing,
+\[
+\frac{\Dstar(B)}{\Dinf} = \frac{a_B^2/q_B}{a_0^2/q_0} = \frac{(a_B/a_0)^2}{q_B/q_0} = \frac{\rho(B)^2}{\chi(B)} .
+\]
+
+\emph{Hypotheses and degenerate branches.} The positivity hypotheses are not cosmetic. If $a_B \le 0$ the objective is nonincreasing on $\eta \ge 0$ and the constrained maximum is $\Dstar(B) = 0$ at $\eta = 0$. If $a_B > 0$ but $q_B = 0$, then $H^{1/2} u_B = 0$ almost surely --- the update lives in $\ker H$ --- the objective is linear and unbounded in $\eta$, and the identity has no content; the theorem excludes this branch by assuming $q_B > 0$. Nothing else about $F_S$ or about the law of $S$ enters, and no approximation is made: the identity is exact at every $B$.
+
+\subsection{Embedding theorem (Theorem~\ref{thm:embedding})}\label{app:sk-embedding}
+
+\emph{(a) Sign branch: the Cantelli step.} Fix a coordinate with $g_i \neq 0$; without loss $g_i > 0$ (coordinates with $g_i = 0$ contribute nothing to either side). With $\signop(0) = 0$, the sign-error probability is $P_i = \Pr(\hat g_{B,i} \le 0) = \Pr(\hat g_{B,i} - g_i \le -g_i)$, and $\Var(\hat g_{B,i}) = \sigma_i^2/B$ exactly. Cantelli's one-sided inequality --- $\Pr(X - \E X \le -t) \le \tau^2/(\tau^2 + t^2)$, which assumes \emph{no} distributional structure beyond a variance --- gives $P_i \le \sigma_i^2/(\sigma_i^2 + B g_i^2)$. Since $g_i \signop(\hat g_{B,i})$ equals $\pm g_i$ on correct/incorrect sign, $\E[g_i \signop(\hat g_{B,i})] = g_i(1 - 2P_i)$. The algebraic move is the cap: writing $x_i := \sqrt B\, g_i/\sigma_i$,
+\[
+\frac{2 g_i \sigma_i^2}{\sigma_i^2 + B g_i^2} = \frac{\sigma_i}{\sqrt B}\cdot\frac{2x_i}{1 + x_i^2} \;\le\; \frac{\sigma_i}{\sqrt B}
+\]
+by AM--GM, with equality only at $x_i = 1$. Summing over coordinates and dividing by $a_0 = g^\top\signop(g) = \norm{g}_1$ gives $\rho_{\signop}(B) \ge 1 - \norm{\sigma}_1/(\norm{g}_1 \sqrt B) = 1 - \sqrt{\Nlone/B}$. The dual-norm chain of \cite{naganuma2026adaptive} reaches the \emph{same} constant by a different route (bounding $\E\norm{g - \hat g_B}_1 \le \norm{\sigma}_1/\sqrt B$ with per-coordinate Jensen); neither constant is claimed as new.
+
+\emph{(b) Spectral branch: the nuclear-norm chain, and why there is no factor $2$.} Write $\hat G_B = G + \bar Z_B$ and $P_B := \polar(\hat G_B)$. Because $P_B$ is the steepest-descent direction for the spectral norm, $\langle \hat G_B, P_B\rangle = \nnorm{\hat G_B}$ and $\opnorm{P_B} \le 1$, so
+\[
+\langle G, P_B\rangle = \nnorm{\hat G_B} - \langle \bar Z_B, P_B\rangle \;\ge\; \nnorm{\hat G_B} - \nnorm{\bar Z_B}
+\]
+by H\"older for Schatten norms. Now take expectations and apply Jensen \emph{to the first term only}: the nuclear norm is convex, so $\E\nnorm{\hat G_B} \ge \nnorm{\E \hat G_B} = \nnorm{G}$. The second term is handled by a \emph{different} Jensen --- the matrix square root is operator-concave on the positive semidefinite cone --- giving
+\[
+\E\nnorm{\bar Z_B} = \E\,\tr\sqrt{\bar Z_B \bar Z_B^\top} \;\le\; \tr\sqrt{\E[\bar Z_B \bar Z_B^\top]} = \frac{\tr\sqrt{C_{\mathrm{row}}}}{\sqrt B},
+\]
+using $\E[\bar Z_B \bar Z_B^\top] = C_{\mathrm{row}}/B$. Dividing by $a_0 = \nnorm{G}$ yields $\rho_{\polar}(B) \ge 1 - \sqrt{\Nnuc/B}$ with constant $1$ in front of the noise term. The factor-$2$ variant is a detour, not the result: substituting the triangle inequality $\nnorm{\hat G_B} \ge \nnorm{G} - \nnorm{\bar Z_B}$ into the display above would give $\langle G, P_B\rangle \ge \nnorm{G} - 2\nnorm{\bar Z_B}$, hence a spurious factor $4$ on $\Nnuc$ after squaring. Applying Jensen directly to $\E\nnorm{\hat G_B}$ avoids it.
+
+\emph{(c) The $\chi(B) = 1$ branch --- with its hypotheses.} Under $H = I$ the noiseless curvature is $q_0 = \fnorm{u_0^0}^2$. For $\signop$ with \emph{no zero coordinate} of $g$, $q_0 = d$, and noise \emph{without atoms} at $0$ gives $\norm{\signop(\hat g_B)}^2 = d$ almost surely, so $\chi(B) = 1$ exactly; for $\polar$ at a $G \in \R^{m \times n}$ of full row rank $m \le n$, $q_0 = \fnorm{\polar(G)}^2 = m$ and atomless noise keeps $\hat G_B$ full rank, giving $\chi(B) = 1$. The two hypotheses act in \emph{opposite} directions and must not be dropped together. Dropping atomlessness while keeping nondegenerate signal can only remove mass from the nondifferentiability set, so $\chi(B) \le 1$ --- which still suffices for the one-sided direction. Dropping nondegeneracy reverses the inequality: if $g$ has $d_0 < d$ nonzero coordinates then $q_0 = d_0$ while atomless noise still gives $\norm{\signop(\hat g_B)}^2 = d$ almost surely, so $\chi(B) = d/d_0 > 1$ and the corollary fails by that factor. The witness is $g = (1,0)$: noiseless squared norm $1$, noisy squared norm $2$ almost surely, $\chi = 2$.
+
+\emph{(c, continued) The certified batch size.} With $\chi(B) = 1$ the master identity reads $\Dstar(B)/\Dinf = \rho(B)^2$ exactly. For $B > N$ the bound $1 - \sqrt{N/B}$ is nonnegative, so squaring preserves the inequality and $\Dstar(B) \ge \Dinf(1 - \sqrt{N/B})^2$. Solving $(1-\sqrt{N/B})^2 \ge \kappa$ gives $B_\kappa = N/(1-\sqrt\kappa)^2$; at $\kappa = 0.9$ the coefficient is $(1-\sqrt{0.9})^{-2} \approx 379.7$. The regime restriction is intrinsic, not an artifact: the bound-optimal step size $\eta^\star_{\mathrm{bound}}(B) = (a_0/q_0)(1 - \sqrt{N/B})$ is positive exactly when $B > N$, and for $B \le N$ the certified bound is vacuous. The same corollary survives any geometry-matched curvature bound $u^\top H u \le q_0$ on the range of $F$, which gives $\chi(B) \le 1$ and hence $\rho^2/\chi \ge \rho^2$.
+
+\emph{(d) The Gaussian branch of the same identity.} For $\hat g_B \sim \mathcal N(g, \Sigma/B)$, each coordinate gives $\E[\signop(\hat g_{B,i})] = 1 - 2\Phi(-\sqrt B |g_i|/\sigma_i) = \erf\bigl(\sqrt B |g_i|/(\sqrt 2 \sigma_i)\bigr)\signop(g_i)$, so
+\[
+\rho_{\signop}(B) = \frac{1}{\norm{g}_1}\sum_{i=1}^{d} |g_i|\,\erf\Bigl(\frac{\sqrt B\, |g_i|}{\sqrt 2\, \sigma_i}\Bigr).
+\]
+Since $1 - \erf(x) \sim e^{-x^2}/(\sqrt\pi\, x)$, each coordinate reaches its correct sign \emph{exponentially} fast in $B$, not at the $1/\sqrt B$ rate the distribution-free bound certifies. The relaxation in (a) is therefore generically strict, with an exponential-versus-algebraic gap --- which is why the certified law is measured to over-predict the sign arm's CBS by $70$--$4500\times$ and why that looseness is a prediction of the framework rather than a defect of it.
+
+\subsection{Smooth branch: the \texorpdfstring{$1/B$}{1/B} expansion}\label{app:sk-smooth}
+
+\emph{Step 1: delta method on the update moments.} Taylor-expand $F$ at $g$ to third order, $F(g+\epsilon) = u_0 + J\epsilon + \tfrac12 D^2F(g):(\epsilon\otimes\epsilon) + R(\epsilon)$ with $\norm{R(\epsilon)} \le \tfrac{M_3}{6}\norm{\epsilon}^3$ and also $\norm{R(\epsilon)} \le M_2 \norm{\epsilon}^2$. The \emph{mean} follows from $\E[\epsilon_B] = 0$ and $\E[\epsilon_B \epsilon_B^\top] = \Sigma/B$ holding \emph{exactly} --- this is where independent sampling is load-bearing --- giving $\E[u_B] = u_0 + b/B + \E[R(\epsilon_B)]$ with $b = \tfrac12 D^2F(g):\Sigma$ and $\norm{\E[R(\epsilon_B)]} = O(B^{-3/2}) = o(B^{-1})$. For the \emph{covariance}, split the centered update as $T_1 + T_2 + T_3$ with $T_1 = J\epsilon_B$, $T_2 = \tfrac12 D^2F(g):(\epsilon_B\epsilon_B^\top - \Sigma/B)$, and $T_3 = R(\epsilon_B) - \E[R(\epsilon_B)]$. Then $\E[T_1T_1^\top] = V/B$ with $V = J\Sigma J^\top$, while $\E\norm{T_2}^2$ and $\E\norm{T_3}^2$ are $O(B^{-2})$ and every cross term is $O(B^{-3/2})$ by Cauchy--Schwarz. Hence $\Cov(u_B) = V/B + o(B^{-1})$.
+
+\emph{Step 2: substitute into the exactly quadratic objective.} With $a_B = a + \alpha/B + o(B^{-1})$, $\alpha := g^\top b$, and $q_B = q + \beta/B + o(B^{-1})$, $\beta := \tr(HV) + 2u_0^\top H b$, the maximizer and value of Appendix~\ref{app:sk-master} expand as
+\[
+\Dstar(B) = \frac{a_B^2}{2q_B} = \Dinf\Bigl(1 + \frac{2\alpha/a - \beta/q}{B}\Bigr) + o(B^{-1}),
+\]
+so $\cfull = \beta/q - 2\alpha/a$. Splitting it with $\eta_0 = a/q$ and $2\Dinf = a^2/q$ identifies the two summands as $\cvar = \eta_0^2 \tr(HV)/(2\Dinf) = \tr(HV)/q$ and $\cbias = 2u_0^\top H b/q - 2g^\top b/a$, whose sum is $\cfull$.
+
+\emph{Step 3: why learning-rate re-optimization does not change the $1/B$ coefficient.} Write $D_0(\eta) = \eta a - \tfrac12\eta^2 q$ and $D_1(\eta) = \eta\alpha - \tfrac12\eta^2\beta$, so that $\E[\Delta L(B,\eta)] = D_0(\eta) + D_1(\eta)/B + o(B^{-1})$ with an $\eta$-independent remainder. The optimal step does shift, $\eta^\star(B) = \eta_0 + \eta_1/B + o(B^{-1})$ with $\eta_1 = (\alpha - \eta_0\beta)/q$, but that shift is invisible at order $1/B$: by stationarity of the noiseless objective at its own optimum, $D_0'(\eta_0) = 0$, so
+\[
+D_0\Bigl(\eta_0 + \frac{\eta_1}{B}\Bigr) = D_0(\eta_0) + \tfrac12 D_0''(\eta_0)\,\frac{\eta_1^2}{B^2} + o(B^{-2}).
+\]
+Hence $\Dstar(B) = D_0(\eta_0) + D_1(\eta_0)/B + o(B^{-1})$, and since $D_1(\eta_0) = -\Dinf\,\cfull$, the coefficient is the noise correction evaluated at the \emph{noiseless} optimizer. This is the envelope theorem for the perturbed maximization.
+
+\emph{Step 4: what licenses applying this to the polar map.} Assumption of globally bounded $D^2F, D^3F$ fails for $\polar$, whose derivatives blow up as $\smin(G) \to 0$. A localization lemma closes the gap: if $F$ is $C^3$ with controlled derivatives on a ball $\overline{\mathcal B}_\rho(g)$, globally bounded, and the batch noise is sub-Gaussian with proxy $\varsigma^2/B$, then $\Pr(\norm{\epsilon_B} > \rho) \le 2d\exp(-B\rho^2/(2d\varsigma^2))$ and every truncated moment is $o(B^{-1})$, so Step 1 goes through with the \emph{local} constants. For $\polar$ take $\rho = \smin(G)/2$ and $C_F^2 = \min(m,n)$. The remainder is \emph{pointwise} in $g$, not uniform near the singular set --- the constants degrade as $\smin \to 0$ --- which is exactly why the expansion cannot describe the near-singular variance hump and why the certificate of Appendix~\ref{app:sk-certificate} is needed. Finally, formally solving $1 - \cfull/B = 0.9$ gives the smooth branch's regime constant, $\Bninety \approx 10\,\cfull$; it is asymptotic, and the $90\%$ crossing must be checked to lie inside the expansion's regime.
+
+\subsection{Rotational/shrinkage dichotomy (Corollary~\ref{cor:dichotomy})}\label{app:sk-dichotomy}
+
+The map $b \mapsto \cbias(b) = 2u_0^\top H b/q - 2 g^\top b/a$ is linear, and the whole corollary is one cancellation: for every $t \in \R$,
+\[
+\cbias(b + t u_0) - \cbias(b) = 2t\Bigl(\frac{u_0^\top H u_0}{q} - \frac{g^\top u_0}{a}\Bigr) = 2t\Bigl(\frac{q}{q} - \frac{a}{a}\Bigr) = 0,
+\]
+because $q$ and $a$ are \emph{defined} as those two quadratic forms. So $\cbias$ factors through the quotient $b \bmod \mathrm{span}(u_0)$. Three consequences. (i) If $b = \lambda u_0$ then $\cbias = 2\lambda - 2\lambda = 0$: pure shrinkage of the mean is a first-order change of the displacement's \emph{length}, which the $O(B^{-1})$ shift of $\eta^\star(B)$ undoes at zero first-order cost, by the stationarity of Step~3 above. (ii) Decomposing $b = (g^\top b/a)u_0 + b_\perp$ with $g^\top b_\perp = 0$, the invariance gives $\cbias = 2\,u_0^\top H b_\perp/q$: only the rotational component survives. (iii) Therefore $\cbias < 0$ exactly when $u_0^\top H b_\perp < 0$, i.e.\ when the rotational bias turns the mean update \emph{away} from the curvature-heavy direction. That sign condition is what makes the measured spectral coefficients ($\cbias \approx -1777$ against $\cvar \approx 2421$ on the $4\times 4$ control of \cite{naganuma2026adaptive}) a prediction rather than a curiosity, and it is why a variance-only predictor is systematically pessimistic in the rotational-misaligned regime and uninformative in the pure-shrinkage one.
+
+\subsection{Retraction-aware expansion (Hyperball)}\label{app:sk-retraction}
+
+\emph{(i) The deterministic $\eta$-expansion.} Fix a unit $\hat u$, put $c := z^\top \hat u$, and let $Y = R(z - \eta\hat u)$ be the candidate. Everything follows from the scalar $s(\eta) := q(\eta)^{-1/2}$ with $q(\eta) := \norm{z - \eta\hat u}^2 = 1 - 2c\eta + \eta^2$, since the retracted displacement is $\delta(\eta) = R[(z - \eta\hat u)s(\eta) - z]$. The reverse triangle inequality gives $q(\eta) \ge (1-\eta)^2$, so on any $[0,\bar\eta] \subset [0,1)$ the function $s$ is smooth with $q \ge (1-\bar\eta)^2 > 0$, \emph{uniformly in} $c \in [-1,1]$. Its derivatives at $0$ are $s(0) = 1$, $s'(0) = c$, $s''(0) = 3c^2 - 1$, and $|s'''|$ is bounded on $[0,\bar\eta]$ by $M_3^s(\bar\eta) \le 9(1+\bar\eta)(1-\bar\eta)^{-5} + 15(1+\bar\eta)^3(1-\bar\eta)^{-7}$. Taylor with Lagrange remainder, substituted into $\delta(\eta)/R = z(s(\eta)-1) - \eta\hat u\, s(\eta)$ and simplified with $\hat u - (z^\top\hat u)z = P_z \hat u$, gives
+\[
+\delta(\eta) = -\eta R\, P_z\hat u + \eta^2 R\,\kappa(z,\hat u) + O(\eta^3),
+\qquad
+\kappa(z,\hat u) = \tfrac{3c^2-1}{2}z - c\,\hat u,
+\]
+with the explicit uniform remainder $C_3(\bar\eta) = 1 + (1+\bar\eta)M_3^s(\bar\eta)/6$. Radial updates are the sanity check: $c = 1$ gives $\kappa(z,z) = 0$, and in fact $\delta(\eta) = 0$ \emph{identically} for $\eta < 1$, because the candidate $R(1-\eta)z$ retracts back to $w$.
+
+\emph{(ii) The double expansion in $(\eta, 1/B)$.} Write $\Psi := \Normalize \circ F_S$. Since $\norm{F_S(g)} \ge c_F > 0$, there is a ball on which $\norm{F_S} \ge c_F/2$ and $\Psi$ is $C^3$ with bounded derivatives, while $\norm{\Psi} = 1$ globally. Markov's inequality with a fourth-moment bound gives $\Pr(\text{exit}) = O(B^{-2})$, which suffices \emph{because} $\Psi$ is bounded --- so the moment lemma of Appendix~\ref{app:sk-smooth} applies to $\Psi$ and yields
+\[
+\E[\hat u_B] = \hat u_0 + \frac{b^{\hat u}}{B} + o(B^{-1}),
+\qquad
+\Cov(\hat u_B) = \frac{V^{\hat u}}{B} + o(B^{-1}),
+\]
+with $b^{\hat u} = \tfrac12 D^2\Psi(g):\Sigma$ and $V^{\hat u} = J_\Psi \Sigma J_\Psi^\top$, $J_\Psi = (I - \hat u_0\hat u_0^\top)J_F/\norm{F_S(g)}$ --- the tangent Jacobian of Appendix~\ref{app:hb}. Because both $w$ and the retracted point lie on the sphere, $\norm{\delta_B(\eta)} \le 2R$ for every realization, so all moments exist without further qualification. A second-order Taylor expansion of the improvement functional $\mathcal L(\eta,\cdot)$ in $\hat u$ at $\hat u_0$, with remainder $O(\E\norm{\hat u_B - \hat u_0}^3) = O(B^{-3/2})$ uniformly on $[0,\bar\eta]$, then gives
+\[
+\E[\Delta L(B,\eta)] = \Delta L_0(\eta) + \frac{\mathcal D_1(\eta)}{B} + o(B^{-1}),
+\qquad
+\mathcal D_1(\eta) = D_{\hat u}\mathcal L(\eta,\hat u_0)\,b^{\hat u} + \tfrac12 D^2_{\hat u}\mathcal L(\eta,\hat u_0) : V^{\hat u},
+\]
+uniformly in $\eta$, where $\Delta L_0$ is the \emph{exact} noiseless objective (a closed form, not a truncation). Truncating in $\eta$ with part (i) turns $(\Delta L_0, \mathcal D_1)$ into the quadratic polynomials $(D_0, D_1)$, the second of which carries the retraction-curvature derivative $\kappa_1 = D_{\hat u}\kappa[z,\hat u_0]b^{\hat u} + \tfrac12 D^2_{\hat u}\kappa[z,\hat u_0]:V^{\hat u}$; since $\kappa(z,\cdot)$ is a quadratic polynomial this step contributes no Taylor remainder of its own.
+
+\emph{(iii) The envelope step.} On the compact $[0,\bar\eta]$, $\E[\Delta L(B,\cdot)] \to \Delta L_0$ uniformly, and $\Delta L_0$ has a unique interior maximizer $\eta_0^{\mathrm{HB}}$ with $\Delta L_0''(\eta_0^{\mathrm{HB}}) < 0$. Uniqueness plus compactness forces the empirical maximizers $\eta_B \to \eta_0^{\mathrm{HB}}$, and a two-sided comparison plus a Taylor expansion at the maximizer gives $\Delta L_0(\eta_0^{\mathrm{HB}}) - \Delta L_0(\eta_B) = o(B^{-1})$. Hence
+\[
+\frac{\Dstar(B)}{\Dinf} = 1 - \frac{\cfull^{\mathrm{HB}}}{B} + o(B^{-1}),
+\qquad
+\cfull^{\mathrm{HB}} = -\frac{\mathcal D_1(\eta_0^{\mathrm{HB}})}{\Delta L_0(\eta_0^{\mathrm{HB}})},
+\qquad
+\Dinf = \Delta L_0(\eta_0^{\mathrm{HB}}).
+\]
+\emph{Boundary of the statement.} Replacing $(\Delta L_0, \mathcal D_1)$ by the truncation $(D_0, D_1)$ is legitimate only in the joint small-step regime: the truncated maximizer satisfies $|\eta_0^{\mathrm{HB}} - \eta_0^{D_0}| = O((\eta_0^{D_0})^2)$, so the truncated envelope is an asymptotic equality only when $(\eta_0^{D_0})^3 = o(B^{-1})$. At $O(1)$ step sizes the $O(\eta^3)$ retraction terms move the noiseless maximizer at order one, and only the exact form above is valid.
+
+\emph{(iv) The scale-invariance collapse.} On a scale-invariant loss, $\ell(RY/\norm{Y};\xi) = \ell(Y;\xi)$ holds sample by sample, applied to the candidate $Y = w - \eta R\,\hat u_B$. So the retracted step has \emph{exactly} the one-step improvement of the un-retracted candidate $\delta_{\mathrm{cand}} = -\eta R\,\hat u_B = -(\eta R)\Psi(\hat g_B)$, which is $\eta$-linear in $\Psi = \Normalize \circ F_S$ with effective step $\eta R$. The master identity and the smooth branch therefore apply to the wrapped step directly, and the one-step $\Bninety$ is unchanged by the retraction. This is an exact identity at every step size, not an expansion; its numerical witness is a maximum loss discrepancy of $\approx 3.55\times10^{-15}$. It is also a one-step statement only: over long horizons trajectories can still differ through the weight norm, the effective learning rate, and the optimizer state.
+
+\subsection{Linearization certificate with abstention}\label{app:sk-certificate}
+
+The certificate makes the polar map's near-singularity caveat checkable. Assume $F = \polar$ at a full-rank $G$ and batch noise that is sub-Gaussian in operator norm with proxy $\sigop^2/B$, i.e.\ $\Pr(\opnorm{\epsilon_B} \ge t) \le (m+n)\exp(-Bt^2/(2\sigop^2))$. Everything is proved on the single event
+\[
+E_B := \bigl\{\opnorm{\epsilon_B} \le \smin(G)/2\bigr\},
+\qquad s_- := \smin(G)/2 .
+\]
+
+\emph{Rank.} Weyl's inequality for singular values gives $\smin(\hat G_B) \ge \smin(G) - \opnorm{\epsilon_B} \ge s_- > 0$ on $E_B$: full rank with a margin, which is what makes $\polar$ real-analytic there.
+
+\emph{Sign.} For $m = n$, the operator-norm ball $\{X : \opnorm{X - G} \le s_-\}$ is convex, hence connected, and $\det \neq 0$ on it, so $\signop(\det \hat G_B) = \signop(\det G)$ throughout $E_B$. Consequently the sign-stratified between-group variance vanishes on $E_B$ --- the hump mechanism lives entirely in $E_B^c$, which is why the certificate can flag it.
+
+\emph{Derivatives.} Write $\polar(X) = S(X)^{-1}X$ with $S = (XX^\top)^{1/2}$. Differentiating $S^2 = XX^\top$ makes $DS[E]$ the solution of a Sylvester equation whose entries, in the left singular basis, are the convex combination $(s_j \tilde E_{ij} + s_i \tilde E_{ji})/(s_i+s_j)$; Jensen for $x \mapsto x^2$ then gives $\fnorm{DS[E]} \le \fnorm{E}$ --- the square-root factor is $1$-Lipschitz, the key step. Feeding it into $D\polar_X[E] = -S^{-1}DS[E]Q + S^{-1}E$ with $\opnorm{S^{-1}} \le 1/s_-$ and $\opnorm{Q} = 1$, and differentiating the Sylvester recursion twice more, yields the uniform bounds on $E_B$
+\[
+\fnorm{D\polar} \le \frac{4}{\smin(G)},
+\qquad
+\fnorm{D^2\polar} \le \frac{24}{\smin(G)^2},
+\qquad
+\fnorm{D^3\polar} \le \frac{288}{\smin(G)^3},
+\]
+with dimension-free constants. (For rectangular $X$ the derivative carries an extra term $S^{-1}E(I - VV^\top)$, absent in the square case; each piece obeys the same bound.)
+
+\emph{Delta-method error.} Since the ball is convex, a second-order Taylor expansion with the third-derivative bound applies on $E_B$. Expanding $\tr\Cov(u_B)$ against it, the cross term between $J\epsilon_B$ and the quadratic term produces the \emph{third} moment: for a batch mean of i.i.d.\ centered matrices $\E[\epsilon_B^{\otimes 3}] = \mu_3/B^2$, so this contributes $\gamma/B^2$ and, after multiplying by $B$, a cubic term of size $O\bigl(\sigop^3/(\smin^3 B)\bigr)$ --- which vanishes for symmetrically distributed per-sample noise, in particular for the Gaussian batch means of our synthetic controls. What remains is quartic. For $B \ge \sigop^2/\smin(G)^2$,
+\[
+\bigl|B\,\tr\Cov(u_B) - \tr(V)\bigr|
+\;\le\; \frac{C_3(m,n)\,\sigop^3}{\smin(G)^3\,B}
+\;+\; \frac{C_4(m,n)\,\sigop^4}{\smin(G)^4\,B}
+\;+\; \varepsilon_{\mathrm{trunc}}(B),
+\]
+with explicit $C_3(m,n) \le 362\,(m+n)^{5/2}$, $C_4(m,n) \le 1.4\times10^5\,(m+n)^4$, and $\varepsilon_{\mathrm{trunc}}$ exponentially small in $B$.
+
+\emph{Exit probability and the rule.} Evaluating the assumed tail at $t = \smin(G)/2$ gives $\Pr(E_B^c) \le (m+n)\exp(-B\,\smin(G)^2/(8\sigop^2))$, i.e.\ the constant $c = 1/8$. Requiring $\Pr(E_B^c) \le \delta$ and inverting yields the deployable rule
+\[
+B \;\ge\; B_{\mathrm{cert}}(\delta) \;=\; \frac{8\,\hat\sigop^2}{\hat s_{\min}^2}\,\log\frac{m+n}{\delta},
+\]
+which also implies the operating-regime condition $B \ge \sigop^2/\smin^2$, since $8\log 2 > 1$; below $B_{\mathrm{cert}}$ the predictor abstains rather than reporting a clipped estimate. The rule earns its place empirically: it flags $100\%$ of the measured hump in all three hump cells (recall $1.00$) and its boundary scales as $1/\smin^2$ with log--log slope $-2.00$. It is also conservative in a disclosed way --- the literal constant $8$ over-abstains above the hump, with post-hump false-flag rates of $0.29$--$0.75$ across the three hump cells, falling to $0.00$--$0.25$ at $C = 0.5$ without any loss of recall. (The larger $0.33$--$0.78$ figures are the \emph{in-regime} rates of the same scan, a different population.)
+
+\section{Per-optimizer derivations}\label{app:per-optimizer}
+
+\subsection{The Hyperball wrapper: definition, scope, and tangent Jacobian}\label{app:hb}
+
+\begin{definition}[Hyperball wrapper \cite{wen2026hyperball}]\label{def:hyperball}
+Let $u$ be the update produced by a base optimizer and let $R > 0$ be a fixed radius. The wrapper replaces the base step by
+\[
+W_{\mathrm{next}} = R\,\Normalize\bigl(W - \eta\,R\,\Normalize(u)\bigr),
+\qquad
+\Normalize(X) = \frac{X}{\norm{X}},
+\]
+with $\norm{\cdot}$ the Frobenius norm for matrix parameters: the base update is normalized to unit norm, scaled by $\eta R$, subtracted from the current weights, and the resulting candidate is retracted onto the radius-$R$ sphere.
+\end{definition}
+
+Two scope statements travel with Definition~\ref{def:hyperball}. First, the wrapper is \emph{not} Riemannian optimization on a Poincar\'e ball or on any other hyperbolic space, and we do not identify it with any hyperspherical method; the only object we study is the sphere-constrained wrapper above. Second, because it is a wrapper, all comparisons are \emph{paired}: Muon versus MuonH, KL-SOAP versus KL-SOAP-H. We never present Muon, KL-SOAP, and Hyperball as three independent base methods.
+
+\begin{proposition}[Tangent Jacobian]\label{prop:tangent-jacobian}
+Let $\norm{w} = R$, let $P = I - ww^\top/R^2$ project onto the tangent space at $w$, and let $v = F(g)/\norm{F(g)}$ be the normalized update, so that the effective tangent direction for a small step is $h = Pv$. Then, as a function of the gradient,
+\[
+J_h = \frac{P\,(I - vv^\top)\,J_F}{\norm{F(g)}},
+\qquad J_F = DF(g).
+\]
+\end{proposition}
+
+\emph{Proof.} $P$ depends on $w$ only, so it is constant in $g$. Differentiating the normalization with $d\norm{F} = v^\top dF$ gives $Dv(g) = (I - vv^\top)J_F/\norm{F(g)}$, and the chain rule with constant $P$ gives $J_h = P\,Dv(g)$. \hfill$\square$
+
+Proposition~\ref{prop:tangent-jacobian} is the object that enters the retraction expansion as $J_\Psi$ (Appendix~\ref{app:sk-retraction}) and hence $V^{\hat u} = J_\Psi\Sigma J_\Psi^\top$. It is a first-order local linearization and must not be used as the whole model: dropping the finite-step mean bias, the retraction curvature, or the optimizer history can each dominate it at finite batch size. Relatedly, we keep four noise notions apart throughout --- the ambient Euclidean displacement GNS, the tangent-direction GNS obtained by applying the same definition to $h = Pv$, the angular-change noise of the update direction on the sphere, and the noise of the induced loss change. This geometric organization is presented as \emph{controls and positioning}, not as a contribution: trajectory- and effective-learning-rate equivalence between a base optimizer and its wrapped version is the subject of concurrent work \cite{yuan2026hypertransfer,xiao2026hyperball}, the effective-learning-rate literature on scale-invariant weights is classical, and our Relative-only control resembles the layer-wise trust ratio of LARS \cite{you2017large}.
+
+\subsection{The wrapper ablation: separating normalization from retraction}\label{app:hb-controls}
+
+The wrapper bundles two interventions, so attributing an effect to either one requires the $2\times 2$ design of Table~\ref{tab:hb-controls}. \emph{Sphere-only} is the condition that isolates the retraction, and it is exactly the condition the scale-invariance collapse of Appendix~\ref{app:sk-retraction}(iv) predicts to be inert at one step. \emph{Relative-only} is a fifth control: with a fully scale-invariant loss, a stateless update, and a rescaling-invariant update direction, Hyperball and Relative-only have \emph{identical} direction trajectories $w_t/\norm{w_t}$ at every step under common noise and a common initial direction (Monte-Carlo verified over $200$ steps); with momentum or adaptive preconditioning the coincidence additionally requires alignment of the optimizer states.
+
+\begin{table}[t]
+\centering
+\caption{Control conditions isolating the two ingredients of the Hyperball wrapper. The v3 state experiments report Base, Normalize-only, and Hyperball; Sphere-only and Relative-only are v2 geometry controls.}
+\label{tab:hb-controls}
+\begin{tabular}{lcc}
+\toprule
+Condition & Update normalization & Weights retracted to sphere \\
+\midrule
+Base & No & No \\
+Normalize-only & Yes & No \\
+Sphere-only & No & Yes \\
+Hyperball & Yes & Yes \\
+Relative-only & Yes, update length $\propto \norm{w}$ & No \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:hb-b1024} gives the measured instance on the Euclidean quadratic at $B = 1024$ under resampled recent history. Four readings matter. (i) Normalize-only is nearly inert on both the GNS and the improvement, so the wrapper's effect is the retraction, not the normalization. (ii) The cost is a \emph{mean-displacement} effect. An additive decomposition of Muon's applied displacement at $w$ into tangent and radial components gives a tangent signal loss of $-0.044$ and a radial signal loss of $-0.036$ --- the base update descends usefully along the radial direction and the sphere projection zeroes exactly that component --- partly refunded by the quadratic self-penalty $+0.062$, with the noise contribution $+0.0008$ negligible, netting $-0.017$; radial noise waste is $\approx 3\%$ of the total noise. (iii) The improvement cost is robust; the \emph{GNS reduction} is not. An independent reimplementation from the written specification reproduced the improvement cost ($-2.7\%$ Muon, $-5.4\%$ KL-SOAP) and Muon's GNS reduction ($-11.9\%$), but obtained $+1.6\%$ for KL-SOAP's GNS change against the reference $-5.9\%$; a convention sweep across five problem draws gave $\{+1.6\%, -6.6\%, -6.4\%, -3.8\%, -6.9\%\}$, so the sub-effect is instance-dependent rather than a reimplementation error. The mechanism is that the operating point sits at a sign crossing: a learning-rate sweep puts the KL-SOAP Hyperball-minus-Base displacement-GNS difference at $+0.9\%$ for $\eta = 0.05$ and $-22\%$ at $\eta = 1.6$, crossing zero at $\eta \approx 0.15$--$0.2 \approx \eta^\star$. (iv) The normalized curves of the wrappers overlap while their noiseless improvements differ, so overlapping normalized curves must never be read as equal noiseless improvements, and a reduced update GNS must never be claimed as improved learning efficiency.
+
+\begin{table}[t]
+\centering
+\caption{v3 state experiment, resampled recent history (pilot-conditioned), $B = 1024$: applied-displacement GNS, absolute improvement, and ratio to the noiseless reference. The loss here is an ordinary Euclidean quadratic, \emph{not} the scale-invariant loss of Appendix~\ref{app:sk-retraction}(iv), which is why the retraction is not inert.}
+\label{tab:hb-b1024}
+\begin{tabular}{lrrr}
+\toprule
+Method & Displacement GNS & Absolute improvement & Ratio to noiseless ref. \\
+\midrule
+Muon Base & 6.20765 & 0.165199 & 0.987993 \\
+Muon Normalize-only & 6.00273 & 0.165210 & 0.988059 \\
+Muon Hyperball & 5.71056 & 0.157314 & 0.986869 \\
+KL-SOAP Base & 16.55530 & 0.135569 & 0.994103 \\
+KL-SOAP Normalize-only & 16.14042 & 0.135657 & 0.994748 \\
+KL-SOAP Hyperball & 15.57483 & 0.129462 & 0.996708 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{KL-SOAP: the nested Monte Carlo estimator and its anchor}\label{app:klsoap}
+
+\paragraph{Why estimation is unavoidable.} KL-SOAP's state is a nonlinear functional of the gradient history, so neither closed form available on the neighbouring branches applies. The plain-EMA identity $\Cov(m_{T+1}) = c_T\,\Sigma/B$ with $c_T = \frac{1-\beta}{1+\beta}(1-\beta^{2(T+1)})$ is exact for the recursion $m_{t+1} = \beta m_t + (1-\beta)\hat g_{t+1}$, and its geometric-series computation extends to \emph{any linear filter} of past gradients --- including two-tap Nesterov-style filters --- because the covariance of a fixed linear combination of independent batch means is the same quadratic form in the filter weights. It does \emph{not} extend to the polar nonlinearity or to KL-SOAP's basis updates, and it must not be substituted into them. (The control it does deliver is quantitative: frozen-past and random-past give $\Bninety = 9\cdot 64\cdot(1-\beta)^2$ and $9\cdot 64\cdot c_T$ respectively, which at $T = 64$ is $1.440$ versus $14.750$ at $\beta = 0.95$ --- the $10\times$ understatement quoted in Section~\ref{sec:mechanisms}.) Symmetrically, the exact fixed-preconditioner law must not be applied unconditionally to SOAP-family updates, whose preconditioner carries state and is updated from noisy gradients; for those, only an asymptotic expansion with its caveats, or a displacement-specific analysis, is admissible.
+
+\paragraph{The estimator.} Fix $w$ and a resampling scheme. For each of $R$ independently resampled histories, rebuild the state $S_r$, draw $K$ independent current batch-mean gradients, and record the \emph{actually applied} displacements $\delta_{r,1},\dots,\delta_{r,K}$ (after any wrapping). With sample covariances taken over current-gradient replicates and over histories, using the unbiased denominators $1/(K-1)$ and $1/(R-1)$,
+\[
+V_{\mathrm{within}} = \frac1R\sum_{r} \tr\widehat\Cov_k(\delta_{r,k}),
+\qquad
+V_{\mathrm{means}} = \tr\widehat\Cov_r\Bigl(\tfrac1K\textstyle\sum_{k}\delta_{r,k}\Bigr),
+\]
+\[
+V_{\mathrm{history}} = V_{\mathrm{means}} - \frac{V_{\mathrm{within}}}{K},
+\qquad
+V_{\mathrm{total}} = V_{\mathrm{within}} + V_{\mathrm{history}} .
+\]
+These target the two summands of the total-covariance split: $V_{\mathrm{within}}$ estimates $\tr\E_S[\Cov(\delta \mid S)]$ and $V_{\mathrm{history}}$ estimates $\tr\Cov_S(\E[\delta \mid S])$, both unbiasedly, the $V_{\mathrm{within}}/K$ correction removing the inner-replicate leakage into $V_{\mathrm{means}}$ exactly rather than only asymptotically in $K$. Nesting inner replicates inside resampled outer conditions is a standard construction \cite{rainforth2018nesting}; this is its trace-of-covariance instance. The squared mean-signal norm is debiased by subtracting $V_{\mathrm{means}}/R$ from the squared grand mean. Two disciplines are load-bearing: $V_{\mathrm{history}}$ is a difference of estimators and can go negative in finite samples even though its population target is nonnegative --- it is never clipped, since clipping would bias the history component upward --- and independent histories, not the $RK$ individual displacements, are the unit for error bars and paired comparisons.
+
+\paragraph{From the estimator to a prediction.} On top of these probes the predictor fits, \emph{per resampled state}, the conditional $1/B$ law of the displacement mean and covariance from probes at $B \le 64$, forms per-state conditional improvements through the exact decomposition, and averages over states --- the state-marginalized construction. Its abstention layer is what the theory dictates: the linearization certificate of Appendix~\ref{app:sk-certificate} is $\polar$-specific and is \emph{not} applied to KL-SOAP's update map, so KL-SOAP cells are gated instead by the state-marginalized $1/B$ law and by an absolute-effect gate that rejects a cell when the jackknife standard error of the predicted ratio at the target $B$ exceeds $\tau = 0.02$. Cells with nonpositive or indistinguishable-from-zero $\hat c$, and non-monotone measured curves, return NaN rather than a clipped number.
+
+\paragraph{The analyzable anchor.} The control that calibrates all of this is the \emph{fixed} KL-SOAP idealization: build the second-moment surrogate $M = gg^\top + \Sigma/B_{\mathrm{ref}} + \mathrm{ridge}\cdot I$ at $B_{\mathrm{ref}} = 32$, independent of the evaluation batch size, fit a Kronecker basis $Q = Q_L \otimes Q_R$, and precondition with
+\[
+A_{\mathrm{KLSOAP}} = Q\,\diag\bigl(\diag(Q^\top M Q)\bigr)^{-1/2} Q^\top .
+\]
+This is a structure-extracting idealization, not a reproduction of the authors' stateful implementation \cite{klmethodsimpl}. Because $A_{\mathrm{KLSOAP}}$ is then a fixed linear preconditioner, the exact branch applies: $\rho(B) = 1$, $\chi(B) = 1 + \Nloss/B$, and $\Bninety = 9\,\Nloss$ exactly. Table~\ref{tab:fixed-precond} reports it alongside the neighbouring fixed preconditioners. The gap between the two columns is the point: fixed KL-SOAP's measured update GNS is $106.6$ while its exact $\Bninety$ is $1106.56$, so the update-space scalar is not the quantity the law contains. The curvature $H$ here was deliberately \emph{not} constructed consistently with the second moment, so this table is a sanity control for the exact formulas, not evidence about KL-SOAP's merit.
+
+\begin{table}[t]
+\centering
+\caption{v2 fixed-preconditioner control ($4\times 8$, nonseparable noise, seed $0$): local update GNS, local $\Bninety$, and noiseless optimal improvement. A formula control, not a comparison of methods.}
+\label{tab:fixed-precond}
+\begin{tabular}{lrrr}
+\toprule
+Method & Local update GNS & Local $\Bninety$ & Noiseless optimal improvement \\
+\midrule
+SGD & 64.0 & 661.82 (exact) & 0.17421 \\
+Diagonal fixed & 86.7 & 785.58 (exact) & 0.14427 \\
+KL-Shampoo fixed & 78.7 & 796.28 (exact) & 0.15315 \\
+KL-SOAP fixed & 106.6 & 1106.56 (exact) & 0.14552 \\
+Spectral & 56.3 (local approx.) & 512--645 (sampled) & 0.17045 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}

@@ -1,0 +1,7 @@
+# Select the compiler in Overleaf's project settings, or via latexmk's CLI.
+# Current manuscripts: paper_en.tex and paper_ja_explained.tex -> LuaLaTeX.
+# Archived English documents -> pdfLaTeX.
+# archive/displacement_law/submissionJA.tex -> XeLaTeX (xeCJK).
+# Do not set $pdf_mode here: this repository intentionally contains documents
+# that require different engines. See README.md for the complete matrix.
+1;

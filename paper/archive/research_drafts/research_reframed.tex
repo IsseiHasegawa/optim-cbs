@@ -1,0 +1,280 @@
+% !TeX program = pdflatex
+% Archived research draft. Compile from the project root.
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,graphicx}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue}
+\setlength{\emergencystretch}{2em}
+\newcommand{\E}{\mathbb E}
+\newcommand{\R}{\mathbb R}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\polar}{\operatorname{polar}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcommand{\norm}[1]{\lVert#1\rVert}
+\newcommand{\inner}[2]{\langle#1,#2\rangle}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\title{When Does Optimizer Geometry Change the Critical Batch Size?}
+\author{}
+\date{Research draft, September 15, 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+How does optimizer geometry change the batch size at which further noise reduction yields little additional progress? We study this question through optimally tuned one-step improvement on quadratic losses. Two controlled constructions have identical Euclidean, entrywise, and nuclear gradient noise scales, yet opposite critical-batch-size orderings between sign and spectral descent. For full-rank square spectral updates under isotropic curvature, we derive the leading loss-saturation coefficient in terms of noise orientation and singular-value pair sums. Accounting for the mean update changes these pair sums from squared to linear denominators: a variance-only coefficient can either overestimate or underestimate the loss coefficient. Direct Monte Carlo experiments verify both effects. A fixed-preconditioner comparison identifies the corresponding role of signal, noise, and curvature alignment. These results motivate a focused study of Muon, SOAP, KL-SOAP, and Hyperball, while making explicit what remains unresolved: the effect of batch-dependent optimizer state and the connection from local saturation to training-level critical batch size. The present evidence is restricted to idealized local models.
+\end{abstract}
+
+\section{The question}
+An optimizer can make larger batches useful by changing how signal and noise affect the parameter update. It can also saturate earlier, or make less progress even though its relative saturation curve improves. The question is therefore conditional: \emph{which properties of the gradient, noise, curvature, and optimizer state determine whether critical batch size increases or decreases?}
+
+Non-Euclidean gradient noise scales (GNS) already connect sign and spectral descent to their dual norms, and support adaptive batching with Signum and Muon~\cite{naganuma}. Muon also has an existing convergence-bound analysis of critical batch size~\cite{sato}. More recently, large-scale experiments have established that Muon and SOAP can remain effective at very large batches, and have connected SOAP instability to outdated preconditioning statistics~\cite{khona}. Our question is not whether these methods can train at large batch sizes. It is whether their relative batch efficiency can be explained and predicted under specified changes in noise geometry and state.
+
+The distinction matters for what a noise scale can establish. A distribution-free bound can certify adequate progress without determining the actual batch at which two optimizers saturate. Likewise, equality of signal and update-noise energies need not identify the saturation of loss improvement. We make both distinctions concrete. First, we construct two problems with identical values of three established scalar GNS measures and opposite sign-versus-spectral orderings. Second, we derive a loss-sensitive spectral coefficient and show exactly when a variance-only coefficient is too large or too small.
+
+Related work also compares sign and spectral updates through lower bounds involving signal, noise, and directional curvature~\cite{gram}. Here we examine what the scalar GNS summaries leave unidentified about actual local saturation.
+
+These local results provide the mathematical starting point for the intended practical study. They are not empirical conclusions about SOAP or KL-SOAP. Those methods learn their coordinate systems and second moments from gradients, so increasing the batch can change the update geometry itself. Hyperball additionally changes update and parameter norms. A useful practical explanation must test these mechanisms on actual training trajectories, while retaining the local constructions as interpretable controls.
+
+\section{What is being measured?}
+At fixed parameters, let $g$ be the population gradient and let
+$\widehat g_B=g+\epsilon_B$, where $\E\epsilon_B=0$ and
+$\Cov(\epsilon_B)=\Sigma/B$ for a mean of $B$ iid samples.
+On the quadratic model
+\[
+ L(w+\delta)-L(w)=g^\top\delta+\tfrac12\delta^\top H\delta,
+ \qquad H\succeq0,
+\]
+an update $\delta=-\eta u_B$ has optimally tuned expected progress
+\begin{equation}\label{eq:progress}
+ D(B)=\max_{\eta\geq0}\left\{\eta g^\top\E u_B
+                   -\frac{\eta^2}{2}\E[u_B^\top H u_B]\right\}.
+\end{equation}
+The learning rate is a single deterministic choice for the condition, selected before observing the sampled update. When the mean alignment and quadratic energy are positive,
+\begin{equation}\label{eq:identity}
+ D(B)=\frac{(g^\top\E u_B)^2}{2\E[u_B^\top H u_B]}.
+\end{equation}
+This elementary identity is a tool, not our novelty claim.
+
+For a specified state convention and a positive limit $D_\infty$, define
+$R(B)=D(B)/D_\infty$ and
+$B_{90}^{\rm local}=\min\{B\in\mathbb N:R(B)\geq0.9\}$.
+This is a first crossing; nonlinear updates need not give monotone curves.
+Full curves must accompany a threshold, and a persistent crossing can be used if lasting saturation is the intended estimand.
+
+Training-level CBS is a separate observation. A common empirical model is
+\begin{equation}\label{eq:training}
+ S(B)=S_\infty\left(1+\frac{B_{\rm crit}^{\rm train}}{B}\right),
+\end{equation}
+where $S(B)$ is the number of optimizer steps to a common loss target~\cite{mccandlish,shallue,merrill}. Its knee is only meaningful when the model fits and the measured batches identify both regimes. We do not identify $B_{90}^{\rm local}$ with this knee. Nor is $\arg\min_B B S(B)$ its definition: under~\eqref{eq:training}, total samples equal $S_\infty(B+B_{\rm crit}^{\rm train})$, a monotone function.
+
+A larger CBS is not intrinsically better optimization. It can indicate more opportunity for parallelism, but also more harmful noise. Every comparison must retain absolute progress $D_\infty$, steps, samples, and elapsed time to the same quality target.
+
+\section{Equal noise scales, opposite sign--spectral orderings}\label{sec:reversal}
+For a matrix gradient $G$ and single-sample noise $Z$, write
+\[
+ N_{\rm raw}=\frac{\E\norm{Z}_F^2}{\norm{G}_F^2},\qquad
+ N_{\ell_1}=\frac{\left(\sum_{ij}\sqrt{\E Z_{ij}^2}\right)^2}
+                    {\left(\sum_{ij}|G_{ij}|\right)^2}.
+\]
+For the nuclear scale of~\cite{naganuma}, let
+$C_L=\E ZZ^\top$ and $C_R=\E Z^\top Z$, so
+\[
+ N_{\rm nuc}=\frac{(\tr\sqrt{C_L})^2}{\norm{G}_*^2}.
+\]
+Both left- and right-sided versions coincide in our constructions.
+The following construction concerns actual local progress, not the tightness of a certified bound.
+
+\begin{proposition}[Matched scales do not determine the ordering]\label{prop:reversal}
+There are two $2\times2$ quadratic problems with $H=I$ and nonzero gradient entries for which
+$N_{\rm raw}=N_{\ell_1}=N_{\rm nuc}=0.8^2/3$ in both problems, but spectral descent has a smaller local CBS in the first and sign descent has a smaller local CBS in the second.
+\end{proposition}
+
+Let $Q_\theta$ be a planar rotation and define
+\[
+ S=\begin{pmatrix}0&1\\1&0\end{pmatrix},\qquad
+ J=\begin{pmatrix}0&-1\\1&0\end{pmatrix},\qquad
+ \xi\sim\operatorname{Unif}[-a,a],\quad a=0.8.
+\]
+In case A, take $G=Q_{0.1}$ and $Z=\xi Q_{0.1}S$.
+For every batch, $I+\overline\xi_B S$ is positive definite, so
+$\polar(G+\overline Z_B)=G$. Spectral descent therefore has $R(B)=1$ for every $B\geq1$.
+Writing $c=\cos(0.1)$ and $s=\sin(0.1)$, sign descent instead satisfies
+\begin{equation}\label{eq:signcurve}
+ R_{\rm sign}(B)=
+ \left[\frac{c+s\Pr(|\overline\xi_B|<\tan(0.1))}{c+s}\right]^2.
+\end{equation}
+At $B=1$, this is $0.84686<0.9$.
+
+In case B, take $G=Q_{\pi/4}$ and $Z=\xi Q_{\pi/4}J$.
+All four entrywise signs are unchanged because $|\overline\xi_B|<1$, giving $R_{\rm sign}(B)=1$.
+The polar update rotates, with
+\begin{equation}\label{eq:speccurve}
+ R_{\rm spec}(B)=\left[\E(1+\overline\xi_B^2)^{-1/2}\right]^2,
+ \qquad R_{\rm spec}(1)=\left[\frac{\operatorname{asinh}(a)}a\right]^2=0.83875.
+\end{equation}
+Both methods tend to their noiseless progress as $B$ grows, which establishes the reversed first-crossing order. Appendix~\ref{app:reversal} verifies the matched scales.
+
+The signal orientation changes between the examples, while its singular values and all three stated scales remain fixed. This is not an impossibility result with the entire gradient and covariance held fixed. It also does not contradict the guarantees in~\cite{naganuma}: a sufficient bound on progress does not purport to determine every actual ordering.
+
+\section{Noise orientation determines spectral loss saturation}\label{sec:polar}
+The classical derivative of the polar factor~\cite{gawlik} describes update sensitivity. To determine loss saturation, its second-order effect on the mean update must also be included.
+
+\begin{proposition}[Spectral loss-saturation coefficient]\label{prop:polar}
+Let $G=U\operatorname{diag}(s_1,\ldots,s_d)V^\top$ be an invertible square gradient, with $s_i>0$, and let the loss curvature be $hI$, $h>0$.
+Let the single-sample noise $Z$ be centered and sub-Gaussian, with iid batch sampling, and assume batch gradients are invertible almost surely. For the exact spectral update,
+\begin{equation}\label{eq:coefficient}
+ R(B)=1-\frac{c_{\rm loss}}{B}+o(B^{-1}),\qquad
+ c_{\rm loss}=\frac{1}{\sum_i s_i}
+              \sum_{i<j}\frac{\E(K_{ij}-K_{ji})^2}{s_i+s_j},
+ \quad K=U^\top ZV.
+\end{equation}
+\end{proposition}
+
+The derivative-based update-variance coefficient is instead
+\begin{equation}\label{eq:variance}
+ c_{\rm var}=\frac{\E\norm{D\polar_G[Z]}_F^2}{d}
+            =\frac{2}{d}\sum_{i<j}\frac{\E(K_{ij}-K_{ji})^2}{(s_i+s_j)^2}.
+\end{equation}
+This is closely related to the signal--noise crossover studied by~\cite{beneventano}; the estimand in~\eqref{eq:coefficient} is different. With nonzero noise confined to one skew pair $(i,j)$,
+\begin{equation}\label{eq:pairordering}
+ \frac{c_{\rm loss}}{c_{\rm var}}
+       =\frac{d(s_i+s_j)}{2\sum_k s_k}.
+\end{equation}
+Thus variance alone is pessimistic when that pair's mean singular value is below the overall mean, and optimistic when it is above. Flat spectra give equality. Symmetric noise in the singular basis has no leading loss coefficient; sufficiently small symmetric perturbations can leave the polar update exactly unchanged, as in case A.
+
+Equivalently, $c_{\rm loss}$ contracts the noise covariance with the Hessian of the nuclear norm, and divides by the nuclear signal. This identifies the relevant directions rather than only the total noise energy.
+
+This is a conditional statement about an asymptotic coefficient. It is not a universal claim that mean bias improves the prediction in one direction. It also does not justify $B_{90}\approx10c_{\rm loss}$ unless the threshold lies inside the expansion's valid regime. Near singular gradients, directly measured curves remain necessary.
+
+\section{What changes with preconditioning and optimizer state?}\label{sec:state}
+A fixed linear preconditioner gives a useful exact comparison, consistent with the noisy-quadratic literature~\cite{zhang}. Let $u_B=P\widehat g_B$, $g^\top Pg>0$, and $g^\top P^\top HPg>0$. Then
+\begin{equation}\label{eq:preconditioner}
+ R_P(B)=\frac{1}{1+N_P/B},\qquad
+ N_P=\frac{\tr(HP\Sigma P^\top)}{g^\top P^\top HPg}.
+\end{equation}
+The continuous-batch 90\% threshold is $9N_P$; integer batches require rounding up and a minimum of one.
+If $P,H,\Sigma$ are diagonal, set $n_i=\Sigma_{ii}/g_i^2$ and
+$w_i=h_i g_i^2/\sum_j h_jg_j^2$, assuming positive $h_i$ and nonzero $g_i$. The ordering criterion is
+\begin{equation}\label{eq:covariance}
+ N_P-N_I=\frac{\Cov_w(p_i^2,n_i)}{\E_w p_i^2}.
+\end{equation}
+Amplifying directions with high noise relative to signal raises local CBS; amplifying low-noise directions lowers it. Neither the optimizer name nor improved curvature conditioning determines this sign by itself.
+
+SOAP applies Adam-like adaptation in a learned matrix basis~\cite{soap}; KL-SOAP changes its estimation procedure~\cite{lin}. Even at fixed parameters,
+\begin{equation}\label{eq:batchstate}
+ \E[\widehat g_B\widehat g_B^\top]=gg^\top+\Sigma/B.
+\end{equation}
+For matrix factors, the corresponding identities use $GG^\top+\E ZZ^\top/B$ and $G^\top G+\E Z^\top Z/B$. The population statistic, and hence generally the learned preconditioner, depends on $B$. Nonlinear estimation further prevents replacing the expected preconditioner by a function of the expected statistic without justification.
+
+Consequently,~\eqref{eq:preconditioner} is a frozen-preconditioner control, not a theorem for SOAP. Freezing a checkpoint's incoming state is also insufficient if the optimizer then incorporates the current gradient into its basis or denominator before producing the update. A practical test must distinguish a genuinely fixed map, states rebuilt at each batch size, and states obtained along actual training trajectories. The short-sided KL-Shampoo equivalence to scaled Muon in~\cite{lin} applies under specific restrictions and does not identify general KL-SOAP with Muon.
+
+\paragraph{Hyperball as a paired comparison.}
+Hyperball normalizes the base update and retracts weights to a fixed-radius sphere~\cite{hyperball}. For one exact square polar block, update normalization is just a deterministic rescaling, since its Frobenius norm is $\sqrt d$. For a scale-invariant true loss, retracting the same candidate leaves its loss unchanged. These are useful null controls, not a universal equivalence of practical recipes. HyperTransfer gives stronger pathwise correspondences under matched minibatches, states, and effective learning rates~\cite{hypertransfer}; under those assumptions, identical training curves also imply identical CBS. An empirical wrapper effect must be located in departures from the correspondence. Scale invariance does not make a true loss quadratic, and unconstrained PSD curvature must not be silently substituted for the curvature of a sphere-constrained problem.
+
+\section{Controlled numerical checks}\label{sec:checks}
+All results in this section were generated for this draft on a CPU. We used four independent seeds and 65,536 Monte Carlo replicates per seed and condition. Batches in the reversal experiment are actual means of iid uniform draws. The experiments measure~\eqref{eq:progress} with a common learning rate per condition, not a separate optimal rate for every draw.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{archive/research_drafts/figures/local_geometry.png}
+\caption{Local quadratic controls. A--B: the three scalar GNS values are identical in the two constructions, but sign and spectral orderings reverse. Error bars show standard deviations across four Monte Carlo seeds and are often smaller than the markers. C: the measured scaled deficit approaches the loss coefficient (solid lines); the variance-only coefficient (dashed lines) can lie on either side. These are not neural-network training results.}
+\label{fig:local}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Measured relative progress at $B=1$, first observed integer 90\% crossings, and absolute noiseless progress. Values after $\pm$ are seed standard deviations, not training-seed uncertainty.}
+\begin{tabular}{llccc}
+\toprule
+Problem & Update & $R(1)$ & $B_{90}$ & $D_\infty$\\
+\midrule
+A: symmetric perturbation & Sign & $0.84700\pm0.00013$ & 8 & $0.59933$\\
+                          & Spectral & $1.00000$ & 1 & $1$\\
+B: skew perturbation & Sign & $1.00000$ & 1 & $1$\\
+                     & Spectral & $0.83858\pm0.00038$ & 2 & $1$\\
+\bottomrule
+\end{tabular}
+\label{tab:reversal}
+\end{table}
+
+For Proposition~\ref{prop:polar}, take $G=\operatorname{diag}(4,1,0.5)$ and Gaussian noise in a single skew pair, with $\E\norm{Z}_F^2=1104$, so $N_{\rm raw}=64$. Noise on the pair $(1,0.5)$ gives $c_{\rm loss}=267.636$ and $c_{\rm var}=654.222$. Moving the same noise energy to the pair $(4,1)$ gives $c_{\rm loss}=80.291$ and $c_{\rm var}=58.880$, reversing the error direction. Figure~\ref{fig:local}C shows direct SVD-based estimates over $B\in\{4096,16384,65536,262144\}$. Independent one-dimensional quadrature verifies the measured ratios. The finite-batch curve approaches the asymptotic coefficient; it need not equal it at the smallest tested batch.
+
+In this Gaussian experiment, batch means are sampled directly from their known distribution with covariance $\Sigma/B$; we do not materialize $B$ individual samples per replicate.
+
+Finally, with $g=(1,1)$, $H=I$, and $P=\operatorname{diag}(4,1)$, covariance $\operatorname{diag}(4,0.04)$ gives $N_P/N_I=1.865$. Swapping its diagonal entries gives $N_P/N_I=0.135$. Raw GNS remains $2.02$. These are exact evaluations of~\eqref{eq:preconditioner}, included as a control rather than a benchmark win. The noiseless improvement is $1$ for SGD and $25/34$ for this preconditioner in both cases, illustrating why relative saturation alone cannot rank optimization quality.
+
+\section{Scope and the practical research question}
+The present results establish that matched norm-based GNS values do not determine the actual sign--spectral ordering, and that noise orientation within the singular basis changes the relation between update variance and loss saturation. They do not establish an ordering between trained Muon, SOAP, and KL-SOAP models. Practical Muon differs from the exact polar map through momentum, finite orthogonalization iterations, scaling, and precision. SOAP-family states are adaptive and can depend on the current sample. Neural-network curvature is not generally isotropic or PSD.
+
+The decisive empirical question is whether a measured alignment condition predicts a change in practical CBS under a specified intervention. The intended study compares genuine frozen preconditioners, batch-dependent reconstructed states, and true training trajectories; it then measures steps to common validation targets with learning rates tuned per optimizer and batch. Hyperball enters through base--wrapper pairs with effective-step and state controls. Full curves, failed predictions, and unidentified knees are part of the evidence. A new adaptive scheduler is not required to answer this question.
+
+The current manuscript is a theoretical and numerical foundation for that study, not a completed practical validation. Detailed resource allocation and implementation procedures are maintained separately from the scientific argument.
+
+\appendix
+\section{Verification of the matched-scale construction}\label{app:reversal}
+Both examples have $\norm{G}_F^2=2$ and $\norm{G}_*=2$. Because $S$ and $J$ are orthogonal,
+\[
+ C_L=C_R=(a^2/3)I_2.
+\]
+This gives $N_{\rm raw}=N_{\rm nuc}=a^2/3$. Right multiplication by $S$ or $J$ only permutes and changes signs of the columns of $Q_\theta$, so
+\[
+ \sum_{ij}\sqrt{\E Z_{ij}^2}
+ =\frac{a}{\sqrt3}\sum_{ij}|(Q_\theta)_{ij}|,
+\]
+and $N_{\ell_1}=a^2/3$ as well.
+
+For case A the diagonal signs are fixed because $a<\cot(0.1)$. The two off-diagonal contributions to $\inner{G}{\sign(\widehat G_B)}$ sum to $2s$ if $|\overline\xi_B|<\tan(0.1)$ and to zero otherwise. The update's squared norm is four almost surely, yielding~\eqref{eq:signcurve}. The spectral update has squared norm two and equals $G$ identically.
+For case B every noisy entry preserves its sign, while
+$\polar(I+xJ)=(I+xJ)/\sqrt{1+x^2}$. Integrating $(1+x^2)^{-1/2}$ over $[-a,a]$ gives~\eqref{eq:speccurve}. These facts prove Proposition~\ref{prop:reversal}.
+
+\section{Derivation of the spectral coefficient}\label{app:polar}
+On the open set of invertible matrices, $f(G)=\norm{G}_*$ is smooth with gradient $P(G)=\polar(G)$. Degree-one homogeneity gives
+$D^2f(G)[G,Z]=0$. Differentiating in direction $Z$ yields
+\[
+ D^3f(G)[G,Z,Z]=-D^2f(G)[Z,Z]=-\inner{Z}{DP_G[Z]}.
+\]
+For iid sub-Gaussian sample means, the second-order delta method gives
+\[
+ \E P(\widehat G_B)=P(G)+\frac{b}{B}+o(B^{-1}),\qquad
+ b=\tfrac12\E D^2P_G[Z,Z].
+\]
+To justify the expansion, restrict to an operator-norm ball of radius smaller than the least singular value of $G$. Derivatives are bounded on a smaller closed ball; sample-mean third moments are $O(B^{-3/2})$. The complement has exponentially small probability, and the polar factor has bounded Frobenius norm. Its contribution is therefore $o(B^{-1})$.
+
+The contraction of the mean shift is
+\[
+ \inner{G}{b}=-\tfrac12\E\inner{Z}{DP_G[Z]}.
+\]
+Since $\norm{P(\widehat G_B)}_F^2=d$ almost surely, the exact ratio for sufficiently large $B$ is
+\[
+ R(B)=\left[\frac{\E\inner{G}{P(\widehat G_B)}}{\norm{G}_*}\right]^2.
+\]
+Substitution yields $c_{\rm loss}=\E\inner{Z}{DP_G[Z]}/\norm{G}_*$. In singular coordinates, the classical derivative is $DP_G[Z]=U\Omega V^\top$, where
+$\Omega_{ij}=(K_{ij}-K_{ji})/(s_i+s_j)$. Pairing off-diagonal terms in $\inner{K}{\Omega}$ proves~\eqref{eq:coefficient}. Summing $\Omega_{ij}^2$ proves~\eqref{eq:variance}.
+
+For general smooth updates and a stated PSD quadratic model, write
+$u_0=F(g)$, $\E u_B=u_0+b/B+o(B^{-1})$, and
+$\Cov(u_B)=V/B+o(B^{-1})$. Provided $a=g^\top u_0>0$ and $q=u_0^\top Hu_0>0$,
+\[
+ R(B)=1-\frac{1}{B}
+ \left[\frac{\tr(HV)+2u_0^\top Hb}{q}-\frac{2g^\top b}{a}\right]
+ +o(B^{-1}).
+\]
+This follows directly from~\eqref{eq:identity}. The spectral specialization uses constant polar-update norm and isotropic curvature; it must not be extended to general Hessians by dropping those assumptions.
+
+\section{Fixed-preconditioner comparison}
+For $u_B=P\widehat g_B$, the numerator alignment in~\eqref{eq:identity} is $g^\top Pg$, independent of $B$. The quadratic energy is
+$g^\top P^\top HPg+\tr(HP\Sigma P^\top)/B$, proving~\eqref{eq:preconditioner}. In diagonal coordinates,
+\[
+ N_P=\frac{\E_w[p_i^2 n_i]}{\E_w[p_i^2]},\qquad
+ N_I=\E_w[n_i].
+\]
+Subtracting proves~\eqref{eq:covariance}. The corresponding absolute noiseless progress is
+\[
+ D_{P,\infty}=\frac{(g^\top Pg)^2}{2g^\top P^\top HPg}.
+\]
+
+\bibliographystyle{plain}
+\bibliography{references_reframed}
+\end{document}

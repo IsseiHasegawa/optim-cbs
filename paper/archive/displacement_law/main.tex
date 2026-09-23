@@ -1,0 +1,88 @@
+% !TeX program = pdflatex
+% Archived manuscript. Compile from the project root.
+\documentclass{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{seqsplit}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{xurl}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue}
+\setlength{\emergencystretch}{2em}
+
+% ---------------- Shared notation (do not redefine in section files) ----------------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\polar}{\operatorname{polar}}
+\newcommand{\signop}{\operatorname{sign}}
+\newcommand{\norm}[1]{\lVert #1 \rVert}
+\newcommand{\Nraw}{N_{\mathrm{raw}}}
+\newcommand{\Nlone}{N_{\ell_1}}
+\newcommand{\Nnuc}{N_{\mathrm{nuc}}}
+\newcommand{\Nupdate}{N_{\mathrm{update}}}
+\newcommand{\Nloss}{N_{\mathrm{loss}}}
+\newcommand{\Bninety}{B_{90}}
+\newcommand{\cvar}{c_{\mathrm{variance}}}
+\newcommand{\cbias}{c_{\mathrm{bias}}}
+\newcommand{\cfull}{c_{\mathrm{full}}}
+\newcommand{\Dstar}{D_{\star}}
+\newcommand{\Dinf}{D_{\infty}}
+
+% ---------------- Theorem environments ----------------
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% Epistemic status tag, e.g. \status{exact identity}, \status{Monte-Carlo verified, quick profile only}
+\newcommand{\status}[1]{\par\noindent\emph{Status: #1.}}
+
+\title{One Displacement Law for Critical Batch Size:\\from Sign and Spectral Descent to Stateful Preconditioned Optimizers}
+\author{}
+\date{September 14, 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Which noise scale predicts the batch size at which an optimizer stops improving? For the emerging family of stateful, normalized, and preconditioned optimizers --- Muon, KL-Shampoo/KL-SOAP, and their Hyperball-wrapped variants --- no gradient noise scale (GNS) is known to predict the critical batch size (CBS), and the default carries no usable information: because both of our synthetic designs hold $\Nraw$ fixed, the prediction $9\,\Nraw$ is a constant across cells and so cannot rank them (Kendall $\tau = 0$), while its absolute error is a property of the design rather than of the estimator --- a median factor of $42$ (per-cell $2.3$--$122\times$) on the held-out confirm profile, but $1.12\times$ on the $196$-member fixed-preconditioner family of the same study. The question is discrimination, not calibration. Modeling an optimizer step as a state, an update map, and a displacement rule, we show that the expected per-step improvement of \emph{any} such step on a quadratic local model factors exactly as $\Dstar(B)/\Dinf = \rho(B)^2/\chi(B)$, with $\rho$ a signal-retention and $\chi$ a curvature-inflation function of the applied displacement. The non-Euclidean GNS theory of sign and spectral descent \cite{naganuma2026adaptive} is recovered as the stateless, distribution-free, lower-bound branch: its saturation law $(1-\sqrt{N/B})^2$ is the square of a lower bound on $\rho(B)$, and the constants $379.7$, $9$, and $10$ are regime constants of one object. The general theory identifies two mechanisms, invisible to the special case, by which single-scalar noise scales mispredict saturation for stateful optimizers: update noise is dominated by the randomness of the optimizer's own \emph{history} ($80\%$ of KL-SOAP's update variance at batch $1024$ is between-history, versus $39\%$ for Muon, so frozen-state probes can understate CBS tenfold), and the finite-batch \emph{mean} of a nonlinear update shifts at order $1/B$, cancelling much of the pessimism of variance-only predictions. Building on both, we design a low-cost CBS predictor that probes history variance and mean bias and abstains out of regime. In a prospective held-out synthetic evaluation with all components pre-registered and frozen, the predictor beats the best baseline by $2.82\times$ in median log CBS error when each estimator is scored on the cells it covers ($0.253$ on the predictor's $337$ cells versus $0.714$ on all $484$), and by $1.55\times$ when both are scored on the $337$ cells they share, at $1.0$--$1.7\%$ measurement cost (pooled median $1.3\%$, max $2.1\%$); and its state-marginalized variant covers the flagship random-history KL-SOAP regime at $100\%$ coverage for the ratio prediction (Muon: $50$--$52\%$, a structural abstention) with sub-$1\%$ ratio error at unobserved batch sizes, though $29$--$31\%$ of those KL-SOAP cells return no $\Bninety$. The history-dominance mechanism is confirmed with real gradients at a real language-model checkpoint (between-history share $0.43$ for Muon versus $0.82$ for KL-SOAP, matching the precision-matched synthetic split), and on the same model the predictor's small-batch probes forecast one-step improvement ratios at unobserved batch sizes with $3.6\%$ median error --- $4$--$5\times$ better than the raw-GNS baseline --- with its abstention rule transferring to real gradients. All experiments are small-scale: synthetic Monte Carlo controls and a $0.44$M-parameter probe model, where the training-level CBS question is shown not to bite yet; validation at noise-dominated scale is pre-registered future work.
+\end{abstract}
+
+\tableofcontents
+
+\input{archive/displacement_law/sections/intro}
+\input{archive/displacement_law/sections/setup}
+\input{archive/displacement_law/sections/theory_general}
+\input{archive/displacement_law/sections/theory_linear}
+\input{archive/displacement_law/sections/theory_geometry}
+\input{archive/displacement_law/sections/history}
+\input{archive/displacement_law/sections/estimators}
+\input{archive/displacement_law/sections/experiments}
+\input{archive/displacement_law/sections/related}
+\input{archive/displacement_law/sections/gaps}
+
+\appendix
+\input{archive/displacement_law/sections/app_proofs_linear}
+\input{archive/displacement_law/sections/app_proofs_geometry}
+\input{archive/displacement_law/sections/app_protocol}
+
+\bibliographystyle{plain}
+\bibliography{archive/displacement_law/references}
+
+\end{document}

@@ -1,0 +1,259 @@
+\section{Exact improvement decomposition and linear preconditioners}\label{sec:theory-linear}
+
+This section collects the exact and asymptotic statements that underlie our critical batch size (CBS) analysis on the quadratic local model, using the notation of Section~\ref{sec:setup}. Throughout, $\delta$ denotes the \emph{actually applied} random displacement (after any normalization, preconditioning, or sphere retraction), and we measure the per-step improvement
+\[
+\Delta L \;:=\; L(w) - L(w + \delta),
+\]
+so that positive $\Delta L$ means descent. Geometric aspects of normalization and sphere constraints are treated in Section~\ref{sec:theory-geometry}, and history randomness in Section~\ref{sec:history}. All proofs for this section are collected in Appendix~\ref{app:proofs-linear}.
+
+\begin{remark}[This section is the exact linear/smooth branch of the general framework]\label{rem:linear-branch}
+Everything in this section is the $\eta$-linear, state-fixed (or fixed-preconditioner) branch of the displacement-law framework of Section~\ref{sec:general}: Theorem~\ref{thm:fixed-precond-cbs} is the exact linear branch ($\rho(B) = 1$, $\chi(B) = 1 + \Nloss/B$), and Theorem~\ref{thm:nonlinear-cbs} is the smooth $1/B$ branch, of the master identity $\Dstar(B)/\Dinf = \rho(B)^2/\chi(B)$ (Theorem~\ref{thm:master-identity}); see Remark~\ref{rem:nonlinear-cbs-rho-chi} for the coordinate change. The nonsmooth, distribution-free branch (sign and polar maps) and the retraction branch (Hyperball) are treated in Section~\ref{sec:general} (Theorems~\ref{thm:embedding} and~\ref{thm:retraction-expansion}).
+\end{remark}
+\status{positioning remark}
+
+\subsection{Exact improvement decomposition}\label{sec:theory-linear-exact}
+
+\begin{definition}[Quadratic local model]\label{def:quad-model}
+At a fixed weight $w \in \R^d$, the loss satisfies
+\[
+L(w + \delta) = L(w) + g^\top \delta + \tfrac12\, \delta^\top H \delta
+\qquad \text{for all } \delta \in \R^d,
+\]
+where $g = \nabla L(w)$ and $H = \nabla^2 L(w)$ is symmetric.
+\end{definition}
+
+\begin{theorem}[Exact decomposition of the expected improvement]\label{thm:exact-decomp}
+Let the quadratic local model of Definition~\ref{def:quad-model} hold at $w$, and let $\delta$ be any random displacement with finite second moments, with mean $\mu := \E[\delta]$ and covariance $C := \Cov(\delta)$. Then
+\[
+\E[\Delta L] \;=\; -\, g^\top \mu \;-\; \tfrac12\, \mu^\top H \mu \;-\; \tfrac12\, \tr(H C) .
+\]
+No distributional assumption on $\delta$ is needed: $\delta$ may be produced by any, possibly nonlinear, update rule, including a Hyperball-wrapped one \cite{wen2026hyperball}.
+\end{theorem}
+\status{exact identity}
+
+\begin{remark}[Quadratic approximation for general networks]\label{rem:quad-remainder}
+For a general neural-network loss, Definition~\ref{def:quad-model} holds only up to a Taylor remainder, and Theorem~\ref{thm:exact-decomp} then describes the quadratic \emph{approximation}, not the true loss. Applying it to the true loss requires separate remainder control (e.g., bounds on higher derivatives of $L$ along the displacement distribution); we do not claim the identity for non-quadratic losses.
+\end{remark}
+\status{scope caveat}
+
+\begin{remark}[A small displacement GNS does not imply a large improvement]\label{rem:gns-not-improvement}
+Theorem~\ref{thm:exact-decomp} separates three contributions: the first-order signal term $-g^\top \mu$, the curvature cost of the mean $-\tfrac12 \mu^\top H \mu$, and the curvature cost of the noise $-\tfrac12 \tr(HC)$. Consequently, a small value of the displacement noise scale $B \cdot \tr(C) / \norm{\mu}^2$ (Definition~\ref{def:nupdate-b}) does \emph{not} imply a large loss improvement: the direction and length of the mean update $\mu$, and its relation to the curvature $H$, enter the identity separately and change across optimizers and wrappers. This is the mechanism behind the dissociation between displacement-GNS reductions and absolute-improvement changes reported in Section~\ref{sec:experiments}.
+\end{remark}
+\status{exact consequence of Theorem~\ref{thm:exact-decomp}}
+
+\subsection{Fixed linear preconditioners: the exact CBS}\label{sec:theory-linear-precond}
+
+\begin{assumption}[Fixed linear preconditioner]\label{asm:fixed-precond}
+Assumption~\ref{asm:iid} holds; $H$ is symmetric positive definite; the preconditioner $A$ is fixed and independent of the current batch noise $\epsilon_B$; and the displacement is $\delta = -\eta\, A \hat{g}_B$ with a deterministic step size $\eta \ge 0$.
+\end{assumption}
+
+\begin{theorem}[Exact CBS for a fixed linear preconditioner]\label{thm:fixed-precond-cbs}
+Under Assumption~\ref{asm:fixed-precond}, suppose
+\[
+a := g^\top A g > 0,
+\qquad
+q := g^\top A^\top H A\, g,
+\qquad
+v := \tr(A^\top H A\, \Sigma) .
+\]
+Then $q > 0$ and $v \ge 0$, and for every batch size $B \ge 1$ the expected improvement $\E[\Delta L(B,\eta)]$ is uniquely maximized at
+\[
+\eta^\star(B) = \frac{a}{q + v/B},
+\qquad
+\Dstar(B) := \max_{\eta \ge 0}\, \E[\Delta L(B,\eta)] = \frac{a^2}{2\,\bigl(q + v/B\bigr)} .
+\]
+With the loss-based noise scale
+\[
+\Nloss := \frac{v}{q} = \frac{\tr(A^\top H A\, \Sigma)}{g^\top A^\top H A\, g},
+\]
+the saturation curve and the exact local $90\%$ batch size (Definition~\ref{def:local-b90}) are
+\[
+\frac{\Dstar(B)}{\Dstar(\infty)} = \frac{1}{1 + \Nloss / B},
+\qquad
+\Bninety = 9\,\Nloss .
+\]
+In the edge case $v = 0$ --- the noise lies in $\ker(A^\top H A)$ --- the ratio $\Dstar(B)/\Dstar(\infty)$ is identically $1$ at every $B$, and $\Bninety = 9\,\Nloss = 0$ is only formal: the noiseless optimum is already attained at every batch size.
+\end{theorem}
+\status{theorem with stated assumptions}
+
+\begin{corollary}[State-conditioned exact identity]\label{cor:state-conditioned}
+Let the quadratic local model of Definition~\ref{def:quad-model} hold, and suppose the preconditioner $A = A(S)$ depends on a random state $S$ that is independent of the current batch noise $\epsilon_B$, with $\delta = -\eta\, A(S)\, \hat{g}_B$ for a deterministic step size $\eta \ge 0$. Assume that Assumption~\ref{asm:iid} holds, that $H$ is symmetric positive definite, and that almost surely
+\[
+a_S := g^\top A_S\, g > 0,
+\qquad
+q_S := g^\top A_S^\top H A_S\, g,
+\qquad
+v_S := \tr(A_S^\top H A_S\, \Sigma),
+\]
+with $\E_S[a_S]$, $\E_S[q_S]$, and $\E_S[v_S]$ finite. Then, exactly,
+\[
+\E[\Delta L(B,\eta)] \;=\; \E_S\Bigl[\, \eta\, a_S \;-\; \tfrac12\, \eta^2\, \Bigl(q_S + \frac{v_S}{B}\Bigr) \Bigr] .
+\]
+\end{corollary}
+\status{theorem with stated assumptions}
+
+\begin{remark}[State-averaged coefficients; what the nested-MC estimator measures]\label{rem:state-averaged}
+The identity of Corollary~\ref{cor:state-conditioned} is linear in the state-dependent coefficients, so a $1/B$ expansion with state-averaged coefficients follows under moment control of $(a_S, q_S, v_S)$: with $\bar a := \E_S[a_S]$, $\bar q := \E_S[q_S]$, $\bar v := \E_S[v_S]$ finite, the average objective is exactly $\E[\Delta L(B,\eta)] = \eta\,\bar a - \tfrac12\,\eta^2\,\bigl(\bar q + \bar v/B\bigr)$, and when $\eta$ is tuned on this averaged objective the optimizer and saturation law inherit the closed forms of Theorem~\ref{thm:fixed-precond-cbs} with $(a,q,v)$ replaced by $(\bar a, \bar q, \bar v)$, e.g.\ $\Dstar(B) = \bar a^2 / \bigl(2\,(\bar q + \bar v/B)\bigr)$. Corollary~\ref{cor:state-conditioned} is also exactly what the nested Monte Carlo estimator of Section~\ref{sec:history} measures: conditional on each resampled history it evaluates the fixed-state identity, and averaging across histories targets the state average $\E_S[\,\cdot\,]$, not any single fixed-state instance of Theorem~\ref{thm:fixed-precond-cbs}.
+\end{remark}
+\status{exact consequence of Corollary~\ref{cor:state-conditioned}}
+
+\begin{remark}[Noise shrinks the optimal step size]\label{rem:eta-star-monotone}
+The optimal step size $\eta^\star(B) = a/(q + v/B)$ is increasing in $B$ and approaches the noiseless optimum $\eta^\star(\infty) = a/q$ from below: gradient noise acts as an additive term $v/B$ on the curvature seen along the update.
+\end{remark}
+\status{exact consequence of Theorem~\ref{thm:fixed-precond-cbs}}
+
+\begin{remark}[Population vs.\ estimated $\Bninety$]\label{rem:b90-population}
+The value $\Bninety = 9\,\Nloss$ is the exact \emph{population} quantity for the model of Assumption~\ref{asm:fixed-precond} with exactly optimized step size. Our reported estimates (Remark~\ref{rem:local-b90-caveat}) use a finite learning-rate grid and a finite selection Monte Carlo, and are sampling intervals around such population values, not exact confidence intervals.
+\end{remark}
+\status{scope caveat}
+
+\begin{remark}[Positioning relative to prior critical-batch-size analyses]\label{rem:fixed-precond-positioning}
+Zhang et al.\ \cite{zhang2019algorithmic} analyze the critical batch size under momentum and preconditioning on a noisy quadratic model, from a steps-to-target perspective. Our object is different: a single-step, optimally tuned saturation law with the exact closed form $\Bninety = 9\,\Nloss$, and the empirical large-batch model of McCandlish et al.\ \cite{mccandlish2018empirical} is recovered as the SGD special case ($A = I$; cf.\ Remark~\ref{rem:sgd-nloss}). We use Theorem~\ref{thm:fixed-precond-cbs} as the exactly solvable \emph{control} that calibrates our estimators and rejection rules, not as a stand-alone contribution.
+\end{remark}
+\status{positioning remark}
+
+\begin{proposition}[$\Nupdate$ and $\Nloss$ differ in general]\label{prop:nupdate-vs-nloss}
+Under Assumption~\ref{asm:fixed-precond}, the update $u_B := A \hat{g}_B$ has update GNS (Definition~\ref{def:nupdate-b})
+\[
+\Nupdate(B) = \frac{\tr(A\, \Sigma\, A^\top)}{\norm{A g}^2}
+\qquad \text{for all } B,
+\]
+which coincides with the linearized coefficient $\Nupdate^{\mathrm{lin}}$ of Definition~\ref{def:nupdate-lin}. In general $\Nupdate \neq \Nloss$: the former weights signal and noise by the Euclidean geometry of $A$, the latter by the loss curvature $H$. They agree when $H = c\,I$ ($c > 0$), but, e.g., $H = \diag(2,1)$, $A = I$, $\Sigma = I$, $g = e_1$ gives $\Nloss = 3/2 \neq 2 = \Nupdate$. Hence the update GNS is not, in general, the scalar controlling the exact CBS.
+\end{proposition}
+\status{exact algebraic comparison}
+
+\begin{remark}[Whitening the noise is not preconditioning for the curvature]\label{rem:whitening-not-curvature}
+Proposition~\ref{prop:nupdate-vs-nloss} is the CBS-facing instance of a general distinction: a preconditioner that whitens the gradient \emph{noise} (making $A\,\Sigma\,A^\top$ isotropic, hence shrinking $\Nupdate$) need not be aligned with the loss curvature $H$ that enters $\Nloss$ through $A^\top H A$. The same gap appears in the design of practical second-order methods: eigenvalue-corrected Kronecker-factored preconditioners such as EKFAC \cite{george2018fast} are built from Fisher / second-moment factors rather than from the loss Hessian, and Shampoo admits a reading as Adagrad in a slowly rotating eigenbasis of the accumulated gradient second moments \cite{morwani2024new}. In all of these cases the preconditioner is a function of gradient statistics rather than of $H$, so its update GNS and its loss-based $\Nloss$ need not move together --- exactly the dissociation quantified in Proposition~\ref{prop:nupdate-vs-nloss}.
+\end{remark}
+\status{positioning remark}
+
+\begin{remark}[Plain SGD and the raw GNS]\label{rem:sgd-nloss}
+For $A = I$, Theorem~\ref{thm:fixed-precond-cbs} gives $\Nloss = \tr(H\Sigma) / (g^\top H g)$, which depends on the curvature and differs from the raw GNS $\Nraw = \tr(\Sigma)/\norm{g}^2$ (Definition~\ref{def:nraw}) underlying the empirical large-batch model of \cite{mccandlish2018empirical}; the two agree only in special cases (e.g., $H \propto I$). The exact $\Bninety = 9\,\Nloss$ must also not be conflated with the bound-based coefficient $B_\kappa = N / (1-\sqrt{\kappa})^2 \approx 379.7\, N$ of \cite{naganuma2026adaptive} (Remark~\ref{rem:noneuclid-scope}).
+\end{remark}
+\status{exact algebraic comparison}
+
+\begin{remark}[Do not apply the closed form unconditionally]\label{rem:precond-warning}
+Theorem~\ref{thm:fixed-precond-cbs} relies on $A$ being independent of the current batch noise and on the displacement being exactly linear in $\eta$ and $\hat{g}_B$. It must not be applied unconditionally to methods whose preconditioner carries state or is updated from noisy gradients (e.g., SOAP-family updates \cite{vyas2024soap,lin2025understanding}), to normalized updates, or to updates followed by a sphere retraction \cite{wen2026hyperball}. For those, only the asymptotic expansion of Theorem~\ref{thm:nonlinear-cbs} (with its caveats) or a displacement-specific analysis is admissible.
+\end{remark}
+\status{scope caveat}
+
+\subsection{Nonlinear state-fixed updates: first-order expansion with mean bias}\label{sec:theory-linear-nonlinear}
+
+\begin{assumption}[State-fixed smooth update map with moment and remainder control]\label{asm:nonlinear-state-fixed}
+The optimizer state $S$ is held fixed and we abbreviate $F := F_S$. The map $F$ is three times continuously differentiable with uniformly bounded second and third derivatives. The batch noise satisfies the moment bounds
+\[
+\E\norm{\epsilon_B}^2 = O(B^{-1}),
+\qquad
+\E\norm{\epsilon_B}^3 = O(B^{-3/2}),
+\qquad
+\E\norm{\epsilon_B}^4 = O(B^{-2}),
+\]
+which hold under Assumption~\ref{asm:iid} whenever the per-sample noise has a finite fourth moment (standard moment bounds for sample means).
+\end{assumption}
+
+Write $u_B := F(\hat{g}_B)$ for the stochastic update and define
+\[
+u_0 := F(g),
+\qquad
+J := DF(g),
+\qquad
+V := J\, \Sigma\, J^\top,
+\qquad
+b := \tfrac12\, D^2F(g) : \Sigma,
+\]
+where $:$ denotes the contraction, i.e., $b_i = \tfrac12 \sum_{j,k} \partial^2_{jk} F_i(g)\, \Sigma_{jk}$.
+
+\begin{lemma}[Large-batch moments of the update]\label{lem:update-moments}
+Under Assumptions~\ref{asm:iid} and~\ref{asm:nonlinear-state-fixed},
+\[
+\E[u_B] = u_0 + \frac{b}{B} + o(B^{-1}),
+\qquad
+\Cov(u_B) = \frac{V}{B} + o(B^{-1}) .
+\]
+\end{lemma}
+\status{asymptotic approximation}
+
+\begin{theorem}[First-order CBS coefficient with mean bias]\label{thm:nonlinear-cbs}
+Let the quadratic local model of Definition~\ref{def:quad-model} and Assumptions~\ref{asm:iid} and~\ref{asm:nonlinear-state-fixed} hold, and let the displacement be $\delta = -\eta\, u_B$ with $u_B = F(\hat{g}_B)$. Suppose
+\[
+a := g^\top u_0 > 0,
+\qquad
+q := u_0^\top H u_0 > 0,
+\]
+and set $\eta_0 := a/q$ and $\Dinf := a^2/(2q)$ (the noiseless optimal step size and improvement). Then
+\[
+\frac{\Dstar(B)}{\Dinf} = 1 - \frac{\cfull}{B} + o(B^{-1}),
+\qquad
+\Dstar(B) := \max_{\eta \ge 0}\, \E[\Delta L(B,\eta)],
+\]
+where
+\[
+\cvar := \frac{\eta_0^2\, \tr(HV)}{2\,\Dinf},
+\qquad
+\cbias := \frac{\eta_0^2\, u_0^\top H b \;-\; \eta_0\, g^\top b}{\Dinf},
+\qquad
+\cfull = \cvar + \cbias .
+\]
+\end{theorem}
+\status{asymptotic approximation}
+
+\begin{remark}[Theorem~\ref{thm:nonlinear-cbs} in $(\rho, \chi)$ coordinates]\label{rem:nonlinear-cbs-rho-chi}
+Restated in the signal-retention / curvature-inflation coordinates of the master identity (Theorem~\ref{thm:master-identity}, Section~\ref{sec:general}), the expansions of Lemma~\ref{lem:update-moments} read
+\[
+\rho(B) = 1 + \frac{\rho_1}{B} + o(B^{-1}),
+\qquad
+\rho_1 = \frac{g^\top b}{a},
+\qquad
+\chi(B) = 1 + \frac{\chi_1}{B} + o(B^{-1}),
+\qquad
+\chi_1 = \frac{\tr(HV) + 2\, u_0^\top H b}{q},
+\]
+and the identity $\Dstar(B)/\Dinf = \rho(B)^2 / \chi(B) = 1 - \bigl(\chi_1 - 2\rho_1\bigr)/B + o(B^{-1})$ recovers
+\[
+\cfull = \chi_1 - 2\,\rho_1 .
+\]
+Thus the variance coefficient $\cvar = \tr(HV)/q$ is the $1/B$ curvature inflation, while the bias coefficient $\cbias = 2\,u_0^\top H b/q - 2\,g^\top b/a$ mixes the mean shift's curvature cost with its signal gain; Corollary~\ref{cor:dichotomy} shows that the $\rho_1$ part of any bias parallel to $u_0$ cancels exactly against the $\chi_1$ part, so that only the rotational component of $b$ survives in $\cfull$.
+\end{remark}
+\status{exact algebraic restatement of Theorem~\ref{thm:nonlinear-cbs}}
+
+\begin{remark}[Localization: the theorem applies to the polar map at nonsingular $G$]\label{rem:polar-localization}
+Assumption~\ref{asm:nonlinear-state-fixed} requires \emph{globally} bounded $D^2F$ and $D^3F$, which the polar map violates: its derivatives blow up as the smallest singular value of $G$ approaches zero. Lemma~\ref{lem:localization} (Appendix~\ref{app:proofs-linear}) closes this gap: if $F$ is smooth with controlled derivatives on a neighborhood of $g$, is globally bounded, and the batch noise is sub-Gaussian, then the event of leaving the neighborhood has exponentially small probability in $B$, and the expansions $\E[u_B] = u_0 + b/B + o(B^{-1})$ and $\Cov(u_B) = V/B + o(B^{-1})$ still hold at every such $g$. The polar map is globally bounded ($\norm{\polar(X)}_F^2 \le \min(m,n)$) and real-analytic near every nonsingular (full-rank) $G$, and our synthetic batch means are Gaussian, so Theorem~\ref{thm:nonlinear-cbs} applies to the polar map at every nonsingular $G$; this is what licenses applying the $\cbias$ formula to the spectral update in Table~\ref{tab:mean-bias-coef}.
+\end{remark}
+\status{theorem with stated assumptions (via Lemma~\ref{lem:localization})}
+
+\begin{remark}[Regime caveat: the expansion does not cover the near-singular hump]\label{rem:expansion-regime}
+The expansion of Theorem~\ref{thm:nonlinear-cbs} is verified at large $B$, \emph{outside} the near-singular breakdown region where the finite-batch variance hump lives (Section~\ref{sec:geo-spectral}). The localization constants of Lemma~\ref{lem:localization} degrade as the smallest singular value of $G$ shrinks, the $o(B^{-1})$ remainder is not uniform in the singular values, and at fixed $B$ the expansion can be arbitrarily inaccurate close to the singular set. It therefore cannot explain the hump; it describes only the large-$B$ tail of the saturation curve, and predictions near the breakdown region must be rejected under Remark~\ref{rem:rejection-rules}.
+\end{remark}
+\status{scope caveat}
+
+\begin{remark}[Envelope theorem: the learning-rate shift does not enter at order $1/B$]\label{rem:envelope}
+The optimal step size shifts at order $1/B$, $\eta^\star(B) = \eta_0 + O(B^{-1})$, but this shift does not contribute to the $1/B$ coefficient of $\Dstar(B)$: by stationarity of the noiseless objective at $\eta_0$, the first-order effect of any $O(B^{-1})$ change of $\eta$ vanishes, and the shift enters only at order $B^{-2}$. The $1/B$ coefficient is therefore obtained by evaluating the noise correction at the \emph{noiseless} optimizer $\eta_0$ (Appendix~\ref{app:proofs-linear}).
+\end{remark}
+\status{asymptotic approximation}
+
+\begin{remark}[Linearity in $\eta$ is essential]\label{rem:eta-nonlinearity}
+Theorem~\ref{thm:nonlinear-cbs} parametrizes the displacement as linear in the step size, $\delta = -\eta\, u_B$. The finite Hyperball step $W_{\mathrm{next}} = R\,\mathrm{Normalize}\bigl(W - \eta R\,\mathrm{Normalize}(u)\bigr)$ \cite{wen2026hyperball} is nonlinear in $\eta$ even before the retraction, so the formula does not apply to it directly: one needs either a general formula for the actual displacement or a retraction-aware expansion (Section~\ref{sec:theory-geometry}).
+\end{remark}
+\status{scope caveat}
+
+\begin{remark}[Sign of the bias coefficient]\label{rem:cbias-sign}
+When $H$ is positive semidefinite, $\cvar \ge 0$, but $\cbias$ can be positive or negative: the mean bias $b$ need not align with $-g$ or with $-H u_0$. When $\cbias < 0$ it partially cancels the variance coefficient; this cancellation occurs in our spectral diagnostics (Section~\ref{sec:experiments}).
+\end{remark}
+\status{scope caveat}
+
+\begin{remark}[The formal $\Bninety \approx 10\,\cfull$ is only asymptotic]\label{rem:formal-b90}
+Formally solving $1 - \cfull/B = 0.9$ gives $\Bninety \approx 10\,\cfull$. This is only an asymptotic approximation: the $90\%$ attainment region may lie outside the regime where the $o(B^{-1})$ remainder is negligible, and its accuracy there must be verified separately (e.g., against Monte Carlo improvement curves; cf.\ Definition~\ref{def:local-b90} and Remark~\ref{rem:local-b90-caveat}).
+\end{remark}
+\status{asymptotic approximation}
+
+\begin{remark}[Rejection rules: never fabricate a CBS]\label{rem:rejection-rules}
+A CBS value must never be manufactured from Theorem~\ref{thm:nonlinear-cbs} by taking absolute values or by forced clipping of $\cfull$. The prediction is rejected (reported as NaN / out of regime) whenever any of the following holds:
+\begin{itemize}[nosep]
+    \item $\cfull < 0$ (the first-order correction predicts an improvement \emph{above} the noiseless optimum, so no positive $\Bninety$ follows);
+    \item $\cfull \approx 0$ (the $1/B$ coefficient is not distinguishable from zero);
+    \item the measured improvement curve is non-monotone in $B$;
+    \item the target batch region lies outside the asymptotic regime of the expansion;
+    \item the signal ($g$, $u_0$) or curvature ($H$, $V$, $b$) estimates are too uncertain to sign the coefficients.
+\end{itemize}
+\end{remark}
+\status{methodological rule}

@@ -1,0 +1,423 @@
+\section{Experiments}\label{sec:experiments}
+
+This section reports the synthetic control experiments and the small language-model (LM) implementation status, following the code lineage, evaluation protocol, results, and reproducibility procedure of the project. All precise numbers come from saved runs of the distributed scripts; figures shared separately from Colab show the same tendencies, but we do not treat small differences across environments, precisions, or RNG streams as precise agreement of identical measurements.
+
+\subsection{Synthetic control experiments: setup}\label{sec:exp-setup}
+
+\paragraph{Code lineage.}
+Three generations of standalone Colab code exist.
+\textbf{v1} (\texttt{gns\_colab.py}) contains the basic mathematical controls: the counterexample in which equal nuclear GNS ($\Nnuc$, Definition~\ref{def:noneuclid}) coexists with different spectral-update sensitivity, KL-type Kronecker approximation with fixed preconditioners on quadratic losses, and large-batch Jacobian approximations for Hyperball. Its role was basic verification; it is superseded as a source of headline results, and we never mix fixed-learning-rate with optimal-learning-rate results, or stateless with stateful results, across generations.
+\textbf{v2} (\texttt{cbs\_gns\_colab\_v2.py}) implements the $4\times 4$ and $4\times 8$ scale-invariant losses; the Base / Normalize-only / Sphere-only / Hyperball / Relative-only wrappers; Gaussian-KL Kronecker factor fitting (with stationarity-residual and monotone-objective checks); SGD, fixed Diagonal, fixed KL-Shampoo, fixed KL-SOAP, and exact Spectral updates; Kronecker, nonseparable, and general-rotation noise conditions; independent selection/evaluation Monte Carlo; extra batch points near 90\% saturation; state-frozen probes of the authors' Muon and KL-SOAP; and the small byte-level LM with checkpoint resume.
+\textbf{v3} (\texttt{cbs\_gns\_colab\_v3.py}) is the current main experiment and runs independently without loading the earlier files. It contains three experiments: (i) an exact control for an ordinary EMA (Section~\ref{sec:history}); (ii) the authors' Muon and KL-SOAP with frozen versus resampled recent history; and (iii) spectral sign-split variance and loss prediction including the mean bias. Main results in this manuscript come from v2 and v3.
+
+\paragraph{v3 default quick profile.}
+Table~\ref{tab:v3-quick-profile} lists the default \texttt{quick} profile of v3. In the state experiments, $\Sigma$ is a general SPD matrix with condition number $100$ and $\tr(\Sigma) = 64$; $H$ is positive definite with condition number $8$.
+
+\begin{table}[t]
+\centering
+\caption{Default \texttt{quick} profile of the v3 synthetic control experiments.}
+\label{tab:v3-quick-profile}
+\begin{tabular}{ll}
+\toprule
+Item & Setting \\
+\midrule
+SEED & 20260913 \\
+Problem seeds & 0 only \\
+State-experiment matrix & $4 \times 8$ \\
+Batch sizes $B$ & $1, 4, 16, 64, 256, 1024$ \\
+Common pilot & 64 steps at reference batch 32 \\
+Resampled recent history & 64 steps \\
+Selection / evaluation histories & 8 / 24 \\
+Current-gradient replicates per history & 4 \\
+First-moment decay (Muon and KL-SOAP) & 0.9 \\
+KL-SOAP second-moment decay & 0.98 \\
+KL basis-update frequency & 10 \\
+Weight decay & 0 \\
+Learning-rate grid & 0, together with 81 points from $10^{-4}$ to $2$ \\
+Spectral shapes & $4 \times 4$, $4 \times 8$ \\
+Min/max singular-value ratios & 1, 0.1, 0.01 \\
+Spectral batch sizes & $2^0$--$2^{24}$ \\
+Spectral Monte Carlo & 2048 samples (1024 antithetic pairs) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{State conditions and noiseless references.}
+The default is \texttt{STATE\_START=``pilot''}: the same pilot gradient sequence is given to each optimizer to construct its initial state, and the weights are held fixed thereafter. Two history conditions are then compared.
+In \emph{fixed recent history (pilot-conditioned)} (code label \texttt{fixed-history}), the recent history is also generated once at the reference batch $B = 32$ and frozen; only the last (current) gradient is resampled, and the noiseless reference is the update obtained by feeding the mean gradient into the same fixed state.
+In \emph{resampled recent history (pilot-conditioned)} (code label \texttt{random-history}), the recent history and the current gradient are all resampled with variance $\Sigma / B$; the noiseless reference starts from the same pilot and replaces the recent history and the current gradient by the mean gradient.
+Because the reference state differs between the two modes, we compare absolute improvements, not only normalized curves. Moreover, the resampled recent history is still conditioned on the earlier pilot state: we never call it marginalizing over the whole training history, a real training trajectory, or a stationary state, and tables and text throughout name both conditions as pilot-conditioned rather than ``random''.
+A \texttt{STATE\_START=``zero''} control also exists: a KL-SOAP state built from repeated mean gradients forms a weak reference, under which the improvement ratio far exceeds $1$ and becomes non-monotone. We report this control rather than hiding it, and the default branching is from the common pilot. When a curve is non-monotone, the code sets the single saturation CBS to NaN.
+
+\paragraph{Limitations.}
+The v3 state-experiment loss is an ordinary Euclidean quadratic, \emph{not} the fully scale-invariant loss of Section~\ref{sec:theory-geometry}; we do not extend Hyperball's disadvantage in this problem to normalized neural networks in general (cf.\ the trajectory-level analyses of \cite{yuan2026hypertransfer,xiao2026hyperball}). The scale-invariance controls themselves are handled by the v2 geometry experiments. Numerical differences between v2 and v3 are not causal effects of a single change: the v3 state experiment is not the same problem as v2's representative nonseparable setting, Muon's momentum is $0.95$ in v2 versus $0.9$ in v3, the common pilot was introduced in v3, and even at matched decay, Muon's Nesterov filter and KL-SOAP's momentum filter are not identical.
+
+\subsection{Evaluation protocol}\label{sec:exp-protocol}
+
+The v3 state experiments compare three wrappers --- Base, Normalize-only, and Hyperball \cite{wen2026hyperball} --- on top of each base optimizer (Muon; KL-SOAP \cite{lin2025understanding,vyas2024soap}). The protocol follows these rules:
+\begin{itemize}
+\item The same histories and the same current noise are shared across methods.
+\item The random number generators for learning-rate selection and for evaluation are separated.
+\item Before each current-gradient evaluation, the pre-update optimizer state is restored by deep copy.
+\item The GNS of the actually applied displacement is recorded \emph{after} wrapping (Definition~\ref{def:nupdate-b}); the base update's GNS is never reused for a wrapped variant.
+\item Paired differences against Base, computed on the same history, are stored per history.
+\item Learning-rate grid edge hits, zero-step selections, and signal-estimation uncertainty are recorded.
+\end{itemize}
+
+Reported $\Bninety$ values (Definition~\ref{def:local-b90}) are approximate Student-$t$ sampling ranges adjusted across $B$ --- \emph{not} exact population CBS confidence intervals. The finite learning-rate grid and the selection Monte Carlo also affect them, and we make no ranking claims when intervals overlap (Remark~\ref{rem:local-b90-caveat}). The 95\% intervals for paired differences are pointwise intervals; no multiplicity control across comparisons is applied.
+
+For the spectral experiments we use antithetic sampling: pairing $\pm$ noise cancels first-order Monte Carlo variation and makes the $1/B$ mean bias measurable with few trials. Error bars for losses are computed with independent pairs as the units.
+
+\subsection{Results}\label{sec:exp-results}
+
+Unless stated otherwise, the numbers below are from the saved \texttt{quick}-profile run of the distributed v3 code (problem seed 0).
+
+\subsubsection{Hyperball lowers the update GNS but also the absolute improvement}\label{sec:exp-hyperball-gns}
+
+Table~\ref{tab:v3-b1024} reports the applied-displacement GNS, the absolute improvement, and the ratio to the noiseless reference at $B = 1024$ under resampled recent history (pilot-conditioned). In this problem, Hyperball reduces the update GNS slightly, but it also reduces the absolute improvement by $\approx 5\%$. The normalized curves of the wrappers overlap, yet the noiseless improvements of the methods themselves differ; overlapping normalized curves do not mean equal noiseless improvements. A reduced update GNS must not be claimed as improved learning efficiency.
+
+\status{Monte-Carlo verified, v3 quick profile, problem seed 0}
+
+\begin{remark}[Independent local replication, 2026-09-13]\label{rem:local-replication}
+An independent reimplementation from the written specification alone (pinned sources hash-verified, torch 2.8.0 CPU, 4 pilots per seed, dev seed 0, quick profile; code and data in the separate \texttt{experiments/} directory) reproduced the structural effects with near-exact fidelity: the history share of update variance at $B=1024$ ($0.39$ vs.\ reference $\approx 0.38$ for Muon Base; $0.80$ vs.\ $\approx 0.81$ for KL-SOAP Base), the frozen-versus-resampled KL-SOAP update-GNS gap ($1.01$ vs.\ $13.6$), and the Hyperball improvement cost ($-2.7\%$ Muon, $-5.4\%$ KL-SOAP). The Muon displacement-GNS reduction also replicated ($-11.9\%$). One sub-effect did \emph{not}: the KL-SOAP Hyperball displacement-GNS change came out $+1.6\% \pm 0.6\%$ (four pilots consistent) against the reference $-5.9\%$. A diagnostic sweep shows this sub-effect is operating-point-dependent --- on shared updates the sign flips with the learning rate ($+0.6\%$ at $\eta=0.05$, flat near $\eta \approx 0.1$--$0.2$ where $\eta^\star$ lands, $-13\%$ at $\eta=0.8$, $-30\%$ at $\eta=1.6$) --- plausibly because KL-SOAP's Adam-like normalization already removes update-norm noise, so that Hyperball normalization removes little variance while the sphere projection shrinks the mean displacement. The robust reading of Table~\ref{tab:v3-b1024} is therefore: the \emph{improvement cost} of the wrapper is robust; the \emph{GNS reduction} is fragile and operating-point-dependent for KL-SOAP. Absolute GNS levels are convention-sensitive (under-specified $\Sigma$ spectrum, $w_0$ scale, RNG stream layout), and the sign of a small near-cancelling difference can flip with them. A follow-up convention sweep (same day) settled the question: across five problem draws at \emph{identical} conventions the KL-SOAP Hyperball displacement-GNS change takes values $\{+1.6\%, -6.6\%, -6.4\%, -3.8\%, -6.9\%\}$ --- the reference digits sit inside this distribution, so the sub-effect is instance-dependent across problem draws rather than a reimplementation error; the only systematic convention influence is the wrapper radius $R$, acting through the $\eta^\star$ operating point. The core effects (history shares, frozen-versus-resampled gap, improvement cost) replicated on every draw.
+\status{Monte-Carlo verified replication + reconciliation sweep, dev seed 0, quick profile}
+\end{remark}
+
+\begin{table}[t]
+\centering
+\caption{v3 state experiment, resampled recent history (pilot-conditioned), $B = 1024$: applied-displacement GNS, absolute improvement, and ratio to the noiseless reference.}
+\label{tab:v3-b1024}
+\begin{tabular}{lrrr}
+\toprule
+Method & Displacement GNS & Absolute improvement & Ratio to noiseless ref. \\
+\midrule
+Muon Base & 6.20765 & 0.165199 & 0.987993 \\
+Muon Normalize-only & 6.00273 & 0.165210 & 0.988059 \\
+Muon Hyperball & 5.71056 & 0.157314 & 0.986869 \\
+KL-SOAP Base & 16.55530 & 0.135569 & 0.994103 \\
+KL-SOAP Normalize-only & 16.14042 & 0.135657 & 0.994748 \\
+KL-SOAP Hyperball & 15.57483 & 0.129462 & 0.996708 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{The Hyperball improvement cost is mean shrinkage, not noise}\label{sec:exp-hyperball-decomp}
+
+What produces the improvement cost of Table~\ref{tab:v3-b1024}? An additive decomposition of the applied displacement at $B = 1024$ into tangent and radial components at $w$ (Muon, resampled history) gives: tangent signal loss $-0.044$, radial signal loss $-0.036$ --- the base updates descend usefully along the radial direction and the sphere projection zeroes exactly that component --- partially refunded by the quadratic self-penalty $+0.062$, with the noise contribution $+0.0008$ negligible, netting $-0.017$. The cost is therefore a \emph{mean-displacement} (signal) effect, not a variance effect; radial noise waste is $\approx 3\%$ of the total noise. A learning-rate sweep further shows the KL-SOAP Hyperball-minus-Base displacement-GNS difference crossing zero at $\eta \approx 0.15$--$0.2 \approx \eta^\star$ ($+0.9\%$ at $\eta = 0.05$, $-22\%$ at $\eta = 1.6$): the operating point sits at the sign crossing, which mechanistically explains the instance-dependence of Remark~\ref{rem:local-replication} --- a small effect evaluated at its sign-crossing flips sign across problem draws.
+
+\status{Monte-Carlo verified, dev seeds 0--2, quick profile; mechanism-level decomposition}
+
+\subsubsection{History randomness matters more for KL-SOAP}\label{sec:exp-history}
+
+At the large-batch end, KL-SOAP's update GNS is $\approx 1$ with frozen history versus $\approx 16$ with resampled recent history. In the saved data at $B = 1024$, the history-induced share of the update variance (Section~\ref{sec:history}) is $\approx 39\%$ for Muon Base versus $\approx 80\%$ for KL-SOAP Base. These numbers are specific to the present setting --- fixed weights, finite history, common pilot --- and the contributions of the first moment, the second moment, and the basis update have not yet been separated. Moreover, this side-by-side comparison is subject to the BF16-versus-FP32 precision confound (Section~\ref{sec:exp-repro}) and to the single-pilot caveat --- all resampled histories currently branch from one pilot per seed, so between-pilot variance is invisible --- pending the precision-control and multi-pilot controls of Section~\ref{sec:exp-lm} and Section~\ref{app:protocol-pilots}.
+
+\status{Monte-Carlo verified, v3 quick profile, problem seed 0}
+
+\subsubsection{The momentum buffer carries the history effect (component ablation)}\label{sec:exp-ablation}
+
+Which component of a SOAP-family optimizer creates the history dominance above? Table~\ref{tab:ablation-bridge} ablates the Muon$\leftrightarrow$KL-SOAP bridge component-wise (dev seeds $0$--$2$, resampled-history mode, $B = 1024$, $4\times 8$; every qualitative claim confirmed on held-out seeds $8$--$10$). Freezing KL-SOAP's basis or second moment after the pilot leaves the history share at $0.80$ (while changing the GNS \emph{level} by $-25\%$/$-54\%$), whereas removing momentum collapses the share to $\approx 0.01$ in \emph{both} families: the history effect is carried by the momentum buffer alone, not by the preconditioner's state. The $0.4 \to 0.8$ gap between Muon and KL-SOAP reduces to how strongly the current gradient leaks into the update relative to the buffer, and Nesterov acceleration acts as Muon's history-share reducer (share $0.62$ without versus $0.39$ with). Removing momentum also destroys the local CBS in both families (displacement GNS $\times 7$--$21$; $\Bninety$ leaves the measured grid) --- momentum is simultaneously the history channel and the variance reducer. Finally, the KL-paper connection \cite[v10, Section~3.2]{lin2025understanding} --- momentum-disabled short-sided KL-Shampoo equals scaled Muon --- holds exactly only in idealized form: $(GG^\top)^{-1/2}G = \polar(G)$ to $3.5\mathrm{e}{-7}$, but the pinned Muon deviates by $0.18$ (BF16 Newton--Schulz truncation) and the actual two-sided KL-Shampoo by $0.37$ from polar; the equivalence is an idealization, not a property of the pinned code.
+
+\status{Monte-Carlo verified, dev seeds 0--2, confirmed on held-out seeds 8--10, quick profile}
+
+\subsubsection{Precision control: the gap is a design effect, not a rounding artifact}\label{sec:exp-precision}
+
+The headline comparison above confounds optimizer design with numerical precision: the pinned Muon runs its Newton--Schulz iterations in BF16 while KL-SOAP runs FP32. A precision-matched control arm (identical Muon algorithm, FP32 Newton--Schulz, bitwise-validated replica of the pinned update; FP64 exact-SVD polar as the floor) separates the two, on fresh held-out seeds $29$--$31$:
+\begin{itemize}
+\item BF16 rounding injects excess variance into the \emph{current-gradient} pathway: $V_{\mathrm{within}}$ drops $30\%$ in FP32 while $V_{\mathrm{history}}$ is unchanged. Muon's measured history share moves from $0.372$ (pinned BF16) to $0.455$ (FP32-matched); the FP64 floor gives $0.468$.
+\item The gap to KL-SOAP survives precision matching: $0.796$ versus $0.455$. Of the original $0.42$ gap, $\approx 80\%$ is a design effect, $\approx 20\%$ precision, $\approx 3\%$ truncation.
+\item The momentum-buffer mechanism of Section~\ref{sec:exp-ablation} --- a claim about $V_{\mathrm{history}}$ --- is untouched by precision matching.
+\item A diagnostic bonus: the BF16 arm's \emph{rising} normalized $\mathrm{GNS}(B)$ at large $B$ is a rounding variance floor ($\approx 3\times$ FP32's), not an optimizer property; the FP64 arm is flat, as the clean $1/B$ law predicts.
+\end{itemize}
+
+\status{Monte-Carlo verified, held-out seeds 29--31; BF16 replica bitwise-identical to the pinned implementation}
+
+\begin{table}[t]
+\centering
+\caption{Component ablation of the Muon$\leftrightarrow$KL-SOAP bridge (resampled history, $B = 1024$, $4\times 8$, dev seeds $0$--$2$; medians). The history share is carried by the momentum buffer; preconditioner-state freezes change the GNS level but not the share.}
+\label{tab:ablation-bridge}
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+Arm & History share & Displacement GNS & $\Bninety$ (grid) \\
+\midrule
+Muon as-is & 0.387 & 8.1 & 64 \\
+Muon $-$ Nesterov & 0.622 & 6.4 & 64 \\
+Muon momentum $=0$ & 0.012 & 95.7 & $\ge 1024$ \\
+KL-SOAP as-is & 0.803 & 13.8 & 64 \\
+KL-SOAP momentum $=0$ & 0.012 & 288.4 & never reaches $0.9$ \\
+KL-SOAP basis frozen & 0.802 & 10.3 & 64 \\
+KL-SOAP second moment frozen & 0.806 & 6.4 & 64 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{CBS ranking undecided}\label{sec:exp-cbs-ranking}
+
+Table~\ref{tab:b90-ranges} collects the sampled $\Bninety$ ranges under fixed and resampled recent history (both pilot-conditioned). The intervals overlap and the batch grid is coarse; from this table we do \emph{not} conclude, e.g., that ``KL-SOAP-H always has a small CBS'', nor any other precise ranking.
+
+\status{Monte-Carlo verified, v3 quick profile, problem seed 0; sampling intervals, not population confidence intervals}
+
+\begin{table}[t]
+\centering
+\caption{Sampled $\Bninety$ ranges in the v3 quick run, under fixed versus resampled recent history. Both conditions are pilot-conditioned (Section~\ref{sec:exp-setup}); neither is a stationary state or a marginalization over the whole training history.}
+\label{tab:b90-ranges}
+\footnotesize
+\begin{tabular}{lcc}
+\toprule
+Method & Fixed recent history (pilot-conditioned) & Resampled recent history (pilot-conditioned) \\
+\midrule
+Muon Base & 4--64 & 16--256 \\
+Muon Normalize-only & 4--16 & 16--256 \\
+Muon Hyperball & 4--64 & 16--256 \\
+KL-SOAP Base & 4--16 & 16--256 \\
+KL-SOAP Normalize-only & 4--16 & 4--256 \\
+KL-SOAP Hyperball & 4--16 & 4--64 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{First held-out test of the state- and mean-aware predictor}\label{sec:exp-e2lite}
+
+A first execution of the E2 protocol (Section~\ref{sec:estimators-eval}) ran locally on CPU (2026-09-13; independent reimplementation from the written specification, pinned sources hash-verified; code and data in the separate \texttt{experiments/} directory). The predictor and all baselines were frozen on development seeds $0$--$2$ (probes at $B \le 64$ only, 20 antithetic pairs; $\hat{c}_{\mathrm{full}} = \hat{c}_{\mathrm{var}} + \hat{c}_{\mathrm{bias}}$, predicted ratio $1 - \hat{c}_{\mathrm{full}}/B$, formal $\Bninety = 10\,\hat{c}_{\mathrm{full}}$, rejection rules of Section~\ref{sec:cand-b} applied without clipping) and evaluated on held-out seeds $3$--$7$, shapes $4\times 8$ and $8\times 8$, at unobserved $B \in \{256, 1024\}$.
+
+Three findings. (i) The $1/B$ ratio law itself is accurate out of sample: predicted versus measured improvement ratios at the unobserved batch sizes agree to a median error of $0.1\%$ (fixed history) and $1\%$ (resampled history). (ii) The pooled $\Bninety$ prediction does \emph{not} meet the pre-registered bar: median $|\log$-error$|$ $0.460$ versus $0.536$ for the best baseline (the trivial batch-independent baseline $9\cdot\widehat{\mathrm{GNS}}(64)$), a factor of $1.17\times$ against the required $2\times$; the measured-$\Bninety$ error is floored by the $4\times$ batch-grid quantization. (iii) The predictor's advantage is mechanism-specific, exactly where the framework says it should be: for history-dominated KL-SOAP it beats \emph{all} baselines ($1.2$--$1.3\times$, $88$--$90\%$ of predictions within a factor $2$ in fixed mode, zero rejections), while for Muon --- whose displacement GNS is genuinely batch-independent --- the trivial baseline is already sufficient and the predictor's extra machinery only adds variance. The abstention layer rejected $53\%$ of cells (nonpositive $\hat{c}_{\mathrm{full}}$ or uncertain estimates), honestly marking the random-history regime as largely out of scope; measurement cost stayed within the $10\%$ cap ($4.8\%$--$9.0\%$); ranking accuracy across methods was Kendall $\tau = 0.54$.
+
+\status{Monte-Carlo verified held-out test, quick profile, dev seeds 0--2 / held-out seeds 3--7; pre-registered $2\times$ bar: missed under the grid-snapped ruler, borderline under the refined ruler (below); mechanism-specific win}
+
+\paragraph{Instrument refinement (post-hoc).}\label{par:exp-e2lite-rescore}
+The measured $\Bninety$ above is snapped to the $4\times$ batch grid, and $264/295$ valid cells sit at $16$ or $64$ --- at or below the probe batch sizes --- so the original metric was largely measuring the grid, not the predictor (the fine-grid interpolated measured $\Bninety$ over the same cells has median $19.3$; the snapped median was $64$). With the predictor and all probes frozen (verified byte-unchanged), we re-measured the held-out ratio curves on a fine grid ($\le 2\times$ spacing, $\sqrt{2}$-spaced near each cell's frozen predicted crossing; the fine curves reproduce the original measurements exactly at all shared grid points) and re-scored. Findings: (i) the ``predictor loses for Muon'' pattern was a grid artifact --- under every refined variant the predictor beats the best baseline for Muon ($1.5$--$3.9\times$) as well as for KL-SOAP ($1.0$--$1.7\times$); Muon's true $\Bninety$ values sit between grid points, so snapping floored the predictor's visible accuracy while the trivial baseline's $\approx 31$ happened to sit near grid points. (ii) The pooled ratio becomes $1.44\times$--$2.90\times$ depending on the non-monotone guard: $1.79\times$ (interpolated) / $1.88\times$ (snapped) on the original $295$ scoring cells with the better ruler, and $2.90\times$ under the self-contained prefix guard --- the pre-registered $2\times$ bar moves from structurally near-unattainable to \emph{borderline}: the miss is no longer established as real, nor is a clean $2\times$ win. (iii) The predictor's factor-2 fraction jumps $0.67 \to 0.95$--$1.00$. (iv) A second instrument finding: the pre-registered all-pairs non-monotone guard is not grid-invariant --- on dense grids it degenerates into a saturation-wiggle detector ($88\%$ false-flag rate; every flag it ever produced was a post-crossing dip), so the crossing-restricted prefix guard is the semantics-preserving fix and is adopted for future grids. This refinement is post-hoc: the predictions were frozen before M4 and never touched, but the choice of refinement was made after seeing the flaw; all guard variants are reported in the experiment supplement so that no cherry-picking is hidden.
+
+\status{post-hoc instrument refinement on frozen predictions; fine-grid re-measurement Monte-Carlo verified}
+
+\subsubsection{The state-marginalized predictor covers the random-history regime}\label{sec:exp-sm-predictor}
+
+The plug-in predictor above abstains on $80\%$ of random-history KL-SOAP cells: the $1/B$ expansion is taken around the \emph{marginalized} noiseless reference, which is weak exactly in the flagship regime of F2. The framework's state-conditioned branch (Corollary~\ref{cor:state-conditioned}) suggests the fix: expand per state and marginalize numerically. The \emph{state-marginalized} predictor estimates, per resampled state $S_r$, the conditional $1/B$ law of $\mu_r(B)$ and $C_r(B)$ from probes at $B \le 64$ (antithetic state pairs; the history-axis drift $t_h$ is estimated against the exact $D_\infty$), computes per-state conditional improvements by the exact decomposition of Theorem~\ref{thm:exact-decomp}, and averages over states with the same select-then-evaluate discipline. Two held-out evaluations (quick profile):
+\begin{itemize}
+\item \emph{Round 2.5 (held-out seeds 11--15).} Random-history KL-SOAP coverage rises $3.7\% \to 51.2\%$ with $0.79\%$ median ratio error at unseen $B \in \{256, 1024\}$. The weak-reference regime is now \emph{predicted}, not rejected: KL-SOAP-Hyperball cells with genuinely $\ge 1$ improvement ratios (Jensen gain from state dispersion; measured ratio at $B=1024$: $1.0006$) are covered, where the old predictor rejected all of them. The fixed-history control reduces to the old predictor, as designed.
+\item \emph{Round 2.6 (fresh held-out seeds 16--20).} Replacing the relative-uncertainty gate with an absolute-effect gate (reject when the jackknife SE of the predicted ratio at the target $B$ exceeds $\tau = 0.02$; the refinement direction was motivated by held-out observation and is disclosed as such; the threshold was re-derived and tuned on dev seeds $0$--$2$ only, and evaluated exactly once on fresh held-out seeds): random-history KL-SOAP coverage $= 1.000$ (pre-registered bar $0.60$), median ratio error $0.85\%$ (bar $5\%$), and the calibration audit passes --- newly covered cells are $2.2\times$ harder for the trivial baseline (factor-2 miss rate $0.625$ vs $0.288$) yet are predicted with the same $\approx 0.9\%$ accuracy. Muon random-history coverage ($0.58$--$0.60$ in this round; $0.50$--$0.52$ in the confirm profile of Section~\ref{sec:exp-confirm-e2}) is bounded by the per-state nonpositive rule --- the dichotomy cancellation of Corollary~\ref{cor:dichotomy} --- which is structural abstention, not gate conservatism. Cost $7.1\%$, within the $10\%$ cap.
+\end{itemize}
+The remaining gap to the B90-level bar is the $4\times$ batch-grid quantization of the \emph{measured} $\Bninety$ (a measurement-instrument issue, addressed by the fine-grid re-scoring), not the expansion itself.
+
+\status{Monte-Carlo verified held-out tests, dev seeds 0--2 / held-out seeds 11--15 and 16--20; gate refinement disclosed as held-out-motivated, dev-tuned, single fresh evaluation}
+
+\subsubsection{Confirm-profile prospective evaluation: four of five pre-registered criteria pass}\label{sec:exp-confirm-e2}
+
+The post-hoc instrument refinement of Section~\ref{sec:exp-e2lite} left the bar borderline; the clean resolution is a prospective rerun with the fixed instrument built in from the start. Protocol (frozen before touching new data): the state-marginalized predictor with the absolute-effect gate (frozen config), the three frozen baselines, the fine batch grid ($\le 2\times$ spacing, $\sqrt{2}$-spaced near frozen predicted crossings), interpolated measured $\Bninety$, and the prefix non-monotone guard; eight fresh held-out seeds $21$--$28$, shapes $4\times 8$ and $8\times 8$, both history modes, all four methods, four pilots per seed. Against the five criteria pre-registered in the experiment report:
+\begin{itemize}
+\item pooled median $|\log \Bninety$ error$|$, scored as pre-registered with each estimator on its own covered cells: predictor $0.253$ on the $337$ cells it covers versus best baseline $0.714$ on all $484$ --- $\mathbf{2.82\times}$, bar $2\times$ \textbf{(pass)}. Scored instead on the $337$ cells both cover, the same baseline reaches $0.393$ and the margin is $\mathbf{1.55\times}$ --- a \textbf{miss}. The gap between the two readings is the price of abstention, and it runs one way: the predictor declines exactly the cells it finds hardest while the baseline keeps them. We report both and treat the common-cell reading as the conservative one;
+\item factor-2 fraction: $0.861$, bar $0.90$ \textbf{(narrow miss)};
+\item random-history KL-SOAP coverage: $1.000$, bar $0.60$ \textbf{(pass)} --- coverage of the \emph{ratio} prediction, as pre-registered ($1$ minus the rejection rate); $29$--$31\%$ of those cells nonetheless have $\hat c_{\mathrm{sm}} \le 0$ and so return no $\Bninety$, and Muon random-history is covered at $50$--$52\%$ (a structural abstention; see below);
+\item median ratio error at unseen $B \in \{256, 1024\}$: $0.38\%$, bar $5\%$ \textbf{(pass)};
+\item measurement cost: $1.0$--$1.7\%$ by history mode (pooled median $1.3\%$, max $2.1\%$; the $1.7\%$ figure is the random-mode median, the $1.0\%$ the fixed-mode one), cap $10\%$ \textbf{(pass)}.
+\end{itemize}
+Three caveats are reported plainly. The win is carried by the random-history regime ($2.4$--$5.9\times$ everywhere there under own-cells scoring, $1.9$--$3.2\times$ under common-cells); in fixed-history KL-SOAP the trivial baseline still wins narrowly ($0.85$--$0.90\times$) under either rule --- where the state is frozen, the state-aware machinery has nothing to correct. The scoring rule also decides the pre-registered verdict: four of five criteria pass as pre-registered, but on the common-cell comparison the margin criterion misses its $2\times$ bar too, giving three of five. And the guard choice matters, so we re-scored the saved outputs under a battery of eleven grid-invariant guards (prefix, all-pairs, tolerance variants, truncation, no-guard, isotonic): the own-cells $2\times$ margin holds in $7$ of $11$ ($2.80$--$2.97\times$), including both extremes (no guard; isotonic regression). The four flipping guards share one property --- they censor $\approx 50\%$ of cells --- and the flip is baseline-side reweighting, not predictor failure: the predictor's median error is guard-insensitive ($0.24$--$0.27$ across all eleven), while the censored cells are exactly where the best baseline errs most (median error $1.37$ censored versus $0.40$ kept). The same battery scored on common cells gives $1.55$--$1.61\times$ under the seven non-censoring guards and $0.98$--$1.41\times$ under the four censoring ones, so the predictor still wins under ten of the eleven guards, but the $2\times$ bar is met only under own-cells scoring. The guard-invariant statement is therefore: \emph{the predictor's median $|\log \Bninety$ error$|$ is $0.24$--$0.27$ under every guard; the $2\times$ margin holds under all non-censoring guards when each estimator is scored on its own covered cells, and under none when both are scored on the cells they share}. Cross-method ranking improves to Kendall $\tau = 0.693$.
+
+\status{Monte-Carlo verified prospective confirm, dev seeds 0--2 / held-out seeds 21--28, all components frozen before the run; 4/5 pre-registered criteria pass under the pre-registered own-cells scoring, 3/5 under common-cell scoring}
+
+\subsubsection{The abstention is structural: the declined cells are independently harder}\label{sec:exp-abstention-hardness}
+
+The own-cells scoring rule above is the one pre-registered, and it favours the predictor, so the natural objection is that abstention launders the predictor's own failures. There is a test that settles this without reference to our gates: the baselines cannot see the gates, so how they fare on the declined cells is a property of those cells alone. Partitioning the $484$ measured-ok cells into the $337$ covered and the $147$ declined:
+
+\begin{itemize}
+\item trivial $9\cdot\widehat{\mathrm{GNS}}(64)$: median $|\log \Bninety$ error$|$ $0.393$ on covered, $1.730$ on abstained --- a hardness ratio of $4.40$; fraction wrong by more than $2\times$ rises $0.332 \to 0.912$;
+\item Jacobian-variance only: $0.466 \to 2.107$, ratio $4.52$; fraction wrong $0.415 \to 0.973$;
+\item raw GNS $9\,\Nraw$: $3.721 \to 3.751$, ratio $1.008$ --- equally wrong on both sides, exactly as a constant must be, which is an internal check on the partition.
+\end{itemize}
+
+The fraction of cells on which \emph{every} baseline is wrong by more than $2\times$ rises from $22.0\%$ to $89.1\%$, a ratio of $4.06$ against a bar of $3.0$ for ``genuinely harder''. Two controls: the measured $\Bninety$ is nearly identical on the two sides (median $13.94$ covered, $13.53$ abstained), so the effect is difficulty and not a change of scale; and coverage concentrates where the framework predicts it should (KL-SOAP $84$--$85\%$ versus Muon $52$--$56\%$, fixed history $79\%$ versus random $60\%$, $4\times 8$ $84\%$ versus $8\times 8$ $55\%$). The gate selects intrinsically hard cells. This licenses quoting the own-cells number; it does not make that number symmetric, so both readings are reported throughout.
+
+We also computed the batch-selection regret $1 - R(\hat B)/R(\Bninety)$ that a decision-theoretic framing suggests, and record here why it is \emph{not} used as a primary metric: it inverts the ranking. Raw GNS posts the best median regret ($-0.108$) ahead of the trivial baseline ($-0.027$) and the predictor ($-0.007$), because regret in this form penalizes only under-delivery and a $41\times$ over-predictor never under-delivers. Any metric that collapses shortfall and excess into a single number can be gamed by a constant over-predictor, which is why Section~\ref{sec:exp-decision} reports the two sides separately and never sums them.
+
+\status{zero-cost reanalysis of existing confirm-profile outputs; \texttt{abstention\_hardness.py}; hardness ratio 4.06 against a 3.0 bar}
+
+\subsubsection{Decision metrics: accuracy and recommendation safety point in opposite directions}\label{sec:exp-decision}
+
+Median $|\log \Bninety$ error$|$ treats the two ways a batch-size recommendation can be wrong as equivalent. They are not, so we also score each estimator by what its recommendation actually delivers, on the $337$ common cells, with no cost model assumed. Two quantities, never summed: the measured saturation ratio $R(\hat B)$ at the recommended batch (log-linear interpolation in $B$ on the measured grid, clamped to the grid ends), and the excess factor $\hat B/\Bninety$.
+
+\begin{itemize}
+\item state-aware predictor: achieved ratio median $0.906$, worst $0.320$; below $0.9$ in $41.0\%$ of cells strictly and $29.1\%$ allowing a $0.01$ tolerance; below $0.8$ in $8.0\%$; excess median $1.118$, $p_{90}$ $1.716$;
+\item trivial $9\cdot\widehat{\mathrm{GNS}}(64)$: achieved median $0.925$, worst $0.823$; below $0.9$ in $11.0\%$ / $4.5\%$; never below $0.8$; excess median $1.443$, $p_{90}$ $6.273$;
+\item Jacobian-variance only: achieved median $0.931$, worst $0.833$; below $0.9$ in $6.8\%$; excess median $1.589$, $p_{90}$ $6.750$;
+\item raw GNS $9\,\Nraw$: achieved median $0.997$, worst $0.932$; never below $0.9$; excess median $41.31$, $p_{90}$ $76.78$.
+\end{itemize}
+
+The predictor lands closest to $\Bninety$ from both sides and yet undershoots the target three to four times as often as the baselines, whose safety is bought with wasted samples. Raw GNS never undershoots because it overshoots by $41\times$. The pre-registered metric is symmetric and the predictor wins it; a practitioner facing an asymmetric cost of under-delivery would not choose it as configured. The gates were tuned against $|\log \Bninety$ error$|$, not against that cost, and the remedy is a loss-aware decision rule, which requires no new theory.
+
+\status{zero-cost reanalysis; \texttt{rescore\_symmetric.py}; a weakness of the deployed gates, disclosed in the submission's Limitations}
+
+\subsubsection{Spectral finite-$B$ hump}\label{sec:exp-spectral-hump}
+
+
+For the $4 \times 4$ shape with singular-value ratio $0.01$, the ratio
+\[
+\frac{B \cdot \tr\bigl(\Cov(\polar(\hat{G}_B))\bigr)}{\tr\bigl(J \Sigma J^\top\bigr)}
+\]
+rises to $4.9$ before decaying, so the linearized (Jacobian) prediction of Definition~\ref{def:nupdate-lin} underestimates the finite-batch update variance there (polar-derivative theory: \cite{frechetpolar2016}). In the same region, the determinant-sign between-group component explains $\approx 2/3$ of the variance. The peak is instance-specific: the $8\times 8$ control at the same singular-value ratio peaks at $1.6$, and the $4 \times 8$ example shows no hump at all (peak $1.02$), approaching $1$ at large $B$. The value $\approx 2.7$ quoted for this quantity in \cite{naganuma2026adaptive} is that work's own $4\times 4$ instance; the standalone reimplementation measured here peaks higher, so the two must not be interchanged.
+Three caveats apply. First, the vertical axis is a $B$-multiplied normalized ratio: a hump does not mean that the raw variance grows with $B$. Second, the between-group component alone is not claimed to explain all nonlinear effects. Third, Gaussian batch means are generated directly, so $B = 2^{24}$ does not involve literally generating that many samples.
+
+Prediction P4, validated (2026-09-13, standalone reimplementation of the diagnostic). The certificate of Theorem~\ref{thm:linearization-certificate}, $B_{\mathrm{cert}}(\delta) = C\,\sigop^2 \log\bigl((m{+}n)/\delta\bigr)/\smin^2$, flags $100\%$ of the measured hump (and the small-$B$ floor) in all three hump cells --- for the oracle and the probe-only deployable versions alike --- and scales as $1/\smin^2$ exactly (log-log slope $-2.00$; the hump position itself co-moves, slope $-2.11$). Recall $1.00$ does not mean the certificate isolates the hump: it is a conservative superset, and the literal constant $C = 8$ over-abstains above it, with post-hump false-flag rates of $0.29$--$0.75$ across the three hump cells ($0.62$ on the $4\times 4$ cell at singular-value ratio $0.01$). Shrinking the constant shrinks the over-abstention without costing recall: over the scan $C = 0.5$ to $8$ the post-hump rates span $0.00$--$0.75$ ($0.125$--$0.625$ on that same cell) while hump recall stays $1.00$ down to $C = 0.5$. The slightly higher figures $0.33$--$0.78$ belong to the \emph{in-regime} column of the same scan --- a different and larger population --- and are not post-hump rates. An abstention audit of the held-out E2-lite cells closes the loop: predictor-rejected cells are $2.1$--$2.7\times$ more often factor-$2$-wrong under the non-abstaining baselines, ``all baselines wrong'' is $5\times$ more frequent among rejected cells ($55\%$ in the nonpositive-$\cfull$ regime), and all $25$ non-monotone measured cells were predictor-rejected. The abstention layer is calibrated, not merely honest.
+
+\status{Monte-Carlo verified, v3 quick profile + standalone certificate validation; the hump/sign-split correspondence is an exploratory observation}
+
+\subsubsection{Mean bias improves loss prediction}\label{sec:exp-mean-bias}
+
+Table~\ref{tab:mean-bias-coef} reports the coefficients $\cvar$, $\cbias$, and $\cfull$ of the $1/B$ expansion (Section~\ref{sec:theory-linear}) for the spectral update at singular-value ratio $0.01$. In this condition the mean-bias term is negative and cancels the pessimism of the variance-only loss prediction; the variance-plus-mean-bias prediction approaches the Monte Carlo curve at large $B$. This is verified on synthetic problems with \emph{known} $g$, $\Sigma$, and $H$; it does not yet establish a low-cost practical estimator or prior prediction on unknown problems.
+
+These particular coefficients are the predecessor's measurement, not ours: the $4\times 4$ and $4\times 8$ pairs of Table~\ref{tab:mean-bias-coef} come from the v3 runs of \cite{naganuma2026adaptive}, and no $4\times 4$ bias measurement exists in the experiment outputs of this work. What reproduces here is the \emph{sign} and its consequence, on the $4\times 8$ and $8\times 8$ controls measured independently: $\cbias$ is negative in the mean on both ($\approx -3.5$ on $4\times 8$ and $\approx -10.7$ on $8\times 8$, against positive $\cvar$ of $\approx 5.1$ and $\approx 7.9$), so $\cfull < \cvar$ and the variance-only prediction is pessimistic, exactly as Corollary~\ref{cor:dichotomy} requires. The magnitudes are scale- and condition-specific and should not be carried across instances.
+
+\status{Monte-Carlo verified; the tabulated $4\times 4$/$4\times 8$ coefficients are v3 measurements of \cite{naganuma2026adaptive}, the sign reproduced independently on the $4\times 8$ and $8\times 8$ controls here; the $1/B$ coefficients rest on an asymptotic approximation}
+
+\begin{table}[t]
+\centering
+\caption{$1/B$ expansion coefficients for the spectral update at singular-value ratio $0.01$, from the v3 quick run of \cite{naganuma2026adaptive}. No $4\times 4$ bias measurement exists in this work's own outputs; the sign is reproduced here on the $4\times 8$ and $8\times 8$ controls.}
+\label{tab:mean-bias-coef}
+\begin{tabular}{lrrr}
+\toprule
+Shape & $\cvar$ & $\cbias$ & $\cfull$ \\
+\midrule
+$4 \times 4$ & 2420.733 & $-1776.978$ & 643.755 \\
+$4 \times 8$ & 27987.130 & $-21974.705$ & 6012.425 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{signSGD and Signum: the certified law is loose, and the probes know when they do not know}\label{sec:exp-sign}
+
+Adding stateless signSGD and Signum (sign of EMA momentum, $\beta = 0.9$) to the state experiment tests the embedding (Theorem~\ref{thm:embedding}) in the original theory's home branch. Three findings (dev seeds $0$--$2$, quick profile). (i) The certified distribution-free law is \emph{quantitatively} one-sided: the $\ell_1$ law $B_{0.9} = \Nlone/(1-\sqrt{0.9})^2$ predicts $7$--$10\times 10^4$ where the measured $\Bninety$ is $256$--$1024$ (signSGD) and $16$--$64$ (Signum) --- a per-cell over-prediction by $70$--$282\times$ on signSGD and $1127$--$4508\times$ on Signum, i.e.\ $70$--$4500\times$ overall, certifying saturation vastly later than it occurs. (ii) The Jacobian linearization is structurally blind to the sign geometry: the sign map is a.e.-flat, so $\tr(J\Sigma J^\top) = 0$ exactly and the variance-only baseline is undefined. (iii) The framework's nonparametric probes \emph{abstain} on all 12 cells --- correctly: sign-flip tails are exponential in $B$, not $1/B$, so the $1/B$ expansion does not apply and rejection is the right answer (the certificate of Theorem~\ref{thm:linearization-certificate} covers this regime; Section~\ref{sec:exp-spectral-hump}). Signum's momentum alone cuts $\Bninety$ by $\approx 20\times$ relative to signSGD --- the same momentum-dominance mechanism as Section~\ref{sec:exp-ablation}.
+
+\status{Monte-Carlo verified, dev seeds 0--2, quick profile; abstention on the sign arm is the designed behavior}
+
+\subsubsection{v2 fixed-preconditioner comparison and geometry checks}\label{sec:exp-v2-fixed}
+
+Table~\ref{tab:v2-fixed-precond} shows the v2 fixed-preconditioner comparison on the $4 \times 8$ nonseparable problem with seed 0 (exact formulas in Section~\ref{sec:theory-linear}). Fixed KL-SOAP has no advantage in this setting: $H$ was not constructed consistently with the second moment, so a precise KL approximation need not help loss improvement.
+The v2 geometry checks found: the difference of the scale-invariant loss before and after sphere retraction is at most $\approx 3.55\mathrm{e}{-15}$; the direction trajectories of Hyperball and Relative-only match (200 steps); and for square, near-singular gradients, the local variance prediction of Spectral mismatches. Finally, the v2 state-frozen probes placed $\Bninety$ in sampled intervals of 4--16 for all six conditions, but those small values exclude history randomness --- one of the motivations for building v3.
+
+\status{Monte-Carlo verified, v2, seed 0}
+
+\begin{table}[t]
+\centering
+\caption{v2 fixed-preconditioner comparison ($4 \times 8$, nonseparable noise, seed 0): local update GNS, local $\Bninety$, and noiseless optimal improvement. The curvature $H$ was deliberately \emph{not} constructed consistently with the second moment, so this table is a formula sanity control for the exact expressions of Section~\ref{sec:theory-linear}, \emph{not} evidence about KL-SOAP's merit.}
+\label{tab:v2-fixed-precond}
+\begin{tabular}{lrrr}
+\toprule
+Method & Local update GNS & Local $\Bninety$ & Noiseless optimal improvement \\
+\midrule
+SGD & 64.0 & 661.82 (exact) & 0.17421 \\
+Diagonal fixed & 86.7 & 785.58 (exact) & 0.14427 \\
+KL-Shampoo fixed & 78.7 & 796.28 (exact) & 0.15315 \\
+KL-SOAP fixed & 106.6 & 1106.56 (exact) & 0.14552 \\
+Spectral & 56.3 (local approx.) & 512--645 (sampled interval) & 0.17045 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Update-space noise scales are decision-wrong on preconditioner choice}\label{sec:exp-ordering}
+
+Prediction P3 (Section~\ref{sec:general-predictions}), promoted from witness to measurement. On one quadratic instance (seed $0$, $4\times 8$), we constructed a family of $196$ fixed preconditioners (diagonal and non-diagonal classes) and computed, for each, the \emph{exact} $\Bninety = 9\,\Nloss$ in closed form (Monte-Carlo-verified, ratio $0.984$--$0.997$) alongside every baseline's prediction. Update-space scalars and the exact loss noise scale disagree in ordering on $12.7\%$ of all $19{,}110$ pairs and on $26.5\%$ of the $7{,}140$ pairs in the decision-relevant iso-update stratum --- its $120$ members, where $\Nupdate$ spans only $[56.8, 72.0]$ but exact $\Bninety$ spans $491$--$810$. Both figures are properties of a deliberately designed family, not of a random sample: only $4$ of the $196$ members are drawn at random (class \texttt{dense-random}), and the iso-update stratum is constructed precisely so that the update-space scalars are near-tied. Pairwise ranking-error rates: raw GNS $0.500$ (no ranking power), $\ell_1$ analog $0.177$, nuclear analog $0.144$, update GNS $0.127$, trivial $9\cdot\widehat{\mathrm{GNS}}(64)$ $0.128$; $\Nloss$ $0.000$ exactly. Headline: every update-space scalar selects the same preconditioner of a tied pair ($9\,\Nupdate$: $634$ vs $642$), while the exact $\Bninety$ prefers the other, $561$ vs $810$ --- the update-space choice is exactly $1.44\times$ wrong. The claim concerns a \emph{metric}, not a toy optimizer ranking, and is exact arithmetic: it is the cleanest form of ``the old scalar is not merely conservative but decision-wrong.''
+
+\status{exact arithmetic, Monte-Carlo verified; single quadratic instance}
+
+\subsection{Toward real models: small language model}\label{sec:exp-lm}
+
+The LM code lives in v2; v3 does not reimplement it. The model is an $\approx 0.44$M-parameter byte-level decoder LM (2 layers, width 128, 4 heads, FFN ratio 4, context 128, vocabulary 256) trained on TinyShakespeare \cite{tinyshakespeare}, with contiguous train/validation/test intervals that do not cross boundaries. We compare Muon, MuonH, KL-SOAP, and KL-SOAP-H applied to the hidden matrices; embeddings, norms, and the remaining parameters use a shared AdamW. Weight decay is 0. The batch size $B$ counts independent sequences --- not correlated tokens --- and same-seed sequence streams are bundled across batch sizes.
+
+Execution proceeds in three modes: \texttt{smoke} (all four methods, 12 steps each, $B = 4$, runnable on CPU; functionality check only), \texttt{sweep} ($B \in \{4, 16, 64\}$, 3 learning rates per method, 1 seed, $2^{20}$ tokens per run; requires a Colab GPU), and \texttt{confirm} (the chosen learning rate, 3 independent seeds; requires a Colab GPU). The target loss is pre-specified (default $3.5$ nats/token); runs that do not reach the target are treated as censored, and we never fabricate arrival times. With only three batch sizes, no training-level CBS fit (Definition~\ref{def:train-cbs}, \cite{mccandlish2018empirical}) is performed by default; a provisional fit is allowed only with at least five batch points, a reached target, and an in-range kink.
+
+\paragraph{Planned protocol revisions.}
+Three gaps in the LM plan above are corrected before any GPU sweep/confirm run.
+\begin{itemize}
+\item \emph{Precision-control arm.} The headline Muon versus KL-SOAP comparison confounds optimizer design with numerical precision, because the pinned Muon runs its Newton--Schulz iterations in BF16 while KL-SOAP runs in FP32 (Section~\ref{sec:exp-repro}). A precision-control arm --- Muon with FP32 Newton--Schulz --- is added so that the effects of optimizer design and of numerical precision can be separated.
+\item \emph{Steps-aware token budgets.} A fixed budget of $2^{20}$ tokens yields $2^{20}/(128 \cdot B)$ optimizer steps --- $2048$ steps at $B = 4$ but only $8$ steps at $B = 1024$ --- starving steps-to-target at large $B$. Token budgets are instead at least $512 \cdot 128 \cdot B$ ($B = 4 \to 2^{18}$, $16 \to 2^{20}$, $64 \to 2^{22}$, $256 \to 2^{24}$), and $B = 1024$ is run only for a leading method, if at all (Section~\ref{app:protocol-steps-budget}).
+\item \emph{Multiple pilots.} All resampled histories currently branch from a single pilot per seed, making between-pilot variance invisible; each seed uses at least $4$ independent pilots, with pilot-stratified variance reporting (Section~\ref{app:protocol-pilots}).
+\end{itemize}
+
+\status{design proposal}
+
+\paragraph{First local execution and on-trajectory probes (2026-09-13).}
+A local reimplementation from the written specification (separate \texttt{experiments/lm/} directory; pinned sources hash-verified; CPU --- MPS was reachable but failed a pre-documented bitwise-resume gate because MPS embedding-backward atomics are not run-to-run deterministic, so all runs are CPU per the gate) has executed the smoke tier and the first checkpoint probes:
+\begin{itemize}
+\item \emph{Smoke.} All four methods pass ($12$ steps, $B = 4$; losses decrease; the KL first-update skip is preserved exactly; KL-SOAP-H checkpoint resume bitwise-matches the uninterrupted run).
+\item \emph{$\Sigma/B$ scaling on real gradients.} At a shared pilot checkpoint, $\tr\Cov(\hat{g}_B)$ over independent sequences decays as $1/B$ to within $1\%$ (log-log slope $-1.003$ over $B \in \{4, 16, 64, 256\}$) --- the noise model's central scaling assumption holds on real gradients (Appendix~\ref{app:protocol-sigma-b}).
+\item \emph{History share with real gradients on a real trajectory.} With real-data history resampling (fresh data streams, fixed weights at a mid-pilot checkpoint, nested Monte Carlo, never clipped): between-history share of update variance at $B = 32$ is $0.43$ for Muon versus $0.82$ for KL-SOAP --- quantitatively matching the synthetic headline ($0.39$/$0.80$). At current-$B = 256$ (history at $B = 32$): $0.85$ versus $0.97$.
+\item \emph{Displacement GNS.} KL-SOAP's is nearly batch-flat ($\approx 3.3$), while Muon's grows ($23 \to 56.5$ over the same range; Newton--Schulz rectification), consistent with the synthetic fixed-state ordering; Hyperball wrapping changes either by $\le 1\%$ at the checkpoint.
+\end{itemize}
+The synthetic headline --- the history dominance of KL-SOAP's update noise --- therefore holds quantitatively with real gradients on a real trajectory, not only on Gaussian quadratics.
+
+\paragraph{Sweep, confirm, and the training-level question (2026-09-14).}
+The five-batch-size program then ran to completion locally (sweep: $60$ runs, dev seed $0$; confirm: $60$ runs, held-out seeds $1$--$3$; zero NaN, zero censoring; LR selected per method per $B$ on the dev seed, then frozen):
+\begin{itemize}
+\item \emph{The noise-relaxation signature is real.} Muon-base's selected LR shifts \emph{up} with batch size ($0.02$ at $B=4$ to $0.04$ at $B \ge 16$) --- the qualitative signature of noise-limited steps relaxing as $B$ grows, as the framework's $\eta_\star(B)$ law predicts.
+\item \emph{The training-level CBS fit is not fittable at this scale --- for all four methods.} Steps-to-target ($3.5$ nats) are flat at $\approx 6$--$7$ across $B \in \{4, \dots, 64\}$: the target is crossed during the high-signal initial transient, before gradient noise limits progress, so $E_{\min} \approx 0$ and the implied $B_{\mathrm{train}} \approx 0.1$--$0.5$ lies far below the measured range. Per the pre-registered rule, no provisional $B_{\mathrm{train}}$ is claimed. The training-level CBS question does not bite at $0.44$M parameters; it requires a scale where the target is reached in the noise-dominated regime.
+\item \emph{Fixed-budget loss degrades monotonically in $B$ for three of the four methods} (e.g., Muon-base $1.734 \to 1.894$ from $B=4 \to 64$). The exception is Muon-hyper, which dips before degrading: mean final validation loss $2.022$ at $B=4$, $1.995$ at $B=8$, then $2.089$, $2.264$, $2.372$ --- a $0.027$-nat improvement against seed standard deviations of $\approx 0.011$--$0.012$, so its budget-optimal batch is $B=8$, not the smallest measured. At this scale the budget-optimal batch is therefore at or near the smallest measured rather than exactly it. Muon-base wins at $B \ge 8$; KL-SOAP-base edges $B = 4$; the Hyperball variants lose at every cell --- consistent with the synthetic finding that the wrapper costs mean displacement on this problem class.
+\item \emph{KL-SOAP degrades sharply at $B \ge 32$} (step starvation: $128$--$256$ steps against a preconditioner-update cadence of $10$) --- a state-freshness effect, visible only because the state is in the noise model.
+\end{itemize}
+
+\status{Monte-Carlo verified, local CPU run; sweep on dev seed 0, confirm on held-out seeds 1--3; training-level fit honestly reported as not fittable at this scale}
+
+\paragraph{On-trajectory prediction of unseen batch sizes (2026-09-14).}
+Finally, the state-marginalized predictor itself was ported to the real model: at the saved step-$128$ confirm checkpoints (on-trajectory states, seeds $1$--$3$), probes at $B \le 32$ were used to predict the one-step improvement ratio at \emph{unobserved} $B \in \{64, 128, 256\}$, validated against measurements on held-out data streams. Three findings:
+\begin{itemize}
+\item \emph{The predictor transfers, with partial precision.} Median ratio error at unseen $B$ is $3.6\%$ on the $24$ points of the $8$ covered cells (Muon-hyper $0.5\%$, Muon-base $3.4\%$, KL-SOAP-base $7.7\%$, KL-SOAP-hyper $9.5\%$) --- versus $18.3\%$ for the raw-GNS baseline on all $30$ points, or $15.1\%$ for the same baseline restricted to the same $24$; the improvement on real gradients is therefore $4.2$--$5.0\times$ depending on which population the baseline is scored on, and we quote the range rather than the more favourable end. Against the synthetic $5\%$ ratio-error bar: Muon-base meets it, both KL cells miss it; the residual error is dominated by a weak-reference phenomenon (measured ratios exceeding $1$; KL's mean-history reference varying $2\times$ across seeds) and sign-unstable per-state mean-bias estimates. Two honest disclosures: at this scale the measured ratios cluster near $1$, so the trivial predict-$1$ baseline is nearly as accurate ($3.9$--$9.3\%$ versus our $3.6\%$) --- the predictor's margin over it comes from the cells where the ratio departs from $1$, and widens with the departure; and the synthetic sub-$1\%$ precision does not survive intact.
+\item \emph{The abstention mechanism transfers.} $2$ of $10$ cells abstain via the states-rejected rule --- the same nonpositive-$c_s$ failure mode as the synthetic Muon random-mode cells, now firing on real gradients; the absolute-effect gate discriminates correctly.
+\item \emph{A new phenomenon: trajectory lag, and its consequence.} A fixed-state control (the true on-trajectory state, no resampling) gives per-method median one-step ratios of only $0.15$--$0.77$ --- per point $0.08$--$1.01$ over the $30$ measurements, with one KL-SOAP-base cell at $0.98$--$1.02$ showing no measurable lag at all --- versus $\approx 1.0$ (median $1.01$, range $0.88$--$1.17$) for the resampled-history ensemble: the real optimizer state carries EMA \emph{lag} from the moving trajectory, a component the synthetic fixed-weight state ensemble never modeled. The history decomposition of Section~\ref{sec:history} captures state \emph{variance}; state \emph{lag} on a moving trajectory is the additional real-model effect. The consequence, stated plainly: the validated estimand is the fixed-weight \emph{replay ensemble}, not the deployed on-trajectory state, and the one true on-trajectory measurement fails by a factor of $2$--$3$. The framework thus predicts its own boundary: the replay ensemble is the correct model of a \emph{freshly switched} state --- after a batch-size switch, the buffer re-equilibrates within one EMA horizon (the $64$-step replay covers Muon's), which is precisely the deployment regime of an adaptive batch schedule. Closing the lag gap for a continuously moving trajectory is the framework's stated next extension.
+\end{itemize}
+
+\status{Monte-Carlo verified, local CPU run, seeds 1--3 checkpoints; ratio errors and gate behavior as stated; trajectory-lag finding is an observed phenomenon, its theory open}
+
+\paragraph{Anchor hardening: precision matching and trajectory stability (2026-09-14).}
+Two robustness checks close out the real-model anchor. (i) \emph{Precision matching}: an FP32-Newton--Schulz Muon replica (bitwise-validated against the pinned implementation) raises Muon's on-trajectory history share by only $+0.021$ on average ($0.416 \to 0.437$ across $12$ confirm cells), leaving the $\approx 0.40$ split with KL-SOAP ($0.818$) intact --- on the real model the split is a design difference, not a precision artifact. (The larger synthetic precision effect, $+0.08$, reappears only under the synthetic's fixed-weight state construction: at KL-trained checkpoints with fresh Muon buffers the paired effect is $+0.04$--$0.095$; with native on-trajectory buffers it is $+0.002$--$0.004$ --- the BF16 suppression is checkpoint-geometry-dependent, consistent with the trajectory-lag finding above.) (ii) \emph{Trajectory stability}: the split is stable along the trajectory (Muon $0.409$ mid $\to 0.424$ final; KL-SOAP $0.825 \to 0.811$), and the pilot checkpoint reproduces the round-1 anchor to within $0.006$.
+
+\status{Monte-Carlo verified, local CPU run, 13 cells, seeds 0--3; uncertainty is cell-to-cell spread}
+
+Table~\ref{tab:run-status} summarizes what has actually been executed. We never argue optimizer rankings or CBS from short smoke-run losses.
+
+\begin{table}[t]
+\centering
+\caption{Execution status of the synthetic and LM experiment suite as of 2026-09-14.}
+\label{tab:run-status}
+\begin{tabular}{ll}
+\toprule
+Item & Status \\
+\midrule
+v2 CPU / frozen-state experiments & Run \\
+v2 LM smoke & Run previously, all 4 methods \\
+v2 LM interruption/resume & Verified to match uninterrupted weights for KL-SOAP-H \\
+v2 LM GPU sweep / confirm & Not run \\
+Local LM: smoke + checkpoint probes & Run on CPU, 2026-09-13 \\
+Local LM sweep / confirm (5 batch sizes) & Run on CPU, 2026-09-14 (train-level fit not fittable here) \\
+v3 quick & Fully run on CPU, $\approx 17$\,s (environment-dependent) \\
+v3 confirm & Not run \\
+CBS prior prediction on the small LM & Done (2026-09-14): $3.6\%$ median ratio error at unseen $B$ \\
+Adaptive-batch speedup on real training & Not done \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\status{mixed: implemented but not run (v2 LM GPU sweep/confirm, v3 confirm); Monte-Carlo verified for the items marked as run}
+
+\begin{remark}[Tentative and in-flight work]\label{rem:tentative}
+Two experimental threads are currently in flight and are reported here as \emph{tentative}, with no claims made on their outcomes: (i) an end-to-end adaptive-batch-scheduling demo on the synthetic testbed and the small LM (E5 of Section~\ref{sec:gaps}: predicted-CBS batch ramp versus fixed and manual schedules, with an oracle-schedule arm separating prediction error from scheduling benefit); and (ii) the pre-registered training-level validation at noise-dominated scale, which requires multi-GPU resources beyond the present single-machine setup. Results will be folded into Sections~\ref{sec:experiments} and \ref{sec:gaps} when complete; until then, all statements about them remain pre-registered plans, not findings.
+\end{remark}
+
+\subsection{Reproducibility}\label{sec:exp-repro}
+
+\paragraph{Pinned implementations.}
+All results use pinned sources, and the SHA-256 of each file must be verified before running:
+\begin{itemize}
+\item Muon \cite{muonimpl} --- repository \texttt{KellerJordan/Muon}, file \texttt{muon.py}.\\
+Commit: \texttt{f98f1cacc0263b04290753e32be8d498c1efc806}\\
+SHA-256: \texttt{2479665a90124f62e4df557816665851ca317e42fcfda2af1da02c1f44ab5f3d}
+\item KL-Methods \cite{klmethodsimpl} --- repository \texttt{yorkerlin/KL-Methods}, file \texttt{optim/kl\_opt.py}.\\
+Commit: \texttt{a02e6221556301cf84f9607c73f327910afb2b95}\\
+SHA-256: \texttt{442d743e516f7ed453e60d0502460ffdc744b8e1708dbdac56d4aef0929a9c1a}
+\end{itemize}
+Execution caveats: the KL implementation's \texttt{torch.compile} wrapper was removed and the same operations are run eagerly; KL runs in FP32 while Muon uses the authors' BF16 Newton--Schulz iterations, so this is not an equal-precision comparison; smooth FP64 polar asymptotics must not be applied directly to the quantized actual updates; the comparison is not a speed comparison of optimized production implementations; and KL's first update skips the parameter update for state initialization, a behavior we preserved.
+
+\paragraph{Environment and data.}
+The reported runs used Python 3.12 and PyTorch 2.8.0+cpu. Colab CPU/GPU differences and PyTorch/BLAS differences can cause numerical differences, especially in BF16 arithmetic and eigendecompositions. TinyShakespeare \cite{tinyshakespeare} is taken from repository \texttt{karpathy/char-rnn}, file \texttt{data/tinyshakespeare/input.txt}, SHA-256 \texttt{\seqsplit{86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed}}. Script SHA-256: v3 \texttt{\seqsplit{a19bc23f97d42e874f68fa56848367dc4834c253283378e9e1b0d385442c5cd7}}; v2 \texttt{\seqsplit{cfb0258efd20b915df68bd73d5c06b18169ef5d964a49f82ee1e7c05558ce4c8}}.
+
+\paragraph{Outputs, reanalysis, and resume.}
+The v3 run writes \path{ema_control.csv}, \path{state_curves.csv}, \path{state_B90.csv}, \path{paired_gains.csv}, \path{state_samples/*.npz}, \path{spectral_diagnostic.csv}, figures, \path{environment.json}, and \path{reference_sources/}. The \texttt{state\_samples} files contain the selection and evaluation base updates, the noiseless updates, $g$, $H$, $w$, and $\Sigma$, enabling reanalysis of displacements and loss decompositions without re-running the history; however, statistics newly designed post-hoc on the saved samples are exploratory, not independent validation. v3 saves intermediate CSVs after each $B$, but mid-run resume of the optimizer history is not implemented --- this is distinct from the v2 LM checkpoint resume, which is verified (Table~\ref{tab:run-status}).
+
+\paragraph{Profiles.}
+To reproduce, open the \texttt{.ipynb} and run all cells, or paste the whole \texttt{.py} into one cell; start with \texttt{PROFILE = ``quick''} and then switch to \texttt{``confirm''}, changing \texttt{OUT} when keeping results of separate settings. Relative to Table~\ref{tab:v3-quick-profile}, the \texttt{confirm} profile increases: 3 problem seeds, 256 histories, 24 selection / 64 evaluation histories, 8 current-gradient replicates, and 8192 spectral samples.

@@ -1,0 +1,82 @@
+% Notation anchor section, written first; all other sections must reuse this notation.
+\section{Setup and metrics}\label{sec:setup}
+
+\subsection{Common probabilistic model}\label{sec:setup-model}
+
+We evaluate updates at a fixed weight $w$, for a fixed loss and data distribution. Write the per-sample gradient as $g + \epsilon$.
+
+\begin{assumption}[Independent batch noise]\label{asm:iid}
+$\E[\epsilon] = 0$, $\Cov(\epsilon) = \Sigma$, and the batch-mean gradient satisfies $\hat{g}_B = g + \epsilon_B$ with $\Cov(\epsilon_B) = \Sigma / B$.
+\end{assumption}
+
+\begin{remark}[Scope of Assumption~\ref{asm:iid}]\label{rem:iid-scope}
+The $\Sigma/B$ scaling is exact for independent sample averages. It does not directly hold for sampling without replacement from a finite dataset, nor when correlated tokens are treated as independent. Our synthetic experiments generate Gaussian batch means directly, so Assumption~\ref{asm:iid} holds there by construction; language-model measurements must justify it separately.
+\end{remark}
+
+Unless stated otherwise, the synthetic problems use $\norm{g} = 1$, $\tr(\Sigma) = 64$, so the raw noise scale below is $\Nraw = 64$.
+
+\subsection{Gradient noise scales}\label{sec:setup-gns}
+
+\begin{definition}[Raw Euclidean GNS]\label{def:nraw}
+$\Nraw = \tr(\Sigma) / \norm{g}^2$.
+\end{definition}
+
+\begin{remark}\label{rem:nraw-invariance}
+At the same checkpoint, loss, and data distribution, $\Nraw$ does not depend on the optimizer. Checkpoints on different training trajectories have different $g$ and $\Sigma$, so their $\Nraw$ values need not coincide.
+\end{remark}
+
+\begin{definition}[Non-Euclidean GNS of \cite{naganuma2026adaptive}]\label{def:noneuclid}
+With per-component standard deviations $\sigma_i$,
+$\Nlone = \bigl(\sum_i \sigma_i\bigr)^2 / \norm{g}_1^2$.
+For matrix noise $Z$ with $C_{\mathrm{row}} = \E[Z Z^\top]$,
+$\Nnuc = \bigl(\tr\sqrt{C_{\mathrm{row}}}\bigr)^2 / \norm{G}_*^2$.
+\end{definition}
+
+\begin{remark}[What the non-Euclidean GNS is]\label{rem:noneuclid-scope}
+These quantities are geometry-aware indices derived from the descent \emph{lower bounds} of \cite{naganuma2026adaptive}; we do not assume they equal the actual update variance or an exact finite-batch CBS. The bound-based saturation rule of \cite{naganuma2026adaptive}, valid for sufficiently large $B$, is
+\[
+\text{relative bound} \approx \bigl(1 - \sqrt{N/B}\bigr)^2,
+\qquad
+B_\kappa = N / \bigl(1 - \sqrt{\kappa}\bigr)^2 ,
+\]
+whose coefficient at $\kappa = 0.9$ is $\approx 379.7$. This is a \emph{different} formula from the exact $\Bninety = 9\,\Nloss$ of the fixed linear-preconditioner quadratic model (Section~\ref{sec:theory-linear}); bound-based CBS and measured CBS must not be conflated.
+\end{remark}
+
+\subsection{Update noise scales}\label{sec:setup-update-gns}
+
+Let $F_S$ be the update map with optimizer state $S$ held fixed.
+
+\begin{definition}[Linearized update GNS]\label{def:nupdate-lin}
+If $F_S$ is differentiable at $g$ and $F_S(g) \neq 0$, the large-batch local coefficient is
+\[
+\Nupdate^{\mathrm{lin}} = \frac{\tr\bigl(J_F\, \Sigma\, J_F^\top\bigr)}{\norm{F_S(g)}^2},
+\qquad J_F = D F_S(g).
+\]
+\end{definition}
+
+\begin{definition}[Finite-batch update GNS]\label{def:nupdate-b}
+\[
+\Nupdate(B) = \frac{B \cdot \tr\bigl(\Cov(F_S(\hat{g}_B))\bigr)}{\norm{\E[F_S(\hat{g}_B)]}^2}.
+\]
+\end{definition}
+
+For nonlinear $F_S$, $\Nupdate(B)$ may depend on $B$. If the mean update signal is near zero the ratio is unstable and must be reported as NaN or as estimation-uncertain. For Hyperball comparisons we always measure the GNS of the \emph{actually applied displacement} $\delta$ after wrapping, never reusing the base update's GNS for a wrapped variant.
+
+\subsection{Local and training-level CBS}\label{sec:setup-cbs}
+
+\begin{definition}[Local $\Bninety$]\label{def:local-b90}
+For condition $j$, let $D_j(B) = \max_\alpha \E[\Delta L_j(B, \alpha)]$ over a learning-rate grid, and $R_j(B) = D_j(B) / D_j(\infty)$. The local $\Bninety$ is the batch region where $R_j$ exceeds $0.9$.
+\end{definition}
+
+\begin{remark}[Estimation caveats for Definition~\ref{def:local-b90}]\label{rem:local-b90-caveat}
+Our implementation uses a finite learning-rate grid and an independent selection Monte Carlo, so $D_j$ is not the exact population optimum. Reported $\Bninety$ values are sampling intervals (approximate Student-$t$ ranges adjusted across $B$), not exact population confidence intervals; overlapping intervals do not support ranking claims.
+\end{remark}
+
+\begin{definition}[Training-level CBS]\label{def:train-cbs}
+For steps $S(B)$ to a pre-specified target loss, consider fits of the form $S(B) \approx S_\infty + E_{\min} / B$ and $B_{\mathrm{train}} = E_{\min} / S_\infty$ \cite{mccandlish2018empirical}.
+\end{definition}
+
+The training-level CBS is a different quantity from the local $\Bninety$. We do not force a fit when the target is not reached, the batch range is insufficient, curves are non-monotone, or seed variance is large. A small CBS does not by itself imply small total compute or large parallel efficiency.
+
+\medskip
+\noindent\emph{Terminological discipline.} Throughout, ``small GNS'', ``small local CBS'', ``large absolute improvement'', and ``short wall-clock training time'' are four distinct statements; no section may use them interchangeably.

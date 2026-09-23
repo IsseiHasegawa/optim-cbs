@@ -1,0 +1,176 @@
+% !TeX program = pdflatex
+% Archived research draft. Compile from the project root.
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,graphicx}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue}
+\setlength{\emergencystretch}{2em}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcommand{\norm}[1]{\lVert#1\rVert}
+\newtheorem{proposition}{Proposition}
+\title{Critical Batch Sizes of SOAP and KL-SOAP:\\The Role of Optimizer State}
+\author{}
+\date{Research draft, September 15, 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+Increasing batch size changes not only gradient noise but also the statistics learned by adaptive optimizers. We investigate how this distinction affects the local batch response of SOAP and KL-SOAP. In a fixed basis, an expansion of their joint first- and second-moment recurrence separates update variance from a curvature-dependent mean shift. The resulting coefficient depends on the covariance between the two moment histories; freezing the denominator misses this dependence. Controlled experiments using the authors' optimizer implementations reproduce batch-dependent progress in a setting where sign and spectral updates are deterministic. A separate finite-step experiment on a scale-invariant loss shows that Hyperball normalization can improve or worsen batch efficiency depending on the relation between update magnitude and direction. These are local, controlled results, not training-level critical-batch-size measurements. Explaining how learned Kronecker bases change these predictions, and validating that explanation on training trajectories, remain the central unresolved questions.
+\end{abstract}
+
+\section{What remains to be explained?}
+SOAP already has an empirical critical-batch-size (CBS) comparison: its original paper measures steps to a common language-model loss across batches~\cite[Section 6.3]{soap}. Consequently, extending a benchmark table to SOAP, KL-SOAP, and Hyperball is not by itself a compelling contribution. The question is instead \emph{when and why the state learned by these optimizers changes the benefit of increasing batch size}.
+
+Several nearby questions are already understood. Non-Euclidean gradient noise scales support sign and spectral batching~\cite{naganuma}. Spectral-versus-Euclidean descent conditions depend on gradient nuclear rank and activation stable rank; a supplementary example already shows a spectral advantage disappearing as full-batch sample count increases~\cite{davis}. Training horizon changes preferred memory and optimizer performance; recent overtraining experiments include SOAP and Muon, with supplementary batch comparisons for AdamW and ADANA~\cite{everett}. Basis choice and minibatch noise have also been jointly studied~\cite{liubasis}; batch-dependent second-moment targets and ways to remove that dependence predate the present work~\cite{batchinvariant}. Large-batch SOAP experiments already identify stale-basis difficulties~\cite{khona}. None of these observations should be repackaged as a new discovery here.
+
+Our working question concerns the \emph{joint state}: a learned Kronecker basis, the diagonal moments expressed in it, and their different memory times. This draft establishes fixed-basis controls and tests actual finite-history updates. It does not yet establish a predictive theory for the learned basis, nor a difference between SOAP and KL-SOAP attributable to that basis. The controlled results below are necessary diagnostics for such a study, not substitutes for it.
+
+\section{Batch size is an intervention on state}
+At fixed parameters, let $g$ be the population gradient, $H\succ0$ the local quadratic curvature, and $u_B$ the update direction. A single deterministic learning rate, selected before observing the update, gives expected optimal quadratic progress
+\begin{equation}\label{eq:progress}
+D(B)=\max_{\eta\ge0}\left\{\eta g^\top\E u_B-\frac{\eta^2}{2}\E[u_B^\top H u_B]\right\}
+=\frac{[g^\top\E u_B]_+^2}{2\E[u_B^\top H u_B]}.
+\end{equation}
+The denominator is assumed positive and finite. Expectations include any random incoming optimizer state. Optimizing a separate learning rate for every realized history would define a different, more optimistic quantity.
+
+We distinguish three interventions: hold the incoming state fixed while varying the current batch; rebuild the state from a finite history at each batch; and vary batch size along a training trajectory. Only the third directly measures training CBS. Even the first does not freeze the denominator if the current gradient updates the second moment.
+
+When a positive limit $D_\infty$ exists, let $R(B)=D(B)/D_\infty$ and define a local first crossing $B_{90}=\min\{B\in\mathbb N:R(B)\ge.9\}$. Nonmonotone curves require the full curve, not just this scalar. In singular zero-signal examples, an all-noiseless-history reference need not be the limit of noisy histories as $B\to\infty$. We label such a reference $D_0$, not $D_\infty$.
+
+Training CBS instead concerns steps to a common target, often modeled as $S(B)=S_\infty(1+B_{\rm crit}/B)$ when the measured range supports that model~\cite{mccandlish,shallue}. We do not identify this knee with local $B_{90}$. A larger CBS can mean greater parallelization headroom or simply more harmful noise; absolute progress, tokens, and elapsed time must accompany relative saturation.
+
+\section{The shared moment recurrence}
+Let $Q$ denote a fixed orthogonal Kronecker coordinate map, and let $x=Q^\top\widehat g_B$. In these coordinates the moment update is
+\begin{equation}\label{eq:recurrence}
+m^+=\beta_1m+(1-\beta_1)x,\qquad
+v^+=\beta_2v+(1-\beta_2)x^{\odot2},\qquad
+u=Q\frac{m^+}{\sqrt{v^+}+\varepsilon}.
+\end{equation}
+Scalar bias corrections can be absorbed by the locally optimized learning rate when they are deterministic and damping conventions match. This does not justify ignoring coordinatewise damping or state transport.
+
+SOAP and KL-SOAP differ in how they estimate their factor bases, not in having different versions of this diagonal adaptation~\cite{soap,lin}. With identical $Q,m,v$ and scalar conventions, their current updates agree. Likewise, an exactly separable population \emph{second moment}, not merely separable centered covariance plus an arbitrary mean, yields a common population eigenbasis for marginal factors and the KL Kronecker fit. Distinguishing the methods requires nonseparability, finite estimation, or state lag outside this null case.
+
+\subsection{Joint-history coefficient}
+Work in the fixed coordinates, with $\mu=Q^\top g$, every active $\mu_i\ne0$, and $Q^\top HQ=\operatorname{diag}(h_i)$. Each batch is an iid sample mean with coordinate variance $\sigma_i^2/B$, independently across update times. Assume bounded, fixed-sign per-sample coordinates bounded away from zero; this supplies bounded inverse moments at zero damping. Define
+\[
+r_i=\frac{\sigma_i^2}{\mu_i^2},\qquad
+w_i^s=\frac{|\mu_i|}{\sum_j|\mu_j|},\qquad
+w_i^H=\frac{h_i}{\sum_jh_j},\qquad
+\kappa_j=\frac{1-\beta_j}{1+\beta_j},\quad
+\kappa_{12}=\frac{(1-\beta_1)(1-\beta_2)}{1-\beta_1\beta_2}.
+\]
+The $\kappa$ factors are ordinary EMA variance and covariance factors, not new noise scales~\cite{balles}.
+
+\begin{proposition}[Stationary fixed-basis moment state]\label{prop:joint}
+For the stationary recurrence~\eqref{eq:recurrence}, $\varepsilon=0$ and fixed $0<\beta_1,\beta_2<1$, the large-batch relative progress satisfies
+\begin{align}
+R(B)&=1-c/B+o(B^{-1}),\label{eq:expansion}\\
+c&=C\E_{w^H}r+T\bigl(\E_{w^H}r-\E_{w^s}r\bigr),\label{eq:coefficient}\\
+C&=\kappa_1+\kappa_2-2\kappa_{12},\qquad
+T=-1+3\kappa_2-2\kappa_{12}.
+\end{align}
+Here $D_\infty=(\sum_i|\mu_i|)^2/(2\sum_i h_i)$.
+\end{proposition}
+
+\begin{proof}
+For one coordinate write $x_t=\mu+e_t$ and let $a,b$ be the normalized EMA of $e_t$ at decays $\beta_1,\beta_2$; let $d$ be the second EMA's average of $e_t^2$. Then $m=\mu+a$ and $v=\mu^2+2\mu b+d$. Expansion gives
+\[
+\frac{m}{\sqrt v}=\sign(\mu)\left[1+\frac{a-b}{\mu}
+ +\frac{-d/2+3b^2/2-ab}{\mu^2}\right]+o_{L^1}(B^{-1}).
+\]
+Independence across time gives $\E d=\sigma^2/B$, $\E b^2=\kappa_2\sigma^2/B$, $\E ab=\kappa_{12}\sigma^2/B$, and $\Var(a-b)=C\sigma^2/B$. Thus the mean update shifts by $\tfrac12T\sign(\mu)r/B$, while its leading variance is $Cr/B$. Substitution in~\eqref{eq:progress} yields~\eqref{eq:coefficient}. Boundedness and the lower bound on $v$ control the expansion remainder. Diagonal curvature means cross-coordinate covariances do not contribute to this coefficient.
+\end{proof}
+
+For a finite, zero-initialized history of $K$ actual moment updates, normalize each EMA's weights. The same calculation holds with
+\[
+\kappa_{j,K}=\kappa_j\frac{1-\beta_j^{2K}}{(1-\beta_j^K)^2},\qquad
+\kappa_{12,K}=\kappa_{12}
+\frac{1-(\beta_1\beta_2)^K}{(1-\beta_1^K)(1-\beta_2^K)}.
+\]
+The number of actual moment updates need not equal the number of optimizer calls if initialization skips a step.
+
+The variance term $C$ is nonnegative, but the mean-shift term can have either sign. Therefore $c$ need not be positive. Equal decays make the first-order variance vanish, yet need not remove the mean-shift contribution. The result applies to fixed-basis Adam as well as the controlled SOAP/KL recurrence; it is not a SOAP-specific learned-basis theorem or a claim of priority for EMA algebra.
+
+\subsection{Two different approximations give different coefficients}
+If incoming moments are prescribed as $m_i=\mu_i,v_i=\mu_i^2$ and only the current gradient is random, direct differentiation of
+\[
+F_i(x_i)=\frac{\beta_1\mu_i+(1-\beta_1)x_i}
+ {\sqrt{\beta_2\mu_i^2+(1-\beta_2)x_i^2}}
+\]
+gives $F_i'(\mu_i)=(\beta_2-\beta_1)/|\mu_i|$ and
+$F_i''(\mu_i)=(1-\beta_2)(2\beta_1-3\beta_2)\sign(\mu_i)/\mu_i^2$.
+Equation~\eqref{eq:coefficient} then uses $C=(\beta_2-\beta_1)^2$ and $T=(1-\beta_2)(2\beta_1-3\beta_2)$. Freezing the denominator instead gives a different variance term, $(1-\beta_1)^2$.
+
+Another approximation replaces the entire second-moment state by its population target, $\mu_i^2+\sigma_i^2/B$. With stationary first-moment noise it yields
+\[
+D(B)=\frac{\left[\sum_i\mu_i^2/\sqrt{\mu_i^2+\sigma_i^2/B}\right]^2}
+ {2\sum_i h_i(\mu_i^2+\kappa_1\sigma_i^2/B)/(\mu_i^2+\sigma_i^2/B)}.
+\]
+This known class of population-denominator models~\cite{liubasis,batchinvariant} is recovered as $\beta_2\to1$ after stationarity under the stated boundedness assumptions. At finite $\beta_2$, it removes both denominator fluctuations and their covariance with momentum, so it is a control rather than the exact recurrence.
+
+\section{Controlled experiments with author implementations}
+We run pinned public SOAP and KL-SOAP implementations on CPU in FP32, at fixed weights with synthetic matrix gradients. State construction uses real optimizer calls; the current step updates its moments before the resulting displacement is measured. Our principal finite-history probe uses 96 history calls followed by one current-probe call, giving 96 actual moment updates because initialization skips the first update. We sample 24 independent histories per seed, four independently restored current probes per history, and three seeds. All loss statistics use FP64 and the expectation-first formula~\eqref{eq:progress}, with $H=I$. These are not neural-network training runs, and the history length does not establish stationarity.
+
+\paragraph{Random update magnitude when sign and spectral are exact.}
+Let $\widehat G_B=\bar A_B I_2$, where individual amplitudes are $.1$ with probability $.99$ and $90.1$ otherwise. Then $\E A=1$ and $\Var A=80.19$. Every amplitude is positive: sign and exact spectral updates are identically $I_2$ at every batch size. Momentum-matched sign and polar controls are also constant. SOAP's diagonal update is instead a random scalar $z=m/\sqrt v$, yielding $D=(\E z)^2/\E z^2$ in exact arithmetic. Its random magnitude can therefore require a larger batch even though all methods have the correct direction.
+
+With $(\beta_1,\beta_2)=(.9,.98)$, the stable implementation controls give progress relative to the noiseless-history anchor $D_0$ of approximately $.513$ at $B=1$, $.877$ at $B=16$, and $.967$ at $B=64$ for both SOAP and KL-SOAP, versus one throughout for the sign/polar controls. An increased-damping control and an independently frozen-refresh control agree on this behavior. These small probes have substantial finite-history Monte Carlo uncertainty; they establish the mechanism, not a high-precision integer CBS.
+
+A larger scalar-recurrence check uses 32,768 histories per seed and verifies selected updates against both authors' implementations. At $B=16{,}384$, the measured scaled deficit $B(1-R)$ is about $2.15$, compared with the finite-history coefficient $2.13$, stationary joint-state coefficient $2.31$, and population-denominator approximation $4.22$. The finite-history correction matters before attributing discrepancies to a new mechanism.
+
+\paragraph{Zero and near-zero signal.}
+For $G=I_2$ and skew noise $\sigma ZJ/\sqrt B$, where $J_{12}=-1,J_{21}=1$, both Gram factors are scalar identities. In the noisy off-diagonal coordinates, zero-damping moment histories satisfy $m\propto B^{-1/2}$ and $v\propto B^{-1}$, so $m/\sqrt v$ need not shrink with batch size. This is a scale-invariance consequence of Adam-type updates, not a new SOAP-specific effect; sign updates at zero-mean coordinates also have a noise floor. A nonzero off-diagonal mean removes the exact singularity. In the implementation control with mean $I_2+.05J$ and $\sigma=8$, absolute progress decreases from roughly $.95$ at $B=1$ toward $.57$ at $B=262{,}144$. Finite-batch coordinate suppression can be better than the nearly noiseless normalized direction. A smaller relative crossing cannot by itself establish a better optimizer.
+
+\paragraph{Numerical controls are essential.}
+At $\varepsilon=10^{-8}$, FP32 QR roundoff in the degenerate identity-basis example can be amplified into spurious coordinates. Even the all-noiseless reference becomes unreliable. We retain these default failures but do not count their large reference-normalized ratios as progress. Increasing damping to $10^{-4}$ or preventing repeated basis refresh supplies separate controls; neither intervention is silently labeled the default optimizer. This precision sensitivity is not evidence for the mathematical noise floor.
+
+\section{Hyperball: when removing magnitude helps or hurts}
+Hyperball normalizes updates and retracts parameters to a sphere~\cite{hyperball}. Under an exactly scale-invariant loss, retraction does not change the candidate point's loss. For a single fixed-rank spectral block, or a sign block of fixed nonzero support, the update norm is constant; one-step base and normalized curves then coincide after a scalar learning-rate change. This is compatible with existing equivalence results~\cite{hypertransfer}, not an independent novelty claim. Multiple blocks, shared learning rates, and evolving state require additional care.
+
+For an isotropic quadratic \emph{without retraction}, write $u=T V$, $T>0$, $\norm V=1$, and $A=g^\top V$. If $\E A,\E[TA]>0$, then
+\[
+D_{\rm base}=\frac{(\E[TA])^2}{2h\E T^2},\qquad
+D_{\rm norm}=\frac{(\E A)^2}{2h}.
+\]
+Normalization helps if and only if
+\begin{equation}\label{eq:normalization}
+\Cov(T,A)\le \E A\left(\sqrt{\E T^2}-\E T\right).
+\end{equation}
+Pure magnitude noise is removable, but a large magnitude can also carry useful directional confidence. Equation~\eqref{eq:normalization} is an exact normalize-only quadratic comparison, not a finite-step identity for Hyperball.
+
+To test the finite-step distinction, we use the true scale-invariant loss $L(w)=-v^\top w/\norm w$ at $w=e_0$, with $v=(\cos\theta,-g_{1:3})$, $\norm g=\sin\theta$, and $\theta=.3$. The population gradient is $(0,g_{1:3})$. For any sampled update, the exact expected improvement is
+\[
+\E\left[\frac{v_0-\eta v^\top u}{\sqrt{1-2\eta u_0+\eta^2\norm u^2}}\right]-v_0.
+\]
+The normalized branch replaces $u$ by $u/\norm u$; retraction is loss-neutral. We numerically maximize over a common learning rate.
+
+The SOAP branch uses fixed identity basis, $\beta_2=.999$, $\varepsilon=10^{-8}$, and prescribed incoming $v$ equal to the \emph{per-sample} second moment, held fixed across batches. This is a controlled internal branch, not learned-basis SOAP training. Two conditions yield opposite paired effects:
+\begin{itemize}
+\item With $g=\sin(.3)(0,1,1,1)/\sqrt3$ and samples $(1+\xi)g$, $\xi\sim\mathrm{Unif}[-9,9]$, incoming $m=g$ and $\beta_1=.9$, every momentum direction is correct but its magnitude varies. The equal active coordinates preserve that direction even with positive damping. At $B=1$, held-out $R$ is $.7973$ for the base branch and one for the normalized branch. At $B=4$, the base reaches $.9428$. Momentum-matched sign and polar already have $R=1$; the paired improvement is not universal superiority over these controls.
+\item Let tangent samples be proportional to $(100,1,.1)$ with probability $.1$, and $(.1,1,.1)$ otherwise, with a common scale setting $\norm g=\sin(.3)$. With $\beta_1=.9$ and incoming $m=0$, larger updates are more aligned with the mean. At $B=8$, base $R=.9484$ exceeds normalized $R=.8752$. Exact finite-support expectations and numerical learning-rate optimization give integer first crossings of 4 and 11. At this same $\beta_1$, restoring incoming $m=g$ makes both first crossings one. The state intervention is part of the result, not an unreported choice.
+\end{itemize}
+The first condition uses a learning rate selected on independent samples and evaluated on three held-out seeds. The second sums the binomial support exactly; Monte Carlo near a threshold had incorrectly suggested a base grid crossing at eight. Neither experiment tests the learned Kronecker basis or a full training trajectory. Absolute noiseless progress also differs across methods; relative crossings are not speed rankings.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/stateful_batch_response.png}
+\caption{Four controlled local checks, not training CBS measurements. (a) Actual author steps with $\varepsilon=10^{-4}$; SOAP and KL-SOAP overlap in the positive-amplitude null-basis construction. (b) Scalar joint-history recurrence, checked against author steps on subsets; finite-history covariance improves the coefficient prediction. (c,d) Fixed-basis SOAP branches on the true scale-invariant loss: normalization helps with magnitude noise but hurts when magnitude carries directional confidence. Panel (c) uses independently selected learning rates and held-out evaluation; (d) uses finite-support expectations and numerical learning-rate optimization. Error bars in (a--c) are standard deviations across three Monte Carlo seeds, not training-seed confidence intervals. Relative curves have different absolute reference progress and must not be compared as speed rankings.}
+\label{fig:local}
+\end{figure}
+
+\section{The unresolved learned-basis and training questions}
+For matrix noise $Z$ with zero mean, SOAP's population row target is $GG^\top+\E[ZZ^\top]/B$, with an analogous column expression. This familiar dependence is not the sought contribution. The challenge is to predict what the estimated, possibly stale, basis does to the signal, directional noise ratios, and curvature weights in the preceding controls. KL-SOAP uses coupled factor estimation, so an independent-Gram formula cannot simply be assigned to it.
+
+A useful training test must show a batch phenomenon that a fixed-basis or noise-only explanation misses, then change the relevant basis/denominator state to test the proposed cause. Crossed state and current-gradient batches, rebuilt versus frozen bases, and matched moment histories are diagnostic interventions, not new methods in themselves. Eigenvector permutations alone are insufficient: correct moment-slot permutation removes such an apparent basis effect.
+
+Training horizon is a modifier of this question. A focused comparison at $T/(20P)=1$ and 8, where $T$ is training tokens and $P$ is parameter count, can ask whether basis and denominator memory mismatch changes with horizon. Step-fixed and token-fixed memory are distinct treatments: setting $\beta(b)=e^{-b/\tau}$, where $b$ denotes tokens per update, keeps a token time scale, but also changes the usual EMA noise reduction. This is an established control, not a new scaling rule~\cite{everett,batchinvariant}. Broad claims about the overtraining axis require more than two horizons.
+
+The intended evidence is a reproducible SOAP/KL-SOAP phenomenon, a predictive condition beyond the fixed-basis controls, an intervention that changes it, and a connection to common-target training efficiency. The current local results establish tractable mechanisms and expose measurement pitfalls. They do not yet meet that stronger objective.
+
+\bibliographystyle{plain}
+\bibliography{references_reframed,references_stateful}
+\end{document}

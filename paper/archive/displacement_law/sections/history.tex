@@ -1,0 +1,158 @@
+% History randomness: total covariance over states, exact EMA control, nested MC estimator.
+\section{History randomness and its estimation}\label{sec:history}
+
+The update noise scales of Section~\ref{sec:setup-update-gns} are defined with the optimizer state $S$ held fixed. Realistic optimizers, however, build $S$ from past stochastic gradients, so $S$ is itself random. This section decomposes the update covariance into within-state and between-history components, gives an exactly solvable control in which the between-history component is computable in closed form, and defines the nested Monte Carlo estimator we use to measure it for Muon and KL-SOAP.
+
+\subsection{Total covariance over optimizer states}\label{sec:history-totalcov}
+
+Write the update as $U = F_S(\hat{g}_B)$, where $\hat{g}_B$ is the current batch-mean gradient and $F_S$ is the update map at state $S$, with $S$ built from past gradients.
+
+\begin{proposition}[Law of total covariance for updates]\label{prop:total-cov}
+Whenever the relevant moments exist,
+\[
+\Cov(U) = \E_S\bigl[\Cov(U \mid S)\bigr] + \Cov_S\bigl(\E[U \mid S]\bigr).
+\]
+\end{proposition}
+
+\begin{proof}
+Condition on $S$ and expand $\Cov(U) = \E[UU^\top] - \E[U]\E[U]^\top$ by iterated expectations; the cross terms cancel identically.
+\end{proof}
+
+\status{exact identity}
+
+\begin{remark}[What current-gradient resampling measures]\label{rem:conditional-only}
+An experiment that resamples only the current gradient $\hat{g}_B$ measures variation conditional on one particular state $S$ --- an estimate of $\Cov(U \mid S)$ for that $S$, whose trace enters the fixed-state $\Nupdate(B)$ of Definition~\ref{def:nupdate-b}. It must not be equated with the unconditional update variance $\Cov(U)$ when the history is also random: the between-history term $\Cov_S(\E[U \mid S])$ is invisible to any fixed-state probe.
+\end{remark}
+
+\subsection{An exactly solvable control: the plain EMA}\label{sec:history-ema}
+
+The simplest stateful optimizer state is an exponential moving average (EMA) of past gradients. For this plain EMA, both terms of Proposition~\ref{prop:total-cov} are computable exactly.
+
+\begin{theorem}[Covariance of a plain EMA with random history]\label{thm:ema-cov}
+Let
+\[
+m_{t+1} = \beta m_t + (1-\beta)\,\hat{g}_{t+1}, \qquad m_0 = g, \qquad 0 \le \beta < 1,
+\]
+where the batch-mean gradients $\hat{g}_t$ are mutually independent and satisfy Assumption~\ref{asm:iid} with a common batch size $B$, i.e.\ $\Cov(\hat{g}_t) = \Sigma/B$.
+\begin{enumerate}[label=(\roman*)]
+\item \emph{Past also random.} If the past $T$ steps and the present are all random,
+\[
+\Cov(m_{T+1}) = c_T\,\frac{\Sigma}{B},
+\qquad
+c_T = \frac{1-\beta}{1+\beta}\,\bigl(1 - \beta^{2(T+1)}\bigr).
+\]
+\item \emph{Past frozen at the mean.} If the past is frozen at the mean ($\hat{g}_t = g$ for $t \le T$) and only the current gradient is random,
+\[
+\Cov(m_{T+1}) = (1-\beta)^2\,\frac{\Sigma}{B}.
+\]
+\item \emph{Stationary limit.} $c_T \to (1-\beta)/(1+\beta)$ as $T \to \infty$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Unrolling the recursion,
+\[
+m_{T+1} = \beta^{T+1} g + (1-\beta)\sum_{t=0}^{T} \beta^{t}\,\hat{g}_{T+1-t}.
+\]
+For (i), mutual independence of the $\hat{g}_t$ gives
+\[
+\Cov(m_{T+1}) = (1-\beta)^2 \sum_{t=0}^{T} \beta^{2t}\,\frac{\Sigma}{B}
+= (1-\beta)^2\,\frac{1-\beta^{2(T+1)}}{1-\beta^2}\,\frac{\Sigma}{B}
+= \frac{1-\beta}{1+\beta}\,\bigl(1-\beta^{2(T+1)}\bigr)\,\frac{\Sigma}{B}.
+\]
+For (ii), only the $t = 0$ term is random and contributes $(1-\beta)^2\,\Sigma/B$. Claim (iii) follows from $\beta^{2(T+1)} \to 0$.
+\end{proof}
+
+\status{theorem with stated assumptions}
+
+\begin{corollary}[Scalar EMA control for $\Bninety$]\label{cor:ema-b90}
+In the scalar control problem with $H = g = 1$ and per-sample variance $64$, using $m_{T+1}$ as the update direction has the form of a fixed linear preconditioner whose effective per-sample noise variance is $64\,c_T$. The exact formula $\Bninety = 9\,\Nloss$ for fixed linear preconditioners (Section~\ref{sec:theory-linear}) then gives
+\[
+\Bninety = 9 \cdot 64 \cdot c_T,
+\]
+and the same formula with $c_T$ replaced by $(1-\beta)^2$ when the past is frozen at the mean.
+\end{corollary}
+
+\status{theorem with stated assumptions}
+
+Table~\ref{tab:ema-control} evaluates both variants of Corollary~\ref{cor:ema-b90} at $T = 64$ (the $\mathrm{HISTORY} = 64$ control). At $\beta = 0$ there is no history and the two columns agree; the gap grows with $\beta$, reaching about a factor of $10$ at $\beta = 0.95$. The v3 quick run reproduces these values by direct Monte Carlo simulation of the EMA.
+
+\status{Monte-Carlo-verified fact (v3 quick profile, $\mathrm{HISTORY} = 64$)}
+
+\begin{table}[t]
+\centering
+\caption{Exact local $\Bninety$ of the scalar EMA control of Corollary~\ref{cor:ema-b90} ($H = g = 1$, per-sample variance $64$, $\mathrm{HISTORY} = 64$, i.e.\ $T = 64$). Freezing the past at the mean understates $\Bninety$ by a factor that grows with $\beta$.}
+\label{tab:ema-control}
+\begin{tabular}{lrr}
+\toprule
+$\beta$ & $\Bninety$, past frozen at mean & $\Bninety$, past also random \\
+\midrule
+$0$    & $576.000$ & $576.000$ \\
+$0.9$  & $5.760$   & $30.316$ \\
+$0.95$ & $1.440$   & $14.750$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{remark}[Scope of Theorem~\ref{thm:ema-cov}]\label{rem:ema-scope}
+This is the \emph{plain-EMA} formula. Do not substitute it into Nesterov momentum as used in Muon \cite{muonimpl}, into the polar map \cite{frechetpolar2016}, or into the adaptive states of KL-SOAP \cite{lin2025understanding,klmethodsimpl}: their filters and state updates differ from a plain EMA, so their history-induced covariance must be measured with the estimator of Section~\ref{sec:history-nestedmc}, not read off from $c_T$.
+\end{remark}
+
+\begin{remark}[The geometric-series computation extends to linear filters only]\label{rem:linear-filters}
+The geometric-series computation of Theorem~\ref{thm:ema-cov} extends to any \emph{linear} filter of past gradients: the covariance of a fixed linear combination of independent batch means is the same quadratic form in the filter weights, with geometric-type sums in place of $\sum_t \beta^{2t}$. This covers, in particular, two-tap Nesterov-style filters such as $u_t = \hat{g}_t + \beta\,(m_t - \hat{g}_t)$ or $u_t = m_t + \beta\,(m_t - m_{t-1})$ built on an EMA state $m_t$, whose coefficients remain fixed linear functionals of the independent batch means. It does \emph{not} extend to the polar nonlinearity \cite{frechetpolar2016} or to KL-SOAP's basis updates \cite{lin2025understanding,klmethodsimpl}, where the state is a nonlinear function of the history and the between-history term of Proposition~\ref{prop:total-cov} must be estimated instead (Section~\ref{sec:history-nestedmc}).
+\end{remark}
+\status{the linear-filter extension is the same exact computation; the limitation is a scope caveat}
+
+\subsection{Nested Monte Carlo estimation of history-induced variance}\label{sec:history-nestedmc}
+
+For realistic states (Muon momentum with Nesterov, KL-SOAP first/second moments and basis updates) the between-history term of Proposition~\ref{prop:total-cov} is not available in closed form. We estimate it by nesting current-gradient replicates inside independently resampled histories.
+
+\begin{definition}[Nested Monte Carlo estimator]\label{def:nested-mc}
+Fix a weight $w$ and a resampling scheme for histories. For each of $R$ independently resampled histories $r = 1, \dots, R$, rebuild the optimizer state $S_r$, then draw $K$ independent current batch-mean gradients and record the \emph{actually applied} displacements $\delta_{r,1}, \dots, \delta_{r,K}$ (i.e.\ after any wrapping such as Hyperball). With $\widehat{\Cov}_k$ and $\widehat{\Cov}_r$ denoting sample covariances over current-gradient replicates and over histories --- with the usual unbiased denominators, $1/(K-1)$ within histories and $1/(R-1)$ across histories --- define
+\[
+V_{\mathrm{within}} = \frac{1}{R}\sum_{r=1}^{R} \tr\,\widehat{\Cov}_k\bigl(\delta_{r,k}\bigr),
+\qquad
+V_{\mathrm{means}} = \tr\,\widehat{\Cov}_r\Bigl(\frac{1}{K}\sum_{k=1}^{K}\delta_{r,k}\Bigr),
+\]
+\[
+V_{\mathrm{history}} = V_{\mathrm{means}} - \frac{V_{\mathrm{within}}}{K},
+\qquad
+V_{\mathrm{total}} = V_{\mathrm{within}} + V_{\mathrm{history}}.
+\]
+The bias-corrected squared mean-signal norm is
+\[
+\Bigl\|\frac{1}{R}\sum_{r=1}^{R}\frac{1}{K}\sum_{k=1}^{K}\delta_{r,k}\Bigr\|^2 \;-\; \frac{V_{\mathrm{means}}}{R}.
+\]
+Here $V_{\mathrm{within}}$ targets the trace of $\E_S[\Cov(U \mid S)]$ and $V_{\mathrm{history}}$ targets the trace of $\Cov_S(\E[U \mid S])$ in Proposition~\ref{prop:total-cov}.
+\end{definition}
+
+\begin{proposition}[Unbiasedness of the nested estimator]\label{prop:nested-mc-unbiased}
+Suppose the resampled histories are independent and identically distributed, and conditional on each history the $K$ current gradients are i.i.d. Then $V_{\mathrm{within}}$ is unbiased for $\E_r[\tr\Cov(\delta \mid r)]$, $V_{\mathrm{history}}$ is unbiased for $\tr\Cov_r\bigl(\E[\delta \mid r]\bigr)$, $V_{\mathrm{total}}$ is unbiased for $\tr\Cov(\delta)$, and the corrected signal norm is unbiased for $\norm{\E[\delta]}^2$.
+\end{proposition}
+
+\begin{proof}
+Sample covariances are unbiased, so $\E[V_{\mathrm{within}}] = \E_r[\tr\Cov(\delta \mid r)]$. Conditional on $r$, the per-history mean $\bar{\delta}_r = \frac1K\sum_k \delta_{r,k}$ has $\Cov(\bar{\delta}_r \mid r) = \Cov(\delta \mid r)/K$; applying Proposition~\ref{prop:total-cov} to $\bar{\delta}_r$ and taking traces gives
+\[
+\E[V_{\mathrm{means}}] = \tr\Cov_r\bigl(\E[\delta \mid r]\bigr) + \frac{1}{K}\,\E_r\bigl[\tr\Cov(\delta \mid r)\bigr],
+\]
+so $V_{\mathrm{history}} = V_{\mathrm{means}} - V_{\mathrm{within}}/K$ is unbiased for $\tr\Cov_r(\E[\delta \mid r])$, and $V_{\mathrm{total}} = V_{\mathrm{means}} + (1 - 1/K)V_{\mathrm{within}}$ is unbiased for $\tr\Cov(\delta)$. Finally, the grand mean over all $RK$ displacements has trace covariance $\tr\Cov_r(\bar{\delta}_r)/R$, estimated unbiasedly by $V_{\mathrm{means}}/R$; subtracting it from the squared norm removes the finite-sample bias.
+\end{proof}
+
+\status{theorem with stated assumptions}
+
+\begin{remark}[Nested Monte Carlo is a standard construction]\label{rem:nested-mc-literature}
+Nesting inner Monte Carlo replicates inside independently resampled outer conditions is a standard construction whose bias and convergence properties are well understood \cite{rainforth2018nesting}. Definition~\ref{def:nested-mc} is the trace-of-covariance instance of this construction, and its $V_{\mathrm{within}}/K$ correction removes the inner-replicate leakage into $V_{\mathrm{means}}$ exactly (Proposition~\ref{prop:nested-mc-unbiased}), rather than only asymptotically in $K$.
+\end{remark}
+\status{positioning remark}
+
+\begin{remark}[$V_{\mathrm{history}}$ can be negative --- never clip it]\label{rem:neg-history}
+$V_{\mathrm{history}}$ is a difference of two estimators and can go negative in finite samples even though its population target $\tr\Cov_r(\E[\delta \mid r])$ is nonnegative. Never clip it to $0$: clipping hides estimator noise and biases the history component upward.
+\end{remark}
+
+\begin{remark}[Which state component carries the history variance]\label{rem:history-component}
+The total-covariance decomposition of this section attributes variance to the state $S$ as a whole; it does not say \emph{which part} of the state is responsible. The component ablation of Section~\ref{sec:exp-ablation} answers this for Muon and KL-SOAP: freezing the preconditioner state (basis or second moment) after the pilot leaves the between-history share unchanged ($0.80$), while removing the momentum buffer collapses it to $\approx 0.01$ in both families --- the history channel \emph{is} the momentum buffer. This is consistent with the exactly solvable EMA control of Section~\ref{sec:history-ema}, whose variance inflation factor $c_T$ is precisely a momentum-buffer effect, and it is confirmed on the real LM checkpoint of Section~\ref{sec:exp-lm} (share $0.43$/$0.82$).
+\end{remark}
+
+\begin{remark}[Independent histories are the unit of error bars]\label{rem:history-unit}
+Error bars and paired comparisons are computed with independent histories as the unit, not with the $RK$ individual displacements: replicates $k$ within one history share the same state $S_r$ and are not independent.
+\end{remark}

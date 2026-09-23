@@ -1,0 +1,112 @@
+\section{Reproducible evaluation protocol}\label{app:protocol}
+
+This appendix consolidates the evaluation protocol referenced throughout the manuscript. It covers the quick/confirm profiles, seed discipline, learning-rate tuning, target-loss handling, error bars, measurement budgets, code and data pinning, and the final end-to-end evaluation plan.
+
+\subsection{Quick vs.\ confirm profiles}\label{app:protocol-profiles}
+
+All experiments run in one of two profiles, selected by \texttt{PROFILE}; when keeping results from multiple settings, \texttt{OUT} is changed accordingly. Table~\ref{tab:profiles} lists the settings that differ between profiles. Settings shared by both profiles: master seed \texttt{SEED} $= 20260913$; state-experiment matrix shape $4\times 8$; batch grid $B \in \{1, 4, 16, 64, 256, 1024\}$; a common pilot of $64$ steps at reference batch $32$ shared across optimizers (\texttt{STATE\_START="pilot"}; weights are held fixed thereafter); first-moment decay $0.9$ for both Muon and KL-SOAP; KL-SOAP second-moment decay $0.98$; KL basis update every $10$ steps; weight decay $0$; learning-rate grid $\{0\} \cup [10^{-4}, 2]$ with $81$ points; spectral shapes $4\times 4$ and $4\times 8$; singular-value ratios $\{1, 0.1, 0.01\}$; spectral batch sizes $2^0$ to $2^{24}$ (Gaussian batch means are generated directly, so $2^{24}$ samples are never materialized). A \texttt{STATE\_START="zero"} control exists but is non-default: with only the mean gradient repeated, the KL-SOAP state becomes a weak reference and the improvement ratio can exceed $1$ non-monotonically; this control is not hidden, and the code reports NaN for a single saturation CBS in non-monotone cases.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Profile-dependent settings. ``Quick'' is the default for iteration; ``confirm'' is the pre-registered strengthening run before any claim is finalized.}
+\label{tab:profiles}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Quantity & quick & confirm \\
+\midrule
+Problem seeds & 1 (seed 0) & 3 \\
+Resampled recent-history length (steps) & 64 & 256 \\
+Selection histories (learning-rate choice) & 8 & 24 \\
+Evaluation histories & 24 & 64 \\
+Current-gradient replicates per history & 4 & 8 \\
+Spectral Monte Carlo samples & 2048 (1024 antithetic pairs) & 8192 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Seed discipline}\label{app:protocol-seeds}
+
+Development seeds ($0$--$2$) are separated from held-out evaluation seeds ($\ge 3$). Figures based on seed $0$ have already been inspected and do not count as unobserved data. Every seed once inspected is recorded in a used-seed registry; final evaluations use only seeds with no prior inspection.
+
+\subsection{Multiple pilots and pilot-stratified variance}\label{app:protocol-pilots}
+
+All resampled-history conditions branch from a common pilot, and with a single pilot per problem seed the between-pilot variance is invisible by construction. Each problem seed therefore uses at least $4$ independent pilots (independent pilot gradient sequences at the reference batch), and every resampled-history estimate is reported with pilot-stratified variance. Histories are nested within pilots, so the error-bar unit of Section~\ref{app:protocol-errors} is augmented by the pilot layer: between-pilot variance is reported separately from within-pilot (between-history) variance, and intervals that ignore the pilot layer are not treated as adequate evidence.
+
+\status{design proposal}
+
+\subsection{Learning-rate tuning protocol}\label{app:protocol-lr}
+
+The learning rate is selected on an independent selection Monte Carlo (selection histories, selection randomness) and scored on a separate evaluation Monte Carlo; the two random streams are never mixed. The grid is $\{0\} \cup [10^{-4}, 2]$ with $81$ points. Selections at the grid edge, zero-step selections, and signal-estimation uncertainty are recorded and reported alongside the curves. Consequently, the reported per-batch improvement is an optimum over a finite grid under finite selection samples, not the exact population optimum (cf.\ Definition~\ref{def:local-b90} and the caveats there).
+
+For the LM experiments, the learning rate and all schedule choices are selected on the validation interval only; the test interval is touched exactly once, after the confirm seeds are frozen; and the sweep seed is disjoint from the confirm seeds.
+
+Two further pre-specifications bind the tuning. \emph{Grid-edge rule:} if the selected learning rate hits a grid edge, the grid is extended by one decade toward the hit edge and the selection is re-run on the extended grid, with the extension and re-selection reported. \emph{Schedule form:} the LM learning-rate schedule (warmup and decay form) is pre-specified before the sweep, because constant versus cosine schedules materially change the training-level CBS.
+
+\status{design proposal}
+
+\subsection{Winner's curse and bootstrap \texorpdfstring{$\Bninety$}{B90} intervals}\label{app:protocol-winners-curse}
+
+The selected learning rate is the maximizer over $81$ grid points under finite selection histories, so the selected performance is optimistically biased (winner's curse) even though the selection and evaluation random streams are separated. The selection-to-evaluation shrinkage --- the selection-side score minus the evaluation-side score at the selected learning rate --- is reported per method and per $B$. Correspondingly, $\Bninety$ intervals are constructed by a percentile bootstrap over histories with the \emph{entire} select-then-evaluate pipeline inside each resample: every bootstrap replicate re-selects the learning rate on resampled selection histories and re-evaluates on resampled evaluation histories before its $\Bninety$ is recorded. The approximate Student-$t$ sampling ranges adjusted across $B$ (Section~\ref{app:protocol-errors}) are retained only as a quick-profile diagnostic and are not reviewer-grade interval estimates.
+
+\status{design proposal}
+
+\subsection{Target loss and censoring}\label{app:protocol-target}
+
+Target losses are pre-specified (default for the small LM: $3.5$ nats/token). Runs that do not reach the target are treated as censored; no fabricated arrival times are produced. With the default three batch points, no training-level CBS fit is attempted at all; a provisional fit of $S(B) \approx S_\infty + E_{\min}/B$ (Definition~\ref{def:train-cbs}) is made only when at least five batch points reach the target with an in-range kink, and no fit is forced under non-monotone curves or large seed variance.
+
+The co-primary metric is the final validation loss at a fixed token budget, which is censoring-free; steps/tokens/time-to-target remain secondary. Censoring fractions are reported per arm, survival-style curves of the fraction of runs at target versus tokens are reported per method, and censored runs are never dropped from any analysis.
+
+\status{design proposal}
+
+\subsection{NaN and rejection accounting}\label{app:protocol-nan}
+
+Non-monotone improvement curves yield a NaN single saturation CBS by design (Section~\ref{app:protocol-profiles}), and the predictor of Section~\ref{sec:estimators} abstains outside its predicted valid region. Both the per-method NaN rate and the predictor's rejection rate are reported as first-class metrics: dropping NaN runs or rejected predictions from a comparison is selection on non-monotonicity and is never done silently.
+
+\status{design proposal}
+
+\subsection{Error bars}\label{app:protocol-errors}
+
+The unit of error bars is an independent history (state experiments) or an independent antithetic pair (spectral experiments, where paired positive/negative noise cancels first-order Monte Carlo fluctuation). When multiple pilots per seed are used, the error-bar unit additionally reflects the pilot layer: between-pilot variance is never absorbed into within-pilot history variance \emph{(design proposal; Section~\ref{app:protocol-pilots})}. Reported intervals are pointwise $95\%$ intervals; no multiplicity guarantee is made across the many comparisons in this manuscript. Reported $\Bninety$ values are approximate Student-$t$ sampling ranges adjusted across $B$, not exact population confidence intervals, and overlapping intervals do not support ranking claims.
+
+\subsection{Multiplicity and pre-registration}\label{app:protocol-prereg}
+
+Before any held-out seed or test interval is touched, a timestamped, hashed protocol is frozen and registered in the project repository --- the same pinning culture as the SHA-256 verification of code and data (Section~\ref{app:protocol-pinning}). The protocol pre-registers at most $3$ primary endpoints; the suggested set is (i) the factor-$2$ fraction of held-out synthetic $\Bninety$ predictions (Section~\ref{sec:estimators-eval}), (ii) training-level transfer within a factor $2$ (predicted versus measured training-level CBS, Definition~\ref{def:train-cbs}), and (iii) the adaptive-versus-best-fixed final loss of the end-to-end test (Section~\ref{app:protocol-endtoend}). Secondary endpoint families are controlled with Holm's correction within each family; everything else is labelled exploratory, including any statistic designed post hoc from saved samples (Section~\ref{app:protocol-artifacts}).
+
+\status{design proposal}
+
+\subsection{Measurement-budget reporting}\label{app:protocol-budget}
+
+Every reported estimate carries its measurement budget: the number of gradient/update probes and histories used, and the estimation cost of the history-aware update statistics. Candidate predictors (Section~\ref{sec:estimators}) are compared at equalized or explicitly reported cost, since a predictor that requires as many measurements as the curve it predicts is useless.
+
+Two decision rules are pre-registered. First, a candidate predictor is admissible only if its total estimation cost is at most $10\%$ of the cost of directly measuring the predicted curve segment; a predictor above the cap is rejected regardless of accuracy. Second, in the end-to-end test (Section~\ref{app:protocol-endtoend}), the probe overhead of the adaptive arm --- pilot measurements, history-aware update statistics, and state rebuilds --- is charged to the adaptive arm's own step and token budget, not amortized away.
+
+\status{design proposal}
+
+\subsection{Steps-aware token budgets}\label{app:protocol-steps-budget}
+
+LM run budgets are specified in steps as well as tokens. A fixed budget of $2^{20}$ tokens yields $2^{20}/(128 \cdot B)$ optimizer steps --- $2048$ steps at $B = 4$ but only $8$ steps at $B = 1024$ --- which starves steps-to-target at large $B$ and biases any training-level CBS fit. Token budgets are therefore set to at least $512 \cdot 128 \cdot B$ ($B = 4 \to 2^{18}$ tokens, $16 \to 2^{20}$, $64 \to 2^{22}$, $256 \to 2^{24}$), so that every arm runs at least $512$ steps; $B = 1024$ is run only for a leading method, if at all.
+
+\status{design proposal}
+
+\subsection{Validating the $\Sigma/B$ noise model on the LM}\label{app:protocol-sigma-b}
+
+The local predictors assume $\Cov(\hat{g}_B) = \Sigma / B$, which holds for independent sequence means but need not hold for correlated tokens or heavy-tailed gradient noise. Before any local prediction on the LM, $\tr \Cov(\hat{g}_B)$ is measured empirically against $1/B$ across independent sequences; if the $1/B$ scaling is violated, the violation is reported and the actual decay exponent is fitted and used instead. A heavy-tail diagnostic in the spirit of \cite{simsekli2019tail,zhang2020why} is added to the rejection rules of Section~\ref{sec:estimators}: strongly heavy-tailed gradient noise triggers abstention rather than a Gaussian-style point prediction.
+
+\status{design proposal}
+
+\subsection{Saved artifacts and post-hoc analyses}\label{app:protocol-artifacts}
+
+The v3 run saves \path{ema_control.csv}, \path{state_curves.csv}, \path{state_B90.csv}, \path{paired_gains.csv}, \path{state_samples/*.npz}, \path{spectral_diagnostic.csv}, the figures \path{state_progress.png}, \path{state_absolute.png}, \path{state_gns.png}, \path{spectral_variance.png}, \path{spectral_loss.png}, plus \path{environment.json} and \path{reference_sources/}. The \texttt{state\_samples} archives contain the selection-side base updates, the evaluation-side base updates, the noiseless updates, and $g$, $H$, $w$, $\Sigma$, so displacement and loss decompositions can be reanalyzed without rerunning histories. However, if a new statistic is designed post hoc from the saved samples, the same data must not subsequently serve as its independent validation. Intermediate CSVs are saved at the completion of each $B$; mid-run resumption of optimizer histories is not implemented (the v2 LM checkpoint resume is a separate mechanism).
+
+\subsection{Pinned code, data, and environment}\label{app:protocol-pinning}
+
+Sources are executed only after SHA-256 verification. Pinned artifacts: v3 script \texttt{\seqsplit{a19bc23f97d42e874f68fa56848367dc4834c253283378e9e1b0d385442c5cd7}}; v2 script \texttt{\seqsplit{cfb0258efd20b915df68bd73d5c06b18169ef5d964a49f82ee1e7c05558ce4c8}}; Muon \cite{muonimpl} (repository KellerJordan/Muon, file \texttt{muon.py}, commit \texttt{\seqsplit{f98f1cacc0263b04290753e32be8d498c1efc806}}, SHA-256 \texttt{\seqsplit{2479665a90124f62e4df557816665851ca317e42fcfda2af1da02c1f44ab5f3d}}); KL-Methods \cite{klmethodsimpl} (repository yorkerlin/KL-Methods, file \texttt{optim/kl\_opt.py}, commit \texttt{\seqsplit{a02e6221556301cf84f9607c73f327910afb2b95}}, SHA-256 \texttt{\seqsplit{442d743e516f7ed453e60d0502460ffdc744b8e1708dbdac56d4aef0929a9c1a}}); TinyShakespeare \cite{tinyshakespeare} (repository karpathy/char-rnn, file \texttt{data/tinyshakespeare/input.txt}, SHA-256 \texttt{\seqsplit{86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed}}). Every run logs \texttt{environment.json}. The reference environment is Python 3.12, PyTorch 2.8.0+cpu; numerical differences across Colab CPU/GPU, PyTorch, and BLAS versions are possible, especially in BF16 and in eigendecompositions, and small numerical differences across environments are not treated as exact agreement of identical measurements. Execution notes: the KL implementation's \texttt{torch.compile} wrapper is removed and the same operations run eagerly; KL runs in FP32 while Muon uses the author's BF16 Newton--Schulz with $5$ iterations, so the comparison is not at identical numerical precision, and smooth FP64 polar asymptotics must not be applied verbatim to the quantized actual updates; the KL implementation's first update skips the parameter update for state initialization, and this behavior is preserved.
+
+\subsection{No wall-clock generalization}\label{app:protocol-wallclock}
+
+These are not optimized production implementations, and the comparison is not a speed comparison of production code. No wall-clock ranking is generalized beyond the measured setting; practicality claims use steps and tokens to a pre-specified target, with time reported only as secondary, implementation-qualified evidence.
+
+\subsection{End-to-end adaptive-batch evaluation plan}\label{app:protocol-endtoend}
+
+The final evaluation is an end-to-end test of the predicted-CBS batch ramp / adaptive batch schedule against fixed and manual schedules, on the small LM first: independent seeds; learning rate tuned per method and per batch size (Section~\ref{app:protocol-lr}); pre-specified target loss with censoring (Section~\ref{app:protocol-target}); final loss under a fixed token budget; steps, tokens, and time to target. The CBS values driving the schedule come from the predictor fixed in advance --- the \emph{training-level CBS and practicality} priority of Section~\ref{sec:gaps} --- not from fitting the full loss curves after the fact. The learning rate of the adaptive arm is a pre-specified function of $B$: an interpolation of the per-$B$ tuned learning rates, e.g.\ a fit of the fixed-preconditioner law $\eta^*(B) = a / (q + v/B)$ of Section~\ref{sec:theory-linear}, and it is never re-tuned on the adaptive run itself. Larger models are attempted only after the promising conditions are identified on Colab.

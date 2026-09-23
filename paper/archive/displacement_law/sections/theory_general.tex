@@ -1,0 +1,336 @@
+% General displacement-law framework: unifies the exact linear branch, the smooth 1/B branch,
+% and the distribution-free nonsmooth branch of the original paper as specializations of one identity.
+% Cross-check status of arXiv:2602.03001v2 Appendix A: VERIFIED 2026-09-13 against the v2 PDF
+% (Lemmas A.1--A.3, Eqs. (12), (16), (18), (39)--(43), footnote 5). One discrepancy flagged in
+% Remark rem:row-column (footnote 5's row/column equality fails in general).
+\providecommand{\erf}{\operatorname{erf}}
+\providecommand{\smin}{s_{\min}}
+\providecommand{\sigop}{\sigma_{\mathrm{op}}}
+\providecommand{\opnorm}[1]{\lVert #1 \rVert_{\mathrm{op}}}
+\providecommand{\nnorm}[1]{\lVert #1 \rVert_{*}}
+
+\section{A displacement-law framework for batch-size saturation}\label{sec:general}
+
+This section organizes the exact and asymptotic results of this manuscript --- and the non-Euclidean GNS laws of the companion paper \cite{naganuma2026adaptive} --- into a single framework. The organizing object is not the gradient but the \emph{displacement}: the actually applied random step $\delta_B$, whose law is determined by the optimizer's state, its update map, and its displacement rule. On the quadratic local model (Definition~\ref{def:quad-model}), all loss-relevant batch-size effects are functions of the first two moments of $\delta_B$ (Theorem~\ref{thm:exact-decomp}); the framework below makes that observation operational by decomposing the optimally tuned saturation ratio into a \emph{signal-retention} factor and a \emph{curvature-inflation} factor (Theorem~\ref{thm:master-identity}), and by showing that each known saturation law --- the exact rational law of fixed linear preconditioners, the formal $1/B$ law of smooth nonlinear maps, and the distribution-free $(1-\sqrt{N/B})^2$ laws of \cite{naganuma2026adaptive} --- is a branch of one identity, with regime-specific constants that must not be interchanged (Remark~\ref{rem:regime-constants}).
+
+\paragraph{Positioning.} The manuscript is a generalization of \cite{naganuma2026adaptive} along three axes listed as open problems in its conclusion: stateful optimizers, preconditioned optimizers, and general Hessian structure. The relationship to the original laws is a \emph{one-sided corollary} (Theorem~\ref{thm:embedding}(c)): we never claim exact recovery of the original paper's formulas, only that its optimized lower bounds are the squares of one-sided, distribution-free lower bounds on the signal-retention function of the master identity.
+
+\subsection{Optimizer steps as state-conditioned displacement rules}\label{sec:general-defs}
+
+\begin{definition}[Optimizer step]\label{def:optimizer-step}
+An \emph{optimizer step} at the weight $w$ is a triple $(S, F_S, \Phi_\eta)$:
+\begin{itemize}[nosep]
+\item a random \emph{state} $S$, measurable with respect to past gradients (hence independent of the current batch noise under Assumption~\ref{asm:iid}), with its law induced by the optimization history;
+\item a \emph{state-conditioned update map} $F_S$, producing the update $u_B = F_S(\hat{g}_B)$ from the current batch-mean gradient $\hat{g}_B = g + \epsilon_B$;
+\item a \emph{displacement rule} $\delta_B = \Phi_\eta(w, u_B)$ with step size $\eta \ge 0$.
+\end{itemize}
+We call the rule \emph{$\eta$-linear} if $\Phi_\eta(w, u) = -\eta\, u$, and \emph{retraction-type} if it is the Hyperball rule of Definition~\ref{def:hyperball}, which is nonlinear in $\eta$. The \emph{all-noiseless update} is $u_0^0 := F_{S_0}(g)$, where $S_0$ is the noiseless state (the state built from a history of mean gradients); in the stateless case $u_0^0 = F(g)$.
+\end{definition}
+\status{definition}
+
+\begin{remark}[Two channels of noise]\label{rem:two-noise-channels}
+In Definition~\ref{def:optimizer-step}, noise enters the displacement through two distinct channels: (i) the \emph{current-batch channel}, $\Cov(\epsilon_B) = \Sigma/B$ (Assumption~\ref{asm:iid}), which vanishes as $B \to \infty$; and (ii) the \emph{history channel}, the law of $S$, which does not vanish with $B$ at all --- it is a property of the trajectory. The two channels are separated exactly by the law of total covariance (Proposition~\ref{prop:total-cov}), estimated by the nested Monte Carlo of Definition~\ref{def:nested-mc}, and their confusion is failure mode F2 of Section~\ref{sec:intro}.
+\end{remark}
+\status{framework remark}
+
+\subsection{The master identity}\label{sec:general-master}
+
+\begin{theorem}[Master identity for $\eta$-linear displacement rules]\label{thm:master-identity}
+Let the quadratic local model of Definition~\ref{def:quad-model} hold at $w$ with $H$ symmetric positive semidefinite, and let $(S, F_S, \Phi_\eta)$ be an optimizer step with an $\eta$-linear rule $\delta_B = -\eta\, u_B$, $u_B = F_S(\hat{g}_B)$, where $u_B$ has finite second moments (expectations are over \emph{both} the current batch noise and the law of the state $S$). Suppose the all-noiseless update satisfies
+\[
+a_0 := g^\top u_0^0 > 0,
+\qquad
+q_0 := (u_0^0)^\top H\, u_0^0 > 0,
+\]
+and define the \emph{signal-retention function} $\rho(B)$ and the \emph{curvature-inflation function} $\chi(B)$ by
+\[
+\rho(B) := \frac{\E\bigl[g^\top u_B\bigr]}{a_0},
+\qquad
+\chi(B) := \frac{\E\bigl[u_B^\top H u_B\bigr]}{q_0}
+= \frac{\tr\bigl(H\,\Cov(u_B)\bigr) + \E[u_B]^\top H\, \E[u_B]}{q_0}.
+\]
+Then for \emph{every} batch size $B$, every update map $F_S$, and every law of $S$ such that $a_B := \E[g^\top u_B] > 0$ and $q_B := \E[u_B^\top H u_B] > 0$:
+\[
+\eta^\star(B) = \frac{a_B}{q_B},
+\qquad
+\frac{\Dstar(B)}{\Dinf} = \frac{\rho(B)^2}{\chi(B)},
+\qquad
+\Dstar(B) := \max_{\eta \ge 0}\, \E[\Delta L(B,\eta)],
+\]
+with $\Dinf = a_0^2/(2 q_0)$. If $a_B \le 0$, the constrained maximum is $\Dstar(B) = 0$, attained at $\eta = 0$; if $a_B > 0$ but $q_B = 0$ (a degenerate branch: the update lives in $\ker H$ almost surely), the objective is linear and unbounded in $\eta$.
+\end{theorem}
+\status{exact identity}
+
+\begin{remark}[What $\rho$ and $\chi$ carry]\label{rem:rho-chi-meaning}
+The two factors have distinct physical content. $\rho(B)$ carries the \emph{mean bias}: the alignment of the mean update with the gradient, relative to the noiseless update; nonlinear maps shrink or rotate the mean at finite $B$ (Lemma~\ref{lem:update-moments}), and nonsmooth maps do so at the distribution-free rate $1/\sqrt{B}$ (Theorem~\ref{thm:embedding}). $\chi(B)$ carries the \emph{variance, the mean shift, and the history}: through $\tr(H\,\Cov(u_B)) = \tr(H\,\E_S[\Cov(u_B \mid S)]) + \tr(H\,\Cov_S(\E[u_B \mid S]))$ (Proposition~\ref{prop:total-cov}), the curvature-inflation factor includes the between-history variance that fixed-state probes cannot see (Remark~\ref{rem:conditional-only}). The saturation ratio is the \emph{ratio} $\rho^2/\chi$: variance inflation can be offset by signal retention and vice versa, which is the formal content of the cancellation reported in Section~\ref{sec:exp-mean-bias}.
+\end{remark}
+\status{exact consequence of Theorem~\ref{thm:master-identity}}
+
+\begin{remark}[The step size is deterministic, tuned on the marginal law]\label{rem:eta-deterministic}
+Theorem~\ref{thm:master-identity} optimizes over a single deterministic $\eta$ applied to the marginalized update; this matches the comparison protocol of this manuscript (one learning rate per condition, tuned on the marginal objective; Section~\ref{sec:exp-protocol}). Allowing a state-dependent $\eta(S)$ defines a different, weakly larger objective ($\E_S[\max_\eta \E[\Delta L \mid S, \eta]] \ge \max_\eta \E[\Delta L(\eta)]$); we do not use that variant.
+\end{remark}
+\status{scope caveat}
+
+\subsection{Branches of the framework}\label{sec:general-branches}
+
+Table~\ref{tab:branches} instantiates Definition~\ref{def:optimizer-step} for the optimizers studied in this manuscript and identifies which branch of the framework governs each: the exact linear branch (B1: $\rho = 1$, $\chi$ rational in $B$; Theorem~\ref{thm:fixed-precond-cbs}), the smooth $1/B$ branch (B2: Theorem~\ref{thm:nonlinear-cbs}), the distribution-free nonsmooth branch (B3: Theorem~\ref{thm:embedding}), the retraction branch (B4: Theorem~\ref{thm:retraction-expansion}), and the stateful branch (B5: Proposition~\ref{prop:total-cov}, Corollary~\ref{cor:state-conditioned}).
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Optimizer steps as triples $(S, F_S, \Phi_\eta)$ (Definition~\ref{def:optimizer-step}), their branch of the framework, and their anchors in this manuscript. ``NS5/BF16'' abbreviates Muon's five-iteration Newton--Schulz orthogonalization in BF16 \cite{muonimpl}, which we treat only as an idealization of the exact polar map (Remark~\ref{rem:muon-vs-spectral}).}
+\label{tab:branches}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{2.8cm}@{}}
+\toprule
+Method & State $S$ & Update map $F_S$ & Displacement $\Phi_\eta$ & Branch & Anchors \\
+\midrule
+SGD / McCandlish \cite{mccandlish2018empirical} & none & identity & $-\eta u$ & B1 ($H \propto I$) & Rem.~\ref{rem:sgd-nloss}, Thm.~\ref{thm:fixed-precond-cbs} \\
+Fixed preconditioner & fixed $A$ & $g \mapsto A g$ & $-\eta u$ & B1 & Thm.~\ref{thm:fixed-precond-cbs} \\
+Stateful linear (plain EMA) & EMA state $m_t$ & linear filter & $-\eta u$ & B5$+$B1 & Thm.~\ref{thm:ema-cov}, Cor.~\ref{cor:ema-b90} \\
+signSGD \cite{naganuma2026adaptive,bernstein2018signsgd} & none & $\signop$ & $-\eta u$ & B3 & Thm.~\ref{thm:embedding}(a), Def.~\ref{def:noneuclid} \\
+Spectral descent \cite{naganuma2026adaptive,carlson2015preconditioned} & none & $\polar$ & $-\eta u$ & B3 & Thm.~\ref{thm:embedding}(b) \\
+Muon (practical) \cite{jordan2024muon,muonimpl} & Nesterov momentum & NS5/BF16 $\approx \polar$ & $-\eta u$ & B3 (id.)$+$B5 & Rem.~\ref{rem:muon-vs-spectral} \\
+Hyperball wrapper \cite{wen2026hyperball} & base state & $\mathrm{Normalize} \circ F_S$ & retraction & B4 & Def.~\ref{def:hyperball}, Thm.~\ref{thm:retraction-expansion} \\
+KL-SOAP (stateful) \cite{lin2025understanding,klmethodsimpl} & moments $+$ basis & preconditioned map & $-\eta u$ & B5 ($+$B2 loc.) & Cor.~\ref{cor:state-conditioned}, Sec.~\ref{sec:history} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Consistency properties}\label{sec:general-consistency}
+
+The framework would be useless if its branches contradicted each other on overlapping territory. They do not; the following properties are the consistency checks.
+
+\begin{proposition}[Displacement-law invariance]\label{prop:displacement-invariance}
+On the quadratic local model of Definition~\ref{def:quad-model}, two optimizer steps whose \emph{actually applied} displacements $\delta_B$ have the same marginal law at every $B$ have the same expected-improvement curve $\E[\Delta L(B,\eta)]$, the same $\Dstar(B)$, the same $(\rho(B), \chi(B))$, and the same local $\Bninety$ (Definition~\ref{def:local-b90}). In particular, any loss-relevant difference between two optimizer steps must be visible in the marginal law of their displacements.
+\end{proposition}
+\status{exact consequence of Theorem~\ref{thm:exact-decomp}}
+
+\begin{remark}[The KL-Shampoo--Muon connection is a statement about state construction]\label{rem:kl-muon-invariance}
+The KL analysis of \cite{lin2025understanding} (v10, Section~3.2) states that short-sided KL-Shampoo without momentum coincides with scaled Muon. Under Proposition~\ref{prop:displacement-invariance}, such a coincidence is a statement about the \emph{displacement law}, hence --- once the update maps coincide --- a statement about \emph{state construction only}: any measured difference in noise or CBS behavior between Muon and KL-SOAP in that limit must originate in how the state $S$ is built and refreshed. This is precisely the quantity the history decomposition of Section~\ref{sec:history} measures, and it disciplines the ablation design of Section~\ref{sec:estimators-ablation}. We do not claim any rediscovery of the connection itself.
+\end{remark}
+\status{positioning remark}
+
+\begin{proposition}[Marginalization consistency]\label{prop:marginalization-consistency}
+The curvature-inflation function of Theorem~\ref{thm:master-identity} is unchanged whether $\Cov(u_B)$ is computed marginally or by conditioning on the state and marginalizing:
+\[
+\tr\bigl(H\,\Cov(u_B)\bigr)
+= \tr\Bigl(H\,\E_S\bigl[\Cov(u_B \mid S)\bigr]\Bigr) + \tr\Bigl(H\,\Cov_S\bigl(\E[u_B \mid S]\bigr)\Bigr),
+\]
+by Proposition~\ref{prop:total-cov} and linearity of the trace. Hence the master identity applied marginally agrees with the master identity applied state-by-state and then averaged (cf.\ the state-conditioned exact identity of Corollary~\ref{cor:state-conditioned} and its averaged form in Remark~\ref{rem:state-averaged}).
+\end{proposition}
+\status{exact identity}
+
+\begin{remark}[Retraction invariance on scale-invariant losses]\label{rem:retraction-consistency}
+Because the framework is formulated on the applied displacement, Corollary~\ref{cor:retraction} becomes a branch-consistency statement: on the scale-invariant loss of Section~\ref{sec:geo-scale-inv}, the retraction branch (B4) and the $\eta$-linear branch applied to $\mathrm{Normalize} \circ F_S$ (B2/B3) have identical one-step loss behavior, sample by sample. Theorem~\ref{thm:retraction-expansion}(iv) makes this collapse explicit, and the v2 control (maximum discrepancy $\approx 3.55 \times 10^{-15}$) is its numerical witness.
+\end{remark}
+\status{exact identity; numerically confirmed in v2}
+
+\begin{remark}[Reduction consistency]\label{rem:reduction-consistency}
+The known saturation laws are specializations of the master identity:
+\begin{itemize}[nosep]
+\item \emph{McCandlish SGD} \cite{mccandlish2018empirical}: $F$ the identity and $H \propto I$ give $\rho(B) = 1$ and $\chi(B) = 1 + \Nraw/B$, hence $\Dstar(B)/\Dinf = 1/(1 + \Nraw/B)$ (Remark~\ref{rem:sgd-nloss});
+\item \emph{fixed linear preconditioner}: $F_S(g) = Ag$ gives $\rho(B) = 1$, $\chi(B) = 1 + \Nloss/B$, the exact rational law with $\Bninety = 9\,\Nloss$ (Theorem~\ref{thm:fixed-precond-cbs});
+\item \emph{the original non-Euclidean laws} \cite{naganuma2026adaptive}: the sign and spectral laws are one-sided corollaries of the identity via the distribution-free lower bounds on $\rho$ (Theorem~\ref{thm:embedding}(a)--(c)).
+\end{itemize}
+No branch is obtained by re-deriving a separate scalar GNS; each is a statement about $(\rho, \chi)$ for a class of update maps.
+\end{remark}
+\status{exact consequences of Theorem~\ref{thm:master-identity}}
+
+\begin{remark}[Compression discipline: $\Nupdate$ is the $H = I$ weighting, $\Nloss$ the $H$ weighting]\label{rem:compression-discipline}
+The two noise scales of this manuscript are the two curvature weightings of the same quadratic form: $\Nupdate$ weights signal and noise by the Euclidean geometry ($H = I$), $\Nloss$ by the loss curvature $H$; they agree when $H \propto I$ and differ generically otherwise (Proposition~\ref{prop:nupdate-vs-nloss}). In $(\rho, \chi)$ coordinates this says: a single-scalar compression of the update law is loss-relevant only if the weighting matches the curvature. The framework therefore refuses to compress $(\rho, \chi)$ into one number except in the branches where an exact or certified law exists.
+\end{remark}
+\status{exact algebraic comparison (Proposition~\ref{prop:nupdate-vs-nloss})}
+
+\subsection{The original non-Euclidean laws as one-sided corollaries}\label{sec:general-embedding}
+
+We now state precisely how the sign and spectral laws of \cite{naganuma2026adaptive} sit inside the framework. Throughout this subsection, $F \in \{\signop, \polar\}$ is stateless and degree-$0$ homogeneous ($F(\lambda \hat g) = F(\hat g)$ for $\lambda > 0$), Assumption~\ref{asm:iid} holds, and the per-sample noise has finite second moments; $\sigma_i$ denotes the per-component standard deviation and $C_{\mathrm{row}} = \E[Z Z^\top]$ the row-aggregated covariance of the matrix noise $Z$ (Definition~\ref{def:noneuclid}).
+
+\begin{theorem}[Embedding theorem]\label{thm:embedding}
+Let the setting above hold, with $u_B = F(\hat g_B)$ and $u_0^0 = F(g)$.
+\begin{enumerate}[label=(\alph*)]
+\item \emph{Sign branch (distribution-free).} For $F = \signop$, with $\Nlone = \bigl(\sum_i \sigma_i\bigr)^2 / \norm{g}_1^2$,
+\[
+\rho_{\signop}(B) := \frac{\E\bigl[g^\top \signop(\hat g_B)\bigr]}{\norm{g}_1}
+\;\ge\; 1 - \sqrt{\frac{\Nlone}{B}} .
+\]
+The chain is: Cantelli's one-sided inequality gives the sign-error probability $P_i \le \sigma_i^2 / \bigl(\sigma_i^2 + B g_i^2\bigr)$, and the cap $2x/(1+x^2) \le 1$ (equality iff $x = 1$) with $x = \sqrt{B}\,|g_i|/\sigma_i$ gives $2 |g_i| P_i \le \sigma_i / \sqrt{B}$; summing over $i$ yields the bound. This is the \emph{same constant} as the dual-norm derivation of \cite[Lemmas~A.1--A.2]{naganuma2026adaptive}, which bounds $\E\norm{g - \hat g_B}_1 \le \norm{\sigma}_1/\sqrt{B}$ by per-coordinate Jensen; the Cantelli chain re-derives that constant through sign-error probabilities.
+\item \emph{Spectral branch (distribution-free).} For $F = \polar$ on $G \in \R^{m \times n}$, with $\bar Z_B$ the batch-mean noise and $\Nnuc = \bigl(\tr \sqrt{C_{\mathrm{row}}}\bigr)^2 / \nnorm{G}^2$,
+\[
+\rho_{\polar}(B) := \frac{\E\bigl\langle G,\, \polar(\hat G_B)\bigr\rangle}{\nnorm{G}}
+\;\ge\; 1 - \sqrt{\frac{\Nnuc}{B}} .
+\]
+The verified chain of \cite[Lemmas~A.1 and~A.3]{naganuma2026adaptive} is
+\[
+\bigl\langle G, \polar(\hat G_B)\bigr\rangle
+= \nnorm{\hat G_B} - \bigl\langle \bar Z_B, \polar(\hat G_B)\bigr\rangle
+\ge \nnorm{\hat G_B} - \nnorm{\bar Z_B},
+\]
+followed by Jensen in the form $\E\nnorm{\hat G_B} \ge \nnorm{\E \hat G_B} = \nnorm{G}$ (convexity of the nuclear norm) and by
+\[
+\E\,\nnorm{\bar Z_B}
+= \E\,\tr\sqrt{\bar Z_B \bar Z_B^\top}
+\le \tr\sqrt{\E\bigl[\bar Z_B \bar Z_B^\top\bigr]}
+= \frac{\tr \sqrt{C_{\mathrm{row}}}}{\sqrt{B}},
+\]
+which is Jensen applied to the \emph{operator-concave} matrix square root, together with $\E[\bar Z_B \bar Z_B^\top] = C_{\mathrm{row}}/B$. There is \textbf{no factor $2$}: the triangle-inequality variant $\nnorm{\hat G_B} \ge \nnorm{G} - \nnorm{\bar Z_B}$ would produce the spurious chain $\langle G, \polar(\hat G_B)\rangle \ge \nnorm{G} - 2\nnorm{\bar Z_B}$; the original Appendix~A avoids it by applying Jensen to $\E\nnorm{\hat G_B}$ directly. We state the bound with the verified constant $1$ and flag the factor-$2$ variant as not being the original result.
+\item \emph{The original saturation law is the square of a one-sided bound on $\rho$.} Assume in addition the isotropic curvature model $H = I$ underlying the quadratic approximations of \cite[Eqs.~(3) and~(8)]{naganuma2026adaptive}, noise without atoms on the nondifferentiability set, and nondegenerate signal ($g$ has no zero coordinates for the sign map; $G \in \R^{m\times n}$ has full row rank $m \le n$ for the polar map), so that $\norm{\signop(\hat g_B)}^2 = d$ a.s.\ and $\norm{\polar(\hat G_B)}_{\mathrm F}^2 = m$ a.s. Then $\chi(B) = 1$ exactly, the master identity gives $\Dstar(B)/\Dinf = \rho(B)^2$ exactly, and parts (a)--(b) imply the one-sided corollary
+\[
+\max_{\eta \ge 0}\, \E[\Delta L(B,\eta)] \;\ge\; \Dinf\,\Bigl(1 - \sqrt{\tfrac{N}{B}}\Bigr)^2
+\quad (B > N),
+\qquad
+B_\kappa = \frac{N}{\bigl(1 - \sqrt{\kappa}\bigr)^2},
+\]
+with $N \in \{\Nlone, \Nnuc\}$; at $\kappa = 0.9$ the coefficient is $\bigl(1-\sqrt{0.9}\bigr)^{-2} \approx 379.7$. The bound-optimal step size $\eta^\star_{\mathrm{bound}}(B) = (a_0/q_0)\,\bigl(1 - \sqrt{N/B}\bigr)$ is positive exactly when $B > N$; for $B \le N$ the certified bound is vacuous. This is precisely the saturation law of \cite[Eqs.~(18), (39), (43)]{naganuma2026adaptive}, there presented as the \emph{optimized lower bound}; here it appears as the square of a one-sided, distribution-free lower bound on $\rho$ inside the exact identity $\Dstar/\Dinf = \rho^2/\chi$, with $\chi$ fixed at its noiseless geometry-matched value. The same corollary holds under any geometry-matched curvature bound $u^\top H u \le q_0$ on the range of $F$ (then $\chi(B) \le 1$).
+\item \emph{Exact branches of the same identity.} For Gaussian batch means $\hat g_B \sim \mathcal N(g, \Sigma/B)$, the sign branch has the exact law
+\[
+\rho_{\signop}(B) = \frac{1}{\norm{g}_1}\sum_{i=1}^{d} |g_i|\, \erf\Bigl(\frac{\sqrt{B}\,|g_i|}{\sqrt{2}\,\sigma_i}\Bigr),
+\]
+whose approach to $1$ is \emph{exponential} per coordinate ($1 - \erf(x) \sim e^{-x^2}/(\sqrt{\pi}\,x)$), not the $1/\sqrt{B}$ of the distribution-free bound. For a linear update map $F_S(g) = Ag$ the identity is exact with $\rho(B) = 1$ and $\chi(B) = 1 + \Nloss/B$, giving the rational law $\Dstar(B)/\Dinf = 1/(1 + \Nloss/B)$ and $\Bninety = 9\,\Nloss$ (Theorem~\ref{thm:fixed-precond-cbs}).
+\item \emph{Strictness.} Each relaxation in (a)--(b) is generically strict: Cantelli's inequality is strict unless the coordinate noise is a two-point distribution (in particular it is strict, with an exponentially large gap, for light-tailed noise); the cap $2x/(1+x^2) \le 1$ is tight only at $x = 1$, i.e.\ $\sqrt{B}\,|g_i| = \sigma_i$; the operator-concavity step is strict unless $\bar Z_B \bar Z_B^\top$ is almost surely constant; and the step $\E\nnorm{\hat G_B} \ge \nnorm{G}$ is strict unless the nuclear norm is linear on the support of $\hat G_B$ (e.g.\ strict for nondegenerate Gaussian noise). Example~\ref{ex:counterexample} is the strictness witness for the spectral step: the symmetric-noise instance has $\rho_{\polar}(B) = 1$ \emph{exactly} at every $B$, hence $\rho_{\polar}(B) > 1 - \sqrt{\Nnuc/B}$ with a strict gap, at the same $\Nnuc$ as the skew-symmetric instance for which $\rho_{\polar}(B) < 1$.
+\end{enumerate}
+\end{theorem}
+\status{exact identity (the master-identity reduction) $+$ theorem with stated assumptions (parts (a)--(e)); constants of parts (a)--(c) cross-checked against arXiv:2602.03001v2 Appendix~A on 2026-09-13 --- see Remark~\ref{rem:row-column} for the one discrepancy found}
+
+\begin{remark}[Row/column convention: a flagged discrepancy with footnote~5 of \cite{naganuma2026adaptive}]\label{rem:row-column}
+The spectral bound of part (b) uses the row-aggregated covariance $C_{\mathrm{row}} = \E[Z Z^\top]$. Footnote~5 of \cite{naganuma2026adaptive} asserts that the column-aggregated covariance $C_{\mathrm{col}} = \E[Z^\top Z]$ yields an \emph{equal} nuclear norm, $\tr\sqrt{C_{\mathrm{row}}} = \tr\sqrt{C_{\mathrm{col}}}$. This equality fails in general: for $Z \in \R^{1 \times 2}$ with independent unit-variance entries, $\E[Z Z^\top] = [2]$ so $\tr\sqrt{\E[Z Z^\top]} = \sqrt{2}$, while $\E[Z^\top Z] = I_2$ so $\tr\sqrt{\E[Z^\top Z]} = 2$. (Note that $\tr\,\E[ZZ^\top] = \tr\,\E[Z^\top Z]$ \emph{does} always hold; the inequality is introduced by the square root.) This observation does not invalidate the bound: part (b) is valid with \emph{either} side, but the two sides give different numerical values of $\Nnuc$ in general, and an implementation that transposes to the smaller side must state explicitly which bound it uses rather than assume they coincide.
+\end{remark}
+\status{counterexample-verified caveat on a peripheral claim of \cite{naganuma2026adaptive}; the main bound is unaffected}
+
+\begin{remark}[Regime constants of one object --- never interchanged]\label{rem:regime-constants}
+Three constants appear in the saturation laws of this manuscript and of \cite{naganuma2026adaptive}, and they are \emph{regime constants of one object}, the ratio $\Dstar(B)/\Dinf = \rho(B)^2/\chi(B)$:
+\begin{itemize}[nosep]
+\item $9$: the \emph{exact} linear branch, $\Bninety = 9\,\Nloss$ (Theorem~\ref{thm:fixed-precond-cbs});
+\item $10$: the \emph{formal asymptotic} smooth branch, $\Bninety \approx 10\,\cfull$, valid only where the $1/B$ expansion is in regime (Remark~\ref{rem:formal-b90});
+\item $\approx 379.7$: the \emph{certified distribution-free} nonsmooth branch, $B_{0.9} = N/(1-\sqrt{0.9})^2$ (Theorem~\ref{thm:embedding}(c)).
+\end{itemize}
+The exponent is the signature of the branch: the $1/B$ laws come from exact or delta-method evaluations of $(\rho, \chi)$ for smooth maps, while the $1/\sqrt{B}$ exponent is the signature of a \emph{distribution-free relaxation of a nonsmooth map} (Cantelli for $\signop$; operator-concave Jensen for $\polar$). We never claim exact recovery of the original paper's formulas: the relationship is a one-sided corollary, generically strict by part (e), and the original paper itself presents its Eq.~(18) as an optimized lower bound whose constant relating CBS to GNS is loose (their Section~3.3).
+\end{remark}
+\status{positioning remark}
+
+\subsection{The rotational/shrinkage dichotomy}\label{sec:general-dichotomy}
+
+\begin{corollary}[Only the rotational component of the mean bias enters]\label{cor:dichotomy}
+In the setting of Theorem~\ref{thm:nonlinear-cbs} (state-fixed smooth update map, $\eta$-linear displacement), write the $1/B$ mean-bias direction $b = \tfrac12 D^2F(g) : \Sigma$. The bias coefficient
+\[
+\cbias = 2\Bigl(\frac{u_0^\top H b}{q} - \frac{g^\top b}{a}\Bigr)
+\]
+is invariant under shifts of $b$ along $u_0$: $\cbias(b + t u_0) = \cbias(b)$ for all $t \in \R$. Hence:
+\begin{enumerate}[label=(\roman*)]
+\item \emph{Pure shrinkage is free.} If $b \parallel u_0$ (the finite-batch mean is a shrunk or dilated copy of the noiseless update), then $\cbias = 0$: the shrinkage is absorbed by learning-rate re-optimization and does not enter the relative saturation law at order $1/B$ (an envelope effect, Remark~\ref{rem:envelope});
+\item \emph{Only rotation enters.} Decomposing $b = \bigl(g^\top b / a\bigr)\, u_0 + b_\perp$ with $g^\top b_\perp = 0$, one has $\cbias = 2\, u_0^\top H b_\perp / q$: only the component of the mean bias that \emph{rotates} the update (off its noiseless line, orthogonally to the gradient readout) contributes;
+\item \emph{Misalignment can help.} $\cbias < 0$ exactly when $u_0^\top H b_\perp < 0$, i.e.\ when the rotational bias turns the mean update away from the curvature-heavy direction; this is the mechanism behind the negative measured $\cbias$ of the spectral update (Table~\ref{tab:mean-bias-coef}).
+\end{enumerate}
+\end{corollary}
+\status{theorem with stated assumptions (one-line computation from Theorem~\ref{thm:nonlinear-cbs}; proof in Appendix~\ref{app:proofs-linear})}
+
+\subsection{Retraction-aware expansion}\label{sec:general-retraction}
+
+The master identity requires $\eta$-linearity. The Hyperball displacement rule (Definition~\ref{def:hyperball}) is nonlinear in $\eta$, so it needs its own expansion.
+
+\begin{theorem}[Retraction-aware expansion]\label{thm:retraction-expansion}
+Let $\norm{w} = R$, $z := w/R$, $P_z := I - z z^\top$, and let the state $S$ be fixed with $\hat u_B := \mathrm{Normalize}\bigl(F_S(\hat g_B)\bigr)$, where $\norm{F_S(g)} \ge c_F > 0$ and $F_S$ satisfies the smoothness and moment conditions of Assumption~\ref{asm:nonlinear-state-fixed} (or their localized form, Lemma~\ref{lem:localization}). Consider the Hyperball displacement $\delta_B(\eta) = R\,\mathrm{Normalize}\bigl(w - \eta R\, \hat u_B\bigr) - w$ on the quadratic local model of Definition~\ref{def:quad-model}.
+\begin{enumerate}[label=(\roman*)]
+\item \emph{Deterministic retraction expansion.} For every unit vector $\hat u$, writing $c(z,\hat u) := z^\top \hat u$,
+\[
+\delta(\eta) = -\eta R\, P_z\, \hat u \;+\; \eta^2 R\, \kappa(z, \hat u) \;+\; O(\eta^3),
+\qquad
+\kappa(z, \hat u) := \frac{3\,c(z,\hat u)^2 - 1}{2}\, z \;-\; c(z,\hat u)\, \hat u,
+\]
+uniformly over unit $\hat u$ and $\eta$ in compact subsets of $[0,1)$. Purely radial updates vanish: $\kappa(z,z) = 0$, and indeed $\hat u = z$ gives $\delta(\eta) = 0$ exactly for all $\eta < 1$ (the candidate $R(1-\eta)z$ retracts to $w$).
+\item \emph{Double expansion.} With $\hat u_0 := \mathrm{Normalize}(F_S(g))$ and $c_0 := z^\top \hat u_0$, define the \emph{exact noiseless objective} (a closed form, not a truncation)
+\[
+\Delta L_0(\eta) := -\, g^\top \delta_0(\eta) - \tfrac12\, \delta_0(\eta)^\top H\, \delta_0(\eta),
+\qquad
+\delta_0(\eta) := R\,\bigl(z - \eta\, \hat u_0\bigr)\, \bigl(1 - 2 c_0 \eta + \eta^2\bigr)^{-1/2} - R\, z,
+\]
+and, with $\mathcal{L}(\eta, \hat u) := -\, g^\top \delta(\eta; \hat u) - \tfrac12\, \delta(\eta; \hat u)^\top H\, \delta(\eta; \hat u)$ the one-step improvement at a deterministic unit update direction $\hat u$ and
+\[
+\mathcal{D}_1(\eta) := D_{\hat u}\mathcal{L}(\eta, \hat u_0)\, b^{\hat u} \;+\; \tfrac12\, D^2_{\hat u}\mathcal{L}(\eta, \hat u_0) : V^{\hat u},
+\]
+where $b^{\hat u}$ and $V^{\hat u}$ are the $1/B$ mean-shift and variance coefficients of $\hat u_B$ (Lemma~\ref{lem:update-moments} applied to $\Psi = \mathrm{Normalize} \circ F_S$). Then for every $\bar\eta \in (0,1)$, uniformly over $\eta \in [0, \bar\eta]$,
+\[
+\E\bigl[\Delta L(B,\eta)\bigr] = \Delta L_0(\eta) + \frac{\mathcal{D}_1(\eta)}{B} + o(B^{-1}) .
+\]
+Expanding the exact coefficients to second order in the step size gives the double expansion
+\[
+\E\bigl[\Delta L(B,\eta)\bigr] = D_0(\eta) + \frac{D_1(\eta)}{B} + O(\eta^3) + o(B^{-1}),
+\]
+with the $O(\eta^3)$ uniform in $B$ (an explicit constant is given in the proof), where
+\[
+D_0(\eta) = \eta R\, g^\top P_z \hat u_0 \;-\; \eta^2\Bigl[R\, g^\top \kappa(z,\hat u_0) + \tfrac{R^2}{2}\, (P_z \hat u_0)^\top H\, (P_z \hat u_0)\Bigr],
+\]
+and $D_1(\eta)$ is the quadratic polynomial in $\eta$
+\[
+D_1(\eta) = \eta R\, g^\top P_z\, b^{\hat u}
+\;-\; \eta^2\Bigl[R\, g^\top \kappa_1 + R^2\, (P_z \hat u_0)^\top H P_z\, b^{\hat u} + \tfrac{R^2}{2}\, \tr\bigl(P_z H P_z\, V^{\hat u}\bigr)\Bigr],
+\]
+built from the $1/B$ moments of $\hat u_B$ (the mean shift $b^{\hat u}$ and the variance $V^{\hat u}$ of the delta method applied to $\mathrm{Normalize} \circ F_S$) and the $\hat u$-derivatives of the retraction curvature, $\kappa_1 := D_{\hat u}\kappa[z,\hat u_0]\, b^{\hat u} + \tfrac12\, D^2_{\hat u}\kappa[z,\hat u_0] : V^{\hat u}$ (all entries explicit in the proof, Appendix~\ref{app:proofs-linear}).
+\item \emph{Envelope.} If the exact noiseless objective $\Delta L_0$ has a unique maximizer $\eta_0^{\mathrm{HB}}$ in $(0, \bar\eta)$ with $\Delta L_0''(\eta_0^{\mathrm{HB}}) < 0$, then, with the maximum taken over the compact interval $[0, \bar\eta]$,
+\[
+\frac{\Dstar(B)}{\Dinf} = 1 - \frac{\cfull^{\mathrm{HB}}}{B} + o(B^{-1}),
+\qquad
+\cfull^{\mathrm{HB}} = -\,\frac{\mathcal{D}_1\bigl(\eta_0^{\mathrm{HB}}\bigr)}{\Delta L_0\bigl(\eta_0^{\mathrm{HB}}\bigr)},
+\qquad
+\Dinf = \Delta L_0\bigl(\eta_0^{\mathrm{HB}}\bigr) .
+\]
+The quadratic truncation $(D_0, D_1)$ may replace $(\Delta L_0, \mathcal{D}_1)$ in this envelope only in the small-step regime: at $O(1)$ step sizes the $O(\eta^3)$ retraction terms shift the noiseless maximizer off the maximizer of $D_0$, and the truncated envelope is then not an asymptotic equality (see the boundary paragraph at the end of the proof, Appendix~\ref{app:proofs-linear}).
+\item \emph{Exact collapse on scale-invariant losses.} On the scale-invariant loss of Section~\ref{sec:geo-scale-inv}, Proposition~\ref{prop:scale-invariance} gives $\ell\bigl(RY/\norm{Y};\xi\bigr) = \ell(Y;\xi)$ sample by sample, so the retracted step has \emph{exactly} the one-step improvement of the un-retracted candidate displacement $\delta_{\mathrm{cand}} = -\eta R\, \hat u_B$, which is $\eta$-linear in the update map $\mathrm{Normalize} \circ F_S$ with effective step $\eta R$. The retraction branch therefore collapses exactly to the $\eta$-linear branch applied to $\mathrm{Normalize} \circ F_S$, and Theorems~\ref{thm:master-identity} and~\ref{thm:nonlinear-cbs} apply to it directly. This identity is the mechanism behind the v2 control of Corollary~\ref{cor:retraction} (maximum discrepancy $\approx 3.55 \times 10^{-15}$).
+\end{enumerate}
+\end{theorem}
+\status{theorem with stated assumptions; full proof in Appendix~\ref{app:proofs-linear}, (i) with an explicit uniform remainder constant, (iv) exact}
+
+\subsection{A linearization certificate with abstention}\label{sec:general-certificate}
+
+The smooth branch (B2) applies to the polar map only through localization (Lemma~\ref{lem:localization}), whose constants degrade as $\smin(G) \to 0$ (Remark~\ref{rem:expansion-regime}). The next statement turns that caveat into an explicit, checkable certificate with an abstention rule --- the theory-facing form of the abstention layer of Section~\ref{sec:cand-b}.
+
+\begin{theorem}[Linearization certificate with abstention]\label{thm:linearization-certificate}
+Let $F = \polar$ on $\R^{m \times n}$ at a full-rank $G$ with smallest singular value $\smin(G) > 0$, and let the batch noise $\epsilon_B = \hat G_B - G$ be sub-Gaussian in operator norm with proxy $\sigop^2/B$:
+\[
+\Pr\bigl(\opnorm{\epsilon_B} \ge t\bigr) \;\le\; (m+n)\, \exp\Bigl(-\frac{B t^2}{2 \sigop^2}\Bigr)
+\qquad (t \ge 0).
+\]
+On the event $E_B := \bigl\{\opnorm{\epsilon_B} \le \smin(G)/2\bigr\}$:
+\begin{enumerate}[label=(\alph*)]
+\item \emph{Full rank with margin.} $\smin(\hat G_B) \ge \smin(G)/2$ (Weyl's inequality for singular values);
+\item \emph{Determinant sign constant (square case).} For $m = n$, $\signop(\det \hat G_B) = \signop(\det G)$ throughout $E_B$: the operator-norm ball $\{X : \opnorm{X - G} \le \smin(G)/2\}$ is connected and $\det \neq 0$ on it, so the sign-stratified between-group variance of Section~\ref{sec:geo-spectral} vanishes on $E_B$;
+\item \emph{Derivative control.} The polar derivatives, as linear and bilinear maps on $(\R^{m \times n}, \norm{\cdot}_{\mathrm F})$, satisfy uniformly on $E_B$
+\[
+\sup_{X \in E_B}\; \sup_{\norm{E}_{\mathrm F} \le 1} \norm{D\polar_X[E]}_{\mathrm F} \;\le\; \frac{4}{\smin(G)},
+\qquad
+\sup_{X \in E_B}\; \sup_{\norm{E}_{\mathrm F}, \norm{F}_{\mathrm F} \le 1} \norm{D^2\polar_X[E, F]}_{\mathrm F} \;\le\; \frac{24}{\smin(G)^2},
+\]
+and $\norm{D^3\polar_X}_{\mathrm F} \le 288/\smin(G)^3$ likewise; in particular $\opnorm{D\polar_X} = O\bigl(\smin(G)^{-1}\bigr)$ and $\opnorm{D^2\polar_X} = O\bigl(\smin(G)^{-2}\bigr)$ with constants depending only on $m, n$ (the Sylvester denominators of Theorem~\ref{thm:polar-derivative} satisfy $s_i(X) + s_j(X) \ge \smin(G)$ on $E_B$);
+\item \emph{Delta-method error.} Assume in addition that $\epsilon_B = B^{-1} \sum_{\ell = 1}^{B} Z_\ell$ is a batch mean of i.i.d.\ centered matrices with the per-sample operator tail $\Pr(\opnorm{Z_\ell} \ge t) \le (m+n)\, e^{-t^2/(2\sigop^2)}$ (the primitive consistent with the batch-mean proxy $\sigop^2/B$; in particular the third moment of $\epsilon_B$ then scales as $B^{-2}$). Then the linearized variance proxy $V$ of Definition~\ref{def:nupdate-lin} satisfies, for $B \ge \sigop^2/\smin(G)^2$,
+\[
+\begin{aligned}
+&\Bigl| B \cdot \tr \Cov(u_B) - \tr(V) \Bigr| \\
+&\qquad \;\le\; \frac{C_3(m,n)\, \sigop^3}{\smin(G)^3\, B} \;+\; \frac{C_4(m,n)\, \sigop^4}{\smin(G)^4\, B} \;+\; \varepsilon_{\mathrm{trunc}}(B),
+\end{aligned}
+\]
+with $C_3, C_4$ explicit (given in the proof) and $\varepsilon_{\mathrm{trunc}}(B)$ exponentially small in $B$. The cubic term is the third-moment (skewness) contribution to the variance; it vanishes for symmetrically distributed per-sample noise, in particular for the Gaussian batch means of our synthetic experiments, leaving the quartic term alone;
+\item \emph{Exit probability.} $\Pr(E_B^c) \le (m+n)\, \exp\bigl(-c\, B\, \smin(G)^2 / \sigop^2\bigr)$ with $c = 1/8$ (the assumed operator-norm tail at $t = \smin(G)/2$; for sums of independent centered sub-Gaussian random matrices this tail is the matrix Bernstein inequality, and for Gaussian batch means it is equivalently a min-singular-value anti-concentration of Wishart type).
+\end{enumerate}
+Consequently the \emph{certificate rule}: trust the linearized prediction $\Nupdate^{\mathrm{lin}}$ at level $\delta$ only if
+\[
+B \;\ge\; B_{\mathrm{cert}}(\delta) \;=\; \frac{8\,\hat \sigop^2}{\hat s_{\min}^2}\, \log\frac{m+n}{\delta},
+\]
+with $\hat \sigop, \hat s_{\min}$ estimated from probes; otherwise abstain (report out-of-regime, never a clipped point estimate; Remark~\ref{rem:rejection-rules}). For the certificate to be useful it must be shown to \emph{cover the measured hump region} --- the finite-$B$ variance hump of Section~\ref{sec:exp-spectral-hump}, where the ratio $B\,\tr\Cov(\polar(\hat G_B))/\tr(J\Sigma J^\top)$ reaches $4.9$ at singular-value ratio $0.01$ on the $4\times 4$ control ($1.6$ on $8\times 8$; no hump on $4\times 8$); this check is now validated (Section~\ref{sec:exp-spectral-hump}: hump recall $1.00$ in all hump cells, certificate boundary scaling as $1/\smin^2$ with log-log slope $-2.00$). What is established is coverage, not precision: the certificate is a conservative superset of the hump, also flagging in-regime batch sizes above it.
+\end{theorem}
+\status{theorem with stated assumptions; full proof with explicit constants in Appendix~\ref{app:proofs-linear} (building on the classical polar Fr\'echet derivative \cite{frechetpolar2016,golub1973differentiation}); the certificate rule is validated on the spectral diagnostic (Section~\ref{sec:exp-spectral-hump})}
+
+\subsection{What the general theory predicts that the special case cannot}\label{sec:general-predictions}
+
+The framework is falsifiable: it makes predictions that no single-branch special case (in particular, neither the exact linear branch nor the original distribution-free bounds alone) can express. We list them as pre-registered targets.
+
+\begin{enumerate}[label=\textbf{P\arabic*.},leftmargin=2.5em]
+\item \emph{History-inflation law.} Frozen-state probes understate the local $\Bninety$ of a stateful optimizer by the variance ratio between the frozen and the random-history laws: for the plain EMA control the factor is exactly
+\[
+c_T / (1-\beta)^2 \;=\; \bigl(1 - \beta^{2(T+1)}\bigr)\big/\bigl(1-\beta^2\bigr) \;\to\; 1/(1-\beta^2)
+\]
+(Theorem~\ref{thm:ema-cov}, Table~\ref{tab:ema-control}), and for KL-SOAP the measured $80\%$ between-history share at $B = 1024$ (Section~\ref{sec:exp-history}) predicts a frozen-probe understatement factor of order $1/0.20 \approx 5\times$ for variance-driven CBS estimates.
+\item \emph{Rotational/shrinkage dichotomy.} $\cbias \approx 0$ whenever the mean-bias direction satisfies $b \parallel u_0$, \emph{despite} a nonzero measurable mean bias (Corollary~\ref{cor:dichotomy}(i)); and $\cbias < 0$ under curvature misalignment (Corollary~\ref{cor:dichotomy}(iii)), as in the saved spectral coefficients of Table~\ref{tab:mean-bias-coef}. A variance-only predictor is therefore systematically pessimistic in the rotational-misaligned regime and uninformative in the pure-shrinkage regime.
+\item \emph{Ordering-reversal criterion.} Since $\Bninety = 9\,\Nloss$ exactly for fixed preconditioners while $\Nupdate \neq \Nloss$ generically (Proposition~\ref{prop:nupdate-vs-nloss}), two preconditioners are ranked oppositely by update GNS and by local CBS exactly when $\bigl(\Nupdate(A_1) - \Nupdate(A_2)\bigr)\bigl(\Nloss(A_1) - \Nloss(A_2)\bigr) < 0$; the framework predicts such reversals are observable, and the example of Proposition~\ref{prop:nupdate-vs-nloss} is a witness that the condition is non-vacuous. \emph{Validated exactly}: Section~\ref{sec:exp-ordering}.
+\item \emph{Sharp abstention boundary for the hump.} The certificate rule of Theorem~\ref{thm:linearization-certificate} predicts that the near-singular variance hump (Section~\ref{sec:exp-spectral-hump}) is flagged exactly in the regime $B \lesssim B_{\mathrm{cert}}(\delta)$, i.e.\ when $\sigop^2 \log\bigl((m+n)/\delta\bigr)/B \gtrsim \smin^2$; the boundary should move with the singular-value ratio as predicted. \emph{Validated}: Section~\ref{sec:exp-spectral-hump} (hump recall $1.00$, boundary slope $-2.00$ in $\smin$).
+\item \emph{Noise-distribution dependence for the same map.} For one and the same update map, the saturation law depends on the noise distribution: the Gaussian sign law of Theorem~\ref{thm:embedding}(d) saturates exponentially fast, the distribution-free bound of part (a) certifies only the $1/\sqrt{B}$ rate, and heavy-tailed noise can break the moment conditions behind both (cf.\ the heavy-tail diagnostic of Section~\ref{sec:cand-b} \cite{simsekli2019tail,zhang2020why}); Example~\ref{ex:counterexample} shows the same phenomenon for the spectral map at fixed $\Nnuc$.
+\end{enumerate}
+\status{testable predictions of the framework; P1 mechanism identified and confirmed (momentum buffer; Sections~\ref{sec:exp-history}, \ref{sec:exp-ablation}, and the real-LM anchor of Section~\ref{sec:exp-lm}); P2 consistent with the saved coefficients (Table~\ref{tab:mean-bias-coef}); P3 validated exactly (Section~\ref{sec:exp-ordering}); P4 validated (Section~\ref{sec:exp-spectral-hump}); P5 quantified on the sign arm (Section~\ref{sec:exp-sign}), heavy-tail part open}
