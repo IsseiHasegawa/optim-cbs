@@ -1,0 +1,522 @@
+"""Train a small decoder-only Transformer on tokenized FineWeb-Edu with AdamW, SOAP, or Muon.
+
+Written for stage A-1 of GPU_EXPERIMENT_PROTOCOL_JA.md (sec. 6.1-6.2): correctness checks and
+throughput / memory measurement. Main design points:
+
+  * Model follows protocol sec. 4.1 (8 blocks, width 384, 6 heads, SwiGLU 1024, RMSNorm, RoPE,
+    no biases, tied input/output embedding, dropout 0). The parameter count P is measured, not assumed.
+  * Data order is a seeded permutation of fixed-length sequences, so every optimizer and batch size
+    with the same seed sees the same token stream (protocol sec. 4.2). Data is never repeated.
+  * The optimizer steps once per global batch; gradient accumulation only splits the batch in memory.
+  * Checkpoints contain weights, full optimizer state, step, data cursor and RNG states.
+  * Each run logs to W&B and appends one record to a JSONL cost ledger (protocol sec. 13.2).
+
+Optimizer sources (pinned):
+  SOAP  third_party/soap.py = github.com/nikhilvyas/SOAP @ a1e553530fde97d0e6b307d7c82ac6d38b072340 (MIT)
+  Muon  pip package from github.com/KellerJordan/Muon @ f98f1cacc0263b04290753e32be8d498c1efc806 (MIT)
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+import random
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "third_party"))
+
+SOAP_COMMIT = "a1e553530fde97d0e6b307d7c82ac6d38b072340"
+SOAP_SHA256 = "9e9021335ad02371584622fa256e73fe75f3eb74446a8d8a216e956534148f6b"
+MUON_COMMIT = "f98f1cacc0263b04290753e32be8d498c1efc806"
+PROCESS_START = time.time()
+
+
+# ----------------------------------------------------------------------------- model
+
+class Rotary(nn.Module):
+    def __init__(self, head_dim, max_len, base=10000.0):
+        super().__init__()
+        inv_freq = 1.0 / (base ** (torch.arange(0, head_dim, 2).float() / head_dim))
+        t = torch.arange(max_len).float()
+        freqs = torch.outer(t, inv_freq)
+        self.register_buffer("cos", freqs.cos()[None, None], persistent=False)
+        self.register_buffer("sin", freqs.sin()[None, None], persistent=False)
+
+    def forward(self, x):  # x: (batch, heads, time, head_dim)
+        t = x.shape[2]
+        cos, sin = self.cos[:, :, :t].to(x.dtype), self.sin[:, :, :t].to(x.dtype)
+        x1, x2 = x[..., ::2], x[..., 1::2]
+        return torch.stack((x1 * cos - x2 * sin, x1 * sin + x2 * cos), dim=-1).flatten(-2)
+
+
+class Block(nn.Module):
+    def __init__(self, d, n_head, d_ff, max_len):
+        super().__init__()
+        self.n_head = n_head
+        self.norm1 = nn.RMSNorm(d, eps=1e-6)
+        self.qkv = nn.Linear(d, 3 * d, bias=False)
+        self.proj = nn.Linear(d, d, bias=False)
+        self.rotary = Rotary(d // n_head, max_len)
+        self.norm2 = nn.RMSNorm(d, eps=1e-6)
+        self.w1 = nn.Linear(d, d_ff, bias=False)
+        self.w3 = nn.Linear(d, d_ff, bias=False)
+        self.w2 = nn.Linear(d_ff, d, bias=False)
+
+    def forward(self, x):
+        b, t, d = x.shape
+        q, k, v = self.qkv(self.norm1(x)).split(d, dim=2)
+        q, k, v = (z.view(b, t, self.n_head, d // self.n_head).transpose(1, 2) for z in (q, k, v))
+        q, k = self.rotary(q), self.rotary(k)
+        # Standard causal attention over the packed sequence (attention crosses document boundaries).
+        y = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        x = x + self.proj(y.transpose(1, 2).reshape(b, t, d))
+        h = self.norm2(x)
+        return x + self.w2(F.silu(self.w1(h)) * self.w3(h))
+
+
+class GPT(nn.Module):
+    def __init__(self, vocab, d, n_layer, n_head, d_ff, max_len):
+        super().__init__()
+        self.embed = nn.Embedding(vocab, d)
+        self.blocks = nn.ModuleList(Block(d, n_head, d_ff, max_len) for _ in range(n_layer))
+        self.norm = nn.RMSNorm(d, eps=1e-6)
+        self.apply(self._init)
+        for name, p in self.named_parameters():
+            if name.endswith("proj.weight") or name.endswith("w2.weight"):
+                nn.init.normal_(p, std=0.02 / math.sqrt(2 * n_layer))
+
+    @staticmethod
+    def _init(m):
+        if isinstance(m, (nn.Linear, nn.Embedding)):
+            nn.init.normal_(m.weight, std=0.02)
+
+    def forward(self, idx, targets):
+        x = self.embed(idx)
+        for block in self.blocks:
+            x = block(x)
+        logits = F.linear(self.norm(x), self.embed.weight)  # tied output head
+        return F.cross_entropy(logits.float().view(-1, logits.size(-1)), targets.reshape(-1))
+
+
+# ----------------------------------------------------------------------------- data
+
+class TokenStream:
+    """Fixed-length sequences from a flat uint16 token file, visited in a seeded random order."""
+
+    def __init__(self, path, seq_len, seed):
+        self.tokens = np.memmap(path, dtype=np.uint16, mode="r")
+        self.seq_len = seq_len
+        self.n_seq = (len(self.tokens) - 1) // seq_len
+        self.order = np.random.default_rng(seed).permutation(self.n_seq)
+        self.cursor = 0  # number of sequences already consumed
+
+    def take(self, n):
+        if self.cursor + n > self.n_seq:
+            raise RuntimeError("Training data exhausted; refusing to repeat data (protocol sec. 4.2).")
+        idx = self.order[self.cursor:self.cursor + n]
+        self.cursor += n
+        return self.gather(idx)
+
+    def gather(self, idx):
+        L = self.seq_len
+        rows = np.stack([self.tokens[i * L:i * L + L + 1] for i in idx]).astype(np.int64)
+        rows = torch.from_numpy(rows)
+        return rows[:, :-1], rows[:, 1:]
+
+
+# ----------------------------------------------------------------------------- optimizers
+
+def build_optimizer(model, args):
+    """Returns (optimizer, routing table). The routing table follows protocol sec. 5."""
+    named = list(model.named_parameters())
+    routing = []
+
+    def add(name, p, optimizer, lr, wd, extra=""):
+        routing.append(dict(name=name, shape=list(p.shape), optimizer=optimizer, lr=lr,
+                            weight_decay=wd, note=extra))
+
+    if args.optimizer == "adamw":
+        decay = [p for n, p in named if p.dim() >= 2]
+        no_decay = [p for n, p in named if p.dim() < 2]
+        for n, p in named:
+            add(n, p, "adamw", args.lr, args.weight_decay if p.dim() >= 2 else 0.0)
+        opt = torch.optim.AdamW(
+            [dict(params=decay, weight_decay=args.weight_decay), dict(params=no_decay, weight_decay=0.0)],
+            lr=args.lr, betas=(args.beta1, args.beta2), eps=args.eps, fused=torch.cuda.is_available())
+    elif args.optimizer == "soap":
+        src = (REPO / "third_party" / "soap.py").read_bytes()
+        if hashlib.sha256(src).hexdigest() != SOAP_SHA256:
+            raise RuntimeError("third_party/soap.py does not match the pinned SOAP commit")
+        from soap import SOAP
+        for n, p in named:
+            add(n, p, "soap", args.lr, args.weight_decay,
+                "dims > max_precond_dim are not preconditioned" if max(p.shape) > args.max_precond_dim else "")
+        opt = SOAP(model.parameters(), lr=args.lr, betas=(args.beta1, args.beta2), eps=args.eps,
+                   weight_decay=args.weight_decay, precondition_frequency=args.precondition_frequency,
+                   max_precond_dim=args.max_precond_dim)
+    elif args.optimizer == "muon":
+        from muon import SingleDeviceMuonWithAuxAdam
+        # Muon for hidden 2D weights; AdamW for embedding (= tied head) and norm gains (Muon README).
+        hidden = [(n, p) for n, p in named if p.dim() >= 2 and n.startswith("blocks.")]
+        other = [(n, p) for n, p in named if not (p.dim() >= 2 and n.startswith("blocks."))]
+        for n, p in hidden:
+            add(n, p, "muon", args.lr, args.weight_decay)
+        for n, p in other:
+            add(n, p, "aux_adamw", args.aux_lr, args.aux_weight_decay)
+        opt = SingleDeviceMuonWithAuxAdam([
+            dict(params=[p for _, p in hidden], use_muon=True, lr=args.lr, weight_decay=args.weight_decay),
+            dict(params=[p for _, p in other], use_muon=False, lr=args.aux_lr,
+                 betas=(args.aux_beta1, args.aux_beta2), weight_decay=args.aux_weight_decay),
+        ])
+    else:
+        raise ValueError(args.optimizer)
+    return opt, routing
+
+
+def optimizer_config(args):
+    keys = dict(
+        adamw=["lr", "beta1", "beta2", "eps", "weight_decay"],
+        soap=["lr", "beta1", "beta2", "eps", "weight_decay", "precondition_frequency", "max_precond_dim"],
+        muon=["lr", "weight_decay", "aux_lr", "aux_beta1", "aux_beta2", "aux_weight_decay"],
+    )[args.optimizer]
+    cfg = {k: getattr(args, k) for k in keys}
+    cfg["optimizer"] = args.optimizer
+    cfg["source"] = dict(adamw=f"torch {torch.__version__}", soap=f"nikhilvyas/SOAP@{SOAP_COMMIT}",
+                         muon=f"KellerJordan/Muon@{MUON_COMMIT}")[args.optimizer]
+    return cfg
+
+
+def lr_multiplier(step, args):
+    """Linear warmup, then constant (stage A-1 only; schedules for A-2 are added later)."""
+    return min(1.0, (step + 1) / args.warmup_steps) if args.warmup_steps > 0 else 1.0
+
+
+def soap_refreshed(opt):
+    """True if the last SOAP step recomputed the eigenbasis (state['step'] % frequency == 0)."""
+    for state in opt.state.values():
+        if "precondition_frequency" in state and state.get("step", 0) > 0:
+            return state["step"] % state["precondition_frequency"] == 0
+    return False
+
+
+# ----------------------------------------------------------------------------- helpers
+
+def sha256_json(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
+
+
+def git_commit():
+    try:
+        out = subprocess.check_output(["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True,
+                                      stderr=subprocess.DEVNULL).strip()
+        dirty = subprocess.check_output(["git", "-C", str(REPO), "status", "--porcelain"], text=True,
+                                        stderr=subprocess.DEVNULL).strip()
+        return out + ("-dirty" if dirty else "")
+    except Exception:
+        return None
+
+
+def rng_state():
+    state = dict(python=random.getstate(), numpy=np.random.get_state(), torch=torch.get_rng_state())
+    if torch.cuda.is_available():
+        state["cuda"] = torch.cuda.get_rng_state_all()
+    return state
+
+
+def set_rng_state(state):
+    random.setstate(state["python"])
+    np.random.set_state(state["numpy"])
+    torch.set_rng_state(state["torch"])
+    if "cuda" in state and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(state["cuda"])
+
+
+def save_checkpoint(path, model, opt, step, stream, tokens_seen, args):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    torch.save(dict(model=model.state_dict(), optimizer=opt.state_dict(), step=step,
+                    cursor=stream.cursor, tokens_seen=tokens_seen, rng=rng_state(), args=vars(args)), tmp)
+    os.replace(tmp, path)
+
+
+@torch.no_grad()
+def evaluate(model, dev, n_seq, micro_batch, device, amp):
+    model.eval()
+    total, count = 0.0, 0
+    for start in range(0, n_seq, micro_batch):
+        idx = np.arange(start, min(start + micro_batch, n_seq))
+        x, y = dev.gather(idx)
+        with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
+            loss = model(x.to(device), y.to(device))
+        total += loss.item() * len(idx)
+        count += len(idx)
+    model.train()
+    return total / count
+
+
+# ----------------------------------------------------------------------------- main loop
+
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    # run identity and ledger (protocol sec. 13.2)
+    p.add_argument("--run-id", default=None)
+    p.add_argument("--role", required=True, choices=["test", "pilot", "tune", "confirm", "probe", "intervention"])
+    p.add_argument("--seed", type=int, required=True)
+    p.add_argument("--seed-role", required=True, choices=["development", "confirmation", "test"])
+    p.add_argument("--horizon-ot", type=float, required=True, help="nominal horizon in units of 20P tokens")
+    p.add_argument("--est-gpu-hours", type=float, required=True)
+    p.add_argument("--cap-gpu-hours", type=float, required=True, help="hard cap; the run saves and stops")
+    p.add_argument("--ledger", default=os.path.join(os.environ.get("PROJECT", "."), "ledger", "runs.jsonl"))
+    p.add_argument("--wandb-group", default="pilot-a1")
+    p.add_argument("--no-wandb", action="store_true")
+    # data
+    p.add_argument("--data-dir", default=os.path.join(os.environ.get("PROJECT", "."), "data", "fineweb_edu_gpt2"))
+    p.add_argument("--seq-len", type=int, default=1024)
+    p.add_argument("--global-batch", type=int, required=True, help="sequences per optimizer step")
+    p.add_argument("--micro-batch", type=int, default=64, help="sequences per forward/backward pass")
+    p.add_argument("--max-steps", type=int, required=True)
+    p.add_argument("--eval-every", type=int, default=0, help="0 = only at the end")
+    p.add_argument("--eval-seqs", type=int, default=256, help="fixed subset at the start of dev.bin")
+    # model (protocol sec. 4.1)
+    p.add_argument("--n-layer", type=int, default=8)
+    p.add_argument("--d-model", type=int, default=384)
+    p.add_argument("--n-head", type=int, default=6)
+    p.add_argument("--d-ff", type=int, default=1024)
+    p.add_argument("--vocab", type=int, default=50257)
+    # optimizer
+    p.add_argument("--optimizer", required=True, choices=["adamw", "soap", "muon"])
+    p.add_argument("--lr", type=float, required=True)
+    p.add_argument("--warmup-steps", type=int, default=0)
+    p.add_argument("--beta1", type=float, default=None)
+    p.add_argument("--beta2", type=float, default=None)
+    p.add_argument("--eps", type=float, default=1e-8)
+    p.add_argument("--weight-decay", type=float, default=None)
+    p.add_argument("--precondition-frequency", type=int, default=10)
+    p.add_argument("--max-precond-dim", type=int, default=10000)
+    p.add_argument("--aux-lr", type=float, default=3e-4)
+    p.add_argument("--aux-beta1", type=float, default=0.9)
+    p.add_argument("--aux-beta2", type=float, default=0.95)
+    p.add_argument("--aux-weight-decay", type=float, default=0.01)
+    # execution
+    p.add_argument("--precision", choices=["bf16", "fp32"], default="bf16")
+    p.add_argument("--compile", action=argparse.BooleanOptionalAction, default=None)
+    p.add_argument("--deterministic", action="store_true")
+    p.add_argument("--measure-skip", type=int, default=20, help="steps excluded from throughput stats")
+    p.add_argument("--log-every", type=int, default=10)
+    p.add_argument("--ckpt-dir", default=os.path.join(os.environ.get("PROJECT", "."), "checkpoints"))
+    p.add_argument("--save-every", type=int, default=0)
+    p.add_argument("--save-final", action="store_true")
+    p.add_argument("--resume", default=None, help="checkpoint to continue from")
+    args = p.parse_args(argv)
+
+    # Upstream defaults per optimizer (recorded in the config, so nothing is implicit).
+    defaults = dict(adamw=dict(beta1=0.9, beta2=0.95, weight_decay=0.1),
+                    soap=dict(beta1=0.95, beta2=0.95, weight_decay=0.01),
+                    muon=dict(beta1=None, beta2=None, weight_decay=0.01))[args.optimizer]
+    for k, v in defaults.items():
+        if getattr(args, k) is None:
+            setattr(args, k, v)
+    if args.global_batch % args.micro_batch:
+        p.error("--global-batch must be a multiple of --micro-batch")
+    if args.run_id is None:
+        args.run_id = (f"{args.optimizer}_B{args.global_batch}_lr{args.lr:g}_s{args.seed}_"
+                       f"{time.strftime('%Y%m%d-%H%M%S')}")
+    return args
+
+
+def train(args):
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    amp = args.precision == "bf16"
+    if args.compile is None:
+        args.compile = device.type == "cuda"
+    if args.deterministic:
+        os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+        torch.use_deterministic_algorithms(True, warn_only=True)
+        torch.backends.cudnn.benchmark = False
+    torch.backends.cuda.matmul.allow_tf32 = not args.deterministic
+    torch.backends.cudnn.allow_tf32 = not args.deterministic
+
+    data_dir = Path(args.data_dir)
+    manifest_bytes = (data_dir / "manifest.json").read_bytes()
+    manifest = json.loads(manifest_bytes)
+    stream = TokenStream(data_dir / "train.bin", args.seq_len, args.seed)
+    dev = TokenStream(data_dir / "dev.bin", args.seq_len, 0)
+    eval_seqs = min(args.eval_seqs, dev.n_seq)
+
+    torch.manual_seed(args.seed)
+    model = GPT(args.vocab, args.d_model, args.n_layer, args.n_head, args.d_ff, args.seq_len).to(device)
+    n_params = sum(p.numel() for p in model.parameters())
+    opt, routing = build_optimizer(model, args)
+    base_lrs = [g["lr"] for g in opt.param_groups]
+
+    step, tokens_seen = 0, 0
+    if args.resume:
+        ckpt = torch.load(args.resume, map_location=device, weights_only=False)
+        model.load_state_dict(ckpt["model"])
+        opt.load_state_dict(ckpt["optimizer"])
+        step, tokens_seen, stream.cursor = ckpt["step"], ckpt["tokens_seen"], ckpt["cursor"]
+        set_rng_state(ckpt["rng"])
+    fwd = torch.compile(model) if args.compile else model
+
+    accum = args.global_batch // args.micro_batch
+    tokens_per_step = args.global_batch * args.seq_len
+    opt_cfg = optimizer_config(args)
+    record = dict(
+        run_id=args.run_id, protocol_revision=git_commit(), role=args.role, status="running",
+        method=args.optimizer, horizon_ot=args.horizon_ot, global_sequences=args.global_batch,
+        tokens_per_update=tokens_per_step, seed_role=args.seed_role, seed=args.seed,
+        model_parameters=n_params, planned_tokens=args.max_steps * tokens_per_step,
+        gpu_model=torch.cuda.get_device_name(0) if device.type == "cuda" else "cpu",
+        gpu_count=1 if device.type == "cuda" else 0,
+        estimated_gpu_hours=args.est_gpu_hours, hard_gpu_hour_cap=args.cap_gpu_hours, actual_gpu_hours=None,
+        parent_checkpoint=args.resume, data_manifest_hash=hashlib.sha256(manifest_bytes).hexdigest(),
+        optimizer_config_hash=sha256_json(opt_cfg),
+        lr_schedule_hash=sha256_json(dict(schedule="linear_warmup_constant", warmup_steps=args.warmup_steps)),
+        failure_reason=None, artifact_paths=[],
+        slurm_job_id=os.environ.get("SLURM_JOB_ID"), host=socket.gethostname().split(".")[0],
+    )
+
+    run = None
+    if not args.no_wandb:
+        import wandb
+        run = wandb.init(entity="hasegawa01-allegheny-college", project="soap-cbs", group=args.wandb_group,
+                         name=args.run_id, job_type=args.role,
+                         config=dict(vars(args), optimizer_config=opt_cfg, model_parameters=n_params,
+                                     data_manifest=manifest, ledger=record,
+                                     grad_accum_steps=accum, tokens_per_step=tokens_per_step))
+        run.log({"routing": wandb.Table(columns=list(routing[0]),
+                                        data=[list(r.values()) for r in routing])}, step=step)
+    print(f"run {args.run_id}: P={n_params:,} params, {accum} micro-batches per step, "
+          f"{tokens_per_step:,} tokens per step", flush=True)
+
+    step_times, opt_times, refresh_flags, eval_times, ckpt_times = [], [], [], [], []
+    losses = []
+    first_step_done_at = None
+    final_val = None
+    loop_start = time.time()
+
+    def elapsed_gpu_hours():
+        return (time.time() - PROCESS_START) / 3600 * max(record["gpu_count"], 1)
+
+    def sync():
+        if device.type == "cuda":
+            torch.cuda.synchronize()
+
+    def checkpoint(tag):
+        t = time.time()
+        path = Path(args.ckpt_dir) / args.run_id / f"{tag}.pt"
+        save_checkpoint(path, model, opt, step, stream, tokens_seen, args)
+        ckpt_times.append(time.time() - t)
+        record["artifact_paths"].append(str(path))
+
+    try:
+        while step < args.max_steps:
+            sync()
+            t0 = time.time()
+            for g, base in zip(opt.param_groups, base_lrs):
+                g["lr"] = base * lr_multiplier(step, args)
+            x, y = stream.take(args.global_batch)
+            loss_sum = 0.0
+            for i in range(accum):
+                xs = x[i * args.micro_batch:(i + 1) * args.micro_batch].to(device, non_blocking=True)
+                ys = y[i * args.micro_batch:(i + 1) * args.micro_batch].to(device, non_blocking=True)
+                with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
+                    loss = fwd(xs, ys) / accum
+                loss.backward()
+                loss_sum += loss.detach()
+            grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), float("inf"))  # measure only
+            sync()
+            t1 = time.time()
+            opt.step()  # exactly once per global batch
+            opt.zero_grad(set_to_none=True)
+            sync()
+            t2 = time.time()
+            step += 1
+            tokens_seen += tokens_per_step
+            loss_value = float(loss_sum)
+            losses.append(loss_value)
+            step_times.append(t2 - t0)
+            opt_times.append(t2 - t1)
+            refresh_flags.append(args.optimizer == "soap" and soap_refreshed(opt))
+            if first_step_done_at is None:
+                first_step_done_at = time.time()
+            if not math.isfinite(loss_value):
+                record["status"], record["failure_reason"] = "diverged", f"non-finite loss at step {step}"
+                break
+            metrics = {}
+            if run and (step % args.log_every == 0 or step == 1):
+                metrics.update({"train/loss": loss_value, "lr": opt.param_groups[0]["lr"],
+                                "grad_norm": float(grad_norm), "tokens": tokens_seen,
+                                "time/step_s": t2 - t0, "time/opt_step_s": t2 - t1})
+            if args.eval_every and step % args.eval_every == 0 and step < args.max_steps:
+                t = time.time()
+                metrics["val/loss"] = evaluate(model, dev, eval_seqs, args.micro_batch, device, amp)
+                eval_times.append(time.time() - t)
+            if metrics and run:
+                run.log(metrics, step=step)
+            if args.save_every and step % args.save_every == 0 and step < args.max_steps:
+                checkpoint(f"step_{step:07d}")
+            if elapsed_gpu_hours() > args.cap_gpu_hours:
+                record["status"], record["failure_reason"] = "stopped_cap", "hard GPU-hour cap reached"
+                checkpoint(f"step_{step:07d}")
+                break
+        else:
+            record["status"] = "complete"
+
+        t = time.time()
+        final_val = evaluate(model, dev, eval_seqs, args.micro_batch, device, amp)
+        eval_times.append(time.time() - t)
+        if args.save_final:
+            checkpoint("final")
+    except Exception as e:
+        record["status"], record["failure_reason"] = "failed", repr(e)
+        raise
+    finally:
+        measured = step_times[args.measure_skip:]
+        refresh = [o for o, f in zip(opt_times[args.measure_skip:], refresh_flags[args.measure_skip:]) if f]
+        plain = [o for o, f in zip(opt_times[args.measure_skip:], refresh_flags[args.measure_skip:]) if not f]
+        stats = dict(
+            steps_done=step, tokens_seen=tokens_seen, first_train_loss=losses[0] if losses else None,
+            final_train_loss=losses[-1] if losses else None,
+            final_val_loss=final_val,
+            startup_s=(first_step_done_at - PROCESS_START) if first_step_done_at else None,
+            measured_steps=len(measured),
+            tokens_per_s=(len(measured) * tokens_per_step / sum(measured)) if measured else None,
+            step_time_median_s=float(np.median(measured)) if measured else None,
+            step_time_p90_s=float(np.percentile(measured, 90)) if measured else None,
+            opt_step_median_s=float(np.median(plain)) if plain else None,
+            soap_refresh_opt_step_median_s=float(np.median(refresh)) if refresh else None,
+            soap_refresh_count=len(refresh),
+            peak_vram_allocated_gb=torch.cuda.max_memory_allocated() / 2**30 if device.type == "cuda" else None,
+            peak_vram_reserved_gb=torch.cuda.max_memory_reserved() / 2**30 if device.type == "cuda" else None,
+            eval_time_total_s=sum(eval_times), checkpoint_time_total_s=sum(ckpt_times),
+            wall_time_s=time.time() - PROCESS_START, loop_time_s=time.time() - loop_start,
+        )
+        record["actual_gpu_hours"] = elapsed_gpu_hours() if record["gpu_count"] else 0.0
+        record["throughput"] = stats
+        if run:
+            record["wandb_url"] = run.url
+        Path(args.ledger).parent.mkdir(parents=True, exist_ok=True)
+        with open(args.ledger, "a") as f:
+            f.write(json.dumps(record, default=str) + "\n")
+        print(json.dumps(record, indent=2, default=str), flush=True)
+        if run:
+            run.summary.update({f"stats/{k}": v for k, v in stats.items()})
+            run.summary.update(dict(status=record["status"], actual_gpu_hours=record["actual_gpu_hours"]))
+            run.finish(exit_code=0 if record["status"] in ("complete", "stopped_cap") else 1)
+    return record
+
+
+if __name__ == "__main__":
+    train(parse_args())
