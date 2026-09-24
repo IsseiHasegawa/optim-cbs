@@ -362,7 +362,7 @@ def train(args):
 
     step, tokens_seen = 0, 0
     if args.resume:
-        ckpt = torch.load(args.resume, map_location=device, weights_only=False)
+        ckpt = torch.load(args.resume, map_location="cpu", weights_only=False)  # RNG states must stay on CPU
         model.load_state_dict(ckpt["model"])
         opt.load_state_dict(ckpt["optimizer"])
         step, tokens_seen, stream.cursor = ckpt["step"], ckpt["tokens_seen"], ckpt["cursor"]
