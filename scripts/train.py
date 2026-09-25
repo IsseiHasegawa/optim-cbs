@@ -113,8 +113,13 @@ class GPT(nn.Module):
 class TokenStream:
     """Fixed-length sequences from a flat uint16 token file, visited in a seeded random order."""
 
-    def __init__(self, path, seq_len, seed):
-        self.tokens = np.memmap(path, dtype=np.uint16, mode="r")
+    def __init__(self, path, seq_len, seed, in_memory=False):
+        # in_memory=True reads the whole file once (sequential I/O). Random memmap reads on Ocean
+        # cost ~14 ms per sequence (measured 2026-09-25). The token order is unchanged.
+        if in_memory:
+            self.tokens = np.fromfile(path, dtype=np.uint16)
+        else:
+            self.tokens = np.memmap(path, dtype=np.uint16, mode="r")
         self.seq_len = seq_len
         self.n_seq = (len(self.tokens) - 1) // seq_len
         self.order = np.random.default_rng(seed).permutation(self.n_seq)
@@ -283,6 +288,8 @@ def parse_args(argv=None):
     # data
     p.add_argument("--data-dir", default=os.path.join(os.environ.get("PROJECT", "."), "data", "fineweb_edu_gpt2"))
     p.add_argument("--seq-len", type=int, default=1024)
+    p.add_argument("--data-in-memory", action=argparse.BooleanOptionalAction, default=True,
+                   help="load train.bin into RAM (~11 GB); --no-data-in-memory reads via memmap as before")
     p.add_argument("--global-batch", type=int, required=True, help="sequences per optimizer step")
     p.add_argument("--micro-batch", type=int, default=64, help="sequences per forward/backward pass")
     p.add_argument("--max-steps", type=int, required=True)
@@ -350,7 +357,7 @@ def train(args):
     data_dir = Path(args.data_dir)
     manifest_bytes = (data_dir / "manifest.json").read_bytes()
     manifest = json.loads(manifest_bytes)
-    stream = TokenStream(data_dir / "train.bin", args.seq_len, args.seed)
+    stream = TokenStream(data_dir / "train.bin", args.seq_len, args.seed, in_memory=args.data_in_memory)
     dev = TokenStream(data_dir / "dev.bin", args.seq_len, 0)
     eval_seqs = min(args.eval_seqs, dev.n_seq)
 
