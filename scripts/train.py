@@ -342,7 +342,7 @@ def train(args):
         args.compile = device.type == "cuda"
     if args.deterministic:
         os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
-        torch.use_deterministic_algorithms(True, warn_only=True)
+        torch.use_deterministic_algorithms(True, warn_only=False)
         torch.backends.cudnn.benchmark = False
     torch.backends.cuda.matmul.allow_tf32 = not args.deterministic
     torch.backends.cudnn.allow_tf32 = not args.deterministic

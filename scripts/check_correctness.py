@@ -80,7 +80,7 @@ def accumulated_gradients(train_argv, micro_batch):
     """Gradients of the first global batch, computed with the given micro-batch size (FP32)."""
     args = T.parse_args(train_argv + ["--micro-batch", str(micro_batch)])
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    torch.use_deterministic_algorithms(True, warn_only=True)
+    torch.use_deterministic_algorithms(True, warn_only=False)
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
     stream = T.TokenStream(Path(args.data_dir) / "train.bin", args.seq_len, args.seed)
