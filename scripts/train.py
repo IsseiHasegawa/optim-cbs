@@ -388,6 +388,7 @@ def train(args):
         gpu_count=1 if device.type == "cuda" else 0,
         estimated_gpu_hours=args.est_gpu_hours, hard_gpu_hour_cap=args.cap_gpu_hours, actual_gpu_hours=None,
         parent_checkpoint=args.resume, data_manifest_hash=hashlib.sha256(manifest_bytes).hexdigest(),
+        data_in_memory=args.data_in_memory,
         optimizer_config_hash=sha256_json(opt_cfg),
         lr_schedule_hash=sha256_json(dict(schedule="linear_warmup_constant", warmup_steps=args.warmup_steps)),
         failure_reason=None, artifact_paths=[],
