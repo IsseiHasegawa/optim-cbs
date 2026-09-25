@@ -41,6 +41,7 @@ sys.path.insert(0, str(REPO / "third_party"))
 SOAP_COMMIT = "a1e553530fde97d0e6b307d7c82ac6d38b072340"
 SOAP_SHA256 = "9e9021335ad02371584622fa256e73fe75f3eb74446a8d8a216e956534148f6b"
 MUON_COMMIT = "f98f1cacc0263b04290753e32be8d498c1efc806"
+SU_PER_GPU_HOUR = {"H100": 2.0, "L40S": 1.0, "V100": 1.0}  # PSC Bridges-2 user guide (checked 2026-09-25)
 IMPORTS_DONE = time.time()
 PROCESS_START = IMPORT_START  # startup_s, the GPU-hour cap and the ledger all count from before the imports
 
@@ -220,6 +221,14 @@ def soap_refreshed(opt):
 
 # ----------------------------------------------------------------------------- helpers
 
+def su_per_gpu_hour(gpu_model):
+    """Bridges-2 service units charged per GPU-hour for this GPU model (None for CPU or an unknown GPU)."""
+    for key, rate in SU_PER_GPU_HOUR.items():
+        if key in gpu_model:
+            return rate
+    return None
+
+
 def sha256_json(obj):
     return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
 
@@ -398,6 +407,8 @@ def train(args):
         failure_reason=None, artifact_paths=[],
         slurm_job_id=os.environ.get("SLURM_JOB_ID"), host=socket.gethostname().split(".")[0],
     )
+    record["su_per_gpu_hour"] = su_per_gpu_hour(record["gpu_model"])
+    record["actual_su"] = None
 
     run = None
     if not args.no_wandb:
@@ -517,6 +528,8 @@ def train(args):
             wall_time_s=time.time() - PROCESS_START, loop_time_s=time.time() - loop_start,
         )
         record["actual_gpu_hours"] = elapsed_gpu_hours() if record["gpu_count"] else 0.0
+        rate = record["su_per_gpu_hour"]
+        record["actual_su"] = record["actual_gpu_hours"] * rate if rate is not None else None
         record["throughput"] = stats
         if run:
             record["wandb_url"] = run.url
@@ -526,7 +539,8 @@ def train(args):
         print(json.dumps(record, indent=2, default=str), flush=True)
         if run:
             run.summary.update({f"stats/{k}": v for k, v in stats.items()})
-            run.summary.update(dict(status=record["status"], actual_gpu_hours=record["actual_gpu_hours"]))
+            run.summary.update(dict(status=record["status"], actual_gpu_hours=record["actual_gpu_hours"],
+                                    actual_su=record["actual_su"]))
             run.finish(exit_code=0 if record["status"] in ("complete", "stopped_cap") else 1)
     return record
 
