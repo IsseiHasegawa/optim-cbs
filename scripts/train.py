@@ -25,6 +25,7 @@ import json
 import math
 import os
 import random
+import signal
 import socket
 import subprocess
 import sys
@@ -221,6 +222,15 @@ def soap_refreshed(opt):
 
 # ----------------------------------------------------------------------------- helpers
 
+class Terminated(Exception):
+    """Raised on SIGTERM so that the run is recorded as failed in the ledger before the process exits."""
+
+
+def raise_on_sigterm(signum, frame):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)  # a second SIGTERM must not interrupt the ledger write
+    raise Terminated("SIGTERM (Slurm time limit or scancel)")
+
+
 def su_per_gpu_hour(gpu_model):
     """Bridges-2 service units charged per GPU-hour for this GPU model (None for CPU or an unknown GPU)."""
     for key, rate in SU_PER_GPU_HOUR.items():
@@ -356,6 +366,8 @@ def parse_args(argv=None):
 
 
 def train(args):
+    # Slurm stops a job (time limit, scancel) with SIGTERM; record such runs in the ledger (protocol sec. 13).
+    signal.signal(signal.SIGTERM, raise_on_sigterm)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     amp = args.precision == "bf16"
     if args.compile is None:
@@ -502,7 +514,7 @@ def train(args):
         eval_times.append(time.time() - t)
         if args.save_final:
             checkpoint("final")
-    except Exception as e:
+    except (Exception, KeyboardInterrupt) as e:  # Terminated (SIGTERM) is an Exception
         record["status"], record["failure_reason"] = "failed", repr(e)
         raise
     finally:
