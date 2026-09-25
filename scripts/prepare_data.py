@@ -60,13 +60,22 @@ def sha256_of(path, chunk=1 << 24):
 
 
 def git_commit():
+    """HEAD of this repository, with "-dirty" if there are uncommitted changes (same rule as train.py)."""
+    repo = Path(__file__).resolve().parents[1]
     try:
-        return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
+        out = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True,
+                                      stderr=subprocess.DEVNULL).strip()
+        dirty = subprocess.check_output(["git", "-C", str(repo), "status", "--porcelain"], text=True,
+                                        stderr=subprocess.DEVNULL).strip()
+        return out + ("-dirty" if dirty else "")
     except Exception:
         return None
 
 
 def prepare(out_dir, train_tokens, eval_tokens, documents, batch_docs=1024, revision=None):
+    # Read the commit at the start: a git pull during a long run must not change the record
+    # (job 46960441 recorded 39d3de1 although it started at 7ab0b39).
+    script_commit = git_commit()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     enc = tiktoken.get_encoding(TOKENIZER)
@@ -121,7 +130,7 @@ def prepare(out_dir, train_tokens, eval_tokens, documents, batch_docs=1024, revi
         target_tokens=targets, tokens=counts, documents=docs, documents_seen=seen_docs,
         complete=not missing, missing_tokens=missing,
         sha256={s: sha256_of(out_dir / f"{s}.bin") for s in targets},
-        script_git_commit=git_commit(), elapsed_seconds=round(time.time() - start, 1),
+        script_git_commit=script_commit, elapsed_seconds=round(time.time() - start, 1),
     )
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(json.dumps(manifest, indent=2))
