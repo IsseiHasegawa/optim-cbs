@@ -2,7 +2,7 @@
 #SBATCH --job-name=correctness
 #SBATCH --partition=GPU-shared
 #SBATCH --gpus=h100-80:1
-#SBATCH --time=02:00:00
+#SBATCH --time=00:30:00
 #SBATCH --output=logs/%x-%j.out
 # Stage A-1, protocol sec. 6.1: save/resume and gradient-accumulation checks for AdamW, SOAP, Muon.
 # Full-size model (protocol sec. 4.1), FP32, deterministic. Uses the small test data set.
