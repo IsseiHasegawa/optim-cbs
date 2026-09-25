@@ -15,6 +15,10 @@ Optimizer sources (pinned):
   SOAP  third_party/soap.py = github.com/nikhilvyas/SOAP @ a1e553530fde97d0e6b307d7c82ac6d38b072340 (MIT)
   Muon  pip package from github.com/KellerJordan/Muon @ f98f1cacc0263b04290753e32be8d498c1efc806 (MIT)
 """
+import time
+
+IMPORT_START = time.time()  # before the heavy imports (torch), so startup cost includes them (protocol sec. 13)
+
 import argparse
 import hashlib
 import json
@@ -24,7 +28,6 @@ import random
 import socket
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
@@ -38,7 +41,8 @@ sys.path.insert(0, str(REPO / "third_party"))
 SOAP_COMMIT = "a1e553530fde97d0e6b307d7c82ac6d38b072340"
 SOAP_SHA256 = "9e9021335ad02371584622fa256e73fe75f3eb74446a8d8a216e956534148f6b"
 MUON_COMMIT = "f98f1cacc0263b04290753e32be8d498c1efc806"
-PROCESS_START = time.time()
+IMPORTS_DONE = time.time()
+PROCESS_START = IMPORT_START  # startup_s, the GPU-hour cap and the ledger all count from before the imports
 
 
 # ----------------------------------------------------------------------------- model
@@ -499,6 +503,7 @@ def train(args):
             final_train_loss=losses[-1] if losses else None,
             final_val_loss=final_val,
             startup_s=(first_step_done_at - PROCESS_START) if first_step_done_at else None,
+            import_s=IMPORTS_DONE - IMPORT_START,
             measured_steps=len(measured),
             tokens_per_s=(len(measured) * tokens_per_step / sum(measured)) if measured else None,
             step_time_median_s=float(np.median(measured)) if measured else None,
