@@ -118,17 +118,26 @@ def logged_steps(after, upto):
 
 
 def loss_history(run):
-    """[(step, loss)] of train/loss, sorted by step. Raises ValueError on a row without an integer _step."""
-    out = []
+    """([(step, loss)] of train/loss sorted by step, [steps whose row has train/loss None]).
+
+    The W&B API (wandb 0.30.0, probe of run 8j9gvxwc on 2026-09-29) also returns a row for a step at which
+    train/loss was not logged, with train/loss None: there, step 0, where train.py logs only the routing table.
+    Such rows are not train/loss points; their steps are returned separately. Raises ValueError on a row without
+    an integer _step, or with a train/loss that is neither None nor a number."""
+    out, without = [], []
     for row in run.scan_history(keys=["train/loss"]):
         step, loss = row.get("_step"), row.get("train/loss")
         if isinstance(step, float) and step.is_integer():
             step = int(step)
-        if isinstance(step, bool) or not isinstance(step, int) or isinstance(loss, bool) \
-                or not isinstance(loss, (int, float)):
+        if isinstance(step, bool) or not isinstance(step, int):
+            raise ValueError(f"unexpected W&B history row: {row!r}")
+        if loss is None:
+            without.append(step)
+            continue
+        if isinstance(loss, bool) or not isinstance(loss, (int, float)):
             raise ValueError(f"unexpected W&B history row: {row!r}")
         out.append((step, float(loss)))
-    return sorted(out)
+    return sorted(out), sorted(without)
 
 
 def summary_of(run):
@@ -289,13 +298,15 @@ def wandb_common(rep, g, run, row, rec, commit):
 def wandb_history(rep, g, label, run, expected):
     """Checks that train/loss is at exactly the expected steps (None = only record it). Returns the history."""
     try:
-        hist = loss_history(run)
+        hist, without = loss_history(run)
     except Exception as e:  # noqa: BLE001 - any API error is reported, not raised
         rep.check(g, "W&B train/loss history readable", False, repr(e))
         return None
     steps = [s for s, _ in hist]
     rep.histories[label] = dict(wandb_id=run.id, name=run.name, state=run.state, url=run.url,
-                                steps=steps, loss=[v for _, v in hist])
+                                steps=steps, loss=[v for _, v in hist], steps_without_loss=without)
+    rep.info(g, "W&B history rows without train/loss (steps; expected: the step where the routing table is logged)",
+             without)
     if expected is not None:
         rep.check(g, f"W&B train/loss at step 1 and every 10th step ({steps_text(expected)})", steps == expected,
                   steps_diff(steps, expected))
@@ -514,9 +525,10 @@ def probe(run_id, ledger_path):
           + (f", slurm_job_id {led.get('slurm_job_id')!r}, protocol_revision {led.get('protocol_revision')!r}"
              if isinstance(led, dict) else ""))
     print(f"summary: status {summary_of(run).get('status')!r}")
-    hist = loss_history(run)  # raises if a row has no integer _step
+    hist, without = loss_history(run)  # raises on a row without an integer _step
     steps = [s for s, _ in hist]
     print(f"train/loss history: {steps_text(steps)}; first rows {hist[:3]}; last rows {hist[-2:]}")
+    print(f"rows without train/loss (skipped): steps {without}")
     if steps:
         print(f"steps = step 1 and every 10th step up to {steps[-1]}: {steps == logged_steps(0, steps[-1])}")
     records, _ = load_ledger(ledger_path)
