@@ -193,7 +193,8 @@ def main():
     lines = [f"# 確認1（SLURM）の結果（{day}）", "",
              f"- 全体の判定：{'合格' if res['passed'] else '不合格または未実施あり'}"
              f"（PASS {res['counts']['PASS']}、FAIL {res['counts']['FAIL']}、未実施 {res['counts']['NOT RUN']}）",
-             f"- コード：commit {commit}。判定スクリプトの出力：{path.name}",
+             f"- コード：1-A〜1-E commit {commit}" + (f"、1-C2 commit {c2}" if c2 else "") +
+             f"。判定スクリプトの出力：{path.name}",
              f"- {COMMON}", "",
              "| 確認 | 目的 | 設定 | 合格の基準（実行前に固定） | 結果 |", "|---|---|---|---|---|"]
     all_fails = []
