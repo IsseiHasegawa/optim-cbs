@@ -3,12 +3,14 @@
 Question: can production-style training runs be run through Slurm on Bridges-2, including what the real
 runs will need? 1-A one run in one job; 1-B many jobs at once appending to one ledger; 1-C a run stopped by
 the Slurm time limit and continued from its checkpoint in a new job; 1-D a failing run shows up as a
-failure (negative control); 1-E a time limit long enough for an 8x run is accepted.
+failure (negative control); 1-E a time limit long enough for an 8x run is accepted; 1-C2 (added 2026-09-29
+after 1-C part 1 left no ledger record) as 1-C, but train.py stops itself before the time limit.
 
 Run on a login node after all jobs have ended (Terminal 1, in ~/soap-cbs). It only reads sacct, the check
 ledger and the checkpoint directory: no GPU, no SU, no torch.
   $PROJECT/envs/soap/bin/python checks/check1_slurm/check.py --expect-commit $(git rev-parse HEAD) \
-      --single J1 --array J2 --seg1 J3 --seg2 J4 --fail J5 --longtime J6
+      --single J1 --array J2 --seg1 J3 --seg2 J4 --fail J5 --longtime J6 \
+      --cap-seg1 J7 --cap-seg2 J8 --expect-commit-c2 <commit of the 1-C2 jobs>
 
 A job option that is left out is reported as NOT RUN, which is not a pass. The exit code is 0 only if
 every criterion passed and nothing is NOT RUN. INFO lines are recorded but are not criteria.
@@ -35,7 +37,8 @@ STEPS_TIMEOUT = 8000     # timeout_seg1/seg2.sbatch (1-C)
 STEPS_FAIL = 20          # fail.sbatch (1-D)
 ARRAY_TASKS = 4
 TIME_LIMITS = {"chk1-single": "00:30:00", "chk1-longtime": "08:00:00", "chk1-array": "00:30:00",
-               "chk1-timeout-seg1": "00:15:00", "chk1-timeout-seg2": "00:50:00", "chk1-fail": "00:20:00"}
+               "chk1-timeout-seg1": "00:15:00", "chk1-timeout-seg2": "00:50:00", "chk1-fail": "00:20:00",
+               "chk1-cap-seg1": "00:15:00", "chk1-cap-seg2": "00:50:00"}
 SU_PER_GPU_HOUR_H100 = 2
 
 FIELDS = ["JobID", "JobIDRaw", "JobName", "Partition", "QOS", "Account", "AllocTRES", "NodeList",
@@ -239,14 +242,20 @@ def check_timeout(rep, seg1, seg2, by_job, commit):
         end1 = ts(r1["End"])
         run_info(rep, g, r1, by_job)
 
+    p1 = (by_job.get(r1["JobIDRaw"], [None]) if r1 else [None])[0]
+    check_part2(rep, group + " part 2", seg2, "chk1-timeout-seg2", ckpts, end1, p1, by_job, commit)
+
+
+def check_part2(rep, g, seg2, name, ckpts, end1, p1, by_job, commit):
+    """Part 2 of 1-C and 1-C2: a new job continues part 1 from part 1's last checkpoint to 8000 steps.
+    p1 is part 1's ledger record, or None if part 1 has none."""
     if seg2 is None:
-        rep.not_run(group + " part 2")
+        rep.not_run(g)
         return
-    g = group + " part 2"
-    r2 = one_row(rep, g, seg2, "chk1-timeout-seg2")
+    r2 = one_row(rep, g, seg2, name)
     if r2 is None:
         return
-    add_all(rep, g, normal_run_criteria(r2, by_job, "chk1-timeout-seg2", STEPS_TIMEOUT, commit))
+    add_all(rep, g, normal_run_criteria(r2, by_job, name, STEPS_TIMEOUT, commit))
     start2 = ts(r2["Start"])
     rep.check(g, "started after part 1 ended (dependency)", bool(start2 and end1 and start2 >= end1),
               f"part 1 end {end1}, part 2 start {start2}")
@@ -264,14 +273,52 @@ def check_timeout(rep, seg1, seg2, by_job, commit):
         rep.check(g, "only the remaining steps were run in this job (measured_steps + 20 = 8000 - resume step)",
                   t.get("measured_steps") == expected,
                   f"measured_steps {t.get('measured_steps')}, expected {expected} (resume step {resume_step})")
-        p1 = (by_job.get(r1["JobIDRaw"], [{}]) if r1 else [{}])[0]
-        rep.info(g, "steps lost to the time limit (part 1 steps_done - resume step)",
-                 ((p1.get("throughput") or {}).get("steps_done") or 0) - resume_step)
+        t1 = (p1 or {}).get("throughput") or {}
+        lost = (t1["steps_done"] - resume_step) if isinstance(t1.get("steps_done"), int) else \
+            "unknown (part 1 has no ledger record)"
+        rep.info(g, "steps lost in part 1 (part 1 steps_done - resume step)", lost)
         rep.info(g, "train loss: part 1 last vs part 2 first (a restart from scratch would start near 10.9)",
-                 f"{(p1.get('throughput') or {}).get('final_train_loss')} vs {t.get('first_train_loss')}")
+                 f"{t1.get('final_train_loss', 'unknown (no part 1 record)')} vs {t.get('first_train_loss')}")
     elif not ckpts:
         rep.check(g, "part 1 checkpoint available to compare", False, "no part 1 checkpoint found")
     run_info(rep, g, r2, by_job)
+
+
+def check_cap(rep, seg1, seg2, by_job, commit):
+    """1-C2: as 1-C, but part 1 has --cap-gpu-hours 0.1667 (10 min) under a 15-min time limit, so train.py
+    should stop itself, save a checkpoint at the stop step and write a ledger record (status stopped_cap)."""
+    group = "1-C2 self-stop + resume"
+    g = group + " part 1"
+    r1 = one_row(rep, g, seg1, "chk1-cap-seg1") if seg1 else None
+    if seg1 is None:
+        rep.not_run(g)
+    ckpts, end1, p1 = [], None, None
+    if r1:
+        rep.check(g, "sacct State COMPLETED (the run stopped itself)", r1["State"] == "COMPLETED", r1["State"])
+        rep.check(g, "sacct ExitCode 0:0", r1["ExitCode"] == "0:0", r1["ExitCode"])
+        rep.check(g, "time limit 00:15:00", r1["Timelimit"] == TIME_LIMITS["chk1-cap-seg1"], r1["Timelimit"])
+        el = seconds(r1["Elapsed"]) if r1["Elapsed"] else None
+        rep.check(g, "ended before the time limit (elapsed < 15 min)", el is not None and el < 15 * 60,
+                  r1["Elapsed"])
+        recs = by_job.get(r1["JobIDRaw"], [])
+        ckpt_dir = CHECK_DIR / "ckpt" / f"chk1_cap_seg1_{r1['JobIDRaw']}"
+        ckpts = sorted(ckpt_dir.glob("step_*.pt"))
+        if rep.check(g, "exactly one ledger record for this job", len(recs) == 1, f"{len(recs)} record(s)"):
+            p1 = recs[0]
+            t = p1.get("throughput") or {}
+            done = t.get("steps_done")
+            rep.check(g, "ledger status stopped_cap", p1.get("status") == "stopped_cap", p1.get("status"))
+            rep.check(g, f"stopped before {STEPS_TIMEOUT} steps", isinstance(done, int) and done < STEPS_TIMEOUT, done)
+            rep.check(g, "protocol_revision = expected commit, not dirty",
+                      commit_ok(str(p1.get("protocol_revision")), commit), p1.get("protocol_revision"))
+            stop_ckpt = ckpt_dir / f"step_{done:07d}.pt" if isinstance(done, int) else None
+            rep.check(g, "checkpoint saved at the stop step, and it is the last one (no steps lost)",
+                      bool(stop_ckpt and stop_ckpt.exists() and ckpts and ckpts[-1] == stop_ckpt),
+                      f"stop step {done}; last checkpoint {ckpts[-1].name if ckpts else None}")
+        rep.info(g, "checkpoint files (count, bytes)", (len(ckpts), sum(p.stat().st_size for p in ckpts)))
+        end1 = ts(r1["End"])
+        run_info(rep, g, r1, by_job)
+    check_part2(rep, group + " part 2", seg2, "chk1-cap-seg2", ckpts, end1, p1, by_job, commit)
 
 
 def check_fail(rep, job, by_job, commit):
@@ -304,6 +351,9 @@ def main():
     p.add_argument("--seg2", help="job id of 1-C part 2 (timeout_seg2.sbatch)")
     p.add_argument("--fail", help="job id of 1-D (fail.sbatch)")
     p.add_argument("--longtime", help="job id of 1-E (single.sbatch with --time=08:00:00)")
+    p.add_argument("--cap-seg1", help="job id of 1-C2 part 1 (cap_seg1.sbatch)")
+    p.add_argument("--cap-seg2", help="job id of 1-C2 part 2 (cap_seg2.sbatch)")
+    p.add_argument("--expect-commit-c2", help="commit the 1-C2 jobs were submitted with (default: --expect-commit)")
     p.add_argument("--ledger", default=str(CHECK_DIR / "runs.jsonl"))
     p.add_argument("--no-save", action="store_true", help="do not write the JSON result file")
     args = p.parse_args()
@@ -335,6 +385,10 @@ def main():
         check_single(rep, "1-E long time limit", args.longtime, "chk1-longtime", by_job, args.expect_commit)
     else:
         rep.not_run("1-E long time limit")
+    if args.cap_seg1 or args.cap_seg2:
+        check_cap(rep, args.cap_seg1, args.cap_seg2, by_job, args.expect_commit_c2 or args.expect_commit)
+    else:
+        rep.not_run("1-C2 self-stop + resume")
 
     for r in rep.rows:
         print(f"{r['result']:8s} {r['group']:32s} {r['check']}: {r['detail']}")
@@ -346,7 +400,8 @@ def main():
     if not args.no_save:
         sacct_by_check = {}  # raw sacct rows, for checks/check1_slurm/report.py (figure and table)
         for label, job in (("1-A", args.single), ("1-B", args.array), ("1-C part 1", args.seg1),
-                           ("1-C part 2", args.seg2), ("1-D", args.fail), ("1-E", args.longtime)):
+                           ("1-C part 2", args.seg2), ("1-D", args.fail), ("1-E", args.longtime),
+                           ("1-C2 part 1", args.cap_seg1), ("1-C2 part 2", args.cap_seg2)):
             if job:
                 try:
                     sacct_by_check[label] = sacct_rows(job)

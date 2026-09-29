@@ -33,6 +33,10 @@ CHECKS = [  # id, purpose, settings, criteria (the same criteria as in checks/ch
      "FAILED・終了コード0以外、台帳にfailed（データ切れ）、1-Aの基準を当てるとFAILになる"),
     ("1-E", "8×の最長のrunに必要な長い制限時間が受け付けられるか", "1-Aと同じrun、制限時間8時間",
      "1-Aと同じ基準＋制限時間08:00:00"),
+    ("1-C2", "1-Cの対策（案A）：制限時間の前にtrain.pyが自分で止まり、保存と台帳の記録を残し、次のジョブで再開できるか",
+     "1-Cと同じ。変えたのは前半の--cap-gpu-hoursだけ（1.0時間→10分、制限時間15分）",
+     "前半：正常終了（COMPLETED）で15分より前に終了、台帳にstopped_cap、止まったstepで保存（失ったstepが0）。"
+     "後半：1-Cの後半と同じ"),
 ]
 
 # Colours: status palette (state), chart chrome and ink (light surface).
@@ -55,7 +59,7 @@ def limit_minutes(tl):  # sacct Timelimit: [D-]HH:MM:SS
 
 
 def result_of(check_id, rows):
-    mine = [r for r in rows if r["group"].startswith(check_id)]
+    mine = [r for r in rows if r["group"].split()[0] == check_id]
     fails = [f"{r['group']}: {r['check']} ({r['detail']})" for r in mine if r["result"] == "FAIL"]
     passes = sum(r["result"] == "PASS" for r in mine)
     if any(r["result"] == "NOT RUN" for r in mine) or not mine:
@@ -71,7 +75,7 @@ def job_bars(sacct):
         for row in rows:
             name = label if len(rows) == 1 else f"{label} task {row['JobID'].split('_')[-1]}"
             bars.append((name, row))
-    order = ["1-A", "1-B", "1-C part 1", "1-C part 2", "1-D", "1-E"]
+    order = ["1-A", "1-B", "1-C part 1", "1-C part 2", "1-D", "1-E", "1-C2 part 1", "1-C2 part 2"]
     return sorted(bars, key=lambda b: (next(i for i, o in enumerate(order) if b[0].startswith(o)), b[0]))
 
 
@@ -113,8 +117,10 @@ def draw(sacct, title, path):
             ax.text(mins(sub) + xmax * 0.01, y, f"{state} (no start/end yet)", va="center", fontsize=7.5, color=INK2)
         names[label] = (y, r)
     # dependency: part 2 may start only after part 1 has ended
-    if "1-C part 1" in names and "1-C part 2" in names:
-        (y1, r1), (y2, r2) = names["1-C part 1"], names["1-C part 2"]
+    for first, second in (("1-C part 1", "1-C part 2"), ("1-C2 part 1", "1-C2 part 2")):
+        if first not in names or second not in names:
+            continue
+        (y1, r1), (y2, r2) = names[first], names[second]
         if ts(r1["End"]) and ts(r2["Start"]):
             ax.annotate("", xy=(mins(ts(r2["Start"])), y2 + 0.28), xytext=(mins(ts(r1["End"])), y1 - 0.28),
                         arrowprops=dict(arrowstyle="->", color=INK2, linewidth=1))
@@ -162,7 +168,7 @@ def main():
     all_fails = []
     for cid, purpose, setting, criteria in CHECKS:
         verdict, fails, passes = result_of(cid, rows)
-        jobs = [r for label, rs in sacct.items() if label.startswith(cid) and not isinstance(rs, str) for r in rs]
+        jobs = [r for label, rs in sacct.items() if label.split()[0] == cid and not isinstance(rs, str) for r in rs]
         runs = "、".join(f"{r['State'].split()[0]} {r['Elapsed']}" for r in jobs)
         detail = f"{verdict}（PASS {passes}" + (f"、FAIL {len(fails)}" if fails else "") + "）" + \
                  (f"。ジョブ：{runs}" if runs else "")
@@ -171,7 +177,7 @@ def main():
     lines += ["", "![ジョブの時間の図](check1_timeline.png)", "",
               "図：横棒1本が1つのジョブ。灰色の細い棒はキューで待っていた時間、色の棒は実行中の時間で、色は終わり方"
               "（緑＝正常終了、黄＝制限時間で停止、赤＝失敗）。黒い縦線はそのジョブの制限時間。"
-              "矢印は1-Cの後半が前半の終了を待って始まったことを示す。"]
+              "矢印は1-C・1-C2の後半が前半の終了を待って始まったことを示す。"]
     if all_fails:
         lines += ["", "## 不合格の項目", ""] + [f"- {f}" for f in all_fails]
     md = path.parent / "check1_report.md"
