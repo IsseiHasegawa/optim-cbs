@@ -126,10 +126,14 @@ def heading(ax, title, sub, handles):
               frameon=False, labelcolor=INK2, borderaxespad=0.0, handlelength=2.4, columnspacing=1.4)
 
 
+# Text inside a plot sits on a box of the background color, so grid lines and the stop line do not cross it.
+PLATE = dict(boxstyle="square,pad=0.2", facecolor=SURFACE, edgecolor="none")
+
+
 def result_box(ax, lines):
     """The result in words, top right: the curves fall from the top left, so this corner stays empty."""
     ax.text(0.97, 0.96, "\n".join(lines), transform=ax.transAxes, fontsize=10, color=INK, va="top", ha="right",
-            linespacing=1.5)
+            linespacing=1.5, bbox=PLATE, zorder=6)
 
 
 # ----------------------------------------------------------------------------- (a)
@@ -162,7 +166,7 @@ def panel_a(ax, r):
     ax.set_ylim(lo - 0.3 * (hi - lo), hi + 0.12 * (hi - lo))
     ax.axvline(DET_STOP, color=AXIS, linewidth=1.2, zorder=1)
     ax.text(DET_STOP + 1.5, lo - 0.24 * (hi - lo), f"stopped at step {DET_STOP},\nresumed in a new job",
-            fontsize=9.5, color=INK2, va="bottom", ha="left")
+            fontsize=9.5, color=INK2, va="bottom", ha="left", bbox=PLATE, zorder=6)
     ax.set_xlim(-2, DET_STEPS + 17)
     ax.set_xticks(range(0, DET_STEPS + 1, 20))
     ax.spines["bottom"].set_bounds(-2, DET_STEPS + 2)
@@ -224,7 +228,7 @@ def panel_b(ax, r, led):
     ax.set_ylim(lo - 0.3 * (hi - lo), hi + 0.12 * (hi - lo))
     ax.axvline(PROD_STOP, color=AXIS, linewidth=1.2, zorder=1)
     ax.text(PROD_STOP + 30, lo - 0.24 * (hi - lo), f"stopped at step {PROD_STOP},\nresumed in a new job",
-            fontsize=9.5, color=INK2, va="bottom", ha="left")
+            fontsize=9.5, color=INK2, va="bottom", ha="left", bbox=PLATE, zorder=6)
     ax.set_xlim(0, PROD_STEPS + 120)
     ax.set_xticks(range(0, PROD_STEPS + 1, 512))
     ax.spines["bottom"].set_bounds(0, PROD_STEPS + 60)
