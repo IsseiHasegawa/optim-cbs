@@ -67,6 +67,27 @@ def result_of(check_id, rows):
     return ("合格" if not fails and passes else "不合格"), fails, passes
 
 
+# Intended outcome shown next to the bar, so that it is not read as a problem.
+EXPECTED = {"1-D": "expected failure (negative control)"}
+
+
+def fail_text(label, row, rows):
+    """'FAIL: ...' for the checker rows that belong to this bar, or '' if none failed."""
+    cid, _, rest = label.partition(" ")
+    fails = []
+    for r in rows:
+        g = r["group"]
+        if r["result"] != "FAIL" or g.split()[0] != cid:
+            continue
+        if rest.startswith("task") and not g.endswith(f"task {row['JobID']}"):
+            continue
+        if rest.startswith("part") and not g.endswith(rest):
+            continue
+        no_record = r["check"].startswith("exactly one ledger record") and str(r["detail"]).startswith("0 record")
+        fails.append("no ledger record" if no_record else r["check"])
+    return "FAIL: " + "; ".join(fails) if fails else ""
+
+
 def job_bars(sacct):
     bars = []  # (label, row)
     for label, rows in sacct.items():
@@ -79,7 +100,7 @@ def job_bars(sacct):
     return sorted(bars, key=lambda b: (next(i for i, o in enumerate(order) if b[0].startswith(o)), b[0]))
 
 
-def draw(sacct, title, path):
+def draw(sacct, rows, title, commits, path):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -108,11 +129,16 @@ def draw(sacct, title, path):
             ax.barh(y, max(mins(end) - mins(start), 0.05), left=mins(start), height=0.5,
                     color=STATE_COLOUR.get(state, OTHER_STATE), edgecolor=SURFACE, linewidth=2)
             lim = mins(start) + limit_minutes(r["Timelimit"])
-            note = "" if lim <= xmax else f"  (limit {r['Timelimit']}, off scale)"
-            if lim <= xmax:
+            on_scale = lim <= xmax
+            note = "" if on_scale else f"  (limit {r['Timelimit']}, off scale)"
+            if on_scale:
                 ax.plot([lim, lim], [y - 0.34, y + 0.34], color=INK, linewidth=1.2)
-            ax.text(mins(end) + xmax * 0.01, y, f"{state}  {r['Elapsed']}{note}", va="center", ha="left",
-                    fontsize=7.5, color=INK2)
+            extra = [t for t in (EXPECTED.get(label, ""), fail_text(label, r, rows)) if t]
+            text = f"{state}  {r['Elapsed']}{note}" + "".join(f"  |  {t}" for t in extra)
+            # the text starts right of both the bar and the time-limit line, so the line never crosses it
+            x_text = max(mins(end), lim if on_scale else 0) + xmax * 0.01
+            ax.text(x_text, y, text, va="center", ha="left", fontsize=7.5, color=INK2,
+                    fontweight="bold" if fail_text(label, r, rows) else "normal")
         else:
             ax.text(mins(sub) + xmax * 0.01, y, f"{state} (no start/end yet)", va="center", fontsize=7.5, color=INK2)
         names[label] = (y, r)
@@ -128,7 +154,8 @@ def draw(sacct, title, path):
     ax.set_yticklabels([b[0] for b in reversed(bars)], fontsize=8, color=INK)
     ax.set_xlim(0, xmax)
     ax.set_ylim(-0.7, len(bars) - 0.3)
-    ax.set_xlabel("minutes since the first job was submitted", fontsize=8, color=INK2)
+    ax.set_xlabel(f"minutes since {t0:%Y-%m-%d %H:%M} (US Eastern; the first job was submitted)", fontsize=8,
+                  color=INK2)
     ax.tick_params(axis="x", labelsize=7.5, colors=MUTED)
     ax.tick_params(axis="y", length=0)
     ax.grid(axis="x", color=GRID, linewidth=0.6)
@@ -142,9 +169,11 @@ def draw(sacct, title, path):
     handles += [Line2D([0], [0], color=INK, linewidth=1.2, label="time limit of the job")]
     ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.12 - 0.2 / len(bars)),
               ncol=len(handles), fontsize=7, frameon=False, labelcolor=INK2)
-    ax.set_title(title, fontsize=10, color=INK, loc="left")
+    last = max(ts(r["End"]) for _, r in bars if ts(r["End"]))
+    ax.set_title(f"{title}\njobs {t0:%Y-%m-%d %H:%M} to {last:%Y-%m-%d %H:%M} (US Eastern); {commits}",
+                 fontsize=9, color=INK, loc="left")
     fig.tight_layout()
-    fig.savefig(path, facecolor=SURFACE)
+    fig.savefig(path, facecolor=SURFACE, bbox_inches="tight", pad_inches=0.15)  # keep text right of the axes
     return True
 
 
@@ -157,6 +186,8 @@ def main():
     res = json.loads(path.read_text())
     rows, sacct = res["rows"], res.get("sacct", {})
     commit = str(res["args"].get("expect_commit"))[:10]
+    c2 = res["args"].get("expect_commit_c2")
+    c2 = str(c2)[:10] if c2 and any(k.startswith("1-C2") for k in sacct) else None
     day = res["time"][:10]
 
     lines = [f"# 確認1（SLURM）の結果（{day}）", "",
@@ -183,7 +214,8 @@ def main():
     md = path.parent / "check1_report.md"
     md.write_text("\n".join(lines) + "\n")
     png = path.parent / "check1_timeline.png"
-    drew = draw(sacct, f"Check 1 (SLURM), {day}: job timeline (commit {commit}){args.note}", png)
+    commits = f"code: 1-A..1-E {commit}" + (f", 1-C2 {c2}" if c2 else "")
+    drew = draw(sacct, rows, f"Check 1 (SLURM): job timeline{args.note}", commits, png)
     print(f"written: {md}" + (f"\nwritten: {png}" if drew else "\nno figure: no sacct times in the result file"))
 
 
