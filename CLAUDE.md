@@ -1,0 +1,162 @@
+# CLAUDE.md — working rules for this repository
+
+Code, specs and records for the SOAP / KL-SOAP batch-response experiments.
+Paper target: CPAL 2027 (abstract 2026-11-23, deadline 2026-12-05).
+
+Reply to the user in Japanese. Accuracy before speed.
+
+## 1. Source of truth
+
+| File | Role |
+|---|---|
+| `paper/GPU_EXPERIMENT_PROTOCOL_JA.md` | The experiment protocol (2026-09-15). All experiments follow it. Cite as "protocol sec. X.Y". |
+| `paper/MANUSCRIPT_DESIGN_JA.md` | The manuscript design: the central question and what may be claimed. |
+| `specs/expNN/N-M.md` | The implementation spec for one work item. This is what you implement. |
+| `notebook/YYYY-MM-DD.md` | Dated record of what was done and why. Template: `notebook/TEMPLATE.md`. |
+| `experiments/expNN_name/README.md` | One page per experiment: pre-registration and final result. |
+
+`Experiment_plan.md` was deleted on 2026-10-11. Do not look for it and do not reinstate it.
+
+If a spec and the protocol disagree, stop and ask. Do not resolve the conflict yourself.
+
+## 2. Division of work
+
+| Step | Where | Who |
+|---|---|---|
+| 1. Explain the experiment (purpose, why, RQ/hypothesis, input, output, criteria) | chat | Claude (chat) |
+| 2. Write the spec | `specs/` | Claude (chat) |
+| 3. Implement | this repository | Claude Code |
+| 4. Review before running: does the code reflect the spec and the protocol? | chat | Claude (chat) |
+| 5. Run on Bridges-2 | Slurm | the user |
+| 6. Explain the result (what it shows, what it does not) | chat | Claude (chat) |
+| 7. Record | notebook, W&B, ledger | Claude (chat) drafts, the user commits |
+
+No job is submitted before step 4 passes. Claude Code's part is step 3.
+
+## 3. Implementation rules
+
+- Implement exactly what the spec says. Work outside the spec's scope is proposed in the PR
+  description, not done.
+- One work item = one branch = one PR. Branch name `feat/<item>-<short-name>`,
+  e.g. `feat/0-1-split-soapcbs`.
+- Change one thing at a time, so cause and effect stay traceable.
+- Run the spec's acceptance tests and paste their output into the PR.
+- Never edit files on Bridges-2. Edit on the Mac, commit, push, then pull on Bridges-2.
+  Never pull while a job is running (a pull during job 46960441 put the wrong commit in a manifest).
+- Do not change or delete existing results, logs, ledger records or W&B runs. Superseded material
+  moves to `experiments/archive_*/`; invalid runs keep their records and are tagged, not removed
+  (protocol sec. 12.2, 13, 16).
+
+## 4. Recording rules
+
+### 4.1 Pre-register every experiment
+Write `experiments/expNN_name/README.md` and the notebook `setup` section — purpose, hypothesis,
+variable changed, conditions held fixed, metrics, pass criteria, cost cap — and commit them
+**before** the run. The commit date is the evidence that the criteria predate the result
+(protocol sec. 6, 7.2, 12.2). Never switch between final loss, steps-to-target and wall-clock
+after seeing the result.
+
+### 4.2 Every number carries its source
+Write the unit and the origin with the value: measurement date, Slurm job id, commit, and whether
+it came from sacct, the ledger or W&B.
+Example: `1,084,750 tokens/s (2026-09-25, job 47066180, commit 75e0ee0, W&B pilot-a1-throughput-v2)`.
+SU is tracked from sacct (elapsed x 2 on H100); the `projects` display lags.
+
+### 4.3 Labels
+Every setting, number and claim carries one label:
+
+| Label | Meaning |
+|---|---|
+| 【決定】 | Decided. Changing it needs a revision entry. |
+| 【pilotで確定】 | The pilot's measurement fixes the value. A starting proposal is given alongside. |
+| 【提案】 | Claude's proposal. Provisional until the user approves it. |
+| 【未確認】 | Not verified; an assumption or a guess. |
+| 【参考値】 | Measured with older code or settings. Never used for a pass/fail judgement. |
+
+### 4.4 Before submitting a job
+1. Changes committed and pulled on Bridges-2; no job currently running from this tree.
+2. No null left in the required ledger fields (protocol sec. 13.2).
+3. spent + caps of running jobs + caps of planned jobs + reserve <= remaining SU.
+
+### 4.5 Separate what the result shows from what it does not
+Every experiment record has a "what the results show and do not show" section. Protocol sec. 15
+maps completed evidence to what may be written; that section is how it gets filled. Do not report
+a correlation as a cause.
+
+## 5. Naming
+
+The experiment id appears in four places and must match:
+
+| Place | Example |
+|---|---|
+| Folder | `experiments/exp02_pilot/` |
+| W&B group | `exp02-pilot-P1-r1`; run `{group}_{method}_B{batch}_ot{ot}_s{seed}` |
+| Ledger fields | `experiment=exp02`, `role=pilot` |
+| Branch | suffix is the work item, e.g. `feat/0-1-...` |
+
+W&B: entity `hasegawa01-allegheny-college`, project `soap-cbs`. `job_type` carries the ledger role.
+
+## 6. Files and folders
+
+```
+CLAUDE.md                     these rules
+paper/                        protocol, manuscript design, manuscript
+specs/expNN/                  implementation specs
+soapcbs/                      library code
+scripts/                      entry points (train.py, branch.py, ...)
+tests/                        pytest, CPU only
+experiments/expNN_name/       README.md, *.sbatch, results/, figures/
+experiments/archive_2026-09/  superseded job scripts (kept, not used)
+notebook/                     YYYY-MM-DD.md, TEMPLATE.md
+checks/                       the 2026-09-29 cluster-readiness checks (kept as they are)
+third_party/                  soap.py (pinned); kl_opt.py is gitignored, fetched by script
+```
+
+Large files never enter git. They live on Ocean:
+`$PROJECT/data/`, `$PROJECT/checkpoints/<run_id>/`, `$PROJECT/ledger/runs.jsonl`, `$PROJECT/wandb/`.
+
+## 7. Commands and output to the user
+
+- State the environment, the directory and the prerequisites for every command.
+- Label terminals `Terminal 1`, `Terminal 2`, and say which one runs what.
+- Say what output to check and what the normal state looks like.
+- Flag destructive operations and anything that could alter an existing result.
+- Avoid ambiguous referents; write a clear subject and predicate.
+- Do not produce a large amount of output at once without being asked.
+
+## 8. What the protocol forbids
+
+Keep these in view while running experiments (they are the easiest to break by accident):
+
+1. Keeping only the range where the preferred ranking appeared (sec. 6).
+2. Switching the selection criterion after the fact (sec. 7.2).
+3. Substituting the final step for a run that never reached the target (sec. 12.2).
+4. Counting N probes as N training experiments (sec. 12.1).
+5. Counting branches from a shared parent checkpoint as independent training seeds (sec. 9C).
+6. Selecting, after the fact, only the layers where the effect appeared (sec. 9).
+7. Changing the target while running confirmation seeds (sec. 12.2).
+
+Immediate stop conditions for a cell: NaN/Inf, an invalid reference, a state-restore mismatch,
+data duplication, an implementation inconsistency (sec. 13.3). A result that contradicts the main
+hypothesis is not a reason to stop.
+
+## 9. When to stop and ask
+
+- The spec is unclear or disagrees with the protocol.
+- A decision is needed that the spec does not cover.
+- The work would need an experiment the protocol does not describe: report it with the reason,
+  and do not run it until the user approves.
+- A number or a claim cannot be verified: say what would have to be checked instead of asserting.
+- An error appears: isolate the cause from the logs and the state first, list the possible causes
+  and how to check each, and only then propose a fix.
+
+## 10. Environment
+
+- Bridges-2: `$PROJECT=/ocean/projects/cis260285p/ihasegaw`, Python `$PROJECT/envs/soap/bin/python`,
+  repository at `~/soap-cbs` (pull only). GPU-shared, `--gpus=h100-80:1`, `--time` is required
+  (omitting it stops the job after 1 hour; the limit is 48 hours).
+- Charging: H100 = 2 SU per GPU-hour, L40S and V100 = 1. Main runs use H100 only
+  (L40S measured 33.1% of H100 throughput on 2026-09-25, job 47066181).
+- Mac: editing, tests and analysis.
+- Versions pinned as of 2026-09-25: Python 3.12.14, torch 2.14.0+cu130, numpy 2.5.3, wandb 0.30.0,
+  tiktoken 0.14.0, muon-optimizer 0.1.0 (KellerJordan/Muon@f98f1ca), SOAP nikhilvyas/SOAP@a1e5535.
