@@ -64,5 +64,37 @@ Any FAIL: the data is not used. The directory is kept and tagged as invalid in t
 - Will not show: absence of near-duplicates between dev and train (the near-duplicate audit is out of scope of spec 0-1);
   that dev/test are representative of anything beyond the train row range read here.
 
-## Results
-(to be added after the run: job id, sacct, manifest values, verdict per criterion)
+## Results (2026-10-12)
+- Job 49065026, node v002 (V100), commit `f8e754d`. sacct: COMPLETED, Elapsed 00:42:19, ExitCode 0:0.
+  `elapsed_seconds` (prepare() only) 2,423.1 = about 2.89M train tokens/s. Cost about 0.71 SU (42m19s x 1 SU/h, from sacct).
+- Environment (job log): python 3.12.14, datasets 5.0.1, huggingface_hub 1.33.0, pyarrow 25.0.1, fsspec 2026.6.0,
+  tiktoken 0.14.0, numpy 2.5.3.
+- Manifest: tokens train 7,000,000,695 / dev 12,073,995 / test 12,236,738; documents 6,804,160 / 11,249 / 11,161;
+  `documents_seen` 6,942,873 (71.8% of the 9,672,101 rows); `train_row_index_max` 6,942,543;
+  candidates dev 68,970 (71,451,143 tokens), test 69,414 (71,696,842 tokens).
+  sha256 train `f34e02f198efb0a13aa6cd1121d6dc9be516232948537431a10b6df20acf5e08`,
+  dev `27bc12b67ff0cc10cbd4210622518c2e73bd287dbb84b5cc437c0d3158dd104e`,
+  test `0ab5594a4965119e96dc544ed2d06b0d0a1f5f2b27dc285d9d2741581d7a93a4`.
+- W&B: run `apm2xjg7` (group `data`), state finished, artifact `fineweb_edu_gpt2_7B:v0`.
+
+| # | Result | Verdict |
+|---|---|---|
+| 1 | `complete: true`, `missing_tokens` {} | PASS |
+| 2 | 7,000,000,695 >= 7.0e9; last document 1,086 tokens > excess 695 (checked from the end of `train.bin`) | PASS |
+| 3 | dev 12,073,995, test 12,236,738 | PASS |
+| 4 | relative to 6,942,543: dev min 40 / median 3,462,999 (49.9%) / max 6,941,878 (99.99%); test 84 / 3,477,970 (50.1%) / 6,941,981 (99.99%) | PASS |
+| 5 | by construction (T1) | PASS |
+| 6 | both recorded | PASS |
+| 7 | `f8e754d87828e92143f25d009d98f5c2437c4731`, no `-dirty` | PASS |
+| 8 | prefix sha256 `124c623a…f539`: MATCH | PASS |
+| 9 | COMPLETED, 00:42:19 < 01:30:00, 0:0 | PASS |
+| 10 | `apm2xjg7` finished, artifact present | PASS |
+
+Consistency (not criteria): file sizes are 2 x tokens; train documents + dev candidates + test candidates
+= 6,804,160 + 68,970 + 69,414 = 6,942,544 = `train_row_index_max` + 1; 329 rows of the last batch excluded.
+
+- What this shows: the new data meets the pre-registered criteria, and its train file extends the old train file byte for byte.
+- What it does not show: near-duplicate status between dev and train (audit pending).
+- Note on the margin: the 8x horizon (5,353,758,720 tokens = 5,228,280 sequences of 1,024) uses 76.5% of the
+  6,835,938 train sequences; the file holds 30.7% more than 8x needs ("23.5%" above means the unused share).
+- Decision: `$PROJECT/data/fineweb_edu_gpt2_7B` is the data for all later runs (train.py default from spec 0-2).
