@@ -12,6 +12,8 @@ throughput / memory measurement. Main design points:
     defined in updates of the horizon S = round(OT * 20P / (B * L)), so that the same fraction of the horizon
     has the same multiplier at every batch size. One multiplier scales every parameter group.
   * Checkpoints contain weights, full optimizer state, step, data cursor and RNG states.
+  * Diagnostics (spec 0-4): gradient clipping with its firing rate, per-step gradient norms in grad_norms.npy,
+    weight-decay totals, per-step update norms and moment norms at token points. They only read tensors.
   * Each run logs to W&B and writes one ledger file <ledger-dir>/<run_id>.json (protocol sec. 13.2): created
     with status "running" before the first step, replaced with the final record at the end.
 
@@ -64,6 +66,30 @@ RESUME_MAY_DIFFER = frozenset((
 ))
 # Checkpoints written before spec 0-3 have no schedule arguments; they ran with no decay.
 ARGS_BEFORE_SPEC_0_3 = dict(decay_frac=0.0, final_lr_frac=None)
+# One reference recipe per method (notebook 2026-10-12): an optimizer argument that is not given takes the value of
+# its method's recipe, and the recipe's source is recorded with the run (spec 0-4 sec. 3.1).
+OPTIMIZER_DEFAULTS = dict(
+    adamw=dict(beta1=0.9, beta2=0.95, eps=1e-8, weight_decay=0.1),
+    soap=dict(beta1=0.95, beta2=0.95, eps=1e-8, weight_decay=0.1, precondition_frequency=10, max_precond_dim=10000),
+    muon=dict(beta1=None, beta2=None, weight_decay=0.01, aux_lr=3e-4, aux_beta1=0.9, aux_beta2=0.95,
+              aux_weight_decay=0.01),  # Muon momentum 0.95 is the package default, not an argument
+)
+DEFAULTS_SOURCE = dict(
+    adamw="Wortsman et al. 2024, arXiv 2309.14322, sec. 2.1 and 3.2.2",
+    soap='SOAP paper arXiv 2409.11321v2 App. A (beta1, decay "following Wortsman et al.")',
+    muon="KellerJordan/Muon README at f98f1ca (usage example)",
+)
+# Parameter categories of every diagnostic (spec 0-4 sec. 3.3.1) and the per-step quantities of sec. 3.4.1.
+CATEGORIES = ("blocks_2d", "embedding", "norm")
+DIAG_QUANTITIES = ("delta_norm", "param_norm", "decay_norm", "grad_driven_norm")
+# Where decoupled weight decay is applied relative to the update (protocol sec. 5).
+DECAY_ORDER = dict(adamw="before the update", muon="before the update", soap="after the update")
+# Updates in which the optimizer leaves the parameters unchanged; their lr x wd counts as 0 (spec 0-4 sec. 3.3.4).
+# SOAP's first step only initializes the state and the preconditioner, then `continue`s (soap.py lines 126-153).
+SKIPPED_UPDATES = dict(soap=(1,))
+# Optimizer-state keys of the first and second moment, by the routing table's optimizer name. Muon keeps no v.
+MOMENT_KEYS = dict(adamw=("exp_avg", "exp_avg_sq"), soap=("exp_avg", "exp_avg_sq"),
+                   aux_adamw=("exp_avg", "exp_avg_sq"), muon=("momentum_buffer", None))
 IMPORTS_DONE = time.time()
 PROCESS_START = IMPORT_START  # startup_s, the GPU-hour cap and the ledger all count from before the imports
 
@@ -225,6 +251,10 @@ def optimizer_config(args):
     cfg["optimizer"] = args.optimizer
     cfg["source"] = dict(adamw=f"torch {torch.__version__}", soap=f"nikhilvyas/SOAP@{SOAP_COMMIT}",
                          muon=f"KellerJordan/Muon@{MUON_COMMIT}")[args.optimizer]
+    recipe = OPTIMIZER_DEFAULTS[args.optimizer]
+    cfg["defaults_source"] = DEFAULTS_SOURCE[args.optimizer]
+    # By value: an argument given with the recipe's own value counts as the recipe's.
+    cfg["defaults_used"] = [k for k in keys if k in recipe and getattr(args, k) == recipe[k]]
     return cfg
 
 
@@ -270,6 +300,174 @@ def check_data_amount(args, stream):
     if args.max_steps * args.global_batch > stream.n_seq:
         raise RuntimeError(f"max_steps * global_batch = {args.max_steps * args.global_batch} sequences, but "
                            f"train.bin holds {stream.n_seq}; data would repeat (protocol sec. 4.2)")
+
+
+def param_category(name, p):
+    if name == "embed.weight":
+        return "embedding"
+    if p.dim() >= 2 and name.startswith("blocks."):
+        return "blocks_2d"
+    if p.dim() == 1:
+        return "norm"
+    raise ValueError(f"parameter {name} fits no diagnostic category")
+
+
+def token_points(horizon_tokens, tokens_per_step, n_points=200):
+    """{step: [k, ...]}: point k (k = 1..n_points) at k * horizon_tokens / n_points tokens is taken at the first step
+    whose cumulative tokens reach it, ceil(k S / n_points), in exact integers (spec 0-4 sec. 3.5.4). The k on one
+    step are consecutive. Shared with the evaluation points of spec 0-5."""
+    points = {}
+    for k in range(1, n_points + 1):
+        points.setdefault(-(-k * horizon_tokens // (n_points * tokens_per_step)), []).append(k)
+    return points
+
+
+def token_point_steps(horizon_tokens, tokens_per_step, n_points=200):
+    return sorted(token_points(horizon_tokens, tokens_per_step, n_points))
+
+
+def group_norm(tensors):
+    """Euclidean norm of a list of tensors taken together, on their device: per-tensor norms in the tensors' dtype
+    (float32), combined in float64 (spec 0-4 sec. 3.5.7; 1e-5 relative is enough for these records)."""
+    return torch.linalg.vector_norm(torch.stack(torch._foreach_norm(tensors)).double())
+
+
+def to_host(pairs):
+    """{name: float or None} for (name, 0-d tensor or None) pairs, with one device-to-host transfer."""
+    values = iter(torch.stack([t.double() for _, t in pairs if t is not None]).tolist()) if any(
+        t is not None for _, t in pairs) else iter(())
+    return {name: (next(values) if t is not None else None) for name, t in pairs}
+
+
+class Diagnostics:
+    """Records of spec 0-4: clipping (sec. 3.2), weight-decay totals (3.3), per-step update norms (3.4) and moment
+    norms (3.5). Reads tensors only. Device values are accumulated on the device and moved to the host once per log
+    point or moment point, never per step."""
+
+    def __init__(self, model, routing, args, multiplier, start_step, device):
+        route = {r["name"]: r for r in routing}
+        self.members = {c: [] for c in CATEGORIES}
+        for name, p in model.named_parameters():
+            self.members[param_category(name, p)].append((p, route[name]))
+        self.params = {c: [p for p, _ in m] for c, m in self.members.items()}
+        self.lr_wd = {}
+        for c, m in self.members.items():
+            pairs = {(r["lr"], r["weight_decay"]) for _, r in m}
+            if len(pairs) != 1:
+                raise RuntimeError(f"category {c} mixes learning rates or weight decays: {sorted(pairs)}")
+            self.lr_wd[c] = pairs.pop()
+        self.skipped = SKIPPED_UPDATES.get(args.optimizer, ())
+        self.multiplier = multiplier
+        self.clip_norm = args.clip_norm
+        self.every = args.diag_every
+        self.start_step = start_step
+        # Decay totals cover every update since the start of training, including those before a resume.
+        self.sum_lr_wd = {c: 0.0 for c in CATEGORIES}
+        self.shrink = {c: 1.0 for c in CATEGORIES}
+        for u in range(1, start_step + 1):
+            self.add_decay(u)
+        # Pre-clip gradient norm of every step of this process (a resumed run starts at its checkpoint's step).
+        self.grad_norms = torch.zeros(max(args.max_steps - start_step, 0), dtype=torch.float32, device=device)
+        self.interval_start = 0
+        self.theta = {c: [torch.empty_like(p) for p in ps] for c, ps in self.params.items()} if self.every else None
+        self.acc_sum = {c: torch.zeros(len(DIAG_QUANTITIES), dtype=torch.float64, device=device) for c in CATEGORIES}
+        self.acc_max = {c: torch.zeros(len(DIAG_QUANTITIES), dtype=torch.float64, device=device)  # all >= 0
+                        for c in CATEGORIES}
+        self.acc_count = 0
+        self.diag_now = False
+        self.g_norm = None
+
+    def applied_lr_wd(self, u):
+        """lr x wd of update u per category, as the optimizer applies it (0 in an update it skips)."""
+        if u in self.skipped:
+            return {c: 0.0 for c in CATEGORIES}
+        mult = self.multiplier(u)
+        return {c: lr * mult * wd for c, (lr, wd) in self.lr_wd.items()}
+
+    def add_decay(self, u):
+        lr_wd = self.applied_lr_wd(u)
+        for c, x in lr_wd.items():
+            self.sum_lr_wd[c] += x
+            self.shrink[c] *= 1 - x
+        return lr_wd
+
+    @torch.no_grad()
+    def before_step(self, u, grad_norm, moment_point):
+        """After clipping, before opt.step(): keep the pre-clip norm, copy theta(t), and take ||g|| at a moment
+        point now, because Muon overwrites p.grad inside opt.step()."""
+        self.grad_norms[u - 1 - self.start_step] = grad_norm
+        self.diag_now = self.every > 0 and u % self.every == 0
+        if self.diag_now:
+            for c in CATEGORIES:
+                torch._foreach_copy_(self.theta[c], self.params[c])
+        self.g_norm = {c: group_norm([p.grad for p in self.params[c]]) for c in CATEGORIES} if moment_point else None
+
+    @torch.no_grad()
+    def after_step(self, u):
+        lr_wd = self.add_decay(u)
+        if not self.diag_now:
+            return
+        for c in CATEGORIES:
+            old, x = self.theta[c], lr_wd[c]
+            param_norm = group_norm(old)
+            torch._foreach_sub_(old, self.params[c])  # theta(t) - theta(t+1) = -delta
+            delta_norm = group_norm(old)
+            torch._foreach_mul_(old, x - 1)
+            torch._foreach_add_(old, self.params[c], alpha=x)  # delta + lr*wd*theta(t)
+            values = torch.stack([delta_norm, param_norm, param_norm * x, group_norm(old)])
+            self.acc_sum[c] += values
+            torch.maximum(self.acc_max[c], values, out=self.acc_max[c])
+        self.acc_count += 1
+
+    def interval_pairs(self, u):
+        """Clipping and update statistics since the last log point, as device values; starts a new interval."""
+        seg = self.grad_norms[self.interval_start:u - self.start_step]
+        pairs = [("grad_norm", seg[-1]), ("grad_norm/mean", seg.mean()), ("grad_norm/max", seg.max()),
+                 ("clip/rate", (seg > self.clip_norm).float().mean())]
+        if self.acc_count:  # with --diag-every K > 1 an interval can hold no computed step
+            for c in CATEGORIES:
+                mean = self.acc_sum[c] / self.acc_count
+                for i, q in enumerate(DIAG_QUANTITIES):
+                    pairs += [(f"diag/{c}/{q}/mean", mean[i]), (f"diag/{c}/{q}/max", self.acc_max[c][i].clone())]
+                self.acc_sum[c].zero_()
+                self.acc_max[c].zero_()
+        self.acc_count = 0
+        self.interval_start = u - self.start_step
+        return pairs
+
+    def decay_values(self):
+        return {f"decay/{c}/{k}": v for c in CATEGORIES
+                for k, v in (("sum_lr_wd", self.sum_lr_wd[c]), ("shrink", self.shrink[c]))}
+
+    @torch.no_grad()
+    def moment_pairs(self, opt, with_g):
+        """Moment norms read from the optimizer state after opt.step(), and the number of parameters without that
+        state yet. ||g|| is the one taken in before_step; with_g=False for a save that was not planned."""
+        pairs, skipped = [], {}
+        for c in CATEGORIES:
+            ms, vs, n_skipped = [], [], 0
+            for p, r in self.members[c]:
+                m_key, v_key = MOMENT_KEYS[r["optimizer"]]
+                state = opt.state.get(p, {})
+                if m_key not in state:
+                    n_skipped += 1
+                    continue
+                ms.append(state[m_key])
+                if v_key is not None:
+                    vs.append(state[v_key])
+            m = group_norm(ms) if ms else None
+            v = torch.stack([t.sum() for t in vs]).double().sum().sqrt() if vs else None
+            g = self.g_norm[c] if with_g and self.g_norm is not None else None
+            pairs += [(f"moment/{c}/m_norm", m), (f"moment/{c}/v_norm", v), (f"moment/{c}/g_norm", g),
+                      (f"moment/{c}/m_over_g", m / g if m is not None and g is not None else None)]
+            skipped[f"moment/{c}/skipped"] = n_skipped
+        return pairs, skipped
+
+    def save_grad_norms(self, path, step):
+        norms = self.grad_norms[:step - self.start_step].cpu().numpy()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.save(path, norms)
+        return norms
 
 
 def resume_mismatches(saved, current):
@@ -402,11 +600,34 @@ def environment(device):
     )
 
 
-def replace_ledger(path, record):
-    """Replace the ledger file atomically, so a reader never sees a partial record."""
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(record, indent=2, default=str) + "\n")
-    os.replace(tmp, path)
+def finite_or_null(obj, path, found):
+    """Copy of obj with each non-finite number replaced by None; the dotted names of the replaced values go to found."""
+    if isinstance(obj, (float, np.floating)) and not math.isfinite(obj):
+        found.append(path)
+        return None
+    if isinstance(obj, dict):
+        return {k: finite_or_null(v, f"{path}.{k}" if path else str(k), found) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [finite_or_null(v, f"{path}.{i}", found) for i, v in enumerate(obj)]
+    return obj
+
+
+def write_ledger(path, record, create=False):
+    """Every ledger write goes through here. The file is strict JSON (spec 0-4 sec. 3.2.6): NaN and +-inf become null
+    and their dotted names are set in record["nonfinite_fields"]; the record itself (printed to stdout) keeps its
+    values. create=True makes the file and fails if it exists (run_id uniqueness); otherwise the file is replaced
+    atomically, so a reader never sees a partial record."""
+    found = []
+    clean = finite_or_null({k: v for k, v in record.items() if k != "nonfinite_fields"}, "", found)
+    record["nonfinite_fields"] = clean["nonfinite_fields"] = found
+    text = json.dumps(clean, indent=2, default=str, allow_nan=False) + "\n"
+    if create:
+        with open(path, "x") as f:
+            f.write(text)
+    else:
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(text)
+        os.replace(tmp, path)
 
 
 def check_required_fields(record):
@@ -500,14 +721,18 @@ def parse_args(argv=None):
     p.add_argument("--final-lr-frac", type=float, default=None, help="multiplier m at the last update (f > 0)")
     p.add_argument("--beta1", type=float, default=None)
     p.add_argument("--beta2", type=float, default=None)
-    p.add_argument("--eps", type=float, default=1e-8)
+    p.add_argument("--eps", type=float, default=OPTIMIZER_DEFAULTS["adamw"]["eps"])
     p.add_argument("--weight-decay", type=float, default=None)
-    p.add_argument("--precondition-frequency", type=int, default=10)
-    p.add_argument("--max-precond-dim", type=int, default=10000)
-    p.add_argument("--aux-lr", type=float, default=3e-4)
-    p.add_argument("--aux-beta1", type=float, default=0.9)
-    p.add_argument("--aux-beta2", type=float, default=0.95)
-    p.add_argument("--aux-weight-decay", type=float, default=0.01)
+    p.add_argument("--precondition-frequency", type=int, default=OPTIMIZER_DEFAULTS["soap"]["precondition_frequency"])
+    p.add_argument("--max-precond-dim", type=int, default=OPTIMIZER_DEFAULTS["soap"]["max_precond_dim"])
+    p.add_argument("--aux-lr", type=float, default=OPTIMIZER_DEFAULTS["muon"]["aux_lr"])
+    p.add_argument("--aux-beta1", type=float, default=OPTIMIZER_DEFAULTS["muon"]["aux_beta1"])
+    p.add_argument("--aux-beta2", type=float, default=OPTIMIZER_DEFAULTS["muon"]["aux_beta2"])
+    p.add_argument("--aux-weight-decay", type=float, default=OPTIMIZER_DEFAULTS["muon"]["aux_weight_decay"])
+    p.add_argument("--clip-norm", type=float, default=float("inf"),
+                   help="clip the global gradient norm to this value before opt.step() (inf = never)")
+    p.add_argument("--diag-every", type=int, default=1,
+                   help="per-step update diagnostics every K steps; 0 = off (roles pilot and test only)")
     # execution
     p.add_argument("--precision", choices=["bf16", "fp32"], default="bf16")
     p.add_argument("--compile", action=argparse.BooleanOptionalAction, default=None)
@@ -520,12 +745,10 @@ def parse_args(argv=None):
     p.add_argument("--resume", default=None, help="checkpoint to continue from")
     args = p.parse_args(argv)
 
-    # Upstream defaults per optimizer (recorded in the config, so nothing is implicit).
-    defaults = dict(adamw=dict(beta1=0.9, beta2=0.95, weight_decay=0.1),
-                    soap=dict(beta1=0.95, beta2=0.95, weight_decay=0.01),
-                    muon=dict(beta1=None, beta2=None, weight_decay=0.01))[args.optimizer]
-    for k, v in defaults.items():
-        if getattr(args, k) is None:
+    # One reference recipe per method (notebook 2026-10-12): unset betas and weight decay take the method's recipe
+    # values (OPTIMIZER_DEFAULTS, sources in DEFAULTS_SOURCE); the other recipe values are argparse defaults.
+    for k, v in OPTIMIZER_DEFAULTS[args.optimizer].items():
+        if k in ("beta1", "beta2", "weight_decay") and getattr(args, k) is None:
             setattr(args, k, v)
     if args.global_batch % args.micro_batch:
         p.error("--global-batch must be a multiple of --micro-batch")
@@ -541,6 +764,10 @@ def parse_args(argv=None):
             p.error("--decay-frac > 0 needs --final-lr-frac in [0, 1]")
     elif args.final_lr_frac is not None:
         p.error("--final-lr-frac is only allowed with --decay-frac > 0")
+    if args.diag_every < 0:
+        p.error("--diag-every must be >= 0")
+    if args.diag_every == 0 and args.role not in ("pilot", "test"):
+        p.error("--diag-every 0 is allowed for roles pilot and test only")
     if args.horizon_ot == 0:
         if args.decay_frac > 0:
             p.error("--horizon-ot 0 allows only --decay-frac 0")
@@ -628,6 +855,18 @@ def train(args):
     accum = args.global_batch // args.micro_batch
     tokens_per_step = args.global_batch * args.seq_len
     opt_cfg = optimizer_config(args)
+    diag = Diagnostics(model, routing, args, lambda u: lr_multiplier(u, args.warmup_steps, S, K, args.final_lr_frac),
+                       start_step=step, device=device)
+    grad_norms_path = Path(args.ckpt_dir) / args.run_id / "grad_norms.npy"
+    is_log_point = lambda u: u % args.log_every == 0 or u == 1
+    # Moment points (sec. 3.5.1): token points with OT > 0, log points with OT = 0, and every planned save.
+    point_k = token_points(lr_schedule["horizon_tokens"], tokens_per_step) if S is not None else {}
+    moment_steps = set(point_k)
+    if args.save_every:
+        moment_steps.update(range(args.save_every, args.max_steps, args.save_every))
+    if args.save_final:
+        moment_steps.add(args.max_steps)
+    is_moment_point = lambda u: u in moment_steps or (S is None and is_log_point(u))
     record = dict(
         run_id=args.run_id, protocol_revision=git_commit(), role=args.role, status="running",
         method=args.optimizer, horizon_ot=args.horizon_ot, global_sequences=args.global_batch,
@@ -653,6 +892,13 @@ def train(args):
         train_seqs_available=stream.n_seq, train_seqs_consumed=None, unique_data_fraction=None,
         lr_schedule=lr_schedule, horizon_steps=S, truncated=args.max_steps < S if S is not None else None,
         horizon_fraction_reached=None,
+        # inf is written as null so that the ledger stays strict JSON (spec 0-4 sec. 3.2.5).
+        clip_norm=args.clip_norm if math.isfinite(args.clip_norm) else None, clipping=math.isfinite(args.clip_norm),
+        clip_count=None, clip_rate=None, grad_norms_path=str(grad_norms_path), grad_norms_first_step=step + 1,
+        g_kind="post_clip",
+        decay_order=DECAY_ORDER[args.optimizer], decay_totals=None,
+        skipped_updates=dict(method=args.optimizer, updates=list(SKIPPED_UPDATES.get(args.optimizer, ()))),
+        diag_every=args.diag_every,
     )
 
     # The ledger file is created exclusively before W&B and the first step: an existing file means the run_id
@@ -661,8 +907,7 @@ def train(args):
     ledger_path = Path(args.ledger_dir) / f"{args.run_id}.json"
     ledger_path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        with open(ledger_path, "x") as f:
-            f.write(json.dumps(record, indent=2, default=str) + "\n")
+        write_ledger(ledger_path, record, create=True)
     except FileExistsError:
         raise RuntimeError(f"{ledger_path} exists: run_id {args.run_id} is already used") from None
 
@@ -674,7 +919,8 @@ def train(args):
                              name=args.run_id, job_type=args.role,
                              config=dict(vars(args), optimizer_config=opt_cfg, model_parameters=n_params,
                                          data_manifest=manifest, ledger=record, env=record["env"],
-                                         lr_schedule=lr_schedule,
+                                         lr_schedule=lr_schedule, decay_order=record["decay_order"],
+                                         skipped_updates=record["skipped_updates"], g_kind=record["g_kind"],
                                          grad_accum_steps=accum, tokens_per_step=tokens_per_step))
             run.log({"routing": wandb.Table(columns=list(routing[0]),
                                             data=[list(r.values()) for r in routing])}, step=step)
@@ -683,13 +929,14 @@ def train(args):
     except (Exception, KeyboardInterrupt) as e:
         # The ledger file already exists; without this it would stay "running" for a run that never started.
         record.update(status="failed", failure_reason=repr(e), ended_at=iso_time(time.time()))
-        replace_ledger(ledger_path, record)
+        write_ledger(ledger_path, record)
         raise
 
     step_times, opt_times, refresh_flags, eval_times, ckpt_times = [], [], [], [], []
     losses = []
     first_step_done_at = None
     final_val = None
+    logged_moment_step = None
     loop_start = time.time()
 
     def elapsed_gpu_hours():
@@ -700,9 +947,18 @@ def train(args):
             torch.cuda.synchronize()
 
     def checkpoint(tag):
+        nonlocal logged_moment_step
         t = time.time()
         path = Path(args.ckpt_dir) / args.run_id / f"{tag}.pt"
         save_checkpoint(path, model, opt, step, stream, tokens_seen, args)
+        diag.save_grad_norms(grad_norms_path, step)
+        if logged_moment_step != step:
+            # A save that was not planned (GPU-hour cap, early end): ||g|| was not taken before opt.step().
+            pairs, skipped = diag.moment_pairs(opt, with_g=False)
+            if run:
+                run.log({**{k: v for k, v in to_host(pairs).items() if v is not None}, **skipped,
+                         "moment/g_missing": "unplanned save", "tokens": tokens_seen}, step=step)
+            logged_moment_step = step
         ckpt_times.append(time.time() - t)
         record["artifact_paths"].append(str(path))
 
@@ -722,7 +978,9 @@ def train(args):
                     loss = fwd(xs, ys) / accum
                 loss.backward()
                 loss_sum += loss.detach()
-            grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), float("inf"))  # measure only
+            grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), args.clip_norm)  # pre-clip norm
+            moment_point = is_moment_point(step + 1)
+            diag.before_step(step + 1, grad_norm, moment_point)
             sync()
             t1 = time.time()
             opt.step()  # exactly once per global batch
@@ -730,10 +988,13 @@ def train(args):
             sync()
             t2 = time.time()
             step += 1
+            diag.after_step(step)
+            sync()  # so that the step time includes the diagnostics (their overhead is measured in pilot P1)
+            t3 = time.time()
             tokens_seen += tokens_per_step
             loss_value = float(loss_sum)
             losses.append(loss_value)
-            step_times.append(t2 - t0)
+            step_times.append(t3 - t0)
             opt_times.append(t2 - t1)
             refresh_flags.append(args.optimizer == "soap" and soap_refreshed(opt))
             if first_step_done_at is None:
@@ -741,13 +1002,27 @@ def train(args):
             if not math.isfinite(loss_value):
                 record["status"], record["failure_reason"] = "diverged", f"non-finite loss at step {step}"
                 break
+            log_point = is_log_point(step)
+            pairs = diag.interval_pairs(step) if log_point else []
+            skipped = {}
+            if moment_point:
+                moment, skipped = diag.moment_pairs(opt, with_g=True)
+                pairs += moment
+                logged_moment_step = step
+            values = to_host(pairs) if pairs else {}  # the one transfer of this step, at log and moment points only
             metrics = {}
-            if run and (step % args.log_every == 0 or step == 1):
+            if run and log_point:
                 metrics.update({"train/loss": loss_value, "lr": opt.param_groups[0]["lr"], "lr_multiplier": multiplier,
-                                "grad_norm": float(grad_norm), "tokens": tokens_seen,
+                                "tokens": tokens_seen,
                                 "data/unique_fraction": stream.cursor / stream.n_seq,
                                 "data/cursor_seqs": stream.cursor,
-                                "time/step_s": t2 - t0, "time/opt_step_s": t2 - t1})
+                                "time/step_s": t3 - t0, "time/opt_step_s": t2 - t1, **diag.decay_values()})
+            if run and values:
+                metrics.update({k: v for k, v in values.items() if v is not None})
+                if moment_point:
+                    metrics.update(skipped, tokens=tokens_seen)
+                    if step in point_k:  # every k measured at this step, as the consecutive range k_first..k_last
+                        metrics.update({"moment/k_first": point_k[step][0], "moment/k_last": point_k[step][-1]})
             if args.eval_every and step % args.eval_every == 0 and step < args.max_steps:
                 t = time.time()
                 metrics["val/loss"] = evaluate(model, dev, eval_seqs, args.micro_batch, device, amp)
@@ -801,16 +1076,19 @@ def train(args):
         record["train_seqs_consumed"] = stream.cursor
         record["unique_data_fraction"] = stream.cursor / stream.n_seq if stream.n_seq else None
         record["horizon_fraction_reached"] = step / S if S else None
+        norms = diag.save_grad_norms(grad_norms_path, step)
+        record["clip_count"] = int((norms > args.clip_norm).sum())
+        record["clip_rate"] = record["clip_count"] / len(norms) if len(norms) else None
+        record["decay_totals"] = {c: dict(sum_lr_wd=diag.sum_lr_wd[c], shrink=diag.shrink[c]) for c in CATEGORIES}
         jobs, own_jobs = node_jobs()
         record["env"].update(node_jobs_at_end=jobs, node_own_jobs_at_end=own_jobs)
         record["ended_at"] = iso_time(time.time())
         if run:
             record["wandb_url"] = run.url
-        tmp = ledger_path.with_name(ledger_path.name + ".tmp")
-        tmp.write_text(json.dumps(record, indent=2, default=str) + "\n")
-        os.replace(tmp, ledger_path)
+        write_ledger(ledger_path, record)
         print(json.dumps(record, indent=2, default=str), flush=True)
         if run:
+            run.save(str(grad_norms_path), base_path=str(grad_norms_path.parent), policy="now")
             run.summary.update({f"stats/{k}": v for k, v in stats.items()})
             run.summary.update(dict(status=record["status"], actual_gpu_hours=record["actual_gpu_hours"],
                                     actual_su=record["actual_su"]))

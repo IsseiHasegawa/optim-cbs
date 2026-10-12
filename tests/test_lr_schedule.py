@@ -310,7 +310,7 @@ def test_t8_unchanged_without_decay(data_dir, tmp_path, base_module, monkeypatch
 
 
 def test_t9_one_multiplier_for_every_group(data_dir, tmp_path, applied):
-    # Muon (two groups with different base LRs) is not installed in the Mac .venv, so AdamW's two groups are used.
+    # Muon's two groups have different base LRs; muon-optimizer 0.1.0 (f98f1ca) is in the Mac .venv since 2026-10-12.
     optimizer = "muon" if importlib.util.find_spec("muon") else "adamw"
     args = argv(data_dir, tmp_path, "--run-id", "g")
     args[args.index("--optimizer") + 1] = optimizer
