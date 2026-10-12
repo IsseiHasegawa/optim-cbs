@@ -1,6 +1,7 @@
 # spec 0-1: prepare_data.py — 7.0e9 train tokens and dev/test drawn from the whole read range
 
 - Status: 【決定】 2026-10-12 (handoff `claude/handoff_2026-10-11.md`, D2 and D3)
+- Revisions: 2026-10-12 Q2-Q4 and T8; 2026-10-12 sec. 3.8 (process exit) and sec. 5.1 added after the sec. 5 run hung on exit
 - Protocol: `paper/GPU_EXPERIMENT_PROTOCOL_JA.md` sec. 4.2 (data and splits), sec. 14 (manifest)
 - Branch: `feat/0-1-prepare-data-7b`
 - Implementer: Claude Code. Reviewer before any job: Claude (chat).
@@ -32,6 +33,11 @@
    - `train_row_index_max`, `documents_seen`
    - `split_rule`: keep the field, drop the phrase "full splits drop further docs" (no longer true); the selection is described in `selection_rule`. [revised 2026-10-12, Q4]
 7. W&B logging (`log_to_wandb`) unchanged: group `data`, run name `data_fineweb_edu_gpt2_7B`.
+8. Process exit [added 2026-10-12]. The entry point runs `main()`, then flushes stdout/stderr and ends the process with `os._exit(code)`, skipping interpreter finalization.
+   - Reason: on the Mac (Python 3.14.8, pyarrow 25.0.1, datasets 5.0.1, fsspec 2026.6.0) the process hangs after `manifest.json` is written. The pyarrow ThreadPool destructor (`__cxa_finalize_ranges` -> `ThreadPool::Shutdown`) waits for an I/O worker that is reading the HTTPS stream (`PyReadableFile::Read`) and that Python 3.14 parks forever (`PyThread_hang_thread`). Reproduced 3 times out of 3 with commit `5a3bbda` code and 1 time out of 1 with `3d2425a` code, so the cause is not this spec's change. Not checked on Bridges-2 (Python 3.12.14); job 46960441 (`7ab0b39`) ended COMPLETED in 00:31:07, with library versions not recorded.
+   - Exit code: 0 on success. On `SystemExit`, keep its message on stderr and use 1 (or its integer code). On any other exception, print the traceback and use 1.
+   - `os._exit` is called only after `log_to_wandb()` has returned (run finished) and every output file is closed.
+   - `prepare()` and `log_to_wandb()` are unchanged, so the outputs and tests T1-T8 are unaffected.
 
 ## 4. Tests (CPU, on the Mac, no network) — `tests/test_prepare_data.py`
 
@@ -51,6 +57,14 @@ Use a fake document iterator passed to `prepare(...)` (the function already take
 ## 5. Small real-data run (Mac, network, no SU)
 
 `--train-tokens 5.0e7 --eval-tokens 1.0e5 --revision 87f09149ef4734204d70ed1d046ddc9ca3f2b8f9 --no-wandb` into a temporary directory. Record peak RSS (`/usr/bin/time -l`), elapsed time, and the manifest. Pass: completes, manifest fields of 3.6 present, dev/test `row_index_stats` span the range read.
+
+### 5.1 Exit check for sec. 3.8 (Mac, network, no SU) [added 2026-10-12]
+
+1. Same command as sec. 5 into a new directory: the process ends by itself within 10 s after `manifest.json` is written, exit code 0, and the sha256 values equal the sec. 5 run (train `533fc842f6e7cf2966b3e38fbc894675a8bf8e95d98a5ca77149a88b95cef70d`, dev `ed12f4c782aafab807c62474142ec3ee40b8f0a009061f7af29a4a3b4648151b`, test `716c5e42637983b45e29ad7db2ef622fcdca1c9853e36e0261e17b2b0c168aa1`).
+2. Shortfall: `--train-tokens 5.0e6 --eval-tokens 1.0e7 --no-wandb` into a new directory: the message `Dataset ran out before targets were reached` is printed, exit code 1, and the process ends by itself.
+3. pytest T1-T8: 10 passed.
+
+Not checked on the Mac: the W&B path (`run.finish()` before `os._exit`). It is checked in the production run (the W&B run must exist and be finished).
 
 ## 6. Production run (Bridges-2) — `experiments/exp00_setup/prepare_data_7B.sbatch`
 
