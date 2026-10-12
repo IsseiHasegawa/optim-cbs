@@ -9,7 +9,8 @@ throughput / memory measurement. Main design points:
     with the same seed sees the same token stream (protocol sec. 4.2). Data is never repeated.
   * The optimizer steps once per global batch; gradient accumulation only splits the batch in memory.
   * Checkpoints contain weights, full optimizer state, step, data cursor and RNG states.
-  * Each run logs to W&B and appends one record to a JSONL cost ledger (protocol sec. 13.2).
+  * Each run logs to W&B and writes one ledger file <ledger-dir>/<run_id>.json (protocol sec. 13.2): created
+    with status "running" before the first step, replaced with the final record at the end.
 
 Optimizer sources (pinned):
   SOAP  third_party/soap.py = github.com/nikhilvyas/SOAP @ a1e553530fde97d0e6b307d7c82ac6d38b072340 (MIT)
@@ -20,11 +21,13 @@ import time
 IMPORT_START = time.time()  # before the heavy imports (torch), so startup cost includes them (protocol sec. 13)
 
 import argparse
+import datetime
 import hashlib
 import json
 import math
 import os
 import random
+import re
 import signal
 import socket
 import subprocess
@@ -43,6 +46,12 @@ SOAP_COMMIT = "a1e553530fde97d0e6b307d7c82ac6d38b072340"
 SOAP_SHA256 = "9e9021335ad02371584622fa256e73fe75f3eb74446a8d8a216e956534148f6b"
 MUON_COMMIT = "f98f1cacc0263b04290753e32be8d498c1efc806"
 SU_PER_GPU_HOUR = {"H100": 2.0, "L40S": 1.0, "V100": 1.0}  # PSC Bridges-2 user guide (checked 2026-09-25)
+# Protocol sec. 13.2 fields that are known at the start of a run; a null in any of them stops the run (spec 0-2).
+REQUIRED_AT_START = (
+    "run_id", "protocol_revision", "role", "method", "horizon_ot", "global_sequences", "tokens_per_update",
+    "seed_role", "seed", "model_parameters", "planned_tokens", "gpu_model", "gpu_count", "estimated_gpu_hours",
+    "hard_gpu_hour_cap", "data_manifest_hash", "optimizer_config_hash", "lr_schedule_hash", "experiment",
+)
 IMPORTS_DONE = time.time()
 PROCESS_START = IMPORT_START  # startup_s, the GPU-hour cap and the ledger all count from before the imports
 
@@ -254,6 +263,94 @@ def git_commit():
         return None
 
 
+def iso_time(t):
+    return datetime.datetime.fromtimestamp(t).astimezone().isoformat(timespec="seconds")
+
+
+def run_quiet(cmd):
+    """stdout of cmd, or None if it is missing, fails or takes more than 5 s."""
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=5, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def gpu_identity(device):
+    """Driver version and UUID of the GPU in use (first entry of CUDA_VISIBLE_DEVICES); nulls on CPU or failure."""
+    none = dict(nvidia_driver=None, gpu_uuid=None)
+    if device.type != "cuda":
+        return none
+    cmd = ["nvidia-smi", "--query-gpu=driver_version,uuid", "--format=csv,noheader"]
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",")[0].strip()
+    if visible:
+        cmd += ["-i", visible]
+    out = run_quiet(cmd)
+    parts = [s.strip() for s in out.splitlines()[0].split(",")] if out and out.strip() else []
+    return dict(nvidia_driver=parts[0], gpu_uuid=parts[1]) if len(parts) == 2 else none
+
+
+def node_jobs():
+    """(all jobs, own jobs) on this Slurm node from squeue; (None, None) outside Slurm or on failure."""
+    node = os.environ.get("SLURMD_NODENAME")
+    if not os.environ.get("SLURM_JOB_ID") or not node:
+        return None, None
+
+    def count(extra):
+        out = run_quiet(["squeue", "-h", "-w", node, *extra])
+        return None if out is None else len(out.splitlines())
+
+    user = os.environ.get("USER")
+    return count([]), (count(["-u", user]) if user else None)
+
+
+def compile_cache_dirs(device):
+    """Compile caches as this process resolves them. The cache stays shared (spec 0-2 sec. 6, Q1); it is only
+    recorded. Defaults follow torch._inductor.runtime.cache_dir_utils without calling cache_dir(), which would
+    set TORCHINDUCTOR_CACHE_DIR and create the directory."""
+    inductor = os.environ.get("TORCHINDUCTOR_CACHE_DIR")
+    if inductor is None:
+        try:
+            from torch._inductor.runtime.cache_dir_utils import default_cache_dir
+            inductor = default_cache_dir()
+        except Exception:
+            inductor = None
+    triton = os.environ.get("TRITON_CACHE_DIR")
+    if triton is None and inductor is not None:
+        index = torch.cuda.current_device() if device.type == "cuda" else 0
+        triton = os.path.join(os.path.abspath(inductor), "triton", str(index))
+    return dict(TORCHINDUCTOR_CACHE_DIR=os.path.abspath(inductor) if inductor else None, TRITON_CACHE_DIR=triton)
+
+
+def environment(device):
+    """Software versions, GPU identity, node load and compile caches (handoff 2026-10-11 sec. 5)."""
+    from importlib import metadata
+    try:
+        wandb_version = metadata.version("wandb")
+    except metadata.PackageNotFoundError:
+        wandb_version = None
+    jobs, own_jobs = node_jobs()
+    return dict(
+        python=sys.version.split()[0], torch=torch.__version__, torch_cuda=torch.version.cuda,
+        cudnn=torch.backends.cudnn.version(), numpy=np.__version__, wandb=wandb_version,
+        **gpu_identity(device),
+        node_jobs_at_start=jobs, node_own_jobs_at_start=own_jobs, node_jobs_at_end=None, node_own_jobs_at_end=None,
+        **compile_cache_dirs(device),
+    )
+
+
+def replace_ledger(path, record):
+    """Replace the ledger file atomically, so a reader never sees a partial record."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(record, indent=2, default=str) + "\n")
+    os.replace(tmp, path)
+
+
+def check_required_fields(record):
+    missing = [k for k in REQUIRED_AT_START if record.get(k) is None]
+    if missing:
+        raise RuntimeError(f"ledger fields are null at the start of the run: {missing} (protocol sec. 13.2)")
+
+
 def rng_state():
     state = dict(python=random.getstate(), numpy=np.random.get_state(), torch=torch.get_rng_state())
     if torch.cuda.is_available():
@@ -296,23 +393,29 @@ def evaluate(model, dev, n_seq, micro_batch, device, amp):
 # ----------------------------------------------------------------------------- main loop
 
 def parse_args(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    # No prefix matching: the removed --ledger must not be taken as --ledger-dir.
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                allow_abbrev=False)
     # run identity and ledger (protocol sec. 13.2)
-    p.add_argument("--run-id", default=None)
+    p.add_argument("--run-id", default=None, help="overrides the generated run_id")
+    p.add_argument("--experiment", required=True, help="experiment id, e.g. exp02 (CLAUDE.md sec. 5)")
+    p.add_argument("--run-tag", default=None, help="appended to run_id (two runs of one configuration in one job)")
     p.add_argument("--role", required=True, choices=["test", "pilot", "tune", "confirm", "probe", "intervention"])
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--seed-role", required=True, choices=["development", "confirmation", "test"])
     p.add_argument("--horizon-ot", type=float, required=True, help="nominal horizon in units of 20P tokens")
     p.add_argument("--est-gpu-hours", type=float, required=True)
     p.add_argument("--cap-gpu-hours", type=float, required=True, help="hard cap; the run saves and stops")
-    p.add_argument("--ledger", default=os.path.join(os.environ.get("PROJECT", "."), "ledger", "runs.jsonl"))
-    p.add_argument("--wandb-group", default="pilot-a1")
+    p.add_argument("--ledger-dir", default=os.path.join(os.environ.get("PROJECT", "."), "ledger", "runs"),
+                   help="one <run_id>.json per run")
+    p.add_argument("--wandb-group", required=True,
+                   help="starts with <experiment>-; part of the run name, so required even with --no-wandb")
     p.add_argument("--no-wandb", action="store_true")
     # data
-    p.add_argument("--data-dir", default=os.path.join(os.environ.get("PROJECT", "."), "data", "fineweb_edu_gpt2"))
+    p.add_argument("--data-dir", default=os.path.join(os.environ.get("PROJECT", "."), "data", "fineweb_edu_gpt2_7B"))
     p.add_argument("--seq-len", type=int, default=1024)
     p.add_argument("--data-in-memory", action=argparse.BooleanOptionalAction, default=True,
-                   help="load train.bin into RAM (~11 GB); --no-data-in-memory reads via memmap as before")
+                   help="load train.bin into RAM (~14 GB); --no-data-in-memory reads via memmap as before")
     p.add_argument("--global-batch", type=int, required=True, help="sequences per optimizer step")
     p.add_argument("--micro-batch", type=int, default=64, help="sequences per forward/backward pass")
     p.add_argument("--max-steps", type=int, required=True)
@@ -359,10 +462,31 @@ def parse_args(argv=None):
             setattr(args, k, v)
     if args.global_batch % args.micro_batch:
         p.error("--global-batch must be a multiple of --micro-batch")
+    if not re.fullmatch(r"exp\d\d", args.experiment):
+        p.error("--experiment must look like exp02")
+    if not args.wandb_group.startswith(f"{args.experiment}-"):
+        p.error(f"--wandb-group must start with {args.experiment}-")
     if args.run_id is None:
-        args.run_id = (f"{args.optimizer}_B{args.global_batch}_lr{args.lr:g}_s{args.seed}_"
-                       f"{time.strftime('%Y%m%d-%H%M%S')}")
+        args.run_id = run_name(args) + run_id_suffix(args.run_tag)
     return args
+
+
+def run_name(args):
+    """{group}_{method}_B{global_batch}_ot{horizon_ot}_s{seed} (CLAUDE.md sec. 5)."""
+    return f"{args.wandb_group}_{args.optimizer}_B{args.global_batch}_ot{args.horizon_ot:g}_s{args.seed}"
+
+
+def run_id_suffix(run_tag):
+    """_j<job>[_a<task>] in Slurm, _local<time> outside it, then _<tag> if given."""
+    job = os.environ.get("SLURM_JOB_ID")
+    if job:
+        suffix = f"_j{job}"
+        task = os.environ.get("SLURM_ARRAY_TASK_ID")
+        if task:
+            suffix += f"_a{task}"
+    else:
+        suffix = f"_local{time.strftime('%Y%m%d-%H%M%S')}"
+    return suffix + (f"_{run_tag}" if run_tag else "")
 
 
 def train(args):
@@ -382,7 +506,13 @@ def train(args):
     data_dir = Path(args.data_dir)
     manifest_bytes = (data_dir / "manifest.json").read_bytes()
     manifest = json.loads(manifest_bytes)
+    # Refuse, before any compute is spent, a run that would need incomplete or repeated data (protocol sec. 4.2).
+    if manifest.get("complete") is not True:
+        raise RuntimeError(f"{data_dir / 'manifest.json'}: complete is not true")
     stream = TokenStream(data_dir / "train.bin", args.seq_len, args.seed, in_memory=args.data_in_memory)
+    if args.max_steps * args.global_batch > stream.n_seq:
+        raise RuntimeError(f"max_steps * global_batch = {args.max_steps * args.global_batch} sequences, but "
+                           f"train.bin holds {stream.n_seq}; data would repeat (protocol sec. 4.2)")
     dev = TokenStream(data_dir / "dev.bin", args.seq_len, 0)
     eval_seqs = min(args.eval_seqs, dev.n_seq)
 
@@ -421,19 +551,43 @@ def train(args):
     )
     record["su_per_gpu_hour"] = su_per_gpu_hour(record["gpu_model"])
     record["actual_su"] = None
+    record.update(
+        experiment=args.experiment, run_name=run_name(args), wandb_group=args.wandb_group,
+        slurm_array_job_id=os.environ.get("SLURM_ARRAY_JOB_ID"),
+        slurm_array_task_id=os.environ.get("SLURM_ARRAY_TASK_ID"),
+        started_at=iso_time(PROCESS_START), ended_at=None, env=environment(device),
+        train_seqs_available=stream.n_seq, train_seqs_consumed=None, unique_data_fraction=None,
+    )
+
+    # The ledger file is created exclusively before W&B and the first step: an existing file means the run_id
+    # is taken, and the run stops without touching it. A run killed before `finally` stays "running".
+    check_required_fields(record)
+    ledger_path = Path(args.ledger_dir) / f"{args.run_id}.json"
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with open(ledger_path, "x") as f:
+            f.write(json.dumps(record, indent=2, default=str) + "\n")
+    except FileExistsError:
+        raise RuntimeError(f"{ledger_path} exists: run_id {args.run_id} is already used") from None
 
     run = None
-    if not args.no_wandb:
-        import wandb
-        run = wandb.init(entity="hasegawa01-allegheny-college", project="soap-cbs", group=args.wandb_group,
-                         name=args.run_id, job_type=args.role,
-                         config=dict(vars(args), optimizer_config=opt_cfg, model_parameters=n_params,
-                                     data_manifest=manifest, ledger=record,
-                                     grad_accum_steps=accum, tokens_per_step=tokens_per_step))
-        run.log({"routing": wandb.Table(columns=list(routing[0]),
-                                        data=[list(r.values()) for r in routing])}, step=step)
-    print(f"run {args.run_id}: P={n_params:,} params, {accum} micro-batches per step, "
-          f"{tokens_per_step:,} tokens per step", flush=True)
+    try:
+        if not args.no_wandb:
+            import wandb
+            run = wandb.init(entity="hasegawa01-allegheny-college", project="soap-cbs", group=args.wandb_group,
+                             name=args.run_id, job_type=args.role,
+                             config=dict(vars(args), optimizer_config=opt_cfg, model_parameters=n_params,
+                                         data_manifest=manifest, ledger=record, env=record["env"],
+                                         grad_accum_steps=accum, tokens_per_step=tokens_per_step))
+            run.log({"routing": wandb.Table(columns=list(routing[0]),
+                                            data=[list(r.values()) for r in routing])}, step=step)
+        print(f"run {args.run_id}: P={n_params:,} params, {accum} micro-batches per step, "
+              f"{tokens_per_step:,} tokens per step", flush=True)
+    except (Exception, KeyboardInterrupt) as e:
+        # The ledger file already exists; without this it would stay "running" for a run that never started.
+        record.update(status="failed", failure_reason=repr(e), ended_at=iso_time(time.time()))
+        replace_ledger(ledger_path, record)
+        raise
 
     step_times, opt_times, refresh_flags, eval_times, ckpt_times = [], [], [], [], []
     losses = []
@@ -493,6 +647,8 @@ def train(args):
             if run and (step % args.log_every == 0 or step == 1):
                 metrics.update({"train/loss": loss_value, "lr": opt.param_groups[0]["lr"],
                                 "grad_norm": float(grad_norm), "tokens": tokens_seen,
+                                "data/unique_fraction": stream.cursor / stream.n_seq,
+                                "data/cursor_seqs": stream.cursor,
                                 "time/step_s": t2 - t0, "time/opt_step_s": t2 - t1})
             if args.eval_every and step % args.eval_every == 0 and step < args.max_steps:
                 t = time.time()
@@ -543,11 +699,17 @@ def train(args):
         rate = record["su_per_gpu_hour"]
         record["actual_su"] = record["actual_gpu_hours"] * rate if rate is not None else None
         record["throughput"] = stats
+        # Data is never repeated, so the unique fraction is also the epoch-equivalent consumption.
+        record["train_seqs_consumed"] = stream.cursor
+        record["unique_data_fraction"] = stream.cursor / stream.n_seq if stream.n_seq else None
+        jobs, own_jobs = node_jobs()
+        record["env"].update(node_jobs_at_end=jobs, node_own_jobs_at_end=own_jobs)
+        record["ended_at"] = iso_time(time.time())
         if run:
             record["wandb_url"] = run.url
-        Path(args.ledger).parent.mkdir(parents=True, exist_ok=True)
-        with open(args.ledger, "a") as f:
-            f.write(json.dumps(record, default=str) + "\n")
+        tmp = ledger_path.with_name(ledger_path.name + ".tmp")
+        tmp.write_text(json.dumps(record, indent=2, default=str) + "\n")
+        os.replace(tmp, ledger_path)
         print(json.dumps(record, indent=2, default=str), flush=True)
         if run:
             run.summary.update({f"stats/{k}": v for k, v in stats.items()})
