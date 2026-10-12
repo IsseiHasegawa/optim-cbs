@@ -603,8 +603,12 @@ def test_t13_wandb_attachment(data_dir, tmp_path, fake_wandb):
     record = run(data_dir, tmp_path, "--run-id", "w", wandb=True)
     fake = fake_wandb.runs[0]
     path = tmp_path / "ckpt" / "w" / "grad_norms.npy"
-    assert fake.saves == [dict(path=str(path), base_path=str(path.parent), policy="now")]
-    assert fake.events.index("save") > max(i for i, e in enumerate(fake.events) if e == "log")
+    # Other files may be attached too (eval_curve.jsonl, spec 0-5); grad_norms.npy exactly once, after the last log.
+    expected = dict(path=str(path), base_path=str(path.parent), policy="now")
+    assert fake.saves.count(expected) == 1
+    save_events = [i for i, e in enumerate(fake.events) if e == "save"]
+    at = save_events[fake.saves.index(expected)]
+    assert max(i for i, e in enumerate(fake.events) if e == "log") < at < fake.events.index("finish")
     assert fake.events[-1] == "finish"
     assert record["grad_norms_path"] == str(path)
 
