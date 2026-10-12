@@ -35,12 +35,14 @@ No job is submitted before step 4 passes. Claude Code's part is step 3.
 
 ## 3. Implementation rules
 
-- Implement exactly what the spec says. Work outside the spec's scope is proposed in the PR
-  description, not done.
-- One work item = one branch = one PR. Branch name `feat/<item>-<short-name>`,
-  e.g. `feat/0-1-split-soapcbs`.
+- Implement exactly what the spec says. Work outside the spec's scope is proposed in the report to the
+  chat, not done.
+- One work item = one branch, merged into `main` with `git merge --no-ff` (no pull request: single-person
+  repository, the review is step 4 in the chat; decided 2026-10-12). Never squash or rebase a merged branch:
+  the notebook cites its commit hashes. Branch name `feat/<item>-<short-name>`, e.g. `feat/0-1-split-soapcbs`.
 - Change one thing at a time, so cause and effect stay traceable.
-- Run the spec's acceptance tests and paste their output into the PR.
+- Run the spec's acceptance tests and report their output in the chat; the results are recorded in the
+  experiment README or the notebook.
 - Never edit files on Bridges-2. Edit on the Mac, commit, push, then pull on Bridges-2.
   Never pull while a job is running (a pull during job 46960441 put the wrong commit in a manifest).
 - Do not change or delete existing results, logs, ledger records or W&B runs. Superseded material
@@ -95,6 +97,8 @@ The experiment id appears in four places and must match:
 | Branch | suffix is the work item, e.g. `feat/0-1-...` |
 
 W&B: entity `hasegawa01-allegheny-college`, project `soap-cbs`. `job_type` carries the ledger role.
+The W&B run name is the `run_id` = run name + `_j<jobid>` (+ `_a<task>` in an array job), so a rerun of the same
+configuration gets its own name (decided 2026-10-12, spec 0-2).
 
 ## 6. Files and folders
 
