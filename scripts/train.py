@@ -1,4 +1,4 @@
-"""Train a small decoder-only Transformer on tokenized FineWeb-Edu with AdamW, SOAP, or Muon.
+"""Train a small decoder-only Transformer on tokenized FineWeb-Edu with AdamW, SOAP, Muon, or KL-SOAP.
 
 Written for stage A-1 of GPU_EXPERIMENT_PROTOCOL_JA.md (sec. 6.1-6.2): correctness checks and
 throughput / memory measurement. Main design points:
@@ -23,12 +23,15 @@ throughput / memory measurement. Main design points:
 Optimizer sources (pinned):
   SOAP  third_party/soap.py = github.com/nikhilvyas/SOAP @ a1e553530fde97d0e6b307d7c82ac6d38b072340 (MIT)
   Muon  pip package from github.com/KellerJordan/Muon @ f98f1cacc0263b04290753e32be8d498c1efc806 (MIT)
+  KL-SOAP third_party/kl_opt.py = github.com/yorkerlin/KL-Methods @ a02e6221556301cf84f9607c73f327910afb2b95
+          (no license grant: fetched by scripts/fetch_kl_opt.py, never committed; protocol sec. 16 (v))
 """
 import time
 
 IMPORT_START = time.time()  # before the heavy imports (torch), so startup cost includes them (protocol sec. 13)
 
 import argparse
+import collections.abc
 import datetime
 import hashlib
 import json
@@ -54,6 +57,13 @@ sys.path.insert(0, str(REPO / "third_party"))
 SOAP_COMMIT = "a1e553530fde97d0e6b307d7c82ac6d38b072340"
 SOAP_SHA256 = "9e9021335ad02371584622fa256e73fe75f3eb74446a8d8a216e956534148f6b"
 MUON_COMMIT = "f98f1cacc0263b04290753e32be8d498c1efc806"
+KL_COMMIT = "a02e6221556301cf84f9607c73f327910afb2b95"
+KL_SHA256 = "442d743e516f7ed453e60d0502460ffdc744b8e1708dbdac56d4aef0929a9c1a"
+KL_OPT_FILE = REPO / "third_party" / "kl_opt.py"
+# KL-SOAP side of --optimizer klsoap (spec 0-6 sec. 3.2.2; handoff D9): fp32 state, upstream clamping / damping / init
+# factor, no gradient normalization. The LR, betas, eps, weight decay and frequency come from the arguments.
+KLSOAP_SETTINGS = dict(using_klsoap=True, cast_dtype=torch.float32, shampoo_beta=-1, init_factor=0.1,
+                       using_damping=False, using_clamping=True, max_clamp_value=4000, normalize_grads=False)
 SU_PER_GPU_HOUR = {"H100": 2.0, "L40S": 1.0, "V100": 1.0}  # PSC Bridges-2 user guide (checked 2026-09-25)
 # Protocol sec. 13.2 fields that are known at the start of a run; a null in any of them stops the run (spec 0-2).
 REQUIRED_AT_START = (
@@ -76,23 +86,29 @@ OPTIMIZER_DEFAULTS = dict(
     soap=dict(beta1=0.95, beta2=0.95, eps=1e-8, weight_decay=0.1, precondition_frequency=10, max_precond_dim=10000),
     muon=dict(beta1=None, beta2=None, weight_decay=0.01, aux_lr=3e-4, aux_beta1=0.9, aux_beta2=0.95,
               aux_weight_decay=0.01),  # Muon momentum 0.95 is the package default, not an argument
+    klsoap=dict(beta1=0.9, beta2=0.98, eps=1e-8, weight_decay=0.1, precondition_frequency=10, max_precond_dim=10000),
 )
 DEFAULTS_SOURCE = dict(
     adamw="Wortsman et al. 2024, arXiv 2309.14322, sec. 2.1 and 3.2.2",
     soap='SOAP paper arXiv 2409.11321v2 App. A (beta1, decay "following Wortsman et al.")',
     muon="KellerJordan/Muon README at f98f1ca (usage example)",
+    klsoap="kl_opt.py at a02e622 constructor defaults (betas 0.9, 0.98; eps 1e-8; precondition frequency 10); "
+           "weight decay 0.1 as SOAP (notebook 2026-10-12); the SOAP side takes the same values (D9-2)",
 )
 # Parameter categories of every diagnostic (spec 0-4 sec. 3.3.1) and the per-step quantities of sec. 3.4.1.
 CATEGORIES = ("blocks_2d", "embedding", "norm")
 DIAG_QUANTITIES = ("delta_norm", "param_norm", "decay_norm", "grad_driven_norm")
 # Where decoupled weight decay is applied relative to the update (protocol sec. 5).
-DECAY_ORDER = dict(adamw="before the update", muon="before the update", soap="after the update")
+DECAY_ORDER = dict(adamw="before the update", muon="before the update", soap="after the update",
+                   klsoap="after the update")  # kl_opt.py lines 301-302 and soap.py, on both sides
 # Updates in which the optimizer leaves the parameters unchanged; their lr x wd counts as 0 (spec 0-4 sec. 3.3.4).
 # SOAP's first step only initializes the state and the preconditioner, then `continue`s (soap.py lines 126-153).
-SKIPPED_UPDATES = dict(soap=(1,))
+# KL-SOAP's first step does the same on both sides (kl_opt.py lines 277-285).
+SKIPPED_UPDATES = dict(soap=(1,), klsoap=(1,))
 # Optimizer-state keys of the first and second moment, by the routing table's optimizer name. Muon keeps no v.
 MOMENT_KEYS = dict(adamw=("exp_avg", "exp_avg_sq"), soap=("exp_avg", "exp_avg_sq"),
-                   aux_adamw=("exp_avg", "exp_avg_sq"), muon=("momentum_buffer", None))
+                   klsoap=("exp_avg", "exp_avg_sq"), aux_adamw=("exp_avg", "exp_avg_sq"),
+                   muon=("momentum_buffer", None))
 IMPORTS_DONE = time.time()
 PROCESS_START = IMPORT_START  # startup_s, the GPU-hour cap and the ledger all count from before the imports
 
@@ -197,6 +213,114 @@ class TokenStream:
 
 # ----------------------------------------------------------------------------- optimizers
 
+def load_soap():
+    src = (REPO / "third_party" / "soap.py").read_bytes()
+    if hashlib.sha256(src).hexdigest() != SOAP_SHA256:
+        raise RuntimeError("third_party/soap.py does not match the pinned SOAP commit")
+    from soap import SOAP
+    return SOAP
+
+
+def load_klopt():
+    if not KL_OPT_FILE.exists():
+        raise RuntimeError(f"{KL_OPT_FILE} is missing; fetch it with: python scripts/fetch_kl_opt.py")
+    if hashlib.sha256(KL_OPT_FILE.read_bytes()).hexdigest() != KL_SHA256:
+        raise RuntimeError(f"{KL_OPT_FILE} does not match the pinned commit {KL_COMMIT[:7]} (SHA-256 "
+                           f"{KL_SHA256[:12]}...); fetch it again with: python scripts/fetch_kl_opt.py")
+    from kl_opt import KLOpt
+    return KLOpt
+
+
+class MergedState(collections.abc.Mapping):
+    """Read-only view of several optimizers' state, looked up by parameter."""
+
+    def __init__(self, parts):
+        self.parts = parts
+
+    def __getitem__(self, p):
+        for o in self.parts:
+            if p in o.state:
+                return o.state[p]
+        raise KeyError(p)
+
+    def __iter__(self):
+        for o in self.parts:
+            yield from o.state
+
+    def __len__(self):
+        return sum(len(o.state) for o in self.parts)
+
+
+class CompositeOptimizer:
+    """Optimizers over disjoint parameters used as one (spec 0-6 sec. 3.2.3): param_groups lists every part's groups
+    (one LR schedule scales them all), step and zero_grad act once on each part, state is looked up across the parts,
+    and state_dict / load_state_dict use torch's standard layout with global parameter indices (Q1), so checkpoints,
+    the resume check, the diagnostics and check_correctness.py see one optimizer."""
+
+    def __init__(self, parts):
+        self.parts = list(parts)
+        self.state = MergedState(self.parts)
+
+    @property
+    def param_groups(self):
+        return [g for o in self.parts for g in o.param_groups]
+
+    def zero_grad(self, set_to_none=True):
+        for o in self.parts:
+            o.zero_grad(set_to_none=set_to_none)
+
+    def step(self):
+        for o in self.parts:
+            o.step()
+
+    def state_dict(self):
+        state, groups, offset = {}, [], 0
+        for o in self.parts:
+            sd = o.state_dict()
+            state.update({offset + i: s for i, s in sd["state"].items()})
+            groups += [dict(g, params=[offset + i for i in g["params"]]) for g in sd["param_groups"]]
+            offset += sum(len(g["params"]) for g in sd["param_groups"])
+        return {"state": state, "param_groups": groups}
+
+    def load_state_dict(self, state_dict):
+        groups, offset = list(state_dict["param_groups"]), 0
+        for o in self.parts:
+            mine, groups = groups[:len(o.param_groups)], groups[len(o.param_groups):]
+            n = sum(len(g["params"]) for g in mine)
+            o.load_state_dict({
+                "state": {i - offset: s for i, s in state_dict["state"].items() if offset <= i < offset + n},
+                "param_groups": [dict(g, params=[i - offset for i in g["params"]]) for g in mine]})
+            offset += n
+        if groups:
+            raise ValueError(f"optimizer state has {len(groups)} more parameter groups than this optimizer")
+
+
+def klsoap_optimizer(blocks, others, args, block_optimizer=None):
+    """KL-SOAP for the 2-D block weights, SOAP for the embedding and the norm gains (routing candidate B, D7), with one
+    LR and one set of betas for both sides (D7-3, D9-2). block_optimizer replaces the KL-SOAP side (test V2)."""
+    SOAP = load_soap()
+    if block_optimizer is None:
+        KLOpt = load_klopt()
+        block_optimizer = lambda params: KLOpt(params, lr=args.lr, betas=(args.beta1, args.beta2), eps=args.eps,
+                                               weight_decay=args.weight_decay,
+                                               precondition_frequency=args.precondition_frequency, **KLSOAP_SETTINGS)
+    soap = SOAP(others, lr=args.lr, betas=(args.beta1, args.beta2), eps=args.eps, weight_decay=args.weight_decay,
+                precondition_frequency=args.precondition_frequency, max_precond_dim=args.max_precond_dim)
+    return CompositeOptimizer([block_optimizer(blocks), soap])
+
+
+def klsoap_clamp_fraction(states, max_clamp_value=KLSOAP_SETTINGS["max_clamp_value"]):
+    """Fraction of the eigen_sqrt_inv entries at their cap max(10, min(dim, max_clamp_value)) (kl_opt.py line 118), as
+    a device value without a host sync; None while no state has them."""
+    capped, total = [], 0
+    for state in states:
+        for v in state.get("eigen_sqrt_inv") or []:
+            if torch.is_tensor(v) and v.numel():
+                capped.append((v == max(10, min(v.numel(), max_clamp_value))).sum())
+                total += v.numel()
+    return torch.stack(capped).sum().double() / total if capped else None
+
+
 def build_optimizer(model, args):
     """Returns (optimizer, routing table). The routing table follows protocol sec. 5."""
     named = list(model.named_parameters())
@@ -215,10 +339,7 @@ def build_optimizer(model, args):
             [dict(params=decay, weight_decay=args.weight_decay), dict(params=no_decay, weight_decay=0.0)],
             lr=args.lr, betas=(args.beta1, args.beta2), eps=args.eps, fused=torch.cuda.is_available())
     elif args.optimizer == "soap":
-        src = (REPO / "third_party" / "soap.py").read_bytes()
-        if hashlib.sha256(src).hexdigest() != SOAP_SHA256:
-            raise RuntimeError("third_party/soap.py does not match the pinned SOAP commit")
-        from soap import SOAP
+        SOAP = load_soap()
         for n, p in named:
             add(n, p, "soap", args.lr, args.weight_decay,
                 "dims > max_precond_dim are not preconditioned" if max(p.shape) > args.max_precond_dim else "")
@@ -239,6 +360,16 @@ def build_optimizer(model, args):
             dict(params=[p for _, p in other], use_muon=False, lr=args.aux_lr,
                  betas=(args.aux_beta1, args.aux_beta2), weight_decay=args.aux_weight_decay),
         ])
+    elif args.optimizer == "klsoap":
+        blocks = [(n, p) for n, p in named if p.dim() >= 2 and n.startswith("blocks.")]
+        others = [(n, p) for n, p in named if not (p.dim() >= 2 and n.startswith("blocks."))]
+        for n, p in blocks:
+            add(n, p, "klsoap", args.lr, args.weight_decay)
+        for n, p in others:
+            note = "1-D: Adam-type" if p.dim() == 1 else (
+                f"one-sided: {max(p.shape):,} > max_precond_dim" if max(p.shape) > args.max_precond_dim else "")
+            add(n, p, "soap", args.lr, args.weight_decay, note)
+        opt = klsoap_optimizer([p for _, p in blocks], [p for _, p in others], args)
     else:
         raise ValueError(args.optimizer)
     return opt, routing
@@ -249,11 +380,18 @@ def optimizer_config(args):
         adamw=["lr", "beta1", "beta2", "eps", "weight_decay"],
         soap=["lr", "beta1", "beta2", "eps", "weight_decay", "precondition_frequency", "max_precond_dim"],
         muon=["lr", "weight_decay", "aux_lr", "aux_beta1", "aux_beta2", "aux_weight_decay"],
+        klsoap=["lr", "beta1", "beta2", "eps", "weight_decay", "precondition_frequency", "max_precond_dim"],
     )[args.optimizer]
     cfg = {k: getattr(args, k) for k in keys}
     cfg["optimizer"] = args.optimizer
     cfg["source"] = dict(adamw=f"torch {torch.__version__}", soap=f"nikhilvyas/SOAP@{SOAP_COMMIT}",
-                         muon=f"KellerJordan/Muon@{MUON_COMMIT}")[args.optimizer]
+                         muon=f"KellerJordan/Muon@{MUON_COMMIT}",
+                         klsoap=f"yorkerlin/KL-Methods@{KL_COMMIT} kl_opt.py (blocks) + nikhilvyas/SOAP@{SOAP_COMMIT} "
+                                "(embedding, norm gains)")[args.optimizer]
+    if args.optimizer == "klsoap":
+        cfg["klsoap_settings"] = {k: str(v) if isinstance(v, torch.dtype) else v for k, v in KLSOAP_SETTINGS.items()}
+        # Recorded, not changed (decision C): kl_opt.py has no bias correction (lines 325-337), SOAP has.
+        cfg["bias_correction"] = dict(klsoap=False, soap=True)
     recipe = OPTIMIZER_DEFAULTS[args.optimizer]
     cfg["defaults_source"] = DEFAULTS_SOURCE[args.optimizer]
     # By value: an argument given with the recipe's own value counts as the recipe's.
@@ -347,7 +485,7 @@ class Diagnostics:
     norms (3.5). Reads tensors only. Device values are accumulated on the device and moved to the host once per log
     point or moment point, never per step."""
 
-    def __init__(self, model, routing, args, multiplier, start_step, device):
+    def __init__(self, model, routing, args, multiplier, start_step, device, opt=None):
         route = {r["name"]: r for r in routing}
         self.members = {c: [] for c in CATEGORIES}
         for name, p in model.named_parameters():
@@ -379,6 +517,11 @@ class Diagnostics:
         self.acc_count = 0
         self.diag_now = False
         self.g_norm = None
+        # KL-SOAP clamping rate (spec 0-6 sec. 3.2.7), read from the optimizer state at the diagnostic steps.
+        self.opt = opt
+        self.kl_params = [p for m in self.members.values() for p, r in m if r["optimizer"] == "klsoap"]
+        self.clamp_sum = self.clamp_max = self.clamp_run_sum = torch.zeros((), dtype=torch.float64, device=device)
+        self.clamp_count = self.clamp_run_count = 0
 
     def applied_lr_wd(self, u):
         """lr x wd of update u per category, as the optimizer applies it (0 in an update it skips)."""
@@ -421,6 +564,14 @@ class Diagnostics:
             self.acc_sum[c] += values
             torch.maximum(self.acc_max[c], values, out=self.acc_max[c])
         self.acc_count += 1
+        if self.kl_params:
+            fraction = klsoap_clamp_fraction(self.opt.state.get(p, {}) for p in self.kl_params)
+            if fraction is not None:
+                self.clamp_sum = self.clamp_sum + fraction
+                self.clamp_max = torch.maximum(self.clamp_max, fraction)
+                self.clamp_run_sum = self.clamp_run_sum + fraction
+                self.clamp_count += 1
+                self.clamp_run_count += 1
 
     def interval_pairs(self, u):
         """Clipping and update statistics since the last log point, as device values; starts a new interval."""
@@ -435,8 +586,16 @@ class Diagnostics:
                 self.acc_sum[c].zero_()
                 self.acc_max[c].zero_()
         self.acc_count = 0
+        if self.clamp_count:
+            pairs += [("klsoap/clamp_fraction/mean", self.clamp_sum / self.clamp_count),
+                      ("klsoap/clamp_fraction/max", self.clamp_max)]
+            self.clamp_sum, self.clamp_max = torch.zeros_like(self.clamp_sum), torch.zeros_like(self.clamp_max)
+            self.clamp_count = 0
         self.interval_start = u - self.start_step
         return pairs
+
+    def clamp_fraction_run_mean(self):
+        return float(self.clamp_run_sum / self.clamp_run_count) if self.clamp_run_count else None
 
     def decay_values(self):
         return {f"decay/{c}/{k}": v for c in CATEGORIES
@@ -487,7 +646,9 @@ def resume_mismatches(saved, current):
 
 
 def soap_refreshed(opt):
-    """True if the last SOAP step recomputed the eigenbasis (state['step'] % frequency == 0)."""
+    """True if the last SOAP step recomputed the eigenbasis (state['step'] % frequency == 0). For a klsoap run it is
+    given the KL-SOAP side, whose state has the same fields (kl_opt.py lines 240-242); the SOAP side refreshes at the
+    same updates (spec 0-6 sec. 3.2.8)."""
     for state in opt.state.values():
         if "precondition_frequency" in state and state.get("step", 0) > 0:
             return state["step"] % state["precondition_frequency"] == 0
@@ -600,6 +761,8 @@ def environment(device):
         **gpu_identity(device),
         node_jobs_at_start=jobs, node_own_jobs_at_start=own_jobs, node_jobs_at_end=None, node_own_jobs_at_end=None,
         **compile_cache_dirs(device),
+        # Set to "1" for an eager run of kl_opt.py's @torch.compile methods (the Mac, or a fallback; spec 0-6).
+        TORCH_COMPILE_DISABLE=os.environ.get("TORCH_COMPILE_DISABLE"),
     )
 
 
@@ -743,7 +906,7 @@ def parse_args(argv=None):
     p.add_argument("--d-ff", type=int, default=1024)
     p.add_argument("--vocab", type=int, default=50257)
     # optimizer
-    p.add_argument("--optimizer", required=True, choices=["adamw", "soap", "muon"])
+    p.add_argument("--optimizer", required=True, choices=["adamw", "soap", "muon", "klsoap"])
     p.add_argument("--lr", type=float, required=True)
     p.add_argument("--warmup-steps", type=int, default=0)
     p.add_argument("--decay-frac", type=float, default=0.0, help="fraction f of the horizon with linear decay")
@@ -898,7 +1061,7 @@ def train(args):
     tokens_per_step = args.global_batch * args.seq_len
     opt_cfg = optimizer_config(args)
     diag = Diagnostics(model, routing, args, lambda u: lr_multiplier(u, args.warmup_steps, S, K, args.final_lr_frac),
-                       start_step=step, device=device)
+                       start_step=step, device=device, opt=opt)
     grad_norms_path = Path(args.ckpt_dir) / args.run_id / "grad_norms.npy"
     eval_curve_path = Path(args.ckpt_dir) / args.run_id / "eval_curve.jsonl"
     # Evaluation points (spec 0-5 sec. 3.1): the token points of spec 0-4 with D = --eval-divisions when OT > 0.
@@ -948,7 +1111,7 @@ def train(args):
         g_kind="post_clip",
         decay_order=DECAY_ORDER[args.optimizer], decay_totals=None,
         skipped_updates=dict(method=args.optimizer, updates=list(SKIPPED_UPDATES.get(args.optimizer, ()))),
-        diag_every=args.diag_every,
+        diag_every=args.diag_every, klsoap_clamp_fraction_mean=None,
         eval_every_ignored=eval_every_ignored, final_val_loss_full_fp32=None, final_test_loss_full_fp32=None,
         final_eval_seconds=None, final_eval_error=None,
         peak_vram_before_final_eval_gb=None, peak_vram_after_final_eval_gb=None,
@@ -1065,7 +1228,8 @@ def train(args):
             losses.append(loss_value)
             step_times.append(t3 - t0)
             opt_times.append(t2 - t1)
-            refresh_flags.append(args.optimizer == "soap" and soap_refreshed(opt))
+            refresh_flags.append(args.optimizer == "soap" and soap_refreshed(opt)
+                                 or args.optimizer == "klsoap" and soap_refreshed(opt.parts[0]))
             if first_step_done_at is None:
                 first_step_done_at = time.time()
             if not math.isfinite(loss_value):
@@ -1171,6 +1335,7 @@ def train(args):
         record["clip_count"] = int((norms > args.clip_norm).sum())
         record["clip_rate"] = record["clip_count"] / len(norms) if len(norms) else None
         record["decay_totals"] = {c: dict(sum_lr_wd=diag.sum_lr_wd[c], shrink=diag.shrink[c]) for c in CATEGORIES}
+        record["klsoap_clamp_fraction_mean"] = diag.clamp_fraction_run_mean()
         jobs, own_jobs = node_jobs()
         record["env"].update(node_jobs_at_end=jobs, node_own_jobs_at_end=own_jobs)
         record["ended_at"] = iso_time(time.time())
