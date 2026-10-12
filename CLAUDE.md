@@ -1,7 +1,7 @@
 # CLAUDE.md — working rules for this repository
 
 Code, specs and records for the SOAP / KL-SOAP batch-response experiments.
-Paper target: CPAL 2027 (abstract 2026-11-23, deadline 2026-12-05).
+Paper target: CPAL 2027 (abstract registration 2026-11-13, paper deadline 2026-11-25).
 
 Reply to the user in Japanese. Accuracy before speed.
 
