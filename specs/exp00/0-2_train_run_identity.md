@@ -51,6 +51,8 @@ pilot run uses the new data. Nothing here changes what a run computes (model, op
    `--run-id` given explicitly still overrides everything (check_correctness.py uses it).
 5. W&B: `name = run_id`, `group = --wandb-group`, `job_type = --role` (unchanged).
 6. The checkpoint directory stays `<ckpt-dir>/<run_id>/`.
+7. `ArgumentParser(allow_abbrev=False)`: an abbreviated option (e.g. the old `--ledger`) is rejected, not
+   matched to a longer one. [added 2026-10-12 after review, item B]
 
 ### 3.3 Per-run ledger (handoff sec. 5; protocol sec. 13.2)
 1. `--ledger` (a file) is replaced by `--ledger-dir`, default `$PROJECT/ledger/runs/`.
@@ -66,6 +68,9 @@ pilot run uses the new data. Nothing here changes what a run computes (model, op
 4. At the end (the existing `finally` block), replace the file atomically (write `<run_id>.json.tmp`, then
    `os.replace`). The final record keeps every field of the current record.
 5. A run killed by Slurm before `finally` (observed 2026-09-29, check 1-C) keeps `status: "running"`.
+   An exception raised after the record is created and before the training loop's `try` (e.g. in `wandb.init`)
+   replaces the record atomically with `status: "failed"`, `failure_reason` and `ended_at`, then is re-raised.
+   [added 2026-10-12 after review, item A]
    Reconciling such records with sacct is out of scope (a later reader script).
 6. New record fields: `experiment`, `run_name`, `wandb_group`, `slurm_array_job_id`, `slurm_array_task_id`,
    `started_at` and `ended_at` (ISO 8601 with offset), and the fields of 3.4 and 3.5.
@@ -105,10 +110,12 @@ a `manifest.json` with `complete: true`) and a tiny model (`--n-layer 1 --d-mode
 | T7 | unique-data | after k steps, `train_seqs_consumed == k * global_batch` and `unique_data_fraction` matches |
 | T8 | env block | the record has the keys of 3.4; GPU fields are null on the CPU |
 | T9 | computation unchanged | losses and final weights of a 5-step run equal those of `train.py` at the base commit run with the same arguments (old CLI, explicit `--run-id`, old `--ledger`) |
+| T11 | failure before the loop | an exception raised where `wandb.init` is called leaves the record with `status: "failed"` and a `failure_reason` [added, item A] |
+| T12 | no abbreviations | `--ledger X` is rejected by `parse_args` [added, item B] |
 | T10 | check_correctness compatibility | `check_correctness.py` on the tiny data with `--optimizers adamw --lrs 1e-3 --k 2` passes (extra arguments `--experiment` and `--wandb-group` passed through) |
 
 ## 5. Acceptance
-1. T1-T10 pass on the Mac (`.venv`), and the spec 0-1 tests still pass.
+1. T1-T12 pass on the Mac (`.venv`), and the spec 0-1 tests still pass.
 2. `git diff` touches only `scripts/train.py`, the new test file and (if needed) `scripts/check_correctness.py`
    for passing the two new arguments through.
 3. No GPU job is part of this spec. The first GPU use of these changes is pilot P1, which checks
