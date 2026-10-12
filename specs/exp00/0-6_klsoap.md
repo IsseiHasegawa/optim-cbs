@@ -69,6 +69,13 @@
    of `eigen_sqrt_inv` entries of the KL-SOAP side equal to their cap `max(10, min(dim, 4000))`; interval mean and max
    at log points (`klsoap/clamp_fraction`), the run mean in the ledger. Read from the state; `kl_opt.py` untouched.
 
+8. Basis refresh records (protocol sec. 6.2 "refresh time", sec. 14 "basis refresh time"): a klsoap run marks the
+   steps at which the KL-SOAP side refreshed its basis (its state step % precondition_frequency == 0 after the step;
+   both sides refresh at the same updates) and records the same timing fields as a SOAP run (refresh and plain
+   optimizer-step medians, refresh count). [added 2026-10-12 after review, finding 1]
+9. Compile state: the spec 0-2 `env` block records `TORCH_COMPILE_DISABLE` (the value, or null if unset), so eager
+   runs of `kl_opt.py` (Mac, or a Bridges-2 fallback) are identifiable. [added after review, finding 2]
+
 ### 3.3 Where the composite lives
 In `scripts/train.py`, next to `build_optimizer`. Q2.
 
@@ -93,14 +100,19 @@ reported as skipped if compilation is unavailable on the Mac.
 | T12 | clamping rate | on a state with a known number of capped entries, `klsoap/clamp_fraction` equals that fraction |
 | T13 | diagnostics | spec 0-4 records exist for klsoap: categories, `decay_order`, `skipped_updates` (u = 1), moment norms from both sides |
 | T14 | earlier specs | all spec 0-1 to 0-5 tests pass |
+| T15 | refresh records | a klsoap run of 23 updates marks refreshes at u = 11 and 21 only, and the ledger has the refresh timing fields and count 2 [finding 1] |
+| T16 | compile state in env | `env.TORCH_COMPILE_DISABLE` is "1" when the variable is set and null when unset [finding 2] |
 
 V9 (a short GPU run with finite, decreasing loss) is part of pilot P1, not of this spec.
 
 ## 5. Acceptance
 1. All tests pass on the Mac (`.venv`); V3-compiled passes or is reported as skipped with the reason.
-2. `scripts/fetch_kl_opt.py` run once on the Mac from GitHub gives the pinned SHA-256 (output pasted in the report).
-3. `git diff` touches only `scripts/train.py`, `scripts/fetch_kl_opt.py`, `tests/test_klsoap.py`, `.gitignore`.
-   `kl_opt.py` is not in git.
+2. `scripts/fetch_kl_opt.py` run once on the Mac from GitHub gives the pinned SHA-256. Done 2026-10-12 by the user:
+   source raw.githubusercontent.com/…/a02e622…/optim/kl_opt.py, sha256 442d743e…, 18,328 bytes.
+3. `git diff` touches only `scripts/train.py`, `scripts/fetch_kl_opt.py`, `tests/test_klsoap.py`, `.gitignore`, and
+   one line of spec 0-2's T8 (`ENV_KEYS` gains `TORCH_COMPILE_DISABLE`: 3.2.9 deliberately extends the `env` block, so
+   the expected exact key set changes; the strength of the check is unchanged). `kl_opt.py` is not in git.
+   [revised 2026-10-12, implementation question]
 
 ## 6. Questions (settled by the user, 2026-10-12)
 - Q1 **Decided: one standard torch `state_dict`** with global parameter indices, so checkpoints, the resume check, the
@@ -108,6 +120,16 @@ V9 (a short GPU run with finite, decreasing loss) is part of pilot P1, not of th
   two files (changes the checkpoint format protected by spec 0-2).
 - Q2 **Decided: in `train.py`** next to `build_optimizer`. Rejected for now: a new `soapcbs/` package (a refactor mixed
   into the last pre-pilot item); to be done after P1 as a behaviour-preserving change.
+
+## 6a. Notes from the implementation review (2026-10-12)
+- V3 compiled is skipped on the Mac: torch 2.14's CPU header `vec128_uint_aarch64.h` line 186 uses `uint`, which the
+  Mac's Homebrew clang 23.1.3 rejects (an Inductor/toolchain issue, not `kl_opt.py`). The compiled path is first
+  exercised on the GPU in pilot P1 (V9). If compilation fails there, `TORCH_COMPILE_DISABLE=1` runs it eagerly and
+  the `env` block records it (3.2.9).
+- On the Mac, KL-SOAP runs need `TORCH_COMPILE_DISABLE=1`.
+- The composite is a duck-typed optimizer (not a `torch.optim.Optimizer` subclass); `step()` takes no closure.
+- `optimizer_config` also records `klsoap_settings` (cast dtype, clamping, damping, init factor, …), so the hash covers
+  every fixed setting (protocol sec. 14).
 
 ## 7. Out of scope
 Choosing the KL-SOAP LR range and the long-memory candidate L (pilot, D9-2, D9-5); KL-Shampoo; matched-filter
