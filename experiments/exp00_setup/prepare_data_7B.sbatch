@@ -39,3 +39,16 @@ fi
 
 $PYTHON scripts/prepare_data.py --out-dir "$OUT_DIR" --train-tokens 7.0e9 \
     --revision 87f09149ef4734204d70ed1d046ddc9ca3f2b8f9
+
+# spec 0-1 sec. 7 criterion 8: the old train.bin (5,500,000,114 tokens) must be a byte prefix of the new
+# one. Logged only: the exit code stays 0 either way, because it is what tells whether the process
+# itself ended normally (criterion 9).
+EXPECTED_SHA256=124c623a96afbbb6b741d7886dd89aa639641689fd3b5aec45049f103f25f539
+PREFIX_SHA256=$(head -c 11000000228 "$OUT_DIR/train.bin" | sha256sum | cut -d' ' -f1) || PREFIX_SHA256="error"
+echo "train.bin first 11000000228 bytes sha256: $PREFIX_SHA256"
+echo "expected (old train.bin) sha256:          $EXPECTED_SHA256"
+if [ "$PREFIX_SHA256" = "$EXPECTED_SHA256" ]; then
+    echo "criterion 8: MATCH"
+else
+    echo "criterion 8: MISMATCH"
+fi
