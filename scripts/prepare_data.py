@@ -2,7 +2,9 @@
 
 Follows GPU_EXPERIMENT_PROTOCOL_JA.md sec. 4.2:
   - documents are assigned to splits by a fixed hash of their id (no document is in two splits),
-  - dev and test each get at least --eval-tokens tokens,
+  - train documents are written in stream order until --train-tokens is reached; reading stops there,
+  - dev and test each get at least --eval-tokens tokens, drawn evenly from the same rows as train
+    (see select_evenly), then written in a seeded shuffled order,
   - the dataset revision and tokenizer are pinned and recorded in manifest.json.
 
 Output (in --out-dir):
@@ -28,6 +30,7 @@ import tiktoken
 
 DATASET = "HuggingFaceFW/fineweb-edu"
 CONFIG = "sample-10BT"
+REVISION = "87f09149ef4734204d70ed1d046ddc9ca3f2b8f9"
 TOKENIZER = "gpt2"
 SPLIT_MODULUS = 100  # bucket 0 -> dev, bucket 1 -> test, others -> train
 
@@ -72,7 +75,34 @@ def git_commit():
         return None
 
 
-def prepare(out_dir, train_tokens, eval_tokens, documents, batch_docs=1024, revision=None):
+def select_evenly(candidates, target_tokens):
+    """Indices into `candidates` (stream order) spread evenly over the whole list.
+
+    Returns [i * N // M for i in range(M)] for the smallest M whose documents hold at least
+    target_tokens tokens, or None if all N candidates together are short. No random numbers.
+    """
+    n = len(candidates)
+    lengths = np.array([len(c[2]) for c in candidates], dtype=np.int64)
+    if n == 0 or lengths.sum() < target_tokens:
+        return [] if target_tokens <= 0 else None
+    # The token sum is not monotone in M, so scan M upward instead of bisecting. M documents hold at
+    # most M * max_len tokens, so no M below ceil(target / max_len) can qualify. M = N takes every
+    # candidate, so the scan always ends.
+    first = max(1, -(-int(target_tokens) // int(lengths.max())))
+    for m in range(first, n + 1):
+        idx = np.arange(m, dtype=np.int64) * n // m
+        if lengths[idx].sum() >= target_tokens:
+            return idx.tolist()
+
+
+def row_index_stats(rows):
+    if not rows:
+        return None
+    q = np.quantile(np.asarray(rows, dtype=np.int64), [0.25, 0.5, 0.75])
+    return dict(min=int(min(rows)), q25=float(q[0]), median=float(q[1]), q75=float(q[2]), max=int(max(rows)))
+
+
+def prepare(out_dir, train_tokens, eval_tokens, documents, batch_docs=1024, revision=None, eval_shuffle_seed=0):
     # Read the commit at the start: a git pull during a long run must not change the record
     # (job 46960441 recorded 39d3de1 although it started at 7ab0b39).
     script_commit = git_commit()
@@ -85,49 +115,91 @@ def prepare(out_dir, train_tokens, eval_tokens, documents, batch_docs=1024, revi
     targets = {"train": train_tokens, "dev": eval_tokens, "test": eval_tokens}
     counts = {s: 0 for s in targets}
     docs = {s: 0 for s in targets}
-    files = {s: open(out_dir / f"{s}.bin", "wb") for s in targets}
+    # dev/test documents are kept as tokens (not text) until the read range is known: ~143 MB per
+    # split at 7e9 train tokens, against ~1.2 GB as text.
+    candidates = {"dev": [], "test": []}
+    candidate_tokens_read = {s: 0 for s in candidates}
+    train_row_index_max = None
     seen_docs = 0
     start = time.time()
 
-    def flush(split, texts):
-        for tokens in enc.encode_ordinary_batch(texts):
-            if counts[split] >= targets[split]:
+    def flush_train(batch):
+        # Same write rule as the previous version, so train.bin keeps its old bytes as a prefix.
+        nonlocal train_row_index_max
+        for (row, _), tokens in zip(batch, enc.encode_ordinary_batch([text for _, text in batch])):
+            if counts["train"] >= targets["train"]:
                 return
             tokens.append(eot)
-            files[split].write(np.asarray(tokens, dtype=np.uint16).tobytes())
-            counts[split] += len(tokens)
-            docs[split] += 1
+            train_file.write(np.asarray(tokens, dtype=np.uint16).tobytes())
+            counts["train"] += len(tokens)
+            docs["train"] += 1
+            train_row_index_max = row
+
+    def flush_eval(split, batch):
+        for (row, doc_id, _), tokens in zip(batch, enc.encode_ordinary_batch([text for _, _, text in batch])):
+            tokens.append(eot)
+            candidates[split].append((row, doc_id, np.asarray(tokens, dtype=np.uint16)))
+            candidate_tokens_read[split] += len(tokens)
 
     pending = {s: [] for s in targets}
-    try:
-        for doc_id, text in documents:
-            seen_docs += 1
+    with open(out_dir / "train.bin", "wb") as train_file:
+        for row, (doc_id, text) in enumerate(documents):
+            seen_docs = row + 1
             split = split_of(doc_id)
-            if counts[split] >= targets[split]:
-                continue  # split is full; drop the document (never move it to another split)
-            pending[split].append(text)
+            pending[split].append((row, text) if split == "train" else (row, doc_id, text))
             if len(pending[split]) >= batch_docs:
-                flush(split, pending[split])
+                if split == "train":
+                    flush_train(pending[split])
+                else:
+                    flush_eval(split, pending[split])
                 pending[split] = []
             if seen_docs % 200_000 == 0:
                 rate = counts["train"] / max(time.time() - start, 1e-9)
-                print(f"docs={seen_docs:,} tokens={counts} ({rate / 1e6:.1f}M train tok/s)", flush=True)
-            if all(counts[s] >= targets[s] for s in targets):
+                print(f"docs={seen_docs:,} train_tokens={counts['train']:,} "
+                      f"eval_candidate_tokens={candidate_tokens_read} ({rate / 1e6:.1f}M train tok/s)", flush=True)
+            if counts["train"] >= targets["train"]:
                 break
-        for split, texts in pending.items():
-            if texts:
-                flush(split, texts)
-    finally:
-        for f in files.values():
-            f.close()
+        if pending["train"]:
+            flush_train(pending["train"])
+        for split in candidates:
+            if pending[split]:
+                flush_eval(split, pending[split])
+
+    # dev/test cover exactly the rows train covers: the batch tail read after the last written
+    # train document is not eligible.
+    selection = {}
+    for split in candidates:
+        eligible = [c for c in candidates[split]
+                    if train_row_index_max is not None and c[0] <= train_row_index_max]
+        picked = select_evenly(eligible, targets[split])
+        selected = [eligible[i] for i in picked] if picked is not None else eligible
+        order = np.random.default_rng(eval_shuffle_seed).permutation(len(selected))
+        with open(out_dir / f"{split}.bin", "wb") as f:
+            for i in order:
+                f.write(selected[i][2].tobytes())
+        counts[split] = sum(len(c[2]) for c in selected)
+        docs[split] = len(selected)
+        selection[split] = dict(
+            candidate_documents=len(eligible), candidate_tokens=sum(len(c[2]) for c in eligible),
+            selected_documents=len(selected), selection_M=len(picked) if picked is not None else None,
+            row_index_stats=row_index_stats([c[0] for c in selected]),
+        )
+        candidates[split] = None  # release the token arrays before the next split
 
     missing = {s: targets[s] - counts[s] for s in targets if counts[s] < targets[s]}
     manifest = dict(
         dataset=DATASET, config=CONFIG, revision=revision,
         tokenizer=TOKENIZER, tiktoken_version=tiktoken.__version__, vocab_size=enc.n_vocab,
         eot_token=eot, dtype="uint16", document_separator="eot appended after every document",
-        split_rule=f"md5(id) % {SPLIT_MODULUS}: 0=dev, 1=test, else=train; full splits drop further docs",
+        split_rule=f"md5(id) % {SPLIT_MODULUS}: 0=dev, 1=test, else=train",
+        selection_rule=("train: stream order until the train target, then stop reading; dev/test: candidates "
+                        "with row_index <= train_row_index_max, indices i*N//M for the smallest M reaching the "
+                        "eval target, written in numpy default_rng(eval_shuffle_seed).permutation order"),
+        eval_shuffle_seed=eval_shuffle_seed,
         target_tokens=targets, tokens=counts, documents=docs, documents_seen=seen_docs,
+        train_row_index_max=train_row_index_max,
+        **{key: {s: selection[s][key] for s in selection} for key in
+           ("candidate_documents", "candidate_tokens", "selected_documents", "selection_M", "row_index_stats")},
         complete=not missing, missing_tokens=missing,
         sha256={s: sha256_of(out_dir / f"{s}.bin") for s in targets},
         script_git_commit=script_commit, elapsed_seconds=round(time.time() - start, 1),
@@ -162,20 +234,42 @@ def log_to_wandb(manifest, out_dir):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--out-dir", default=os.path.join(os.environ.get("PROJECT", "."), "data", "fineweb_edu_gpt2"))
-    p.add_argument("--train-tokens", type=float, default=5.5e9,
-                   help="default covers OT=8x (160 tokens/param) for a ~34M-parameter model")
+    p.add_argument("--out-dir", default=os.path.join(os.environ.get("PROJECT", "."), "data", "fineweb_edu_gpt2_7B"))
+    p.add_argument("--train-tokens", type=float, default=7.0e9,
+                   help="default covers the OT=8x horizon (5,353,758,720 tokens) with a 23.5%% margin")
     p.add_argument("--eval-tokens", type=float, default=1.2e7, help="per split (dev and test); protocol requires >= 1e7")
-    p.add_argument("--revision", default=None, help="dataset commit sha; resolved to the current one if omitted")
+    p.add_argument("--revision", default=REVISION, help="dataset commit sha (default: the pinned revision)")
+    p.add_argument("--eval-shuffle-seed", type=int, default=0, help="seed for the write order of dev.bin and test.bin")
     p.add_argument("--no-wandb", action="store_true", help="do not log the result to W&B")
     args = p.parse_args()
     revision = resolve_revision(args.revision)
     print(f"dataset {DATASET}/{CONFIG} @ {revision}", flush=True)
     manifest = prepare(args.out_dir, int(args.train_tokens), int(args.eval_tokens), iter_documents(revision),
-                       revision=revision)
+                       revision=revision, eval_shuffle_seed=args.eval_shuffle_seed)
     if not args.no_wandb:
         log_to_wandb(manifest, args.out_dir)
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    import traceback
+
+    # End with os._exit, skipping interpreter finalization: with Python 3.14.8 and pyarrow 25.0.1 the
+    # pyarrow ThreadPool destructor waits forever for an I/O worker parked mid-read on the HTTPS stream
+    # that is left open when reading stops at the train target (spec 0-1 sec. 3.8). Every output file is
+    # closed and the W&B run is finished by the time main() returns.
+    try:
+        main()
+        code = 0
+    except SystemExit as e:
+        if e.code is None or isinstance(e.code, int):
+            code = e.code or 0
+        else:
+            print(e.code, file=sys.stderr)
+            code = 1
+    except BaseException:
+        traceback.print_exc()
+        code = 1
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
