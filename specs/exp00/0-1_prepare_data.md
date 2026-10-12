@@ -20,9 +20,9 @@
 
 ## 3. Changes to `scripts/prepare_data.py`
 
-1. Defaults: `--out-dir` = `$PROJECT/data/fineweb_edu_gpt2_7B`, `--train-tokens` = `7.0e9`, `--eval-tokens` = `1.2e7` (unchanged).
+1. Defaults: `--out-dir` = `$PROJECT/data/fineweb_edu_gpt2_7B`, `--train-tokens` = `7.0e9`, `--eval-tokens` = `1.2e7` (unchanged), `--revision` = `87f09149ef4734204d70ed1d046ddc9ca3f2b8f9` (pinned default; an explicit `--revision` still overrides it). [revised 2026-10-12, Q2]
 2. Dev/test candidates: do not drop a dev/test document because its split is "full". Tokenize every dev/test document when it is read and keep, per split, a list of `(row_index, doc_id, tokens_with_eot)` where `row_index` is the 0-based position in the stream. Store tokens as `np.uint16` arrays, never as text (text would need ~1.2 GB; tokens need ~143 MB per split).
-3. Stop condition: stop reading when the **train** target is reached (dev/test no longer gate the stop).
+3. Stop condition: stop reading when the **train** target is reached (dev/test no longer gate the stop). Record `train_row_index_max` = row of the last train document actually written. **Only dev/test candidates with `row_index <= train_row_index_max` are eligible** (the batch tail read after the last written train document is excluded), so dev/test cover exactly the same row range as train. [revised 2026-10-12, Q3]
 4. Selection: function `select_evenly(candidates, target_tokens) -> list[int]`. With N candidates in stream order, find the smallest M such that the indices `[i * N // M for i in range(M)]` give at least `target_tokens` tokens. Deterministic, no random numbers. If all N candidates together have fewer than `target_tokens` tokens, record the shortfall in `missing_tokens` and exit with an error as now.
 5. Write order: shuffle the selected documents of each split with `numpy.random.default_rng(eval_shuffle_seed).permutation`, default `eval_shuffle_seed = 0` (new argument `--eval-shuffle-seed`), then write `dev.bin` / `test.bin`. Reason: `train.py` evaluates on the first `--eval-seqs` sequences of `dev.bin`; after the shuffle any prefix is a sample of the whole range.
 6. Manifest: keep every existing field and add
@@ -30,6 +30,7 @@
    - `eval_shuffle_seed`
    - per split (dev, test): `candidate_documents`, `candidate_tokens`, `selected_documents`, `selection_M`, `row_index_stats` = min / q25 / median / q75 / max of the selected rows
    - `train_row_index_max`, `documents_seen`
+   - `split_rule`: keep the field, drop the phrase "full splits drop further docs" (no longer true); the selection is described in `selection_rule`. [revised 2026-10-12, Q4]
 7. W&B logging (`log_to_wandb`) unchanged: group `data`, run name `data_fineweb_edu_gpt2_7B`.
 
 ## 4. Tests (CPU, on the Mac, no network) — `tests/test_prepare_data.py`
@@ -40,10 +41,11 @@ Use a fake document iterator passed to `prepare(...)` (the function already take
 |---|---|---|
 | T1 | No document in two splits | sets of `doc_id` in train/dev/test are disjoint |
 | T2 | Token targets | train >= target; dev and test >= `eval_tokens` |
-| T3 | Range coverage | dev/test `row_index_stats`: min within the first 5% of rows read, max within the last 5%, median within 40-60% |
+| T3 | Range coverage | dev/test `row_index_stats` relative to `train_row_index_max`: min within the first 5%, max within the last 5%, median within 40-60%; no selected row exceeds `train_row_index_max` |
 | T4 | Determinism | two runs with the same inputs give byte-identical `.bin` files and identical manifests (except timing fields) |
 | T5 | Shuffle | with a different `--eval-shuffle-seed` the dev bytes differ but the multiset of documents is the same |
 | T6 | Shortfall | too few dev candidates -> exits with `missing_tokens` set |
+| T8 | `select_evenly` unit test | returns the smallest M that reaches the target; returns None when all candidates together are short [added 2026-10-12] |
 | T7 | Train path unchanged | on the same fake stream, the new `train.bin` starts with exactly the bytes of the train.bin produced by the previous version (`git show 3d2425a:scripts/prepare_data.py`) run with the smaller train target |
 
 ## 5. Small real-data run (Mac, network, no SU)
