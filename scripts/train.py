@@ -8,6 +8,9 @@ throughput / memory measurement. Main design points:
   * Data order is a seeded permutation of fixed-length sequences, so every optimizer and batch size
     with the same seed sees the same token stream (protocol sec. 4.2). Data is never repeated.
   * The optimizer steps once per global batch; gradient accumulation only splits the batch in memory.
+  * LR schedule (spec 0-3): linear warmup, constant, then linear decay over the last fraction of the horizon,
+    defined in updates of the horizon S = round(OT * 20P / (B * L)), so that the same fraction of the horizon
+    has the same multiplier at every batch size. One multiplier scales every parameter group.
   * Checkpoints contain weights, full optimizer state, step, data cursor and RNG states.
   * Each run logs to W&B and writes one ledger file <ledger-dir>/<run_id>.json (protocol sec. 13.2): created
     with status "running" before the first step, replaced with the final record at the end.
@@ -32,6 +35,7 @@ import signal
 import socket
 import subprocess
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -52,6 +56,14 @@ REQUIRED_AT_START = (
     "seed_role", "seed", "model_parameters", "planned_tokens", "gpu_model", "gpu_count", "estimated_gpu_hours",
     "hard_gpu_hour_cap", "data_manifest_hash", "optimizer_config_hash", "lr_schedule_hash", "experiment",
 )
+# Arguments that may differ between a checkpoint and the run resuming it: none changes what is computed
+# (spec 0-3 sec. 4.6). Every other saved argument must be equal.
+RESUME_MAY_DIFFER = frozenset((
+    "run_id", "run_tag", "max_steps", "resume", "ckpt_dir", "save_every", "save_final", "ledger_dir",
+    "est_gpu_hours", "cap_gpu_hours", "no_wandb", "log_every", "measure_skip", "data_in_memory",
+))
+# Checkpoints written before spec 0-3 have no schedule arguments; they ran with no decay.
+ARGS_BEFORE_SPEC_0_3 = dict(decay_frac=0.0, final_lr_frac=None)
 IMPORTS_DONE = time.time()
 PROCESS_START = IMPORT_START  # startup_s, the GPU-hour cap and the ledger all count from before the imports
 
@@ -216,9 +228,61 @@ def optimizer_config(args):
     return cfg
 
 
-def lr_multiplier(step, args):
-    """Linear warmup, then constant (stage A-1 only; schedules for A-2 are added later)."""
-    return min(1.0, (step + 1) / args.warmup_steps) if args.warmup_steps > 0 else 1.0
+def horizon_steps(n_params, global_batch, seq_len, horizon_ot, decay_frac):
+    """(S, K): horizon S = round(OT * 20P / (B * L)) and decay length K = round(f * S) in updates, in exact
+    rational arithmetic with half-to-even rounding (spec 0-3 sec. 3.1-3.2, Q1). (None, 0) when OT = 0."""
+    if horizon_ot == 0:
+        return None, 0
+    S = round(Fraction(str(horizon_ot)) * 20 * n_params / (global_batch * seq_len))
+    return S, round(Fraction(str(decay_frac)) * S)
+
+
+def lr_multiplier(u, W, S, K, m):
+    """Multiplier for update u (1-based): u/W during warmup, 1, then linear decay to m at u = S over K updates."""
+    if W > 0 and u <= W:
+        return u / W
+    if K > 0 and u > S - K:
+        # Same line as 1 - (1 - m) * (u - (S - K)) / K, written so that u = S gives exactly m in floating point.
+        return m + (1 - m) * (S - u) / K
+    return 1.0
+
+
+def schedule_block(args, S, K):
+    return dict(shape="warmup_constant_linear_decay", warmup_steps=args.warmup_steps, decay_frac=args.decay_frac,
+                final_lr_frac=args.final_lr_frac, horizon_steps=S, decay_steps=K,
+                horizon_tokens=S * args.global_batch * args.seq_len if S is not None else None)
+
+
+def check_schedule(args, S, K):
+    """Rules of spec 0-3 sec. 3.4 that need the horizon S (and so the parameter count)."""
+    if S is None:
+        return
+    if args.warmup_steps + K > S:
+        raise RuntimeError(f"warmup ({args.warmup_steps}) + decay ({K}) updates exceed the horizon S = {S}")
+    if args.max_steps > S:
+        raise RuntimeError(f"--max-steps {args.max_steps} is past the horizon S = {S}")
+    if args.max_steps < S and args.role not in ("pilot", "test"):
+        raise RuntimeError(f"--max-steps {args.max_steps} < S = {S} is allowed for roles pilot and test only "
+                           f"(role {args.role})")
+
+
+def check_data_amount(args, stream):
+    if args.max_steps * args.global_batch > stream.n_seq:
+        raise RuntimeError(f"max_steps * global_batch = {args.max_steps * args.global_batch} sequences, but "
+                           f"train.bin holds {stream.n_seq}; data would repeat (protocol sec. 4.2)")
+
+
+def resume_mismatches(saved, current):
+    """Arguments outside RESUME_MAY_DIFFER whose checkpoint value differs from this run's (absent counts)."""
+    saved = {**ARGS_BEFORE_SPEC_0_3, **saved}
+    absent = object()
+    show = lambda v: "absent" if v is absent else repr(v)
+    diffs = []
+    for key in sorted((set(saved) | set(current)) - RESUME_MAY_DIFFER):
+        a, b = saved.get(key, absent), current.get(key, absent)
+        if a != b:
+            diffs.append(f"{key} (checkpoint {show(a)}, now {show(b)})")
+    return diffs
 
 
 def soap_refreshed(opt):
@@ -418,7 +482,8 @@ def parse_args(argv=None):
                    help="load train.bin into RAM (~14 GB); --no-data-in-memory reads via memmap as before")
     p.add_argument("--global-batch", type=int, required=True, help="sequences per optimizer step")
     p.add_argument("--micro-batch", type=int, default=64, help="sequences per forward/backward pass")
-    p.add_argument("--max-steps", type=int, required=True)
+    p.add_argument("--max-steps", type=int, default=None,
+                   help="default: the horizon S; required when --horizon-ot is 0")
     p.add_argument("--eval-every", type=int, default=0, help="0 = only at the end")
     p.add_argument("--eval-seqs", type=int, default=256, help="fixed subset at the start of dev.bin")
     # model (protocol sec. 4.1)
@@ -431,6 +496,8 @@ def parse_args(argv=None):
     p.add_argument("--optimizer", required=True, choices=["adamw", "soap", "muon"])
     p.add_argument("--lr", type=float, required=True)
     p.add_argument("--warmup-steps", type=int, default=0)
+    p.add_argument("--decay-frac", type=float, default=0.0, help="fraction f of the horizon with linear decay")
+    p.add_argument("--final-lr-frac", type=float, default=None, help="multiplier m at the last update (f > 0)")
     p.add_argument("--beta1", type=float, default=None)
     p.add_argument("--beta2", type=float, default=None)
     p.add_argument("--eps", type=float, default=1e-8)
@@ -466,6 +533,19 @@ def parse_args(argv=None):
         p.error("--experiment must look like exp02")
     if not args.wandb_group.startswith(f"{args.experiment}-"):
         p.error(f"--wandb-group must start with {args.experiment}-")
+    # Schedule rules that do not need the parameter count (spec 0-3 sec. 3.4); the rest are in check_schedule.
+    if not 0 <= args.decay_frac < 1:
+        p.error("--decay-frac must be in [0, 1)")
+    if args.decay_frac > 0:
+        if args.final_lr_frac is None or not 0 <= args.final_lr_frac <= 1:
+            p.error("--decay-frac > 0 needs --final-lr-frac in [0, 1]")
+    elif args.final_lr_frac is not None:
+        p.error("--final-lr-frac is only allowed with --decay-frac > 0")
+    if args.horizon_ot == 0:
+        if args.decay_frac > 0:
+            p.error("--horizon-ot 0 allows only --decay-frac 0")
+        if args.max_steps is None:
+            p.error("--max-steps is required when --horizon-ot is 0")
     if args.run_id is None:
         args.run_id = run_name(args) + run_id_suffix(args.run_tag)
     return args
@@ -503,6 +583,13 @@ def train(args):
     torch.backends.cuda.matmul.allow_tf32 = not args.deterministic
     torch.backends.cudnn.allow_tf32 = not args.deterministic
 
+    ckpt = None
+    if args.resume:
+        ckpt = torch.load(args.resume, map_location="cpu", weights_only=False)  # RNG states must stay on CPU
+        diffs = resume_mismatches(ckpt["args"], vars(args))
+        if diffs:
+            raise RuntimeError("--resume: arguments differ from the checkpoint: " + "; ".join(diffs))
+
     data_dir = Path(args.data_dir)
     manifest_bytes = (data_dir / "manifest.json").read_bytes()
     manifest = json.loads(manifest_bytes)
@@ -510,21 +597,28 @@ def train(args):
     if manifest.get("complete") is not True:
         raise RuntimeError(f"{data_dir / 'manifest.json'}: complete is not true")
     stream = TokenStream(data_dir / "train.bin", args.seq_len, args.seed, in_memory=args.data_in_memory)
-    if args.max_steps * args.global_batch > stream.n_seq:
-        raise RuntimeError(f"max_steps * global_batch = {args.max_steps * args.global_batch} sequences, but "
-                           f"train.bin holds {stream.n_seq}; data would repeat (protocol sec. 4.2)")
+    max_steps_given = args.max_steps is not None
+    if max_steps_given:
+        check_data_amount(args, stream)
     dev = TokenStream(data_dir / "dev.bin", args.seq_len, 0)
     eval_seqs = min(args.eval_seqs, dev.n_seq)
 
     torch.manual_seed(args.seed)
     model = GPT(args.vocab, args.d_model, args.n_layer, args.n_head, args.d_ff, args.seq_len).to(device)
     n_params = sum(p.numel() for p in model.parameters())
+    # S needs the measured P, so these checks come after the model is built (still before the first step).
+    S, K = horizon_steps(n_params, args.global_batch, args.seq_len, args.horizon_ot, args.decay_frac)
+    if not max_steps_given:
+        args.max_steps = S
+    check_schedule(args, S, K)
+    if not max_steps_given:
+        check_data_amount(args, stream)
+    lr_schedule = schedule_block(args, S, K)
     opt, routing = build_optimizer(model, args)
     base_lrs = [g["lr"] for g in opt.param_groups]
 
     step, tokens_seen = 0, 0
-    if args.resume:
-        ckpt = torch.load(args.resume, map_location="cpu", weights_only=False)  # RNG states must stay on CPU
+    if ckpt is not None:
         model.load_state_dict(ckpt["model"])
         opt.load_state_dict(ckpt["optimizer"])
         step, tokens_seen, stream.cursor = ckpt["step"], ckpt["tokens_seen"], ckpt["cursor"]
@@ -545,7 +639,7 @@ def train(args):
         parent_checkpoint=args.resume, data_manifest_hash=hashlib.sha256(manifest_bytes).hexdigest(),
         data_in_memory=args.data_in_memory,
         optimizer_config_hash=sha256_json(opt_cfg),
-        lr_schedule_hash=sha256_json(dict(schedule="linear_warmup_constant", warmup_steps=args.warmup_steps)),
+        lr_schedule_hash=sha256_json(lr_schedule),
         failure_reason=None, artifact_paths=[],
         slurm_job_id=os.environ.get("SLURM_JOB_ID"), host=socket.gethostname().split(".")[0],
     )
@@ -557,6 +651,8 @@ def train(args):
         slurm_array_task_id=os.environ.get("SLURM_ARRAY_TASK_ID"),
         started_at=iso_time(PROCESS_START), ended_at=None, env=environment(device),
         train_seqs_available=stream.n_seq, train_seqs_consumed=None, unique_data_fraction=None,
+        lr_schedule=lr_schedule, horizon_steps=S, truncated=args.max_steps < S if S is not None else None,
+        horizon_fraction_reached=None,
     )
 
     # The ledger file is created exclusively before W&B and the first step: an existing file means the run_id
@@ -578,6 +674,7 @@ def train(args):
                              name=args.run_id, job_type=args.role,
                              config=dict(vars(args), optimizer_config=opt_cfg, model_parameters=n_params,
                                          data_manifest=manifest, ledger=record, env=record["env"],
+                                         lr_schedule=lr_schedule,
                                          grad_accum_steps=accum, tokens_per_step=tokens_per_step))
             run.log({"routing": wandb.Table(columns=list(routing[0]),
                                             data=[list(r.values()) for r in routing])}, step=step)
@@ -613,8 +710,9 @@ def train(args):
         while step < args.max_steps:
             sync()
             t0 = time.time()
+            multiplier = lr_multiplier(step + 1, args.warmup_steps, S, K, args.final_lr_frac)
             for g, base in zip(opt.param_groups, base_lrs):
-                g["lr"] = base * lr_multiplier(step, args)
+                g["lr"] = base * multiplier
             x, y = stream.take(args.global_batch)
             loss_sum = 0.0
             for i in range(accum):
@@ -645,7 +743,7 @@ def train(args):
                 break
             metrics = {}
             if run and (step % args.log_every == 0 or step == 1):
-                metrics.update({"train/loss": loss_value, "lr": opt.param_groups[0]["lr"],
+                metrics.update({"train/loss": loss_value, "lr": opt.param_groups[0]["lr"], "lr_multiplier": multiplier,
                                 "grad_norm": float(grad_norm), "tokens": tokens_seen,
                                 "data/unique_fraction": stream.cursor / stream.n_seq,
                                 "data/cursor_seqs": stream.cursor,
@@ -702,6 +800,7 @@ def train(args):
         # Data is never repeated, so the unique fraction is also the epoch-equivalent consumption.
         record["train_seqs_consumed"] = stream.cursor
         record["unique_data_fraction"] = stream.cursor / stream.n_seq if stream.n_seq else None
+        record["horizon_fraction_reached"] = step / S if S else None
         jobs, own_jobs = node_jobs()
         record["env"].update(node_jobs_at_end=jobs, node_own_jobs_at_end=own_jobs)
         record["ended_at"] = iso_time(time.time())
