@@ -14,6 +14,9 @@ throughput / memory measurement. Main design points:
   * Checkpoints contain weights, full optimizer state, step, data cursor and RNG states.
   * Diagnostics (spec 0-4): gradient clipping with its firing rate, per-step gradient norms in grad_norms.npy,
     weight-decay totals, per-step update norms and moment norms at token points. They only read tensors.
+  * Evaluation (spec 0-5): a dev subset at token points (the same positions at every batch size), appended to
+    eval_curve.jsonl; a complete run ends with one fp32 evaluation of the whole dev split (and of test.bin in
+    confirmation runs). Evaluation does not change training.
   * Each run logs to W&B and writes one ledger file <ledger-dir>/<run_id>.json (protocol sec. 13.2): created
     with status "running" before the first step, replaced with the final record at the end.
 
@@ -612,6 +615,17 @@ def finite_or_null(obj, path, found):
     return obj
 
 
+def append_strict_jsonl(path, obj):
+    """Append obj as one strict-JSON line: non-finite numbers become null and are listed in nonfinite_fields, as in
+    write_ledger. The file is reopened for every line, so it survives a run killed by Slurm."""
+    found = []
+    clean = finite_or_null(obj, "", found)
+    clean["nonfinite_fields"] = found
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as f:
+        f.write(json.dumps(clean, default=str, allow_nan=False) + "\n")
+
+
 def write_ledger(path, record, create=False):
     """Every ledger write goes through here. The file is strict JSON (spec 0-4 sec. 3.2.6): NaN and +-inf become null
     and their dotted names are set in record["nonfinite_fields"]; the record itself (printed to stdout) keeps its
@@ -661,17 +675,26 @@ def save_checkpoint(path, model, opt, step, stream, tokens_seen, args):
 
 
 @torch.no_grad()
-def evaluate(model, dev, n_seq, micro_batch, device, amp):
+def evaluate(model, data, n_seq, micro_batch, device, precision):
+    """Mean loss over the first n_seq sequences of data, in bf16 autocast or in fp32. fp32 also turns TF32 off for the
+    evaluation only and restores the previous settings (spec 0-5 sec. 3.2.2). It reads the model and the data only:
+    no RNG, no data cursor, and the model goes back to train mode."""
+    tf32 = torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32
+    if precision == "fp32":
+        torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = False
     model.eval()
-    total, count = 0.0, 0
-    for start in range(0, n_seq, micro_batch):
-        idx = np.arange(start, min(start + micro_batch, n_seq))
-        x, y = dev.gather(idx)
-        with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
-            loss = model(x.to(device), y.to(device))
-        total += loss.item() * len(idx)
-        count += len(idx)
-    model.train()
+    try:
+        total, count = 0.0, 0
+        for start in range(0, n_seq, micro_batch):
+            idx = np.arange(start, min(start + micro_batch, n_seq))
+            x, y = data.gather(idx)
+            with torch.autocast(device.type, dtype=torch.bfloat16, enabled=precision == "bf16"):
+                loss = model(x.to(device), y.to(device))
+            total += loss.item() * len(idx)
+            count += len(idx)
+    finally:
+        model.train()
+        torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32 = tf32
     return total / count
 
 
@@ -707,6 +730,12 @@ def parse_args(argv=None):
                    help="default: the horizon S; required when --horizon-ot is 0")
     p.add_argument("--eval-every", type=int, default=0, help="0 = only at the end")
     p.add_argument("--eval-seqs", type=int, default=256, help="fixed subset at the start of dev.bin")
+    p.add_argument("--eval-divisions", type=int, default=200,
+                   help="with OT > 0, evaluate at k * horizon / D tokens, k = 1..D (--eval-every is then ignored)")
+    p.add_argument("--eval-precision", choices=["bf16", "fp32"], default=None, help="default: --precision")
+    p.add_argument("--eval-compile", action=argparse.BooleanOptionalAction, default=False)
+    p.add_argument("--eval-test-at-end", action="store_true",
+                   help="evaluate the whole test.bin in fp32 once at the end (role confirm, seed role confirmation)")
     # model (protocol sec. 4.1)
     p.add_argument("--n-layer", type=int, default=8)
     p.add_argument("--d-model", type=int, default=384)
@@ -764,6 +793,13 @@ def parse_args(argv=None):
             p.error("--decay-frac > 0 needs --final-lr-frac in [0, 1]")
     elif args.final_lr_frac is not None:
         p.error("--final-lr-frac is only allowed with --decay-frac > 0")
+    if args.eval_precision is None:
+        args.eval_precision = args.precision
+    if args.eval_divisions < 1:
+        p.error("--eval-divisions must be >= 1")
+    # The test split is used once, at the end of confirmation-seed runs only (protocol sec. 7.2).
+    if args.eval_test_at_end and not (args.role == "confirm" and args.seed_role == "confirmation"):
+        p.error("--eval-test-at-end is allowed only with --role confirm and --seed-role confirmation")
     if args.diag_every < 0:
         p.error("--diag-every must be >= 0")
     if args.diag_every == 0 and args.role not in ("pilot", "test"):
@@ -823,6 +859,12 @@ def train(args):
     # Refuse, before any compute is spent, a run that would need incomplete or repeated data (protocol sec. 4.2).
     if manifest.get("complete") is not True:
         raise RuntimeError(f"{data_dir / 'manifest.json'}: complete is not true")
+    if args.eval_test_at_end and not (data_dir / "test.bin").exists():
+        raise RuntimeError(f"--eval-test-at-end: {data_dir / 'test.bin'} does not exist")
+    eval_every_ignored = args.horizon_ot > 0 and args.eval_every > 0
+    if eval_every_ignored:
+        print("note: --eval-every is ignored with --horizon-ot > 0; evaluation is at the token points "
+              "(--eval-divisions)", file=sys.stderr, flush=True)
     stream = TokenStream(data_dir / "train.bin", args.seq_len, args.seed, in_memory=args.data_in_memory)
     max_steps_given = args.max_steps is not None
     if max_steps_given:
@@ -858,6 +900,14 @@ def train(args):
     diag = Diagnostics(model, routing, args, lambda u: lr_multiplier(u, args.warmup_steps, S, K, args.final_lr_frac),
                        start_step=step, device=device)
     grad_norms_path = Path(args.ckpt_dir) / args.run_id / "grad_norms.npy"
+    eval_curve_path = Path(args.ckpt_dir) / args.run_id / "eval_curve.jsonl"
+    # Evaluation points (spec 0-5 sec. 3.1): the token points of spec 0-4 with D = --eval-divisions when OT > 0.
+    eval_k = token_points(lr_schedule["horizon_tokens"], tokens_per_step, args.eval_divisions) if S is not None else {}
+    if S is not None:
+        is_eval_point = lambda u: u in eval_k
+    else:  # OT = 0: every --eval-every steps, as before spec 0-5
+        is_eval_point = lambda u: args.eval_every > 0 and u % args.eval_every == 0 and u < args.max_steps
+    eval_model = torch.compile(model) if args.eval_compile else model
     is_log_point = lambda u: u % args.log_every == 0 or u == 1
     # Moment points (sec. 3.5.1): token points with OT > 0, log points with OT = 0, and every planned save.
     point_k = token_points(lr_schedule["horizon_tokens"], tokens_per_step) if S is not None else {}
@@ -899,6 +949,9 @@ def train(args):
         decay_order=DECAY_ORDER[args.optimizer], decay_totals=None,
         skipped_updates=dict(method=args.optimizer, updates=list(SKIPPED_UPDATES.get(args.optimizer, ()))),
         diag_every=args.diag_every,
+        eval_every_ignored=eval_every_ignored, final_val_loss_full_fp32=None, final_test_loss_full_fp32=None,
+        final_eval_seconds=None, final_eval_error=None,
+        peak_vram_before_final_eval_gb=None, peak_vram_after_final_eval_gb=None,
     )
 
     # The ledger file is created exclusively before W&B and the first step: an existing file means the run_id
@@ -936,6 +989,7 @@ def train(args):
     losses = []
     first_step_done_at = None
     final_val = None
+    last_eval = None  # (step, subset loss) of the latest in-run evaluation
     logged_moment_step = None
     loop_start = time.time()
 
@@ -945,6 +999,21 @@ def train(args):
     def sync():
         if device.type == "cuda":
             torch.cuda.synchronize()
+
+    def peak_vram_gb():
+        return torch.cuda.max_memory_allocated() / 2**30 if device.type == "cuda" else None
+
+    def run_eval(kind, data, n_seq, precision, ks=None, loss_key="val/loss"):
+        """One evaluation: the loss, one line in eval_curve.jsonl, and the W&B fields of spec 0-5 sec. 3.1.3."""
+        t = time.time()
+        loss = evaluate(eval_model, data, n_seq, args.micro_batch, device, precision)
+        seconds = time.time() - t
+        eval_times.append(seconds)
+        fields = {"step": step, "tokens": tokens_seen, "k_first": ks[0] if ks else None,
+                  "k_last": ks[-1] if ks else None, loss_key: loss, "eval_seqs": n_seq, "eval_precision": precision,
+                  "eval_seconds": seconds}
+        append_strict_jsonl(eval_curve_path, {"kind": kind, **fields})
+        return loss, {k: v for k, v in fields.items() if v is not None and k != "step"}
 
     def checkpoint(tag):
         nonlocal logged_moment_step
@@ -1023,10 +1092,11 @@ def train(args):
                     metrics.update(skipped, tokens=tokens_seen)
                     if step in point_k:  # every k measured at this step, as the consecutive range k_first..k_last
                         metrics.update({"moment/k_first": point_k[step][0], "moment/k_last": point_k[step][-1]})
-            if args.eval_every and step % args.eval_every == 0 and step < args.max_steps:
-                t = time.time()
-                metrics["val/loss"] = evaluate(model, dev, eval_seqs, args.micro_batch, device, amp)
-                eval_times.append(time.time() - t)
+            if is_eval_point(step):
+                loss, fields = run_eval("point" if S is not None else "every", dev, eval_seqs, args.eval_precision,
+                                        eval_k.get(step))
+                last_eval = (step, loss)
+                metrics.update(fields)
             if metrics and run:
                 run.log(metrics, step=step)
             if args.save_every and step % args.save_every == 0 and step < args.max_steps:
@@ -1038,11 +1108,32 @@ def train(args):
         else:
             record["status"] = "complete"
 
-        t = time.time()
-        final_val = evaluate(model, dev, eval_seqs, args.micro_batch, device, amp)
-        eval_times.append(time.time() - t)
+        # final_val_loss is the subset value at the last step; a point evaluated at that step already gave it.
+        if last_eval is not None and last_eval[0] == step:
+            final_val = last_eval[1]
+        else:
+            final_val, fields = run_eval("final_subset", dev, eval_seqs, args.eval_precision)
+            if run:
+                run.log(fields, step=step)
         if args.save_final:
             checkpoint("final")
+        if record["status"] == "complete":
+            # After the checkpoint is saved, a failed final evaluation leaves the run complete (spec 0-5); the values
+            # not obtained stay null. A SIGTERM still fails the run.
+            record["peak_vram_before_final_eval_gb"] = peak_vram_gb()
+            try:
+                record["final_val_loss_full_fp32"], fields = run_eval("final_dev_full_fp32", dev, dev.n_seq, "fp32")
+                record["final_eval_seconds"] = fields["eval_seconds"]
+                if args.eval_test_at_end:
+                    test = TokenStream(data_dir / "test.bin", args.seq_len, 0)
+                    record["final_test_loss_full_fp32"], _ = run_eval("final_test_full_fp32", test, test.n_seq,
+                                                                      "fp32", loss_key="test/loss")
+            except Terminated:
+                raise
+            except Exception as e:
+                record["final_eval_error"] = repr(e)
+            finally:
+                record["peak_vram_after_final_eval_gb"] = peak_vram_gb()
     except (Exception, KeyboardInterrupt) as e:  # Terminated (SIGTERM) is an Exception
         record["status"], record["failure_reason"] = "failed", repr(e)
         raise
@@ -1089,6 +1180,9 @@ def train(args):
         print(json.dumps(record, indent=2, default=str), flush=True)
         if run:
             run.save(str(grad_norms_path), base_path=str(grad_norms_path.parent), policy="now")
+            if eval_curve_path.exists():
+                run.save(str(eval_curve_path), base_path=str(eval_curve_path.parent), policy="now")
+            run.summary.update({k: record[k] for k in ("final_val_loss_full_fp32", "final_test_loss_full_fp32")})
             run.summary.update({f"stats/{k}": v for k, v in stats.items()})
             run.summary.update(dict(status=record["status"], actual_gpu_hours=record["actual_gpu_hours"],
                                     actual_su=record["actual_su"]))
