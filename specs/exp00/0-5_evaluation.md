@@ -34,10 +34,14 @@ it needs to fix the subset size and the precision.
 2. When OT = 0 (tests, throughput runs): `--eval-every` (steps) as now.
 3. Each evaluation records, in W&B and in the eval curve file (3.5): `step`, `tokens`, `k_first`, `k_last`,
    `val/loss`, `eval_seqs`, `eval_precision`, `eval_seconds`.
+4. When OT > 0 and `--eval-every` > 0 is given, it is ignored (token points only), a one-line note goes to stderr, and
+   the ledger records `eval_every_ignored: true` (false otherwise). [added 2026-10-12, implementation question 2]
 
 ### 3.2 Evaluation during the run (D6-2, D6-3, D6-4)
 1. Subset: the first `--eval-seqs` sequences of `dev.bin` (default 256; the pilot fixes the size).
-2. Precision: `--eval-precision {bf16, fp32}` (default bf16; the pilot fixes it). fp32 disables autocast and TF32
+2. Precision: `--eval-precision {bf16, fp32}` (default: the same as `--precision`, so bf16 for the production runs
+   and unchanged `final_val_loss` for fp32 runs; the pilot fixes it; the precision used is recorded at every
+   evaluation). [default revised 2026-10-12, implementation question 1] fp32 disables autocast and TF32
    for the evaluation only, and restores the previous TF32 settings afterwards.
 3. Compile: `--eval-compile / --no-eval-compile` (default off, as now). The pilot measures speed and memory (D6-4).
 
@@ -45,7 +49,14 @@ it needs to fix the subset size and the precision.
 1. When a run ends with status `complete` (it reached `--max-steps`, including truncated pilot runs), it evaluates the
    whole dev split (11,790 sequences of the 7B data) in fp32 once: `final_val_loss_full_fp32`. Q2.
 2. Recorded in the ledger with its time (`final_eval_seconds`), and in W&B summary.
-3. The existing subset value at the last step stays as `final_val_loss` (unchanged name and meaning).
+3. The existing subset value at the last step stays as `final_val_loss` (unchanged name and meaning). If the last step
+   is an evaluation point, that evaluation's value is reused (one evaluation); otherwise (truncated run, OT = 0) it is
+   evaluated as before and `eval_curve.jsonl` gets a `kind: "final_subset"` line. [added, implementation question 3]
+5. Order at the end: `final_val_loss` -> checkpoint `final` (if `--save-final`) -> full dev fp32 -> test fp32. If a
+   final full evaluation raises after the checkpoint is saved, the status stays `complete`, `final_eval_error` holds the
+   exception and the missing values are null (they can be recomputed with `eval_checkpoint.py`); a failure of the full
+   dev evaluation also leaves the test value null. SIGTERM is not covered: the run is `failed` as before.
+   [added, implementation question 4]
 4. D6-4 check: the ledger records the peak GPU memory before and after the final evaluation
    (`peak_vram_before_final_eval_gb`, `peak_vram_after_final_eval_gb`), to test the open hypothesis that the final
    evaluation sets the peak (notebook 2026-09-25 【未確認】).
@@ -56,7 +67,9 @@ it needs to fix the subset size and the precision.
 2. Allowed only with role `confirm` and seed role `confirmation`; otherwise refused before the first step.
 
 ### 3.5 Eval curve file
-1. Every evaluation appends one JSON line to `<ckpt-dir>/<run_id>/eval_curve.jsonl` (strict JSON, the fields of 3.1.3);
+1. Every evaluation appends one JSON line to `<ckpt-dir>/<run_id>/eval_curve.jsonl` (strict JSON with `nonfinite_fields`
+   as in the ledger, the fields of 3.1.3, and `kind` on every line: `point`, `every`, `final_subset`,
+   `final_dev_full_fp32`, `final_test_full_fp32`; the test line names its loss `test/loss`);
    the final evaluations append lines with `kind: "final_dev_full_fp32"` / `"final_test_full_fp32"`.
 2. At the end the file is attached to the W&B run (same mechanism as `grad_norms.npy`, spec 0-4). Q3.
 3. After a resume, the file of the resumed run holds its own evaluations only (spec 0-4 sec. 3.3.5: measured quantities
@@ -85,7 +98,10 @@ it needs to fix the subset size and the precision.
 
 ## 5. Acceptance
 1. T1-T9 pass on the Mac (`.venv`).
-2. `git diff` touches only `scripts/train.py`, `scripts/eval_checkpoint.py`, `tests/test_evaluation.py`.
+2. `git diff` touches only `scripts/train.py`, `scripts/eval_checkpoint.py`, `tests/test_evaluation.py`, and the
+   comparison in spec 0-4's T13 (`tests/test_diagnostics.py`): that test asserted "exactly one W&B save", narrower than
+   spec 0-4 T13 ("save is called for grad_norms.npy at the end"); it now checks grad_norms.npy is saved once, after the
+   last log and before finish. [added, implementation question 5]
 3. No GPU job. Speed, memory and the subset / precision choices are measured in the pilot.
 
 ## 6. Questions (settled by the user, 2026-10-12)
@@ -96,6 +112,12 @@ it needs to fix the subset size and the precision.
   every run (NaN for diverged); full-horizon runs only (no full-dev value for short pilot runs, saves < 1 min each).
 - Q3 **Decided: `eval_curve.jsonl`** appended at every evaluation and attached to W&B at the end (3.5). It survives a
   run killed by Slurm. Rejected: W&B history only; the ledger JSON (written only at start and end).
+
+## 6a. Notes from the implementation review (2026-10-12)
+- `--eval-test-at-end` also checks before training that `test.bin` exists.
+- fp32 evaluation turns TF32 off during the evaluation, so fp32 runs on a GPU evaluate slightly differently from
+  before (TF32 used to stay on). Intended (3.2.2).
+- `--eval-compile` is not exercised on the Mac CPU 【未確認】; the pilot checks it (D6-4).
 
 ## 7. Out of scope
 Choosing the subset size, precision and compile setting (pilot, criteria recorded before P4); target selection;
