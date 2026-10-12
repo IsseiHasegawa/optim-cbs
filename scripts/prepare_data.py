@@ -251,4 +251,25 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    import traceback
+
+    # End with os._exit, skipping interpreter finalization: with Python 3.14.8 and pyarrow 25.0.1 the
+    # pyarrow ThreadPool destructor waits forever for an I/O worker parked mid-read on the HTTPS stream
+    # that is left open when reading stops at the train target (spec 0-1 sec. 3.8). Every output file is
+    # closed and the W&B run is finished by the time main() returns.
+    try:
+        main()
+        code = 0
+    except SystemExit as e:
+        if e.code is None or isinstance(e.code, int):
+            code = e.code or 0
+        else:
+            print(e.code, file=sys.stderr)
+            code = 1
+    except BaseException:
+        traceback.print_exc()
+        code = 1
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
