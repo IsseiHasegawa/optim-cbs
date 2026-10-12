@@ -5,3 +5,4 @@ __pycache__/
 checkpoints/
 *.pt
 logs/
+third_party/kl_opt.py

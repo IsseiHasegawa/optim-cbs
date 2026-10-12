@@ -246,7 +246,7 @@ def test_t7_unique_data(data_dir, tmp_path):
 
 ENV_KEYS = {"python", "torch", "torch_cuda", "cudnn", "numpy", "wandb", "nvidia_driver", "gpu_uuid",
             "node_jobs_at_start", "node_own_jobs_at_start", "node_jobs_at_end", "node_own_jobs_at_end",
-            "TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR"}
+            "TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR", "TORCH_COMPILE_DISABLE"}
 
 
 def test_t8_env_block(data_dir, tmp_path, monkeypatch):
