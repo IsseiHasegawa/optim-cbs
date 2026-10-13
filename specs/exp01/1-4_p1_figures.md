@@ -86,6 +86,32 @@ larger than 1e-12 (relative) is an error (exit 1).
 4. Claude (chat) looks at every PNG before the figures are committed (the user's rule: no misaligned or overlapping
    text). The figures and `p1_verdict.json` are committed with the P1 results record, not by Claude Code.
 
+## 5a. Implementation review (Claude, 2026-10-13; decisions by the user the same day)
+1. Claude Code's report: pytest 220 passed, 1 skipped (known V3 compiled); five deliberate faults each made a test
+   fail; the real run (W&B on) exited 0; layout check OK for all figures; the 19 consistency checks of sec. 3.3
+   equal the verdict exactly (relative difference 0.0).
+2. Claude (chat) opened all five PNGs (staged from the Mac): every figure and panel has a title, every axis a label
+   with its unit, r1/r2 differ in colour, line style and marker, the source line is present, and no text is clipped
+   or overlapping. `p1_fig4_weight_diff.csv` shows that the lower group of points in Figure 4 is the 17 RMSNorm gains
+   (`norm1`, `norm2` of 8 blocks and the final `norm`) for every method.
+3. Correction of this spec: T1 said "six PNG and CSV files"; Figures 1, 1d, 2, 3 and 4 are five. Five is correct.
+4. Found while running: the W&B API returned 16 history rows per run in the evening (5 of them, at steps 0, 21, 41,
+   62, 82, without `train/loss`), against the 11 logged rows seen by `p1_check.py` at 12:16; cause 【未確認】
+   (Claude Code's guess: wandb 0.30.0 reads the exported history once the run is exported, so `keys` selects columns
+   instead of filtering rows). `p1_figures.py` drops the rows without `train/loss` and lists their steps; the values
+   left equal the verdict. The P1 verdict is not affected (1-C ③ is recorded only). Decision: record it in the
+   notebook; making `p1_check.py` drop such rows is a separate spec, when it is next needed.
+5. Details decided by Claude Code, all approved: `--verdict` argument (default `results/p1_verdict.json`); W&B rows
+   without `train/loss` dropped, exactly one W&B run per name and equal r1/r2 steps required; `--commit` 40 hex and
+   every J2 ledger's `protocol_revision` equal to it, the verdict's commit and J2 job one consistency item; Figure 3:
+   nodiag bars neutral grey `#8c8c8c`, value labels on a white rounded box with dark text (`#.3g`), dashed 3%/10%
+   marks with labels to the left (thresholds and overhead imported from `p1_check.py`); Figure 2 subtitle built from
+   `eval_seqs` and `eval_precision`; Figure 4 group boundaries as ticks, group names centred and rotated, x range
+   widened by half a tensor, a note counting values not drawable on the log axis, "dimensionless" in the y label;
+   layout check also counts clipping at the figure edge (overlaps above 1 px^2); data errors exit 1; figures are
+   overwritten on a rerun (they are reproducible from inputs and code); Figure 1d panel title "All four methods, one
+   shared y-scale"; tests reuse `tests/test_p1_check.py` `make_inputs` and let `p1_check.main` make the verdict.
+
 ## 6. Out of scope
 - Any new criterion or verdict; interpretation goes to the notebook "observations" by hand.
 - Figures of grad norms, decay totals or moment norms (not part of the P1 record).
