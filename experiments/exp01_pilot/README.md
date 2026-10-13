@@ -1,0 +1,129 @@
+# exp01 pilot — P1: correctness and GPU paths
+
+Status: P1 pre-registration, committed by the user in `cad85c0` (branch `feat/1-2-p1-jobs`, 2026-10-13) before any
+P1 job (CLAUDE.md sec. 4.1); drafted by Claude in the chat, every setting and criterion decided by the user in the chat
+the same day. This Status line was corrected in a later commit: in `cad85c0` it still read "DRAFT ... Not committed
+yet." because Claude copied the file into the repository before editing the line. No setting or criterion has changed
+since `cad85c0`.
+This page covers the whole pilot (P1-P6, protocol sec. 6); only P1 is pre-registered so far.
+
+Labels: 【決定】 decided by the user, 【提案】 proposal not yet approved, 【未確認】 not verified, 【参考値】 older code/settings.
+
+## P1: setup
+
+### Purpose
+Check, on the H100, that the code the pilot and the main runs use is correct (protocol sec. 6.1) and that the
+GPU-only paths work: compile, bf16, TF32, CUDA RNG, KL-SOAP on the GPU, git on a compute node, a non-test run
+from a clean tree, run-to-run reproducibility on the GPU (handoff 2026-10-13 sec. 4 "not checked yet").
+P1 tests none of H1-H3. It is a precondition for every experiment that tests them: sec. 9 restores and branches
+from checkpoints, and sec. 13.3 makes a state-restore mismatch or an implementation inconsistency a stop condition.
+
+### Variable changed / conditions held fixed
+- Changed between runs: the optimizer (AdamW, SOAP, Muon, KL-SOAP); in 1-D the per-step diagnostics (on / off);
+  in 1-C nothing (a repeat of the same configuration).
+- Fixed: commit (main at submission; code as `447a0d0`), data `test_small` (1,965 sequences x 1,024 tokens),
+  model (train.py defaults, P = 33,460,992), global batch B = 16, micro-batch 16, seed 101 (seed role development),
+  H100 (`--gpus=h100-80:1`, GPU-shared), Python env `$PROJECT/envs/soap`.
+
+### Jobs and runs 【決定 2026-10-13】
+| Job | Check | Runs | Settings |
+|---|---|---|---|
+| J1 | 1-A | `scripts/check_correctness.py`: per optimizer cont_a, cont_b, part, resumed, accum (5 runs) + gradient comparison, 4 optimizers | `--optimizers adamw soap muon klsoap --lrs 1e-3 3e-3 0.02 3e-3`, `--k 15` (30 steps), `--global-batch 16 --micro-batch 16` (accum run: 4), `--child-cap-gpu-hours 0.05` (spec 1-1), `--wandb-group exp01-pilot-P1-r1`, FP32, deterministic, no compile (fixed by the script), role test |
+| J2 | 1-B, 1-C, 1-D | 10 runs in one job (one node), in this order: adamw r1, adamw nodiag, adamw r2, soap r1, soap r2, muon r1, muon r2, klsoap r1, klsoap nodiag, klsoap r2 【決定 2026-10-13: order】 | `--role pilot --seed 101 --seed-role development --global-batch 16 --micro-batch 16 --max-steps 100 --horizon-ot 1 --eval-divisions 2000 --warmup-steps 20 --save-final`, bf16, compile on, TF32 on (train.py defaults), `--diag-every 1` (nodiag: `--diag-every 0`), `--run-tag r1/r2/nodiag`, `--cap-gpu-hours 0.25`, LR as in J1 (Muon aux LR = 0.02 x 0.015) |
+
+- J1 and J2 are submitted at the same time (handoff 2026-10-11 sec. 5: parallel within a stage). If J1 fails,
+  J2 is kept, tagged and repeated after the fix (CLAUDE.md sec. 3).
+- W&B: entity `hasegawa01-allegheny-college`, project `soap-cbs`, group `exp01-pilot-P1-r1`;
+  run name `exp01-pilot-P1-r1_<method>_B16_ot1_s101_j<jobid>_<tag>`. Ledger: `experiment=exp01`, `role=pilot`
+  (J2) / `role=test` (J1 child runs).
+- KL-SOAP LR 3e-3: same as SOAP (handoff 2026-10-11 D9-5 expects the same scale 【推測】). P1 needs a decreasing
+  loss, not a tuned LR.
+- Warmup W = 20: the starting proposal of D4-1. With `--measure-skip 20` (default) the timing uses steps 21-100.
+
+### Evaluation setting and why it differs from production 【決定 2026-10-13】
+- `--eval-divisions 2000` instead of 200. With 1x at B = 16, S = 40,846 updates (669,219,840 / 16,384 rounded;
+  horizon tokens 669,220,864 = S x B x L, train.py line 451); 200 divisions give one point per ~204 steps, i.e. no
+  intermediate evaluation in a 100-step run. 2000 divisions give points at steps 21, 41, 62, 82 (ceil(k x 20.42),
+  Claude's calculation) and the final evaluation.
+- What changes: only which steps evaluate, and the point index k (1-2000, not 1-200).
+- What does not change (train.py): the evaluation code (`run_eval("point", ...)`, line 1343), the training
+  computation, the step time (measured t0-t3 before the evaluation, lines 1309-1311), the moment-record points
+  (fixed at 200 divisions, line 1157; in P1 the moment record happens once, at the final step via `--save-final`).
+- P1 point indices k must not be mixed with production records.
+
+### Pass criteria (fixed before the run)
+**1-A correctness (protocol sec. 6.1)** — per optimizer, as computed by `check_correctness.py`:
+1. resume: per-tensor relative difference(resumed, cont_a) <= max(10 x difference(cont_b, cont_a), 1e-6),
+   over weights and the full optimizer state.
+2. accumulation: per-tensor relative gradient difference (micro-batch 16 vs 4) <= 1e-5, and the optimizer step
+   counters of the accum run equal those of cont_a.
+3. learning: first and final training loss finite, final < first.
+4. `all_passed` is true for all 4 optimizers.
+The numbers 10x, 1e-6, 1e-5 are the script defaults; the protocol gives no values 【決定: keep the defaults】.
+
+**1-B production-path runs** — for each of the 10 J2 runs:
+1. exit code 0 and ledger `status == "complete"`, `steps_done == 100` (a `stopped_cap` run fails).
+2. training loss finite at every step; `final_train_loss < first_train_loss` (V9, extended to 4 methods).
+3. no null in the ledger fields `REQUIRED_AT_START` (train.py lines 73-77; protocol sec. 13.2).
+4. a W&B run named with the run_id exists in group `exp01-pilot-P1-r1`.
+5. the recorded commit equals main at submission and has no `-dirty`.
+6. evaluations recorded at steps 21, 41, 62, 82 and the final one; `final_val_loss_full_fp32` not null;
+   `final.pt` saved.
+
+**1-C reproducibility on the GPU (option a′)** — pairs r1 / r2 of each method:
+1. Stop condition (protocol sec. 13.3): NaN/Inf in either run fails.
+2. Equal exactly (pass/fail; values that floating-point nondeterminism cannot change): `steps_done`,
+   `tokens_seen`, `train_seqs_consumed`, `data_manifest_hash`, `optimizer_config_hash`, `lr_schedule_hash`,
+   and the steps and tokens of the evaluation points.
+3. Recorded only (no pass/fail; the protocol gives no tolerance and the size on bf16 + compile + TF32 is
+   【未確認】). Measured quantities, fixed now:
+   - |final training loss difference|
+   - max over steps of |training loss difference|
+   - max over evaluation points of |validation loss difference|
+   - |difference of `final_val_loss_full_fp32`|
+   - max per-tensor relative difference of the final weights (definition of `check_correctness.py`), computed on
+     the Mac from `final.pt`.
+   If these values are used later for a decision (e.g. D6-2), that use is pre-registered with that decision.
+- Limit: both runs are on one node, so this is the same-node run-to-run difference.
+
+**1-D diagnostic overhead (notebook 2026-10-12)** — AdamW and KL-SOAP:
+- overhead = mean(step_time_median_s of r1, r2) / step_time_median_s(nodiag) - 1 【決定 2026-10-13: definition】.
+- The decision uses the larger of the two methods' overheads 【決定 2026-10-13】: <= 3% keep per-step diagnostics (option D);
+  3-10% compute every k steps; > 10% redesign. 【決定: thresholds】
+- The difference between r1 and r2 step-time medians is reported with it (timing noise on the node).
+
+### Cost 【決定 2026-10-13; J1 and P1 cap revised the same day with spec 1-1 (option X)】
+| Job | Expected 【推測】 | `--time` | Cap |
+|---|---|---|---|
+| J1 | 10-15 min | 1:15 (20 child runs x 0.05 h + 15 min) | 2.5 SU |
+| J2 | ~30-35 min (mostly startup and compile) | 2:45 (10 runs x 0.25 h + 15 min) | 5.5 SU |
+| **P1** | ~1.5 SU | — | **8.0 SU** |
+- Basis 【参考値】 (notebook 2026-09-25): B = 16 step time AdamW 0.017 s, SOAP 0.048 s, Muon 0.030 s
+  (job 47066180); first run on a node 5.7-6.6 min (import 68-79 s), later 13-24 s; 3-optimizer correctness
+  check 6 min 01 s (job 47052690). Cold compile 262-425 s (check 1-B, 2026-09-29). KL-SOAP 【未確認】.
+- Per-run cap 0.25 h because a cold first run can take ~0.14 h before training (import + compile; the cap counts
+  from before the imports, train.py line 119).
+- A rerun is made only after the cause is reported and the user approves; its cost comes from the remaining
+  pilot budget (120 - 8.0 SU) and is recorded as a revision in the notebook.
+- Budget layer 1 (handoff 2026-10-11 sec. 3.2): 0 + 0 + 8.0 + 295 = 303.0 <= 2,456 SU (`projects`, 2026-10-12 17:56).
+
+### Open before submission (step 6)
+- spec 1-1 (`specs/exp01/1-1_check_correctness_group_cap.md`, option X decided 2026-10-13) merged: the summary
+  W&B run goes to group `exp01-pilot-P1-r1`; the child-run cap is `--child-cap-gpu-hours` (J1: 0.05 h, so the
+  20 caps sum to 1.0 h, below `--time` 1:15). Child cap 0.05 h: a child run does not compile; a cold start is the
+  import, 68-79 s 【参考値】, and 30 fp32 steps are expected within about a minute 【推測; KL-SOAP 未確認】.
+- Settled 2026-10-13 (`ls -l $PROJECT/data/test_small/` on login014, pasted by the user): `dev.bin` 201,438 bytes
+  = 100,719 tokens = 98 sequences of 1,024 (`(tokens - 1) // 1024`, train.py line 202). The subset size is
+  `min(--eval-seqs 256, 98) = 98` (train.py line 1132): on `test_small` the point evaluations (bf16) and the final
+  full-dev evaluation (fp32) use the same 98 sequences; the ledger records `eval_seqs` 98. The code path is the
+  production one (in production `min` returns 256). Final full-dev fp32 evaluation ~0.13 s at 1.34 ms per sequence
+  【参考値, uncompiled model, notebook 2026-09-25】; negligible for the J2 time.
+
+## P1: results
+(empty until the run)
+
+## P1: what the results show and do not show
+- Can show: the code paths above run on the H100 and pass the checks; the same-node run-to-run difference;
+  the diagnostic overhead at B = 16.
+- Cannot show: throughput and cost (P2); batch range, target, LR (P3-P5); any ranking of methods; behaviour after
+  hundreds of evaluations (proposed for P3, B = 4096); run-to-run differences across nodes.
