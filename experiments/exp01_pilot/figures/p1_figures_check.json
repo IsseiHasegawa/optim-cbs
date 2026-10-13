@@ -1,0 +1,292 @@
+{
+  "script": "experiments/exp01_pilot/p1_figures.py",
+  "spec": "specs/exp01/1-4_p1_figures.md",
+  "commit": "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+  "j2_job": 49111398,
+  "in_dir": "/Users/issei/Documents/soap-cbs/logs/exp01_P1",
+  "verdict": {
+    "path": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/results/p1_verdict.json",
+    "sha256": "4200a0340ebf1b62154c9596c2df3df1b4f96e9c4e0916ecc16a3d06554b0188"
+  },
+  "wandb": true,
+  "wandb_steps_without_train_loss": {
+    "exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1": [
+      0,
+      21,
+      41,
+      62,
+      82
+    ],
+    "exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2": [
+      0,
+      21,
+      41,
+      62,
+      82
+    ],
+    "exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1": [
+      0,
+      21,
+      41,
+      62,
+      82
+    ],
+    "exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2": [
+      0,
+      21,
+      41,
+      62,
+      82
+    ],
+    "exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1": [
+      0,
+      21,
+      41,
+      62,
+      82
+    ],
+    "exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2": [
+      0,
+      21,
+      41,
+      62,
+      82
+    ],
+    "exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1": [
+      0,
+      21,
+      41,
+      62,
+      82
+    ],
+    "exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2": [
+      0,
+      21,
+      41,
+      62,
+      82
+    ]
+  },
+  "figures": [
+    {
+      "figure": "p1_fig1_train_loss",
+      "made": true,
+      "png": "p1_fig1_train_loss.png",
+      "csv": "p1_fig1_train_loss.csv",
+      "rows": 88,
+      "text_problems": []
+    },
+    {
+      "figure": "p1_fig1d_train_loss_diff",
+      "made": true,
+      "png": "p1_fig1d_train_loss_diff.png",
+      "csv": "p1_fig1d_train_loss_diff.csv",
+      "rows": 44,
+      "text_problems": []
+    },
+    {
+      "figure": "p1_fig2_val_loss",
+      "made": true,
+      "png": "p1_fig2_val_loss.png",
+      "csv": "p1_fig2_val_loss.csv",
+      "rows": 40,
+      "text_problems": []
+    },
+    {
+      "figure": "p1_fig3_step_time",
+      "made": true,
+      "png": "p1_fig3_step_time.png",
+      "csv": "p1_fig3_step_time.csv",
+      "rows": 6,
+      "text_problems": []
+    },
+    {
+      "figure": "p1_fig4_weight_diff",
+      "made": true,
+      "png": "p1_fig4_weight_diff.png",
+      "csv": "p1_fig4_weight_diff.csv",
+      "rows": 232,
+      "text_problems": []
+    }
+  ],
+  "consistency": [
+    {
+      "method": null,
+      "quantity": "commit, j2_job",
+      "figure_value": [
+        "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+        49111398
+      ],
+      "verdict_value": [
+        "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+        49111398
+      ],
+      "ok": true,
+      "verdict_source": "commit, j2_job"
+    },
+    {
+      "method": "adamw",
+      "quantity": "Figure 1d max",
+      "figure_value": 0.026241779327392578,
+      "verdict_value": 0.026241779327392578,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded train_loss_max_abs_diff"
+    },
+    {
+      "method": "adamw",
+      "quantity": "Figure 2 max abs(r1 - r2), point lines",
+      "figure_value": 0.0021216334128872916,
+      "verdict_value": 0.0021216334128872916,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded val_loss_max_abs_diff"
+    },
+    {
+      "method": "adamw",
+      "quantity": "Figure 4 max",
+      "figure_value": 0.7564966655657994,
+      "verdict_value": 0.7564966655657994,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded final_weights_max_rel_diff"
+    },
+    {
+      "method": "adamw",
+      "quantity": "Figure 4 max tensor",
+      "figure_value": "model.blocks.5.proj.weight",
+      "verdict_value": "model.blocks.5.proj.weight",
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded final_weights_max_rel_diff.tensor"
+    },
+    {
+      "method": "soap",
+      "quantity": "Figure 1d max",
+      "figure_value": 0.05802774429321289,
+      "verdict_value": 0.05802774429321289,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded train_loss_max_abs_diff"
+    },
+    {
+      "method": "soap",
+      "quantity": "Figure 2 max abs(r1 - r2), point lines",
+      "figure_value": 0.0496809628545023,
+      "verdict_value": 0.0496809628545023,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded val_loss_max_abs_diff"
+    },
+    {
+      "method": "soap",
+      "quantity": "Figure 4 max",
+      "figure_value": 1.2669087630921247,
+      "verdict_value": 1.2669087630921247,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded final_weights_max_rel_diff"
+    },
+    {
+      "method": "soap",
+      "quantity": "Figure 4 max tensor",
+      "figure_value": "model.embed.weight",
+      "verdict_value": "model.embed.weight",
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded final_weights_max_rel_diff.tensor"
+    },
+    {
+      "method": "muon",
+      "quantity": "Figure 1d max",
+      "figure_value": 0.004883766174316406,
+      "verdict_value": 0.004883766174316406,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded train_loss_max_abs_diff"
+    },
+    {
+      "method": "muon",
+      "quantity": "Figure 2 max abs(r1 - r2), point lines",
+      "figure_value": 0.0018717707419879659,
+      "verdict_value": 0.0018717707419879659,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded val_loss_max_abs_diff"
+    },
+    {
+      "method": "muon",
+      "quantity": "Figure 4 max",
+      "figure_value": 0.4324450432619754,
+      "verdict_value": 0.4324450432619754,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded final_weights_max_rel_diff"
+    },
+    {
+      "method": "muon",
+      "quantity": "Figure 4 max tensor",
+      "figure_value": "model.blocks.0.proj.weight",
+      "verdict_value": "model.blocks.0.proj.weight",
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded final_weights_max_rel_diff.tensor"
+    },
+    {
+      "method": "klsoap",
+      "quantity": "Figure 1d max",
+      "figure_value": 0.22458362579345703,
+      "verdict_value": 0.22458362579345703,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded train_loss_max_abs_diff"
+    },
+    {
+      "method": "klsoap",
+      "quantity": "Figure 2 max abs(r1 - r2), point lines",
+      "figure_value": 0.21134308406284852,
+      "verdict_value": 0.21134308406284852,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded val_loss_max_abs_diff"
+    },
+    {
+      "method": "klsoap",
+      "quantity": "Figure 4 max",
+      "figure_value": 1.2948148394826295,
+      "verdict_value": 1.2948148394826295,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded final_weights_max_rel_diff"
+    },
+    {
+      "method": "klsoap",
+      "quantity": "Figure 4 max tensor",
+      "figure_value": "model.blocks.2.w2.weight",
+      "verdict_value": "model.blocks.2.w2.weight",
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-C recorded final_weights_max_rel_diff.tensor"
+    },
+    {
+      "method": "adamw",
+      "quantity": "Figure 3 overhead",
+      "figure_value": 0.053117341228803294,
+      "verdict_value": 0.053117341228803294,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-D methods overhead"
+    },
+    {
+      "method": "klsoap",
+      "quantity": "Figure 3 overhead",
+      "figure_value": 0.06582940245532631,
+      "verdict_value": 0.06582940245532631,
+      "rel_diff": 0.0,
+      "ok": true,
+      "verdict_source": "1-D methods overhead"
+    }
+  ],
+  "layout_ok": true,
+  "values_ok": true
+}

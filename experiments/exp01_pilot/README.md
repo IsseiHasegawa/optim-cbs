@@ -123,10 +123,38 @@ The numbers 10x, 1e-6, 1e-5 are the script defaults; the protocol gives no value
   【参考値, uncompiled model, notebook 2026-09-25】; negligible for the J2 time.
 
 ## P1: results
-(empty until the run)
+Verdict: **P1: PASS** (`experiments/exp01_pilot/p1_check.py`, spec 1-3, run 2026-10-13 12:16 on the Mac on copies of the
+outputs; `results/p1_verdict.json`, sha256 `4200a034…0188`). Jobs: J1 49111397 (w005, COMPLETED 0:0, 00:10:34),
+J2 49111398 (w006, COMPLETED 0:0, 00:11:52), commit `9f882e7`; 0.75 SU in total (sacct, elapsed x 2), cap 8.0 SU.
+
+| Check | Verdict | Values (from `p1_verdict.json`) |
+|---|---|---|
+| 1-A correctness | PASS, 4 of 4 optimizers | resume difference 0 and noise floor 0 for every optimizer; accumulated-gradient difference 5.56e-6 (`grad.embed.weight`; criterion <= 1e-5; same value for all four, since it is computed before any optimizer step); loss 10.890 -> 7.74-7.87 |
+| 1-B production-path runs | PASS, 10 of 10 runs, criteria 1-6 | all `complete`, 100 steps, loss 10.889 -> 6.54-7.17; W&B runs present; commit equal and clean; evaluations at steps 21, 41, 62, 82 and final; `final.pt` present |
+| 1-C reproducibility 1-2 | PASS, 4 of 4 methods | no NaN/Inf; steps, tokens, sequences, the three hashes and the evaluation points equal in r1 and r2 |
+| 1-D diagnostic overhead | decision: **compute every k steps** | AdamW +5.3%, KL-SOAP +6.6% (the larger decides; 3% < 6.6% <= 10%); r1-r2 step-time spread 0.09% and 0.18% |
+
+1-C ③ (recorded only; r1 vs r2, same node, 100 steps):
+
+| Method | abs diff final training loss | max abs diff training loss (logged steps) | max abs diff val loss (points) | abs diff full-dev fp32 loss | max per-tensor rel. diff final weights |
+|---|---|---|---|---|---|
+| AdamW | 0.0122 | 0.0262 | 0.0021 | 0.0029 | 0.756 (`blocks.5.proj.weight`) |
+| SOAP | 0.0207 | 0.0580 | 0.0497 | 0.0195 | 1.267 (`embed.weight`) |
+| Muon | 0.0020 | 0.0049 | 0.0019 | 0.0002 | 0.432 (`blocks.0.proj.weight`) |
+| KL-SOAP | 0.1782 | 0.2246 | 0.2113 | 0.1751 | 1.295 (`blocks.2.w2.weight`) |
+
+Figures (spec 1-4, `p1_figures.py`; values checked against the verdict, 19 of 19 equal): `figures/p1_fig1_train_loss.png`,
+`p1_fig1d_train_loss_diff.png`, `p1_fig2_val_loss.png`, `p1_fig3_step_time.png`, `p1_fig4_weight_diff.png` (with CSVs).
 
 ## P1: what the results show and do not show
-- Can show: the code paths above run on the H100 and pass the checks; the same-node run-to-run difference;
-  the diagnostic overhead at B = 16.
-- Cannot show: throughput and cost (P2); batch range, target, LR (P3-P5); any ranking of methods; behaviour after
-  hundreds of evaluations (proposed for P3, B = 4096); run-to-run differences across nodes.
+(The pre-run version of this section is in `cad85c0`; this is the version after the results.)
+- Show: on the H100, with the production settings (bf16, compile, TF32, role pilot, clean tree, git on a compute
+  node), all four methods train for 100 steps, evaluate at the token points, save checkpoints and write complete
+  ledger and W&B records. In FP32 deterministic mode, save/resume is bit-exact and gradient accumulation agrees
+  within 1e-5, for all four methods including KL-SOAP on the GPU. Per-step diagnostics cost 5-7% of the step time at
+  B = 16, well above the timing spread.
+- Show: two runs with the same seed and settings on one node differ; the difference is ~10-100x larger for KL-SOAP
+  (training loss up to 0.22, full-dev loss 0.18) than for AdamW, SOAP and Muon.
+- Do not show: why KL-SOAP differs more (not tested); whether the differences grow or shrink in longer runs, or differ
+  across nodes; throughput and cost (P2); batch range, target, LR (P3-P5); any ranking of the methods (100 steps,
+  untuned LRs); behaviour after hundreds of evaluations (proposed for P3, B = 4096).

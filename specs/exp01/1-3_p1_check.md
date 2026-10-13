@@ -106,6 +106,31 @@ the decision uses the larger of the two: overhead <= 0.03 -> "keep per-step diag
 3. Claude Code reports: changed files, pytest result, `git diff --stat main`, and the T1 stdout.
 4. The script is not run on the real P1 outputs before the review and the merge.
 
+## 5a. Implementation review (Claude, 2026-10-13; decisions by the user the same day)
+Reviewed against Claude Code's report and `experiments/exp01_pilot/p1_check.py` in the working tree (no P1 output
+had been read; the tests use synthetic job ids 11111111 / 22222222):
+1. `combine`, 1-A, 1-B 1-6, 1-C 1-2, 1-D and the evaluation steps implement sec. 3 and the README. 1-C 1 requires
+   empty `nonfinite_fields`; a normal run has none (`tests/test_diagnostics.py` line 685; `--clip-norm` inf is written
+   as null with `clipping: false`, `train.py` line 1192, so it is not counted as non-finite).
+2. pytest 212 passed, 1 skipped (known V3 compiled) — Claude Code's report (Mac `.venv`; not rerun by Claude in
+   the chat). Claude Code also checked that five deliberate faults in the script each make a test fail.
+3. `read_wandb` (the only real W&B access) has not been executed; if it fails on the real data the script exits 3
+   (no verdict) and the cause is isolated before any change.
+4. Details decided by Claude Code, all approved by the user: FAIL takes precedence over NOT CHECKED in the overall
+   line; expected evaluation steps from the README's P via `train.horizon_steps` and `token_points` (not from each
+   run's ledger), with a mismatch against the README an error (exit 3); a missing input file makes the criteria that
+   need it FAIL with the note "<file> missing" (recorded-only values become null with the reason; every input file
+   is listed with its sha256 or null); exit 3 for no verdict (argument errors, unreadable inputs, a constant that
+   disagrees with the README, unexpected exceptions); `--commit` must be 40 lowercase hex characters; an existing
+   `--out` is not overwritten (exit 3); 1-B 1 needs exactly one J2 log line for the run, with exit 0; 1-B 6 needs the
+   point steps to equal [21, 41, 62, 82] (no duplicates) and exactly one `final_dev_full_fp32` line; 1-C 1 checks
+   non-null `val/loss` on every eval_curve line, and a missing ledger or eval_curve fails it; 1-C 2 counts a null on
+   both sides as not equal; 1-C 3 weight difference with r1 as the reference side, null with a reason if the two
+   state dicts differ in structure; 1-C 3 W&B values only when exactly one W&B run has each name (1-B 4 passes with
+   one or more); J1 children counted by the ledger's `slurm_job_id` (reported, not judged); 1-A missing optimizer row
+   fails its four flags; 1-D overhead not rounded, boundaries tested with `math.nextafter`; output JSON strict (as the
+   ledger), SU summed only when both jobs are in `sacct.txt`.
+
 ## 6. Out of scope
 - Copying the outputs from Bridges-2 (commands given in the chat).
 - Any judgement beyond the README criteria; observations go to the notebook by hand.
