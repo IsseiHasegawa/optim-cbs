@@ -208,7 +208,9 @@ def test_t1_unchanged_computation(data_dir, tmp_path, base_module, monkeypatch, 
     old_losses = capture_losses(base_module, monkeypatch)
     base_module.train(base_module.parse_args(common + ["--run-id", "old"]))
     new_losses = capture_losses(T, monkeypatch)
-    record = T.train(T.parse_args(common + ["--run-id", "new"]))
+    # Spec 0-7: the Muon aux LR is --lr x --aux-lr-ratio; 1e-3 x 0.3 == 3e-4 (the base's fixed aux LR) exactly.
+    aux = ["--aux-lr-ratio", "0.3"] if optimizer == "muon" else []
+    record = T.train(T.parse_args(common + ["--run-id", "new", *aux]))
     assert record["clip_norm"] is None and record["clipping"] is False and record["diag_every"] == 1
     assert len(old_losses) == 10 and old_losses == new_losses
     assert_same(final_state(tmp_path, "old"), final_state(tmp_path, "new"))
@@ -440,7 +442,8 @@ def test_t8_decay_totals_constant(data_dir, tmp_path):
 @pytest.mark.parametrize("optimizer, lr_wd, skipped", [
     ("adamw", dict(blocks_2d=(1e-3, 0.1), embedding=(1e-3, 0.1), norm=(1e-3, 0.0)), ()),
     ("soap", dict(blocks_2d=(1e-3, 0.1), embedding=(1e-3, 0.1), norm=(1e-3, 0.1)), (1,)),
-    ("muon", dict(blocks_2d=(1e-3, 0.01), embedding=(3e-4, 0.01), norm=(3e-4, 0.01)), ()),
+    # aux AdamW LR = --lr x 0.015 since spec 0-7 (was the fixed 3e-4)
+    ("muon", dict(blocks_2d=(1e-3, 0.01), embedding=(1e-3 * 0.015, 0.01), norm=(1e-3 * 0.015, 0.01)), ()),
 ])
 def test_t8_decay_totals_schedule(data_dir, tmp_path, fake_wandb, optimizer, lr_wd, skipped):
     # OT 0.0035 gives S = 20 for the tiny model; warmup 2, decay over the last half to 0.1.
@@ -590,6 +593,7 @@ def test_t11_diag_off_rejected(data_dir, tmp_path, role):
         T.parse_args(argv(data_dir, tmp_path, "--diag-every", "0", role=role))
 
 
+@pytest.mark.usefixtures("preflight_passes")  # role pilot on the Mac CPU (spec 0-7 sec. 6a-2)
 def test_t11_diag_off_accepted_for_pilot(data_dir, tmp_path, fake_wandb):
     record = run(data_dir, tmp_path, "--diag-every", "0", "--log-every", "1", "--run-id", "p", role="pilot",
                  wandb=True)

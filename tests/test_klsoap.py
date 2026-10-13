@@ -363,7 +363,9 @@ def test_t10_other_methods_unchanged(data_dir, tmp_path, base_module, monkeypatc
     old_losses = capture_losses(base_module, monkeypatch)
     base_module.train(base_module.parse_args(common + ["--run-id", "old"]))
     new_losses = capture_losses(T, monkeypatch)
-    T.train(T.parse_args(common + ["--run-id", "new"]))
+    # Spec 0-7: the Muon aux LR is --lr x --aux-lr-ratio; 1e-3 x 0.3 == 3e-4 (the base's fixed aux LR) exactly.
+    aux = ["--aux-lr-ratio", "0.3"] if optimizer == "muon" else []
+    T.train(T.parse_args(common + ["--run-id", "new", *aux]))
     assert len(old_losses) == 10 and old_losses == new_losses
     load = lambda r: torch.load(tmp_path / "ckpt" / r / "final.pt", map_location="cpu", weights_only=False)
     a, b = load("old"), load("new")

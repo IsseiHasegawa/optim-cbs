@@ -19,6 +19,9 @@ throughput / memory measurement. Main design points:
     confirmation runs). Evaluation does not change training.
   * Each run logs to W&B and writes one ledger file <ledger-dir>/<run_id>.json (protocol sec. 13.2): created
     with status "running" before the first step, replaced with the final record at the end.
+  * Before train.bin is read (spec 0-7), every check that can fail without it: the code version from git (a
+    non-test role needs a clean tree), CUDA (except role test), the GPU-hour cap, the manifest, the schedule and the
+    data amount, the optimizers' pinned versions, and the run_id.
 
 Optimizer sources (pinned):
   SOAP  third_party/soap.py = github.com/nikhilvyas/SOAP @ a1e553530fde97d0e6b307d7c82ac6d38b072340 (MIT)
@@ -65,6 +68,7 @@ KL_OPT_FILE = REPO / "third_party" / "kl_opt.py"
 KLSOAP_SETTINGS = dict(using_klsoap=True, cast_dtype=torch.float32, shampoo_beta=-1, init_factor=0.1,
                        using_damping=False, using_clamping=True, max_clamp_value=4000, normalize_grads=False)
 SU_PER_GPU_HOUR = {"H100": 2.0, "L40S": 1.0, "V100": 1.0}  # PSC Bridges-2 user guide (checked 2026-09-25)
+GIT_TIMEOUT_S = 120  # per git call (spec 0-7 sec. 3.1); git on Lustre can be slow, but must not hang a job
 # Protocol sec. 13.2 fields that are known at the start of a run; a null in any of them stops the run (spec 0-2).
 REQUIRED_AT_START = (
     "run_id", "protocol_revision", "role", "method", "horizon_ot", "global_sequences", "tokens_per_update",
@@ -84,14 +88,16 @@ ARGS_BEFORE_SPEC_0_3 = dict(decay_frac=0.0, final_lr_frac=None)
 OPTIMIZER_DEFAULTS = dict(
     adamw=dict(beta1=0.9, beta2=0.95, eps=1e-8, weight_decay=0.1),
     soap=dict(beta1=0.95, beta2=0.95, eps=1e-8, weight_decay=0.1, precondition_frequency=10, max_precond_dim=10000),
-    muon=dict(beta1=None, beta2=None, weight_decay=0.01, aux_lr=3e-4, aux_beta1=0.9, aux_beta2=0.95,
-              aux_weight_decay=0.01),  # Muon momentum 0.95 is the package default, not an argument
+    # Muon momentum 0.95 is the package default, not an argument. The aux AdamW LR is --lr x aux_lr_ratio, so that it
+    # follows an LR search (D7-3; spec 0-7 sec. 3.4).
+    muon=dict(beta1=None, beta2=None, weight_decay=0.01, aux_lr_ratio=0.015, aux_beta1=0.9, aux_beta2=0.95,
+              aux_weight_decay=0.01),
     klsoap=dict(beta1=0.9, beta2=0.98, eps=1e-8, weight_decay=0.1, precondition_frequency=10, max_precond_dim=10000),
 )
 DEFAULTS_SOURCE = dict(
     adamw="Wortsman et al. 2024, arXiv 2309.14322, sec. 2.1 and 3.2.2",
     soap='SOAP paper arXiv 2409.11321v2 App. A (beta1, decay "following Wortsman et al.")',
-    muon="KellerJordan/Muon README at f98f1ca (usage example)",
+    muon="KellerJordan/Muon README at f98f1ca (usage example; aux LR ratio 0.015 = 3e-4 / 0.02)",
     klsoap="kl_opt.py at a02e622 constructor defaults (betas 0.9, 0.98; eps 1e-8; precondition frequency 10); "
            "weight decay 0.1 as SOAP (notebook 2026-10-12); the SOAP side takes the same values (D9-2)",
 )
@@ -231,6 +237,23 @@ def load_klopt():
     return KLOpt
 
 
+def installed_muon_commit():
+    """Commit of the installed muon-optimizer package, from its PEP 610 direct_url.json (vcs_info.commit_id); None if
+    the package or that record is absent."""
+    from importlib import metadata
+    try:
+        text = metadata.distribution("muon-optimizer").read_text("direct_url.json")
+        return json.loads(text)["vcs_info"]["commit_id"] if text else None
+    except (metadata.PackageNotFoundError, ValueError, KeyError, TypeError):
+        return None
+
+
+def check_muon_commit():
+    installed = installed_muon_commit()
+    if installed != MUON_COMMIT:
+        raise RuntimeError(f"muon-optimizer: installed commit {installed} (direct_url.json), pinned {MUON_COMMIT}")
+
+
 class MergedState(collections.abc.Mapping):
     """Read-only view of several optimizers' state, looked up by parameter."""
 
@@ -347,17 +370,19 @@ def build_optimizer(model, args):
                    weight_decay=args.weight_decay, precondition_frequency=args.precondition_frequency,
                    max_precond_dim=args.max_precond_dim)
     elif args.optimizer == "muon":
+        check_muon_commit()
         from muon import SingleDeviceMuonWithAuxAdam
         # Muon for hidden 2D weights; AdamW for embedding (= tied head) and norm gains (Muon README).
         hidden = [(n, p) for n, p in named if p.dim() >= 2 and n.startswith("blocks.")]
         other = [(n, p) for n, p in named if not (p.dim() >= 2 and n.startswith("blocks."))]
+        aux_lr = args.lr * args.aux_lr_ratio
         for n, p in hidden:
             add(n, p, "muon", args.lr, args.weight_decay)
         for n, p in other:
-            add(n, p, "aux_adamw", args.aux_lr, args.aux_weight_decay)
+            add(n, p, "aux_adamw", aux_lr, args.aux_weight_decay)
         opt = SingleDeviceMuonWithAuxAdam([
             dict(params=[p for _, p in hidden], use_muon=True, lr=args.lr, weight_decay=args.weight_decay),
-            dict(params=[p for _, p in other], use_muon=False, lr=args.aux_lr,
+            dict(params=[p for _, p in other], use_muon=False, lr=aux_lr,
                  betas=(args.aux_beta1, args.aux_beta2), weight_decay=args.aux_weight_decay),
         ])
     elif args.optimizer == "klsoap":
@@ -379,10 +404,12 @@ def optimizer_config(args):
     keys = dict(
         adamw=["lr", "beta1", "beta2", "eps", "weight_decay"],
         soap=["lr", "beta1", "beta2", "eps", "weight_decay", "precondition_frequency", "max_precond_dim"],
-        muon=["lr", "weight_decay", "aux_lr", "aux_beta1", "aux_beta2", "aux_weight_decay"],
+        muon=["lr", "weight_decay", "aux_lr_ratio", "aux_beta1", "aux_beta2", "aux_weight_decay"],
         klsoap=["lr", "beta1", "beta2", "eps", "weight_decay", "precondition_frequency", "max_precond_dim"],
     )[args.optimizer]
     cfg = {k: getattr(args, k) for k in keys}
+    if args.optimizer == "muon":
+        cfg["aux_lr"] = args.lr * args.aux_lr_ratio  # the LR build_optimizer gives the aux AdamW group
     cfg["optimizer"] = args.optimizer
     cfg["source"] = dict(adamw=f"torch {torch.__version__}", soap=f"nikhilvyas/SOAP@{SOAP_COMMIT}",
                          muon=f"KellerJordan/Muon@{MUON_COMMIT}",
@@ -437,10 +464,15 @@ def check_schedule(args, S, K):
                            f"(role {args.role})")
 
 
-def check_data_amount(args, stream):
-    if args.max_steps * args.global_batch > stream.n_seq:
+def n_seq_from_size(path, seq_len):
+    """TokenStream.n_seq of a uint16 token file, from its size alone (no read)."""
+    return (os.path.getsize(path) // 2 - 1) // seq_len
+
+
+def check_data_amount(args, n_seq):
+    if args.max_steps * args.global_batch > n_seq:
         raise RuntimeError(f"max_steps * global_batch = {args.max_steps * args.global_batch} sequences, but "
-                           f"train.bin holds {stream.n_seq}; data would repeat (protocol sec. 4.2)")
+                           f"train.bin holds {n_seq}; data would repeat (protocol sec. 4.2)")
 
 
 def param_category(name, p):
@@ -678,15 +710,45 @@ def sha256_json(obj):
     return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
 
 
-def git_commit():
-    try:
-        out = subprocess.check_output(["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True,
-                                      stderr=subprocess.DEVNULL).strip()
-        dirty = subprocess.check_output(["git", "-C", str(REPO), "status", "--porcelain"], text=True,
-                                        stderr=subprocess.DEVNULL).strip()
-        return out + ("-dirty" if dirty else "")
-    except Exception:
-        return None
+def read_code_version(role):
+    """The commit this run executes, read before anything else (spec 0-7 sec. 3.1). Fails closed: a non-zero exit, any
+    stderr (on Bridges-2 /jet git printed errors and still exited 0), a timeout or a malformed commit stops the run. A
+    dirty tree is allowed for role test only and recorded as <commit>-dirty; any other role runs committed code."""
+    out = {}
+    for sub in (["rev-parse", "HEAD"], ["status", "--porcelain"]):
+        cmd = ["git", "-C", str(REPO), "--no-optional-locks", *sub]
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=GIT_TIMEOUT_S)
+        except subprocess.TimeoutExpired as e:
+            err = e.stderr.decode(errors="replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
+            raise RuntimeError(f"{' '.join(cmd)}: no answer within {GIT_TIMEOUT_S} s; "
+                               f"stderr: {err.strip()!r}") from None
+        except OSError as e:
+            raise RuntimeError(f"{' '.join(cmd)}: {e!r}") from None
+        if res.returncode != 0 or res.stderr:
+            raise RuntimeError(f"{' '.join(cmd)}: exit {res.returncode}; stderr: {res.stderr.strip()!r}")
+        out[sub[0]] = res.stdout
+    commit = out["rev-parse"].strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise RuntimeError(f"git rev-parse HEAD gave {commit!r}, not a 40-character lowercase hex commit")
+    changes = out["status"].strip().splitlines()
+    if not changes:
+        return commit
+    if role != "test":
+        raise RuntimeError(f"the working tree is not clean; role {role} runs committed code only (spec 0-7 sec. 3.1): "
+                           + "; ".join(changes[:5]) + (f"; ... {len(changes) - 5} more" if len(changes) > 5 else ""))
+    return commit + "-dirty"
+
+
+def require_cuda(role):
+    if not torch.cuda.is_available() and role != "test":
+        raise RuntimeError(f"CUDA is not available; only role test runs on the CPU (role {role}; spec 0-7 sec. 3.2)")
+
+
+def check_cap(args):
+    # nan or inf would never trigger the GPU-hour stop (readiness 5-4).
+    if not (math.isfinite(args.cap_gpu_hours) and args.cap_gpu_hours > 0):
+        raise RuntimeError(f"--cap-gpu-hours {args.cap_gpu_hours} must be finite and > 0")
 
 
 def iso_time(t):
@@ -763,6 +825,9 @@ def environment(device):
         **compile_cache_dirs(device),
         # Set to "1" for an eager run of kl_opt.py's @torch.compile methods (the Mac, or a fallback; spec 0-6).
         TORCH_COMPILE_DISABLE=os.environ.get("TORCH_COMPILE_DISABLE"),
+        # As train() set them; fp32 matmuls (including the optimizers' own) use TF32 when these are on (spec 0-7).
+        tf32_matmul=torch.backends.cuda.matmul.allow_tf32, tf32_cudnn=torch.backends.cudnn.allow_tf32,
+        muon_commit=installed_muon_commit(),
     )
 
 
@@ -917,7 +982,8 @@ def parse_args(argv=None):
     p.add_argument("--weight-decay", type=float, default=None)
     p.add_argument("--precondition-frequency", type=int, default=OPTIMIZER_DEFAULTS["soap"]["precondition_frequency"])
     p.add_argument("--max-precond-dim", type=int, default=OPTIMIZER_DEFAULTS["soap"]["max_precond_dim"])
-    p.add_argument("--aux-lr", type=float, default=OPTIMIZER_DEFAULTS["muon"]["aux_lr"])
+    p.add_argument("--aux-lr-ratio", type=float, default=OPTIMIZER_DEFAULTS["muon"]["aux_lr_ratio"],
+                   help="Muon: LR of the aux AdamW group (embedding, norm gains) = --lr x this ratio")
     p.add_argument("--aux-beta1", type=float, default=OPTIMIZER_DEFAULTS["muon"]["aux_beta1"])
     p.add_argument("--aux-beta2", type=float, default=OPTIMIZER_DEFAULTS["muon"]["aux_beta2"])
     p.add_argument("--aux-weight-decay", type=float, default=OPTIMIZER_DEFAULTS["muon"]["aux_weight_decay"])
@@ -998,6 +1064,11 @@ def run_id_suffix(run_tag):
 def train(args):
     # Slurm stops a job (time limit, scancel) with SIGTERM; record such runs in the ledger (protocol sec. 13).
     signal.signal(signal.SIGTERM, raise_on_sigterm)
+    # Everything that can fail without train.bin is checked before it is read (spec 0-7 sec. 3.1-3.3), so that a run
+    # that must stop stops before the 14 GB read: the code version first, then the device and the cap.
+    code_version = read_code_version(args.role)
+    require_cuda(args.role)
+    check_cap(args)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     amp = args.precision == "bf16"
     if args.compile is None:
@@ -1028,26 +1099,37 @@ def train(args):
     if eval_every_ignored:
         print("note: --eval-every is ignored with --horizon-ot > 0; evaluation is at the token points "
               "(--eval-divisions)", file=sys.stderr, flush=True)
-    stream = TokenStream(data_dir / "train.bin", args.seq_len, args.seed, in_memory=args.data_in_memory)
+    train_bin = data_dir / "train.bin"
+    n_seq = n_seq_from_size(train_bin, args.seq_len)
     max_steps_given = args.max_steps is not None
     if max_steps_given:
-        check_data_amount(args, stream)
-    dev = TokenStream(data_dir / "dev.bin", args.seq_len, 0)
-    eval_seqs = min(args.eval_seqs, dev.n_seq)
+        check_data_amount(args, n_seq)
 
+    # The model is built before the data is read: the data order uses numpy's own generator, so the torch RNG that
+    # initializes the weights is in the same state as before spec 0-7.
     torch.manual_seed(args.seed)
     model = GPT(args.vocab, args.d_model, args.n_layer, args.n_head, args.d_ff, args.seq_len).to(device)
     n_params = sum(p.numel() for p in model.parameters())
-    # S needs the measured P, so these checks come after the model is built (still before the first step).
+    # S needs the measured P, so these checks come after the model is built (still before the data is read).
     S, K = horizon_steps(n_params, args.global_batch, args.seq_len, args.horizon_ot, args.decay_frac)
     if not max_steps_given:
         args.max_steps = S
     check_schedule(args, S, K)
     if not max_steps_given:
-        check_data_amount(args, stream)
+        check_data_amount(args, n_seq)
     lr_schedule = schedule_block(args, S, K)
-    opt, routing = build_optimizer(model, args)
+    opt, routing = build_optimizer(model, args)  # imports and pinned-version checks of the optimizers
     base_lrs = [g["lr"] for g in opt.param_groups]
+    opt_cfg = optimizer_config(args)
+    ledger_path = Path(args.ledger_dir) / f"{args.run_id}.json"
+    if ledger_path.exists():  # the exclusive create below stays the final guard
+        raise RuntimeError(f"{ledger_path} exists: run_id {args.run_id} is already used")
+
+    stream = TokenStream(train_bin, args.seq_len, args.seed, in_memory=args.data_in_memory)
+    if stream.n_seq != n_seq:
+        raise RuntimeError(f"train.bin: {stream.n_seq} sequences read, {n_seq} expected from its size")
+    dev = TokenStream(data_dir / "dev.bin", args.seq_len, 0)
+    eval_seqs = min(args.eval_seqs, dev.n_seq)
 
     step, tokens_seen = 0, 0
     if ckpt is not None:
@@ -1059,7 +1141,6 @@ def train(args):
 
     accum = args.global_batch // args.micro_batch
     tokens_per_step = args.global_batch * args.seq_len
-    opt_cfg = optimizer_config(args)
     diag = Diagnostics(model, routing, args, lambda u: lr_multiplier(u, args.warmup_steps, S, K, args.final_lr_frac),
                        start_step=step, device=device, opt=opt)
     grad_norms_path = Path(args.ckpt_dir) / args.run_id / "grad_norms.npy"
@@ -1081,7 +1162,7 @@ def train(args):
         moment_steps.add(args.max_steps)
     is_moment_point = lambda u: u in moment_steps or (S is None and is_log_point(u))
     record = dict(
-        run_id=args.run_id, protocol_revision=git_commit(), role=args.role, status="running",
+        run_id=args.run_id, protocol_revision=code_version, role=args.role, status="running",
         method=args.optimizer, horizon_ot=args.horizon_ot, global_sequences=args.global_batch,
         tokens_per_update=tokens_per_step, seed_role=args.seed_role, seed=args.seed,
         model_parameters=n_params, planned_tokens=args.max_steps * tokens_per_step,
@@ -1102,6 +1183,8 @@ def train(args):
         slurm_array_job_id=os.environ.get("SLURM_ARRAY_JOB_ID"),
         slurm_array_task_id=os.environ.get("SLURM_ARRAY_TASK_ID"),
         started_at=iso_time(PROCESS_START), ended_at=None, env=environment(device),
+        # The settings behind optimizer_config_hash and the routing table, so the ledger alone records them (spec 0-7).
+        optimizer_config=opt_cfg, routing=routing,
         train_seqs_available=stream.n_seq, train_seqs_consumed=None, unique_data_fraction=None,
         lr_schedule=lr_schedule, horizon_steps=S, truncated=args.max_steps < S if S is not None else None,
         horizon_fraction_reached=None,
@@ -1120,7 +1203,6 @@ def train(args):
     # The ledger file is created exclusively before W&B and the first step: an existing file means the run_id
     # is taken, and the run stops without touching it. A run killed before `finally` stays "running".
     check_required_fields(record)
-    ledger_path = Path(args.ledger_dir) / f"{args.run_id}.json"
     ledger_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         write_ledger(ledger_path, record, create=True)

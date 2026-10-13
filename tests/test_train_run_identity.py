@@ -194,7 +194,8 @@ def test_t4_uniqueness(data_dir, tmp_path, take_calls, monkeypatch):
 
 
 def test_t5_required_fields(data_dir, tmp_path, take_calls, monkeypatch):
-    monkeypatch.setattr(T, "git_commit", lambda: None)  # protocol_revision becomes null
+    # read_code_version (spec 0-7) never returns None; forcing it keeps this a test of the required-field guard.
+    monkeypatch.setattr(T, "read_code_version", lambda role: None)  # protocol_revision becomes null
     args = T.parse_args(argv(data_dir, tmp_path))
     with pytest.raises(RuntimeError, match="protocol_revision"):
         T.train(args)
@@ -246,7 +247,8 @@ def test_t7_unique_data(data_dir, tmp_path):
 
 ENV_KEYS = {"python", "torch", "torch_cuda", "cudnn", "numpy", "wandb", "nvidia_driver", "gpu_uuid",
             "node_jobs_at_start", "node_own_jobs_at_start", "node_jobs_at_end", "node_own_jobs_at_end",
-            "TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR", "TORCH_COMPILE_DISABLE"}
+            "TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR", "TORCH_COMPILE_DISABLE",
+            "tf32_matmul", "tf32_cudnn", "muon_commit"}  # the last three added by spec 0-7 sec. 3.5-3.6
 
 
 def test_t8_env_block(data_dir, tmp_path, monkeypatch):
