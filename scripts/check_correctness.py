@@ -12,19 +12,28 @@ Checks:
   resume        diff(resumed, cont_a) <= max(10 * diff(cont_b, cont_a), --abs-tol), where diff covers
                 the weights AND the full optimizer state
   accumulation  (a) the accumulated gradient of one global batch equals the single-pass gradient:
-                    relative max difference <= --grad-tol (checked in this process, before any step)
+                    diff <= --grad-tol (checked in this process, before any step)
                 (b) the optimizer step counters after the accum run equal those of cont_a
                     (the optimizer and SOAP basis/moments are updated once per global batch)
   learning      loss is finite and the final training loss is below the first one
 
-diff = max |a - b| / max |a| over all tensors compared.
+diff = the largest per-tensor relative difference, max_i max|a_i - b_i| / max|a_i| (max|a_i - b_i| when
+max|a_i| < 1e-12; a non-finite difference counts as inf), over named tensors (model.<name>,
+opt.<param name>.<state key>[<index>], grad.<name>); the row names the tensor that sets it (spec 0-7 sec. 3.8).
+Per tensor, so that a large-valued state tensor (KL-SOAP's eigen_sqrt_inv reaches 384-1152) cannot hide a
+difference in a small one. The old normalization by the largest value over all tensors is kept as
+resume_diff_global_info (not a criterion).
 The final-weight difference between accum and cont_a is reported but is NOT a pass criterion:
 SOAP and Muon amplify rounding-level gradient differences (SOAP: near-degenerate eigenbases and
 near-zero second moments; Muon: Newton-Schulz in bfloat16), so equal gradients do not imply
 bit-close weights after many steps.
+
+--out-dir is required, and --data-dir must be passed through to train.py (its default is the 14 GB production data).
 """
 import argparse
 import json
+import math
+import os
 import subprocess
 import sys
 import time
@@ -37,47 +46,83 @@ sys.path.insert(0, str(TRAIN.parent))
 import train as T  # noqa: E402
 
 
-def tensors(obj):
+def tensors(obj, prefix=""):
+    """(name, tensor) pairs of a nested state, depth first; list entries are named <prefix>[<index>]."""
     if torch.is_tensor(obj):
-        yield obj
+        yield prefix, obj
     elif isinstance(obj, dict):
-        for v in obj.values():
-            yield from tensors(v)
+        for k, v in obj.items():
+            yield from tensors(v, f"{prefix}.{k}" if prefix else str(k))
     elif isinstance(obj, (list, tuple)):
-        for v in obj:
-            yield from tensors(v)
+        for i, v in enumerate(obj):
+            yield from tensors(v, f"{prefix}[{i}]")
 
 
-def state_of(path):
-    ckpt = torch.load(path, map_location="cpu", weights_only=False)
-    return [t.double() for t in tensors(ckpt["model"])] + \
-           [t.double() for t in tensors(ckpt["optimizer"]["state"]) if t.is_floating_point()]
+def optimizer_param_names(ckpt_args):
+    """(name, shape) of every parameter in the order its optimizer indexes them in state_dict(), taken from a model and
+    an optimizer built on the CPU with build_optimizer itself and the checkpoint's arguments (spec 0-7 sec. 6a-4)."""
+    args = argparse.Namespace(**ckpt_args)
+    model = T.GPT(args.vocab, args.d_model, args.n_layer, args.n_head, args.d_ff, args.seq_len)
+    opt, _ = T.build_optimizer(model, args)
+    name_of = {id(p): n for n, p in model.named_parameters()}
+    return [(name_of[id(p)], tuple(p.shape)) for g in opt.param_groups for p in g["params"]]
 
 
-def rel_diff_lists(a, b):
+def named_state(ckpt, names):
+    """Named tensors compared between runs: every model tensor and every floating optimizer-state tensor. Stops if the
+    names built on the CPU do not fit the checkpoint (number of parameters, their shapes, the moments' shapes)."""
+    model, opt = ckpt["model"], ckpt["optimizer"]
+    n_indexed = sum(len(g["params"]) for g in opt["param_groups"])
+    if n_indexed != len(names) or sorted(model) != sorted(n for n, _ in names):
+        raise RuntimeError(f"checkpoint has {n_indexed} optimizer parameters and {len(model)} model tensors; the "
+                           f"optimizer built on the CPU has {len(names)}")
+    for name, shape in names:
+        if tuple(model[name].shape) != shape:
+            raise RuntimeError(f"{name}: shape {tuple(model[name].shape)} in the checkpoint, {shape} on the CPU")
+    out = [(f"model.{n}", t) for n, t in tensors(model)]
+    for idx, state in opt["state"].items():
+        name, shape = names[idx]
+        moment = state.get("exp_avg", state.get("momentum_buffer"))
+        if torch.is_tensor(moment) and tuple(moment.shape) != shape:
+            raise RuntimeError(f"optimizer state {idx}: moment shape {tuple(moment.shape)}, parameter {name} {shape}")
+        out += [(f"opt.{name}.{k}", t) for k, t in tensors(state) if t.is_floating_point()]
+    return out
+
+
+def per_tensor_diff(a, b):
+    """(max_i d_i, name of the tensor attaining it), d_i = max|a_i - b_i| / max|a_i| (max|a_i - b_i| when
+    max|a_i| < 1e-12); a non-finite d_i counts as inf."""
+    assert [n for n, _ in a] == [n for n, _ in b], "different structure"
+    best, best_name = -1.0, None
+    for (name, x), (_, y) in zip(a, b):
+        assert x.shape == y.shape, f"{name}: shapes {tuple(x.shape)} and {tuple(y.shape)}"
+        if not x.numel():
+            continue
+        x, y = x.double(), y.double()
+        d, scale = float((x - y).abs().max()), float(x.abs().max())
+        d = d / scale if scale >= 1e-12 else d
+        if not math.isfinite(d):
+            d = math.inf
+        if d > best:
+            best, best_name = d, name
+    return max(best, 0.0), best_name
+
+
+def global_rel_diff(a, b):
+    """The normalization used before spec 0-7: max over tensors of max|a - b|, divided by the max of |a| over all
+    tensors. Reported for information only."""
     assert len(a) == len(b), "different structure"
-    num = max(float((x - y).abs().max()) for x, y in zip(a, b))
-    den = max(float(x.abs().max()) for x in a)
+    num = max(float((x.double() - y.double()).abs().max()) for x, y in zip(a, b))
+    den = max(float(x.double().abs().max()) for x in a)
     return num / max(den, 1e-30)
 
 
-def rel_diff(a_path, b_path):
-    return rel_diff_lists(state_of(a_path), state_of(b_path))
-
-
-def weight_diff(a_path, b_path):
-    load = lambda p: torch.load(p, map_location="cpu", weights_only=False)["model"]
-    a, b = load(a_path), load(b_path)
-    return rel_diff_lists([a[k].double() for k in a], [b[k].double() for k in a])
-
-
-def step_counters(path):
-    state = torch.load(path, map_location="cpu", weights_only=False)["optimizer"]["state"]
-    return sorted({int(v["step"]) for v in state.values() if "step" in v})
+def step_counters(ckpt):
+    return sorted({int(v["step"]) for v in ckpt["optimizer"]["state"].values() if "step" in v})
 
 
 def accumulated_gradients(train_argv, micro_batch):
-    """Gradients of the first global batch, computed with the given micro-batch size (FP32)."""
+    """Gradients of the first global batch, computed with the given micro-batch size (FP32), named grad.<param>."""
     args = T.parse_args(train_argv + ["--micro-batch", str(micro_batch)])
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.use_deterministic_algorithms(True, warn_only=False)
@@ -91,7 +136,7 @@ def accumulated_gradients(train_argv, micro_batch):
     for i in range(accum):
         sl = slice(i * micro_batch, (i + 1) * micro_batch)
         (model(x[sl].to(device), y[sl].to(device)) / accum).backward()
-    return [p.grad.detach().double().cpu() for p in model.parameters()]
+    return [(f"grad.{n}", p.grad.detach().double().cpu()) for n, p in model.named_parameters()]
 
 
 def run_train(common, extra, run_id, out):
@@ -105,7 +150,7 @@ def run_train(common, extra, run_id, out):
     return record
 
 
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--optimizers", nargs="+", default=["adamw", "soap", "muon"])
     p.add_argument("--lrs", nargs="+", type=float, default=[1e-3, 3e-3, 0.02], help="one per optimizer")
@@ -114,9 +159,16 @@ def main():
     p.add_argument("--micro-batch", type=int, default=16)
     p.add_argument("--abs-tol", type=float, default=1e-6)
     p.add_argument("--grad-tol", type=float, default=1e-5)
-    p.add_argument("--out-dir", default="correctness_out")
+    p.add_argument("--out-dir", required=True)
     p.add_argument("--no-wandb", action="store_true")
-    args, passthrough = p.parse_known_args()  # model/data flags are passed to train.py unchanged
+    args, passthrough = p.parse_known_args(argv)  # model/data flags are passed to train.py unchanged
+    # zip() would silently drop the optimizers without an LR, and the summary would still say all_passed.
+    if len(args.optimizers) != len(args.lrs):
+        p.error(f"--optimizers has {len(args.optimizers)} entries and --lrs {len(args.lrs)}; give one LR each")
+    if not any(a == "--data-dir" or a.startswith("--data-dir=") for a in passthrough):
+        p.error("--data-dir must be given (passed through to train.py, whose default is the 14 GB production data)")
+    # accumulated_gradients() turns on deterministic mode in this process; cuBLAS needs this set before its first use.
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     ckpt_dir = out / "ckpt"
@@ -138,15 +190,22 @@ def main():
                            "--resume", str(ckpt_dir / rid("part") / "final.pt")], rid("resumed"), out)
         run_train(common, ["--max-steps", steps, "--micro-batch", str(mb4)], rid("accum"), out)
 
-        final = lambda name: ckpt_dir / rid(name) / "final.pt"
-        noise = rel_diff(final("cont_a"), final("cont_b"))
-        resume = rel_diff(final("cont_a"), final("resumed"))
-        grad = rel_diff_lists(accumulated_gradients(common + ["--max-steps", "1"], mb),
-                              accumulated_gradients(common + ["--max-steps", "1"], mb4))
-        counters_a, counters_acc = step_counters(final("cont_a")), step_counters(final("accum"))
+        load = lambda name: torch.load(ckpt_dir / rid(name) / "final.pt", map_location="cpu", weights_only=False)
+        ckpts = {name: load(name) for name in ("cont_a", "cont_b", "resumed", "accum")}
+        names = optimizer_param_names(ckpts["cont_a"]["args"])
+        states = {name: named_state(c, names) for name, c in ckpts.items()}
+        noise, noise_tensor = per_tensor_diff(states["cont_a"], states["cont_b"])
+        resume, resume_tensor = per_tensor_diff(states["cont_a"], states["resumed"])
+        grad, grad_tensor = per_tensor_diff(accumulated_gradients(common + ["--max-steps", "1"], mb),
+                                            accumulated_gradients(common + ["--max-steps", "1"], mb4))
+        resume_global = global_rel_diff([t for _, t in states["cont_a"]], [t for _, t in states["resumed"]])
+        weights = lambda name: [t for n, t in states[name] if n.startswith("model.")]
+        counters_a, counters_acc = step_counters(ckpts["cont_a"]), step_counters(ckpts["accum"])
         first, last = ra["throughput"]["first_train_loss"], ra["throughput"]["final_train_loss"]
-        row = dict(optimizer=opt, lr=lr, noise_floor=noise, resume_diff=resume, grad_accum_diff=grad,
-                   step_counters=counters_acc, final_weight_diff_accum_info=weight_diff(final("cont_a"), final("accum")),
+        row = dict(optimizer=opt, lr=lr, noise_floor=noise, noise_floor_tensor=noise_tensor, resume_diff=resume,
+                   resume_diff_tensor=resume_tensor, resume_diff_global_info=resume_global, grad_accum_diff=grad,
+                   grad_accum_diff_tensor=grad_tensor, step_counters=counters_acc,
+                   final_weight_diff_accum_info=global_rel_diff(weights("cont_a"), weights("accum")),
                    first_loss=first, final_loss=last,
                    resume_ok=resume <= max(10 * noise, args.abs_tol),
                    accum_ok=grad <= args.grad_tol and counters_acc == counters_a and len(counters_a) > 0

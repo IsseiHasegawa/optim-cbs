@@ -158,6 +158,7 @@ def take_calls(monkeypatch):
     return calls
 
 
+@pytest.mark.usefixtures("preflight_passes")  # roles tune/confirm/probe on the Mac CPU (spec 0-7 sec. 6a-2)
 @pytest.mark.parametrize("extra, role, match", [
     (("--warmup-steps", "15"), "test", "exceed the horizon"),               # W + K = 15 + 10 > S = 20
     (("--max-steps", str(SMALL_S + 1)), "test", "past the horizon"),
@@ -173,6 +174,7 @@ def test_t4_rejected_before_first_step(data_dir, tmp_path, take_calls, extra, ro
     assert not (tmp_path / "ledger" / "r.json").exists()
 
 
+@pytest.mark.usefixtures("preflight_passes")  # roles pilot/tune on the Mac CPU (spec 0-7 sec. 6a-2)
 def test_t4_accepted(data_dir, tmp_path):
     pilot = run(data_dir, tmp_path, "--max-steps", "10", "--run-id", "pilot", role="pilot")
     assert pilot["status"] == "complete" and pilot["throughput"]["steps_done"] == 10
@@ -321,6 +323,7 @@ def test_t9_one_multiplier_for_every_group(data_dir, tmp_path, applied):
         assert lrs == [base * mult for base in applied["base"]]
 
 
+@pytest.mark.usefixtures("preflight_passes")  # role pilot on the Mac CPU (spec 0-7 sec. 6a-2)
 def test_t11_truncation_record(data_dir, tmp_path):
     pilot = run(data_dir, tmp_path, "--max-steps", "7", "--run-id", "p", role="pilot")
     assert pilot["horizon_steps"] == SMALL_S

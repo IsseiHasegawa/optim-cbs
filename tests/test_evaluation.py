@@ -361,6 +361,7 @@ def test_t5_test_split_refused(data_dir, tmp_path, role, seed_role):
         T.parse_args(argv(data_dir, tmp_path, "--eval-test-at-end", role=role, seed_role=seed_role))
 
 
+@pytest.mark.usefixtures("preflight_passes")  # role confirm on the Mac CPU (spec 0-7 sec. 6a-2)
 def test_t5_test_split_on_confirmation(data_dir, tmp_path):
     # role confirm runs the whole horizon (spec 0-3), so S = 20 here.
     record = run(data_dir, tmp_path, "--eval-test-at-end", "--save-final", "--run-id", "c", role="confirm",
@@ -373,6 +374,7 @@ def test_t5_test_split_on_confirmation(data_dir, tmp_path):
     assert lines[-1]["test/loss"] == record["final_test_loss_full_fp32"] and lines[-1]["eval_seqs"] == N_TEST_SEQ
 
 
+@pytest.mark.usefixtures("preflight_passes")  # role confirm on the Mac CPU (spec 0-7 sec. 6a-2)
 def test_t5_missing_test_file_refused_before_training(tmp_path):
     data = write_data(tmp_path / "data", test=False)
     with pytest.raises(RuntimeError, match="test.bin"):
@@ -415,6 +417,7 @@ def test_t6_diverged_line_is_strict(data_dir, tmp_path):
 
 # ----------------------------------------------------------------------------- T7: truncated run
 
+@pytest.mark.usefixtures("preflight_passes")  # role pilot on the Mac CPU (spec 0-7 sec. 6a-2)
 def test_t7_truncated_pilot(data_dir, tmp_path):
     record = run(data_dir, tmp_path, "--run-id", "t", role="pilot", ot=OT_S1001, steps="23")
     assert record["status"] == "complete" and record["truncated"] is True
