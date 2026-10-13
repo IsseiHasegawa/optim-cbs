@@ -78,7 +78,10 @@ The numbers 10x, 1e-6, 1e-5 are the script defaults; the protocol gives no value
 3. Recorded only (no pass/fail; the protocol gives no tolerance and the size on bf16 + compile + TF32 is
    【未確認】). Measured quantities, fixed now:
    - |final training loss difference|
-   - max over steps of |training loss difference|
+   - max over steps of |training loss difference| — clarified 2026-10-13 11:22, while J1 and J2 were queued and before
+     any result was seen: over the logged steps only (1, 10, 20, ..., 100: 11 points; `--log-every 10`), read as
+     W&B `train/loss`. train.py does not save the loss of every step to a file (train.py lines 1325-1330), and
+     changing the code after P1 started would repeat P1 (handoff sec. 4). Decided by the user (option a).
    - max over evaluation points of |validation loss difference|
    - |difference of `final_val_loss_full_fp32`|
    - max per-tensor relative difference of the final weights (definition of `check_correctness.py`), computed on
