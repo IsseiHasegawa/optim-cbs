@@ -29,6 +29,8 @@ near-zero second moments; Muon: Newton-Schulz in bfloat16), so equal gradients d
 bit-close weights after many steps.
 
 --out-dir is required, and --data-dir must be passed through to train.py (its default is the 14 GB production data).
+--wandb-group must be passed through as well: the summary W&B run goes into that group, named
+<group>_correctness_j<job>[_a<task>] (_local<time> outside Slurm), job_type test (CLAUDE.md sec. 5).
 """
 import argparse
 import json
@@ -161,12 +163,25 @@ def main(argv=None):
     p.add_argument("--grad-tol", type=float, default=1e-5)
     p.add_argument("--out-dir", required=True)
     p.add_argument("--no-wandb", action="store_true")
+    p.add_argument("--child-cap-gpu-hours", type=float, default=0.5,
+                   help="--cap-gpu-hours of every train.py run; keep it well below the job's --time, since a run "
+                        "killed by Slurm stays 'running' in the ledger")
     args, passthrough = p.parse_known_args(argv)  # model/data flags are passed to train.py unchanged
     # zip() would silently drop the optimizers without an LR, and the summary would still say all_passed.
     if len(args.optimizers) != len(args.lrs):
         p.error(f"--optimizers has {len(args.optimizers)} entries and --lrs {len(args.lrs)}; give one LR each")
     if not any(a == "--data-dir" or a.startswith("--data-dir=") for a in passthrough):
         p.error("--data-dir must be given (passed through to train.py, whose default is the 14 GB production data)")
+    # Read the way train.py's parser reads it (no prefix matching, the last one wins), so the summary run gets the
+    # group of its children.
+    group_parser = argparse.ArgumentParser(prog=p.prog, add_help=False, allow_abbrev=False)
+    group_parser.add_argument("--wandb-group")
+    group = group_parser.parse_known_args(passthrough)[0].wandb_group
+    if group is None:
+        p.error("--wandb-group must be given (passed through to train.py; also the group of the summary W&B run)")
+    if not (math.isfinite(args.child_cap_gpu_hours) and args.child_cap_gpu_hours > 0):
+        p.error(f"--child-cap-gpu-hours {args.child_cap_gpu_hours} must be finite and > 0")
+    summary_name = f"{group}_correctness{T.run_id_suffix(None)}"
     # accumulated_gradients() turns on deterministic mode in this process; cuBLAS needs this set before its first use.
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     out = Path(args.out_dir)
@@ -177,7 +192,7 @@ def main(argv=None):
     results = []
     for opt, lr in zip(args.optimizers, args.lrs):
         common = ["--optimizer", opt, "--lr", str(lr), "--role", "test", "--seed", "1", "--seed-role", "test",
-                  "--horizon-ot", "0", "--est-gpu-hours", "0.1", "--cap-gpu-hours", "0.5",
+                  "--horizon-ot", "0", "--est-gpu-hours", "0.1", "--cap-gpu-hours", str(args.child_cap_gpu_hours),
                   "--global-batch", str(args.global_batch), "--ckpt-dir", str(ckpt_dir),
                   "--measure-skip", "0", *passthrough]
         mb, mb4 = args.micro_batch, max(args.micro_batch // 4, 1)
@@ -216,13 +231,13 @@ def main(argv=None):
         print(json.dumps(row), flush=True)
 
     summary = dict(all_passed=all(r["passed"] for r in results), results=results,
-                   settings=dict(vars(args), passthrough=passthrough))
+                   settings=dict(vars(args), passthrough=passthrough, wandb_group=group, wandb_name=summary_name))
     (out / "correctness_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
     if not args.no_wandb:
         import wandb
-        run = wandb.init(entity="hasegawa01-allegheny-college", project="soap-cbs", group="correctness",
-                         name=f"correctness_{stamp}", job_type="test", config=summary["settings"])
+        run = wandb.init(entity="hasegawa01-allegheny-college", project="soap-cbs", group=group,
+                         name=summary_name, job_type="test", config=summary["settings"])
         run.log({"checks": wandb.Table(columns=list(results[0]), data=[list(r.values()) for r in results])})
         run.summary["all_passed"] = summary["all_passed"]
         run.finish()

@@ -428,7 +428,7 @@ def test_t8_cublas_set_in_the_parent(C, data_dir, tmp_path, monkeypatch):
     monkeypatch.setattr(C, "run_train", first_run)
     with pytest.raises(Stop):
         C.main(["--optimizers", "adamw", "--lrs", "1e-3", "--out-dir", str(tmp_path / "out"),
-                "--data-dir", str(data_dir), "--no-wandb"])
+                "--data-dir", str(data_dir), "--no-wandb", "--experiment", "exp00", "--wandb-group", "exp00-t8"])
     assert seen == [":4096:8"]
 
 
