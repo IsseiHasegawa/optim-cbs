@@ -1,6 +1,10 @@
 # exp01 pilot — P1: correctness and GPU paths
 
-Status: DRAFT pre-registration (2026-10-13, drafted by Claude in the chat, decisions by the user). Not committed yet.
+Status: P1 pre-registration, committed by the user in `cad85c0` (branch `feat/1-2-p1-jobs`, 2026-10-13) before any
+P1 job (CLAUDE.md sec. 4.1); drafted by Claude in the chat, every setting and criterion decided by the user in the chat
+the same day. This Status line was corrected in a later commit: in `cad85c0` it still read "DRAFT ... Not committed
+yet." because Claude copied the file into the repository before editing the line. No setting or criterion has changed
+since `cad85c0`.
 This page covers the whole pilot (P1-P6, protocol sec. 6); only P1 is pre-registered so far.
 
 Labels: 【決定】 decided by the user, 【提案】 proposal not yet approved, 【未確認】 not verified, 【参考値】 older code/settings.
