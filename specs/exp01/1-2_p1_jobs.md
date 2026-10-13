@@ -102,6 +102,27 @@ C1-C4 are run by hand (not added to `tests/`), and their output is pasted into t
    `git log -1`; `third_party/kl_opt.py` present with the pinned SHA-256 (fetched if missing); no job running from
    `~/soap-cbs`; budget layer 1; then the announcement "これからpilotのフェーズに入る" and the user's consent.
 
+## 5a. Implementation review (Claude, 2026-10-13; decisions by the user the same day)
+Reviewed against Claude Code's report and the files in the working tree of `feat/1-2-p1-jobs` (`042da04` + the two
+untracked sbatch files).
+1. Both files match sec. 3.2 and 3.3 and the README (J1 command; J2 common arguments, order, LRs, tags,
+   `--diag-every 0` only for the two nodiag runs; `--time`, caps, output path). C1-C5 passed (Claude Code's report).
+   C2-C4 were run in a temporary clone at `042da04` with the two files copied in (identical by `cmp`), because in the
+   real tree the untracked sbatch files themselves make the clean-tree check stop — the check working as intended.
+   The text pasted into the chat had lost lines (no `--output` in J1, no `COMMIT=` and `fi` in J2); the files on
+   the Mac have them (J1 line 6, J2 lines 26 and 41).
+2. Details proposed by Claude Code, approved:
+   - git output is assigned to a variable before it is tested, so a failing git stops the job (`set -e`) instead of
+     being read as a clean tree;
+   - any non-empty `DRY_RUN` means print only;
+   - a failing `nvidia-smi` stops the job, as in the existing sbatch files;
+   - only constructs that work in the Mac's bash 3.2 and in bash 4 or later.
+3. Note for submission (step 7): `sbatch` passes the submitting shell's environment (`--export=ALL`); a `DRY_RUN`
+   left in that shell would make the job print and exit 0. The submit command starts with `unset DRY_RUN`.
+4. Found while reviewing, fixed in the same branch: the README Status line committed in `cad85c0` still read
+   "DRAFT ... Not committed yet." (Claude copied the file before editing the line). Decision a: correct only the
+   Status line in a later commit; settings and criteria unchanged since `cad85c0`.
+
 ## 6. Out of scope
 - The analysis script that applies the P1 criteria to the ledger, W&B and checkpoints (1-B 1-6, 1-C 1-3, 1-D):
   a separate item, written before the results are looked at 【決定: spec 1-3, while the jobs wait or run】.
