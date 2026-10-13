@@ -73,6 +73,27 @@ Subtitle of each figure: "P1b stage 0, descriptive, not a criterion; state after
    file list. It does not commit the outputs and does not interpret them.
 4. Claude (chat) looks at every figure; the outputs are committed with the stage-0 record.
 
+## 5a. Implementation review (Claude, 2026-10-13; decisions by the user the same day)
+1. Claude Code's report: pytest 225 passed, 1 skipped (known V3 compiled); five deliberate faults each detected
+   (the eps vs eps² fault only after T3 got a value between them); real run exit 0; layout OK.
+2. Eigenvectors are the columns of `Q` in both implementations (`soap.py` project 255, project_back 323, eigh + flip
+   361-365, QR 415-417; `kl_opt.py` project 352, project_back 370, eigh + flip 405-411, QR 452); `exp_avg` and
+   `exp_avg_sq` are stored in the projected basis in both (`soap.py` 172, 186; `kl_opt.py` 325-337).
+3. Claude (chat) opened the three PNGs (titles, axis labels, source line, no clipped or overlapping text) and
+   recounted from `o4_table`: KL-SOAP has eigenvalues <= 1e-12 x max on 15 of its 80 block basis sides (mainly the
+   `qkv` output side and the `proj` input side, increasing with depth, in r1 and r2), SOAP on none; the median
+   best-match overlap of the block sides is 0.21 (SOAP) and 0.22 (KL-SOAP).
+4. Details decided by Claude Code, all approved: part identified by `eigen_sqrt_inv` in the state (40 / 18,
+   matching the param groups); eps read from each param group and squared in code; numpy default percentiles; O2 also
+   records the numbers of gaps and of positive eigenvalues; the weight difference recomputed with `per_tensor_diff`
+   (r1 reference) and required equal to the Figure 4 CSV (else exit 1); the source-line commit read from the four
+   ledgers (one 40-hex commit), the "100 steps" from the checkpoint step, ledgers listed with sha256; arguments
+   `--fig4-csv`, `--out-json`, `--out-dir` (an existing JSON is not overwritten, exit 2; figures are); figure design
+   (state-dict order with group ticks; O1 sides by marker fill and offset in neutral black; O2 r1/r2 by colour and
+   marker; KL-SOAP's SOAP-part parameters shaded; legends outside; O1/O2 y-range fitted, O3 log); O4 one row per
+   (parameter, side), parameters without a basis one row with side null; per method x part min/median/max summaries;
+   exit 1 on layout problems or input mismatches.
+
 ## 6. Out of scope
 - Intermediate states (stage 2 saves checkpoints during training); AdamW and Muon (no basis); any change to
   `kl_opt.py`, `soap.py` or `train.py`; any causal conclusion.
