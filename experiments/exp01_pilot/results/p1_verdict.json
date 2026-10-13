@@ -1,0 +1,1433 @@
+{
+  "script": "experiments/exp01_pilot/p1_check.py",
+  "spec": "specs/exp01/1-3_p1_check.md",
+  "checked_at": "2026-10-13T12:16:17-04:00",
+  "commit": "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+  "j1_job": 49111397,
+  "j2_job": 49111398,
+  "wandb": true,
+  "expected_eval_steps": [
+    21,
+    41,
+    62,
+    82
+  ],
+  "1-A": {
+    "verdict": "PASS",
+    "criteria": [
+      {
+        "id": "1-A adamw: resume_ok",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[adamw].resume_ok"
+      },
+      {
+        "id": "1-A adamw: accum_ok",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[adamw].accum_ok"
+      },
+      {
+        "id": "1-A adamw: learning_ok",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[adamw].learning_ok"
+      },
+      {
+        "id": "1-A adamw: passed",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[adamw].passed"
+      },
+      {
+        "id": "1-A soap: resume_ok",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[soap].resume_ok"
+      },
+      {
+        "id": "1-A soap: accum_ok",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[soap].accum_ok"
+      },
+      {
+        "id": "1-A soap: learning_ok",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[soap].learning_ok"
+      },
+      {
+        "id": "1-A soap: passed",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[soap].passed"
+      },
+      {
+        "id": "1-A muon: resume_ok",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[muon].resume_ok"
+      },
+      {
+        "id": "1-A muon: accum_ok",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[muon].accum_ok"
+      },
+      {
+        "id": "1-A muon: learning_ok",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[muon].learning_ok"
+      },
+      {
+        "id": "1-A muon: passed",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[muon].passed"
+      },
+      {
+        "id": "1-A klsoap: resume_ok",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[klsoap].resume_ok"
+      },
+      {
+        "id": "1-A klsoap: accum_ok",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[klsoap].accum_ok"
+      },
+      {
+        "id": "1-A klsoap: learning_ok",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[klsoap].learning_ok"
+      },
+      {
+        "id": "1-A klsoap: passed",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json results[klsoap].passed"
+      },
+      {
+        "id": "1-A: all_passed",
+        "verdict": "PASS",
+        "value": true,
+        "source": "j1/correctness_summary.json all_passed"
+      },
+      {
+        "id": "1-A: settings.wandb_group",
+        "verdict": "PASS",
+        "value": "exp01-pilot-P1-r1",
+        "source": "j1/correctness_summary.json settings.wandb_group"
+      },
+      {
+        "id": "1-A: settings.child_cap_gpu_hours",
+        "verdict": "PASS",
+        "value": 0.05,
+        "source": "j1/correctness_summary.json settings.child_cap_gpu_hours"
+      }
+    ],
+    "rows": [
+      {
+        "optimizer": "adamw",
+        "lr": 0.001,
+        "noise_floor": 0.0,
+        "noise_floor_tensor": "model.embed.weight",
+        "resume_diff": 0.0,
+        "resume_diff_tensor": "model.embed.weight",
+        "resume_diff_global_info": 0.0,
+        "grad_accum_diff": 5.557084044919693e-06,
+        "grad_accum_diff_tensor": "grad.embed.weight",
+        "step_counters": [
+          30
+        ],
+        "final_weight_diff_accum_info": 0.0009902090652526027,
+        "first_loss": 10.889665603637695,
+        "final_loss": 7.739603519439697,
+        "resume_ok": true,
+        "accum_ok": true,
+        "learning_ok": true,
+        "passed": true
+      },
+      {
+        "optimizer": "soap",
+        "lr": 0.003,
+        "noise_floor": 0.0,
+        "noise_floor_tensor": "model.embed.weight",
+        "resume_diff": 0.0,
+        "resume_diff_tensor": "model.embed.weight",
+        "resume_diff_global_info": 0.0,
+        "grad_accum_diff": 5.557084044919693e-06,
+        "grad_accum_diff_tensor": "grad.embed.weight",
+        "step_counters": [
+          29
+        ],
+        "final_weight_diff_accum_info": 0.21970650057044858,
+        "first_loss": 10.889665603637695,
+        "final_loss": 7.837189197540283,
+        "resume_ok": true,
+        "accum_ok": true,
+        "learning_ok": true,
+        "passed": true
+      },
+      {
+        "optimizer": "muon",
+        "lr": 0.02,
+        "noise_floor": 0.0,
+        "noise_floor_tensor": "model.embed.weight",
+        "resume_diff": 0.0,
+        "resume_diff_tensor": "model.embed.weight",
+        "resume_diff_global_info": 0.0,
+        "grad_accum_diff": 5.557084044919693e-06,
+        "grad_accum_diff_tensor": "grad.embed.weight",
+        "step_counters": [
+          30
+        ],
+        "final_weight_diff_accum_info": 0.01293884347978655,
+        "first_loss": 10.889665603637695,
+        "final_loss": 7.870018005371094,
+        "resume_ok": true,
+        "accum_ok": true,
+        "learning_ok": true,
+        "passed": true
+      },
+      {
+        "optimizer": "klsoap",
+        "lr": 0.003,
+        "noise_floor": 0.0,
+        "noise_floor_tensor": "model.embed.weight",
+        "resume_diff": 0.0,
+        "resume_diff_tensor": "model.embed.weight",
+        "resume_diff_global_info": 0.0,
+        "grad_accum_diff": 5.557084044919693e-06,
+        "grad_accum_diff_tensor": "grad.embed.weight",
+        "step_counters": [
+          29
+        ],
+        "final_weight_diff_accum_info": 0.3027958553454663,
+        "first_loss": 10.889665603637695,
+        "final_loss": 7.803637504577637,
+        "resume_ok": true,
+        "accum_ok": true,
+        "learning_ok": true,
+        "passed": true
+      }
+    ],
+    "sacct": {
+      "state": "COMPLETED",
+      "exit_code": "0:0",
+      "source": "sacct.txt"
+    }
+  },
+  "1-B": {
+    "verdict": "PASS",
+    "runs": [
+      {
+        "n": 1,
+        "optimizer": "adamw",
+        "tag": "r1",
+        "run_id": "exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1",
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-B run 1 adamw r1: 1",
+            "verdict": "PASS",
+            "value": {
+              "log_exit": [
+                0
+              ],
+              "status": "complete",
+              "steps_done": 100
+            },
+            "source": "slurm/exp01-P1-J2-49111398.out 'run 1 r1 adamw exit <code>'; ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1.json status, throughput.steps_done"
+          },
+          {
+            "id": "1-B run 1 adamw r1: 2",
+            "verdict": "PASS",
+            "value": {
+              "first_train_loss": 10.889283180236816,
+              "final_train_loss": 6.938027381896973
+            },
+            "source": "ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1.json throughput.first_train_loss, throughput.final_train_loss"
+          },
+          {
+            "id": "1-B run 1 adamw r1: 3",
+            "verdict": "PASS",
+            "value": {
+              "null_or_missing": []
+            },
+            "source": "ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1.json fields of train.REQUIRED_AT_START"
+          },
+          {
+            "id": "1-B run 1 adamw r1: 4",
+            "verdict": "PASS",
+            "value": {
+              "wandb_runs_named_run_id": 1
+            },
+            "source": "W&B API hasegawa01-allegheny-college/soap-cbs group exp01-pilot-P1-r1"
+          },
+          {
+            "id": "1-B run 1 adamw r1: 5",
+            "verdict": "PASS",
+            "value": "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+            "source": "ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1.json protocol_revision (expected --commit)"
+          },
+          {
+            "id": "1-B run 1 adamw r1: 6",
+            "verdict": "PASS",
+            "value": {
+              "point_steps": [
+                21,
+                41,
+                62,
+                82
+              ],
+              "final_dev_full_fp32_lines": 1,
+              "final_val_loss_full_fp32": 6.984934057508196,
+              "final_pt_size": 401606795
+            },
+            "source": "ckpt/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1/eval_curve.jsonl; ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1.json final_val_loss_full_fp32; final_pt_stat.txt"
+          }
+        ]
+      },
+      {
+        "n": 2,
+        "optimizer": "adamw",
+        "tag": "nodiag",
+        "run_id": "exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_nodiag",
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-B run 2 adamw nodiag: 1",
+            "verdict": "PASS",
+            "value": {
+              "log_exit": [
+                0
+              ],
+              "status": "complete",
+              "steps_done": 100
+            },
+            "source": "slurm/exp01-P1-J2-49111398.out 'run 2 nodiag adamw exit <code>'; ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_nodiag.json status, throughput.steps_done"
+          },
+          {
+            "id": "1-B run 2 adamw nodiag: 2",
+            "verdict": "PASS",
+            "value": {
+              "first_train_loss": 10.889283180236816,
+              "final_train_loss": 6.932713031768799
+            },
+            "source": "ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_nodiag.json throughput.first_train_loss, throughput.final_train_loss"
+          },
+          {
+            "id": "1-B run 2 adamw nodiag: 3",
+            "verdict": "PASS",
+            "value": {
+              "null_or_missing": []
+            },
+            "source": "ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_nodiag.json fields of train.REQUIRED_AT_START"
+          },
+          {
+            "id": "1-B run 2 adamw nodiag: 4",
+            "verdict": "PASS",
+            "value": {
+              "wandb_runs_named_run_id": 1
+            },
+            "source": "W&B API hasegawa01-allegheny-college/soap-cbs group exp01-pilot-P1-r1"
+          },
+          {
+            "id": "1-B run 2 adamw nodiag: 5",
+            "verdict": "PASS",
+            "value": "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+            "source": "ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_nodiag.json protocol_revision (expected --commit)"
+          },
+          {
+            "id": "1-B run 2 adamw nodiag: 6",
+            "verdict": "PASS",
+            "value": {
+              "point_steps": [
+                21,
+                41,
+                62,
+                82
+              ],
+              "final_dev_full_fp32_lines": 1,
+              "final_val_loss_full_fp32": 6.945818112820995,
+              "final_pt_size": 401606859
+            },
+            "source": "ckpt/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_nodiag/eval_curve.jsonl; ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_nodiag.json final_val_loss_full_fp32; final_pt_stat.txt"
+          }
+        ]
+      },
+      {
+        "n": 3,
+        "optimizer": "adamw",
+        "tag": "r2",
+        "run_id": "exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2",
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-B run 3 adamw r2: 1",
+            "verdict": "PASS",
+            "value": {
+              "log_exit": [
+                0
+              ],
+              "status": "complete",
+              "steps_done": 100
+            },
+            "source": "slurm/exp01-P1-J2-49111398.out 'run 3 r2 adamw exit <code>'; ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2.json status, throughput.steps_done"
+          },
+          {
+            "id": "1-B run 3 adamw r2: 2",
+            "verdict": "PASS",
+            "value": {
+              "first_train_loss": 10.889283180236816,
+              "final_train_loss": 6.950258255004883
+            },
+            "source": "ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2.json throughput.first_train_loss, throughput.final_train_loss"
+          },
+          {
+            "id": "1-B run 3 adamw r2: 3",
+            "verdict": "PASS",
+            "value": {
+              "null_or_missing": []
+            },
+            "source": "ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2.json fields of train.REQUIRED_AT_START"
+          },
+          {
+            "id": "1-B run 3 adamw r2: 4",
+            "verdict": "PASS",
+            "value": {
+              "wandb_runs_named_run_id": 1
+            },
+            "source": "W&B API hasegawa01-allegheny-college/soap-cbs group exp01-pilot-P1-r1"
+          },
+          {
+            "id": "1-B run 3 adamw r2: 5",
+            "verdict": "PASS",
+            "value": "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+            "source": "ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2.json protocol_revision (expected --commit)"
+          },
+          {
+            "id": "1-B run 3 adamw r2: 6",
+            "verdict": "PASS",
+            "value": {
+              "point_steps": [
+                21,
+                41,
+                62,
+                82
+              ],
+              "final_dev_full_fp32_lines": 1,
+              "final_val_loss_full_fp32": 6.9878751112490285,
+              "final_pt_size": 401606859
+            },
+            "source": "ckpt/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2/eval_curve.jsonl; ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2.json final_val_loss_full_fp32; final_pt_stat.txt"
+          }
+        ]
+      },
+      {
+        "n": 4,
+        "optimizer": "soap",
+        "tag": "r1",
+        "run_id": "exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1",
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-B run 4 soap r1: 1",
+            "verdict": "PASS",
+            "value": {
+              "log_exit": [
+                0
+              ],
+              "status": "complete",
+              "steps_done": 100
+            },
+            "source": "slurm/exp01-P1-J2-49111398.out 'run 4 r1 soap exit <code>'; ledger/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1.json status, throughput.steps_done"
+          },
+          {
+            "id": "1-B run 4 soap r1: 2",
+            "verdict": "PASS",
+            "value": {
+              "first_train_loss": 10.889283180236816,
+              "final_train_loss": 6.542481899261475
+            },
+            "source": "ledger/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1.json throughput.first_train_loss, throughput.final_train_loss"
+          },
+          {
+            "id": "1-B run 4 soap r1: 3",
+            "verdict": "PASS",
+            "value": {
+              "null_or_missing": []
+            },
+            "source": "ledger/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1.json fields of train.REQUIRED_AT_START"
+          },
+          {
+            "id": "1-B run 4 soap r1: 4",
+            "verdict": "PASS",
+            "value": {
+              "wandb_runs_named_run_id": 1
+            },
+            "source": "W&B API hasegawa01-allegheny-college/soap-cbs group exp01-pilot-P1-r1"
+          },
+          {
+            "id": "1-B run 4 soap r1: 5",
+            "verdict": "PASS",
+            "value": "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+            "source": "ledger/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1.json protocol_revision (expected --commit)"
+          },
+          {
+            "id": "1-B run 4 soap r1: 6",
+            "verdict": "PASS",
+            "value": {
+              "point_steps": [
+                21,
+                41,
+                62,
+                82
+              ],
+              "final_dev_full_fp32_lines": 1,
+              "final_val_loss_full_fp32": 6.616742591468656,
+              "final_pt_size": 745694315
+            },
+            "source": "ckpt/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1/eval_curve.jsonl; ledger/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1.json final_val_loss_full_fp32; final_pt_stat.txt"
+          }
+        ]
+      },
+      {
+        "n": 5,
+        "optimizer": "soap",
+        "tag": "r2",
+        "run_id": "exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2",
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-B run 5 soap r2: 1",
+            "verdict": "PASS",
+            "value": {
+              "log_exit": [
+                0
+              ],
+              "status": "complete",
+              "steps_done": 100
+            },
+            "source": "slurm/exp01-P1-J2-49111398.out 'run 5 r2 soap exit <code>'; ledger/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2.json status, throughput.steps_done"
+          },
+          {
+            "id": "1-B run 5 soap r2: 2",
+            "verdict": "PASS",
+            "value": {
+              "first_train_loss": 10.889283180236816,
+              "final_train_loss": 6.563177108764648
+            },
+            "source": "ledger/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2.json throughput.first_train_loss, throughput.final_train_loss"
+          },
+          {
+            "id": "1-B run 5 soap r2: 3",
+            "verdict": "PASS",
+            "value": {
+              "null_or_missing": []
+            },
+            "source": "ledger/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2.json fields of train.REQUIRED_AT_START"
+          },
+          {
+            "id": "1-B run 5 soap r2: 4",
+            "verdict": "PASS",
+            "value": {
+              "wandb_runs_named_run_id": 1
+            },
+            "source": "W&B API hasegawa01-allegheny-college/soap-cbs group exp01-pilot-P1-r1"
+          },
+          {
+            "id": "1-B run 5 soap r2: 5",
+            "verdict": "PASS",
+            "value": "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+            "source": "ledger/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2.json protocol_revision (expected --commit)"
+          },
+          {
+            "id": "1-B run 5 soap r2: 6",
+            "verdict": "PASS",
+            "value": {
+              "point_steps": [
+                21,
+                41,
+                62,
+                82
+              ],
+              "final_dev_full_fp32_lines": 1,
+              "final_val_loss_full_fp32": 6.636282288298315,
+              "final_pt_size": 745694379
+            },
+            "source": "ckpt/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2/eval_curve.jsonl; ledger/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2.json final_val_loss_full_fp32; final_pt_stat.txt"
+          }
+        ]
+      },
+      {
+        "n": 6,
+        "optimizer": "muon",
+        "tag": "r1",
+        "run_id": "exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1",
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-B run 6 muon r1: 1",
+            "verdict": "PASS",
+            "value": {
+              "log_exit": [
+                0
+              ],
+              "status": "complete",
+              "steps_done": 100
+            },
+            "source": "slurm/exp01-P1-J2-49111398.out 'run 6 r1 muon exit <code>'; ledger/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1.json status, throughput.steps_done"
+          },
+          {
+            "id": "1-B run 6 muon r1: 2",
+            "verdict": "PASS",
+            "value": {
+              "first_train_loss": 10.889283180236816,
+              "final_train_loss": 6.97544527053833
+            },
+            "source": "ledger/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1.json throughput.first_train_loss, throughput.final_train_loss"
+          },
+          {
+            "id": "1-B run 6 muon r1: 3",
+            "verdict": "PASS",
+            "value": {
+              "null_or_missing": []
+            },
+            "source": "ledger/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1.json fields of train.REQUIRED_AT_START"
+          },
+          {
+            "id": "1-B run 6 muon r1: 4",
+            "verdict": "PASS",
+            "value": {
+              "wandb_runs_named_run_id": 1
+            },
+            "source": "W&B API hasegawa01-allegheny-college/soap-cbs group exp01-pilot-P1-r1"
+          },
+          {
+            "id": "1-B run 6 muon r1: 5",
+            "verdict": "PASS",
+            "value": "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+            "source": "ledger/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1.json protocol_revision (expected --commit)"
+          },
+          {
+            "id": "1-B run 6 muon r1: 6",
+            "verdict": "PASS",
+            "value": {
+              "point_steps": [
+                21,
+                41,
+                62,
+                82
+              ],
+              "final_dev_full_fp32_lines": 1,
+              "final_val_loss_full_fp32": 7.001006554584114,
+              "final_pt_size": 344959379
+            },
+            "source": "ckpt/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1/eval_curve.jsonl; ledger/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1.json final_val_loss_full_fp32; final_pt_stat.txt"
+          }
+        ]
+      },
+      {
+        "n": 7,
+        "optimizer": "muon",
+        "tag": "r2",
+        "run_id": "exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2",
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-B run 7 muon r2: 1",
+            "verdict": "PASS",
+            "value": {
+              "log_exit": [
+                0
+              ],
+              "status": "complete",
+              "steps_done": 100
+            },
+            "source": "slurm/exp01-P1-J2-49111398.out 'run 7 r2 muon exit <code>'; ledger/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2.json status, throughput.steps_done"
+          },
+          {
+            "id": "1-B run 7 muon r2: 2",
+            "verdict": "PASS",
+            "value": {
+              "first_train_loss": 10.889283180236816,
+              "final_train_loss": 6.9774885177612305
+            },
+            "source": "ledger/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2.json throughput.first_train_loss, throughput.final_train_loss"
+          },
+          {
+            "id": "1-B run 7 muon r2: 3",
+            "verdict": "PASS",
+            "value": {
+              "null_or_missing": []
+            },
+            "source": "ledger/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2.json fields of train.REQUIRED_AT_START"
+          },
+          {
+            "id": "1-B run 7 muon r2: 4",
+            "verdict": "PASS",
+            "value": {
+              "wandb_runs_named_run_id": 1
+            },
+            "source": "W&B API hasegawa01-allegheny-college/soap-cbs group exp01-pilot-P1-r1"
+          },
+          {
+            "id": "1-B run 7 muon r2: 5",
+            "verdict": "PASS",
+            "value": "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+            "source": "ledger/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2.json protocol_revision (expected --commit)"
+          },
+          {
+            "id": "1-B run 7 muon r2: 6",
+            "verdict": "PASS",
+            "value": {
+              "point_steps": [
+                21,
+                41,
+                62,
+                82
+              ],
+              "final_dev_full_fp32_lines": 1,
+              "final_val_loss_full_fp32": 7.001169769131407,
+              "final_pt_size": 344959379
+            },
+            "source": "ckpt/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2/eval_curve.jsonl; ledger/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2.json final_val_loss_full_fp32; final_pt_stat.txt"
+          }
+        ]
+      },
+      {
+        "n": 8,
+        "optimizer": "klsoap",
+        "tag": "r1",
+        "run_id": "exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1",
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-B run 8 klsoap r1: 1",
+            "verdict": "PASS",
+            "value": {
+              "log_exit": [
+                0
+              ],
+              "status": "complete",
+              "steps_done": 100
+            },
+            "source": "slurm/exp01-P1-J2-49111398.out 'run 8 r1 klsoap exit <code>'; ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1.json status, throughput.steps_done"
+          },
+          {
+            "id": "1-B run 8 klsoap r1: 2",
+            "verdict": "PASS",
+            "value": {
+              "first_train_loss": 10.889283180236816,
+              "final_train_loss": 7.164678573608398
+            },
+            "source": "ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1.json throughput.first_train_loss, throughput.final_train_loss"
+          },
+          {
+            "id": "1-B run 8 klsoap r1: 3",
+            "verdict": "PASS",
+            "value": {
+              "null_or_missing": []
+            },
+            "source": "ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1.json fields of train.REQUIRED_AT_START"
+          },
+          {
+            "id": "1-B run 8 klsoap r1: 4",
+            "verdict": "PASS",
+            "value": {
+              "wandb_runs_named_run_id": 1
+            },
+            "source": "W&B API hasegawa01-allegheny-college/soap-cbs group exp01-pilot-P1-r1"
+          },
+          {
+            "id": "1-B run 8 klsoap r1: 5",
+            "verdict": "PASS",
+            "value": "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+            "source": "ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1.json protocol_revision (expected --commit)"
+          },
+          {
+            "id": "1-B run 8 klsoap r1: 6",
+            "verdict": "PASS",
+            "value": {
+              "point_steps": [
+                21,
+                41,
+                62,
+                82
+              ],
+              "final_dev_full_fp32_lines": 1,
+              "final_val_loss_full_fp32": 7.210091026461854,
+              "final_pt_size": 745925419
+            },
+            "source": "ckpt/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1/eval_curve.jsonl; ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1.json final_val_loss_full_fp32; final_pt_stat.txt"
+          }
+        ]
+      },
+      {
+        "n": 9,
+        "optimizer": "klsoap",
+        "tag": "nodiag",
+        "run_id": "exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_nodiag",
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-B run 9 klsoap nodiag: 1",
+            "verdict": "PASS",
+            "value": {
+              "log_exit": [
+                0
+              ],
+              "status": "complete",
+              "steps_done": 100
+            },
+            "source": "slurm/exp01-P1-J2-49111398.out 'run 9 nodiag klsoap exit <code>'; ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_nodiag.json status, throughput.steps_done"
+          },
+          {
+            "id": "1-B run 9 klsoap nodiag: 2",
+            "verdict": "PASS",
+            "value": {
+              "first_train_loss": 10.889283180236816,
+              "final_train_loss": 6.921630382537842
+            },
+            "source": "ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_nodiag.json throughput.first_train_loss, throughput.final_train_loss"
+          },
+          {
+            "id": "1-B run 9 klsoap nodiag: 3",
+            "verdict": "PASS",
+            "value": {
+              "null_or_missing": []
+            },
+            "source": "ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_nodiag.json fields of train.REQUIRED_AT_START"
+          },
+          {
+            "id": "1-B run 9 klsoap nodiag: 4",
+            "verdict": "PASS",
+            "value": {
+              "wandb_runs_named_run_id": 1
+            },
+            "source": "W&B API hasegawa01-allegheny-college/soap-cbs group exp01-pilot-P1-r1"
+          },
+          {
+            "id": "1-B run 9 klsoap nodiag: 5",
+            "verdict": "PASS",
+            "value": "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+            "source": "ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_nodiag.json protocol_revision (expected --commit)"
+          },
+          {
+            "id": "1-B run 9 klsoap nodiag: 6",
+            "verdict": "PASS",
+            "value": {
+              "point_steps": [
+                21,
+                41,
+                62,
+                82
+              ],
+              "final_dev_full_fp32_lines": 1,
+              "final_val_loss_full_fp32": 6.954951286315918,
+              "final_pt_size": 745925355
+            },
+            "source": "ckpt/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_nodiag/eval_curve.jsonl; ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_nodiag.json final_val_loss_full_fp32; final_pt_stat.txt"
+          }
+        ]
+      },
+      {
+        "n": 10,
+        "optimizer": "klsoap",
+        "tag": "r2",
+        "run_id": "exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2",
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-B run 10 klsoap r2: 1",
+            "verdict": "PASS",
+            "value": {
+              "log_exit": [
+                0
+              ],
+              "status": "complete",
+              "steps_done": 100
+            },
+            "source": "slurm/exp01-P1-J2-49111398.out 'run 10 r2 klsoap exit <code>'; ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2.json status, throughput.steps_done"
+          },
+          {
+            "id": "1-B run 10 klsoap r2: 2",
+            "verdict": "PASS",
+            "value": {
+              "first_train_loss": 10.889283180236816,
+              "final_train_loss": 6.986521244049072
+            },
+            "source": "ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2.json throughput.first_train_loss, throughput.final_train_loss"
+          },
+          {
+            "id": "1-B run 10 klsoap r2: 3",
+            "verdict": "PASS",
+            "value": {
+              "null_or_missing": []
+            },
+            "source": "ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2.json fields of train.REQUIRED_AT_START"
+          },
+          {
+            "id": "1-B run 10 klsoap r2: 4",
+            "verdict": "PASS",
+            "value": {
+              "wandb_runs_named_run_id": 1
+            },
+            "source": "W&B API hasegawa01-allegheny-college/soap-cbs group exp01-pilot-P1-r1"
+          },
+          {
+            "id": "1-B run 10 klsoap r2: 5",
+            "verdict": "PASS",
+            "value": "9f882e792791ecc7e6b3fa05ab8ddea184de71ae",
+            "source": "ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2.json protocol_revision (expected --commit)"
+          },
+          {
+            "id": "1-B run 10 klsoap r2: 6",
+            "verdict": "PASS",
+            "value": {
+              "point_steps": [
+                21,
+                41,
+                62,
+                82
+              ],
+              "final_dev_full_fp32_lines": 1,
+              "final_val_loss_full_fp32": 7.034980462521923,
+              "final_pt_size": 745925355
+            },
+            "source": "ckpt/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2/eval_curve.jsonl; ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2.json final_val_loss_full_fp32; final_pt_stat.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "1-C": {
+    "verdict": "PASS",
+    "methods": [
+      {
+        "method": "adamw",
+        "run_ids": {
+          "r1": "exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1",
+          "r2": "exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2"
+        },
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-C adamw: 1",
+            "verdict": "PASS",
+            "value": {
+              "r1": {
+                "status": "complete",
+                "nonfinite_fields": [],
+                "null_val_loss": 0
+              },
+              "r2": {
+                "status": "complete",
+                "nonfinite_fields": [],
+                "null_val_loss": 0
+              }
+            },
+            "source": "ledger status, nonfinite_fields; eval_curve.jsonl val/loss"
+          },
+          {
+            "id": "1-C adamw: 2",
+            "verdict": "PASS",
+            "value": {
+              "r1": {
+                "steps_done": 100,
+                "tokens_seen": 1638400,
+                "train_seqs_consumed": 1600,
+                "data_manifest_hash": "1f423480c1c819428f897c6c422f0cff7c577af6054cd7d3c90e2add8934f283",
+                "optimizer_config_hash": "cebf0eb3879c390ab2a831a0e87505ad4ea522aed12e98e06b9b5b06a0b4ab49",
+                "lr_schedule_hash": "f1a73b6a8d76e76de8b6b64cddb5ac79dd4fed10b949c9f58a4dd060eb0f77fc"
+              },
+              "r2": {
+                "steps_done": 100,
+                "tokens_seen": 1638400,
+                "train_seqs_consumed": 1600,
+                "data_manifest_hash": "1f423480c1c819428f897c6c422f0cff7c577af6054cd7d3c90e2add8934f283",
+                "optimizer_config_hash": "cebf0eb3879c390ab2a831a0e87505ad4ea522aed12e98e06b9b5b06a0b4ab49",
+                "lr_schedule_hash": "f1a73b6a8d76e76de8b6b64cddb5ac79dd4fed10b949c9f58a4dd060eb0f77fc"
+              },
+              "differ": []
+            },
+            "source": "ledger throughput.steps_done, throughput.tokens_seen, train_seqs_consumed, the three hashes; eval_curve.jsonl (kind, step, tokens)"
+          }
+        ],
+        "recorded": {
+          "final_train_loss_abs_diff": {
+            "value": 0.012230873107910156,
+            "source": "ledger throughput.final_train_loss"
+          },
+          "train_loss_max_abs_diff": {
+            "value": 0.026241779327392578,
+            "steps": [
+              1,
+              10,
+              20,
+              30,
+              40,
+              50,
+              60,
+              70,
+              80,
+              90,
+              100
+            ],
+            "source": "W&B API train/loss of exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1 and exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2"
+          },
+          "val_loss_max_abs_diff": {
+            "value": 0.0021216334128872916,
+            "steps": [
+              21,
+              41,
+              62,
+              82
+            ],
+            "source": "ckpt/<run_id>/eval_curve.jsonl point lines of exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1 and exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2"
+          },
+          "final_val_loss_full_fp32_abs_diff": {
+            "value": 0.002941053740832089,
+            "source": "ledger final_val_loss_full_fp32"
+          },
+          "final_weights_max_rel_diff": {
+            "value": 0.7564966655657994,
+            "tensor": "model.blocks.5.proj.weight",
+            "source": "ckpt/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1/final.pt, ckpt/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2/final.pt (model state dicts)"
+          }
+        }
+      },
+      {
+        "method": "soap",
+        "run_ids": {
+          "r1": "exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1",
+          "r2": "exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2"
+        },
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-C soap: 1",
+            "verdict": "PASS",
+            "value": {
+              "r1": {
+                "status": "complete",
+                "nonfinite_fields": [],
+                "null_val_loss": 0
+              },
+              "r2": {
+                "status": "complete",
+                "nonfinite_fields": [],
+                "null_val_loss": 0
+              }
+            },
+            "source": "ledger status, nonfinite_fields; eval_curve.jsonl val/loss"
+          },
+          {
+            "id": "1-C soap: 2",
+            "verdict": "PASS",
+            "value": {
+              "r1": {
+                "steps_done": 100,
+                "tokens_seen": 1638400,
+                "train_seqs_consumed": 1600,
+                "data_manifest_hash": "1f423480c1c819428f897c6c422f0cff7c577af6054cd7d3c90e2add8934f283",
+                "optimizer_config_hash": "b87a66baca0687749dc4574463d2975b08da44c47531fefad05e98f4fb91020d",
+                "lr_schedule_hash": "f1a73b6a8d76e76de8b6b64cddb5ac79dd4fed10b949c9f58a4dd060eb0f77fc"
+              },
+              "r2": {
+                "steps_done": 100,
+                "tokens_seen": 1638400,
+                "train_seqs_consumed": 1600,
+                "data_manifest_hash": "1f423480c1c819428f897c6c422f0cff7c577af6054cd7d3c90e2add8934f283",
+                "optimizer_config_hash": "b87a66baca0687749dc4574463d2975b08da44c47531fefad05e98f4fb91020d",
+                "lr_schedule_hash": "f1a73b6a8d76e76de8b6b64cddb5ac79dd4fed10b949c9f58a4dd060eb0f77fc"
+              },
+              "differ": []
+            },
+            "source": "ledger throughput.steps_done, throughput.tokens_seen, train_seqs_consumed, the three hashes; eval_curve.jsonl (kind, step, tokens)"
+          }
+        ],
+        "recorded": {
+          "final_train_loss_abs_diff": {
+            "value": 0.020695209503173828,
+            "source": "ledger throughput.final_train_loss"
+          },
+          "train_loss_max_abs_diff": {
+            "value": 0.05802774429321289,
+            "steps": [
+              1,
+              10,
+              20,
+              30,
+              40,
+              50,
+              60,
+              70,
+              80,
+              90,
+              100
+            ],
+            "source": "W&B API train/loss of exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1 and exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2"
+          },
+          "val_loss_max_abs_diff": {
+            "value": 0.0496809628545023,
+            "steps": [
+              21,
+              41,
+              62,
+              82
+            ],
+            "source": "ckpt/<run_id>/eval_curve.jsonl point lines of exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1 and exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2"
+          },
+          "final_val_loss_full_fp32_abs_diff": {
+            "value": 0.019539696829658837,
+            "source": "ledger final_val_loss_full_fp32"
+          },
+          "final_weights_max_rel_diff": {
+            "value": 1.2669087630921247,
+            "tensor": "model.embed.weight",
+            "source": "ckpt/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1/final.pt, ckpt/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2/final.pt (model state dicts)"
+          }
+        }
+      },
+      {
+        "method": "muon",
+        "run_ids": {
+          "r1": "exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1",
+          "r2": "exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2"
+        },
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-C muon: 1",
+            "verdict": "PASS",
+            "value": {
+              "r1": {
+                "status": "complete",
+                "nonfinite_fields": [],
+                "null_val_loss": 0
+              },
+              "r2": {
+                "status": "complete",
+                "nonfinite_fields": [],
+                "null_val_loss": 0
+              }
+            },
+            "source": "ledger status, nonfinite_fields; eval_curve.jsonl val/loss"
+          },
+          {
+            "id": "1-C muon: 2",
+            "verdict": "PASS",
+            "value": {
+              "r1": {
+                "steps_done": 100,
+                "tokens_seen": 1638400,
+                "train_seqs_consumed": 1600,
+                "data_manifest_hash": "1f423480c1c819428f897c6c422f0cff7c577af6054cd7d3c90e2add8934f283",
+                "optimizer_config_hash": "3858d747a6353a0f5719ff1e4e9c651b281b97038eddc6959f2f24e93d02b9b6",
+                "lr_schedule_hash": "f1a73b6a8d76e76de8b6b64cddb5ac79dd4fed10b949c9f58a4dd060eb0f77fc"
+              },
+              "r2": {
+                "steps_done": 100,
+                "tokens_seen": 1638400,
+                "train_seqs_consumed": 1600,
+                "data_manifest_hash": "1f423480c1c819428f897c6c422f0cff7c577af6054cd7d3c90e2add8934f283",
+                "optimizer_config_hash": "3858d747a6353a0f5719ff1e4e9c651b281b97038eddc6959f2f24e93d02b9b6",
+                "lr_schedule_hash": "f1a73b6a8d76e76de8b6b64cddb5ac79dd4fed10b949c9f58a4dd060eb0f77fc"
+              },
+              "differ": []
+            },
+            "source": "ledger throughput.steps_done, throughput.tokens_seen, train_seqs_consumed, the three hashes; eval_curve.jsonl (kind, step, tokens)"
+          }
+        ],
+        "recorded": {
+          "final_train_loss_abs_diff": {
+            "value": 0.0020432472229003906,
+            "source": "ledger throughput.final_train_loss"
+          },
+          "train_loss_max_abs_diff": {
+            "value": 0.004883766174316406,
+            "steps": [
+              1,
+              10,
+              20,
+              30,
+              40,
+              50,
+              60,
+              70,
+              80,
+              90,
+              100
+            ],
+            "source": "W&B API train/loss of exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1 and exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2"
+          },
+          "val_loss_max_abs_diff": {
+            "value": 0.0018717707419879659,
+            "steps": [
+              21,
+              41,
+              62,
+              82
+            ],
+            "source": "ckpt/<run_id>/eval_curve.jsonl point lines of exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1 and exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2"
+          },
+          "final_val_loss_full_fp32_abs_diff": {
+            "value": 0.0001632145472933999,
+            "source": "ledger final_val_loss_full_fp32"
+          },
+          "final_weights_max_rel_diff": {
+            "value": 0.4324450432619754,
+            "tensor": "model.blocks.0.proj.weight",
+            "source": "ckpt/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1/final.pt, ckpt/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2/final.pt (model state dicts)"
+          }
+        }
+      },
+      {
+        "method": "klsoap",
+        "run_ids": {
+          "r1": "exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1",
+          "r2": "exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2"
+        },
+        "verdict": "PASS",
+        "criteria": [
+          {
+            "id": "1-C klsoap: 1",
+            "verdict": "PASS",
+            "value": {
+              "r1": {
+                "status": "complete",
+                "nonfinite_fields": [],
+                "null_val_loss": 0
+              },
+              "r2": {
+                "status": "complete",
+                "nonfinite_fields": [],
+                "null_val_loss": 0
+              }
+            },
+            "source": "ledger status, nonfinite_fields; eval_curve.jsonl val/loss"
+          },
+          {
+            "id": "1-C klsoap: 2",
+            "verdict": "PASS",
+            "value": {
+              "r1": {
+                "steps_done": 100,
+                "tokens_seen": 1638400,
+                "train_seqs_consumed": 1600,
+                "data_manifest_hash": "1f423480c1c819428f897c6c422f0cff7c577af6054cd7d3c90e2add8934f283",
+                "optimizer_config_hash": "f5470b4261384dfaf9517d0b5fa5b7d3bd411907650c460d65faa236b1b7c001",
+                "lr_schedule_hash": "f1a73b6a8d76e76de8b6b64cddb5ac79dd4fed10b949c9f58a4dd060eb0f77fc"
+              },
+              "r2": {
+                "steps_done": 100,
+                "tokens_seen": 1638400,
+                "train_seqs_consumed": 1600,
+                "data_manifest_hash": "1f423480c1c819428f897c6c422f0cff7c577af6054cd7d3c90e2add8934f283",
+                "optimizer_config_hash": "f5470b4261384dfaf9517d0b5fa5b7d3bd411907650c460d65faa236b1b7c001",
+                "lr_schedule_hash": "f1a73b6a8d76e76de8b6b64cddb5ac79dd4fed10b949c9f58a4dd060eb0f77fc"
+              },
+              "differ": []
+            },
+            "source": "ledger throughput.steps_done, throughput.tokens_seen, train_seqs_consumed, the three hashes; eval_curve.jsonl (kind, step, tokens)"
+          }
+        ],
+        "recorded": {
+          "final_train_loss_abs_diff": {
+            "value": 0.17815732955932617,
+            "source": "ledger throughput.final_train_loss"
+          },
+          "train_loss_max_abs_diff": {
+            "value": 0.22458362579345703,
+            "steps": [
+              1,
+              10,
+              20,
+              30,
+              40,
+              50,
+              60,
+              70,
+              80,
+              90,
+              100
+            ],
+            "source": "W&B API train/loss of exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1 and exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2"
+          },
+          "val_loss_max_abs_diff": {
+            "value": 0.21134308406284852,
+            "steps": [
+              21,
+              41,
+              62,
+              82
+            ],
+            "source": "ckpt/<run_id>/eval_curve.jsonl point lines of exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1 and exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2"
+          },
+          "final_val_loss_full_fp32_abs_diff": {
+            "value": 0.1751105639399313,
+            "source": "ledger final_val_loss_full_fp32"
+          },
+          "final_weights_max_rel_diff": {
+            "value": 1.2948148394826295,
+            "tensor": "model.blocks.2.w2.weight",
+            "source": "ckpt/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1/final.pt, ckpt/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2/final.pt (model state dicts)"
+          }
+        }
+      }
+    ]
+  },
+  "1-D": {
+    "methods": {
+      "adamw": {
+        "step_time_median_s": {
+          "r1": 0.01773202419281006,
+          "r2": 0.01771533489227295,
+          "nodiag": 0.016829729080200195
+        },
+        "source": "ledger throughput.step_time_median_s",
+        "overhead": 0.053117341228803294,
+        "r1_r2_rel_diff": 0.0009416385856588443
+      },
+      "klsoap": {
+        "step_time_median_s": {
+          "r1": 0.03304719924926758,
+          "r2": 0.03310668468475342,
+          "nodiag": 0.031033992767333984
+        },
+        "source": "ledger throughput.step_time_median_s",
+        "overhead": 0.06582940245532631,
+        "r1_r2_rel_diff": 0.0017983958597251228
+      }
+    },
+    "larger_overhead": 0.06582940245532631,
+    "decision": "compute every k steps",
+    "thresholds": {
+      "keep": 0.03,
+      "every_k": 0.1
+    }
+  },
+  "j1_children": {
+    "count": 20,
+    "status": {
+      "complete": 20
+    },
+    "role": {
+      "test": 20
+    },
+    "experiment": {
+      "exp01": 20
+    },
+    "source": "ledger/*.json with slurm_job_id 49111397"
+  },
+  "su": {
+    "J1": {
+      "job": 49111397,
+      "state": "COMPLETED",
+      "exit_code": "0:0",
+      "elapsed": "00:10:34",
+      "node": "w005",
+      "gpu_hours": 0.1761111111111111,
+      "su": 0.3522222222222222,
+      "source": "sacct.txt"
+    },
+    "J2": {
+      "job": 49111398,
+      "state": "COMPLETED",
+      "exit_code": "0:0",
+      "elapsed": "00:11:52",
+      "node": "w006",
+      "gpu_hours": 0.19777777777777777,
+      "su": 0.39555555555555555,
+      "source": "sacct.txt"
+    },
+    "total_su": 0.7477777777777778
+  },
+  "overall": {
+    "verdict": "PASS",
+    "failed": [],
+    "not_checked": []
+  },
+  "inputs": {
+    "in_dir": "/Users/issei/Documents/soap-cbs/logs/exp01_P1",
+    "sha256": {
+      "sacct.txt": "9b44949213ae793b94a630f10e50411be6089cf8544c74b6dbb50ff4cd504e20",
+      "slurm/exp01-P1-J1-49111397.out": "261a18fbebb6f770ad66c45dde38dcdbd5e80c1bbf176f5e14f22650a250bcf5",
+      "slurm/exp01-P1-J2-49111398.out": "876bbb0c0be4d4cef3e3828440653f3338abf2da2488b16ce8b2d56f59684cf9",
+      "final_pt_stat.txt": "e0072568146764b24871d7caa8af2252ecd61493e1335a531fe326a545722c14",
+      "j1/correctness_summary.json": "1c01a04cba3287824f91e71a8259016fe621fd939a8f795ef4dc56d97bb9fe16",
+      "ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1.json": "c7d1825fe3aebc7cdfa1bb324e771de8a3796f1aa153684c9a19fe91e4e82f18",
+      "ckpt/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1/eval_curve.jsonl": "cffa5b277e3b912394105589e3a30b7fd4327300c50615ab1e85e45db77c167e",
+      "ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_nodiag.json": "0f3b19492aff530d5865ce8395dcbf3a9652fbcfb4ba806980c28734c126e8c5",
+      "ckpt/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_nodiag/eval_curve.jsonl": "20685dcc17123c9fa67cec1225460e543db30d8705e6f208eb46feede62f3ee0",
+      "ledger/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2.json": "a966ca551b81457af22f8f5140902fc7a992c8c7fd214c201ce4113da4c0aad2",
+      "ckpt/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2/eval_curve.jsonl": "efe5b2131e560f3df21645dfcbbc1179f40525485504f3401e4b0da8257ede33",
+      "ledger/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1.json": "5209ae67a7e69032d30afca0d671a0e7405cee47fd3c300a5f588a41abdac0e3",
+      "ckpt/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1/eval_curve.jsonl": "83eafe006aec91b14244e9970b878b8f8860dec28b4f159f8f130f0698ccee51",
+      "ledger/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2.json": "9499929ef7d827fa0179a5a8a5afe088aa83a31e09f9177efea905e8a8e7fdc2",
+      "ckpt/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2/eval_curve.jsonl": "a85cdde7257d8feeece5db0c308300d4b5fa4fde819999b9c3a4f88facade1d5",
+      "ledger/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1.json": "c4d36afc2e3440d8dc6e755068977dccb38bdc9af948c2d69934224e0c32c4b3",
+      "ckpt/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1/eval_curve.jsonl": "a14682ed497c0e0a4c0a5f41f8e2f3f96d7c0be7a9095fc9f9dd6d81086acd4d",
+      "ledger/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2.json": "1b5790f05d9efac52b4b400564adad342cbf99cef74edff72ba8888cf2b81158",
+      "ckpt/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2/eval_curve.jsonl": "ae164145dc74a56142bec8ff8a0b4dfffb22316fa07d6c6e64d3108a05bbe97d",
+      "ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1.json": "8fd59ccdedc1d99e0eecca7e3ee04babbb101728412fa6a118b0f5a6eeb03b2d",
+      "ckpt/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1/eval_curve.jsonl": "32b96fefe48bf8e6c8f4308ed78f51d6636f87bbe6d73b81f442af2d341b7ac6",
+      "ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_nodiag.json": "976afeaf5d8288275c1978f8828d95cafe9f12073e3edfddb506e6b1783f3357",
+      "ckpt/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_nodiag/eval_curve.jsonl": "a491cc8709854fd7844a48095131b07b2aeaf16ce89578c9282a43fba6c06e85",
+      "ledger/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2.json": "d52180a627caa6be00eec800346b4a9cc886eeb35a75a86026fb20c959e21bda",
+      "ckpt/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2/eval_curve.jsonl": "5f5f45215378962e001285845a027dd6266fe40b61a71e5d069fb696af88a890",
+      "ckpt/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1/final.pt": "ccc5379eca4da91bba5e125515d8352d6d1a76b1272e94ded742319bc474d9c5",
+      "ckpt/exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2/final.pt": "3c12dea6593b0ce312c025e0faebd70e3163623237bfc156c5bf09af948f0561",
+      "ckpt/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1/final.pt": "4eac9f209d2e2a304f7c3f2ec247714a21a59521a46bc4998bf4af067294a043",
+      "ckpt/exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2/final.pt": "eccaa000e0f6f6a4ff9933a56ca8bbadb47a136865206fd71d0a81791973b63b",
+      "ckpt/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1/final.pt": "b0b59f5475af687635ec3d414bfa570d5a3e8a623f8c3b8f7f76683918971a81",
+      "ckpt/exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2/final.pt": "df233823aa73afd0b69005620a4fdb240317237b54672451adcbd28669be90a0",
+      "ckpt/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1/final.pt": "90f176c9b3233b1024d1443de7e6fcfd481b5e62e71f8bdedcae9d502a1f621d",
+      "ckpt/exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2/final.pt": "7089c8c7e0938be2b27c0a7f269881c1ffd69d3b51e6b657fd7a810096fdcd76",
+      "ledger/check_adamw_accum_20261013-112858.json": "e4fb6d776b6e035a705679eec77789afa37673eec39f0295c5246df2b9102807",
+      "ledger/check_adamw_cont_a_20261013-112858.json": "b541ef316bce7c710b04bc891b07ea214a57c07d4681dd5a40ffc4918c17337c",
+      "ledger/check_adamw_cont_b_20261013-112858.json": "9d01a36ccacced0fec708875d7e163ced81eeb65d9011273d4ab460e1ddaa18f",
+      "ledger/check_adamw_part_20261013-112858.json": "c200b2ddebf987fe58e8a2be4be7d41c05c961f1ca675df1736e1406efa3d1d1",
+      "ledger/check_adamw_resumed_20261013-112858.json": "21674da2a241f21ec4e9d33f1c4e41e6bd986eb0b9cdfaa23a18aba8d93a35f7",
+      "ledger/check_klsoap_accum_20261013-112858.json": "b54a769d6e29bd7b1116884f094bd6fe920db87b534aacbfb5d68fe032ae9a93",
+      "ledger/check_klsoap_cont_a_20261013-112858.json": "392c558f1eae834216ea8b2f1929eeaec8cab196a148fdc85713152a846b268e",
+      "ledger/check_klsoap_cont_b_20261013-112858.json": "36bfac20e2c49ec3c55016b46dbfea39eef6eff10721b62f57187856be2ec957",
+      "ledger/check_klsoap_part_20261013-112858.json": "951d7e92fe6f043f2140cf050ae5507b3d9818c7ee09c75bc8626170118347cc",
+      "ledger/check_klsoap_resumed_20261013-112858.json": "ed9152c325f34e25c0e1ad578580581985a2cde42634edb01a31c793de32f817",
+      "ledger/check_muon_accum_20261013-112858.json": "30d9fb2f0cf5e0211eb59675ab51b1779280c0f11ef13767f52a8aa12acaa954",
+      "ledger/check_muon_cont_a_20261013-112858.json": "d0de726d4f41337be0419200f49e37ede4f54aea8eddfd8a42ad56e28e747035",
+      "ledger/check_muon_cont_b_20261013-112858.json": "c0193e420b38ec2db90dfed3c7a49ff6e0e10dee4a3d7141910ff4ba5afaaf7a",
+      "ledger/check_muon_part_20261013-112858.json": "9894e100cce12bb2722cf1bdf9d7d29a864fe59cc3a52adb7b34ca5fe0f601bd",
+      "ledger/check_muon_resumed_20261013-112858.json": "0fb7bf136c972559ffb5a013563f40db16a2fbe74f80d3683591f7732da023eb",
+      "ledger/check_soap_accum_20261013-112858.json": "69bdc09e0a1f8045f725b53db9ced28b13c4919254012e35667c7045db299d78",
+      "ledger/check_soap_cont_a_20261013-112858.json": "9acb3c7c9f0beaf16eea4a7a8d7d82450f8ed06e824429cd9a4507fdafd07740",
+      "ledger/check_soap_cont_b_20261013-112858.json": "0c7c9d20ceddf481e169b42b09110d476a10b07f8a46d8a711328bb6980a8e00",
+      "ledger/check_soap_part_20261013-112858.json": "cba1c314bd22333ae103fc2a65c3b95256d0bb329cf5846bc7b921aa4b3f5a63",
+      "ledger/check_soap_resumed_20261013-112858.json": "dffacd483015319f79dc3beaf975179c0fe86c48b825e329a6d7d635a42852a5"
+    },
+    "wandb": {
+      "group": "exp01-pilot-P1-r1",
+      "run_names": [
+        "exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_nodiag",
+        "exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r1",
+        "exp01-pilot-P1-r1_adamw_B16_ot1_s101_j49111398_r2",
+        "exp01-pilot-P1-r1_correctness_j49111397",
+        "exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_nodiag",
+        "exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r1",
+        "exp01-pilot-P1-r1_klsoap_B16_ot1_s101_j49111398_r2",
+        "exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r1",
+        "exp01-pilot-P1-r1_muon_B16_ot1_s101_j49111398_r2",
+        "exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r1",
+        "exp01-pilot-P1-r1_soap_B16_ot1_s101_j49111398_r2"
+      ]
+    }
+  },
+  "nonfinite_fields": []
+}
