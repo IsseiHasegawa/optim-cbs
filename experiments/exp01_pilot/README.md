@@ -232,8 +232,11 @@ submitted.
 - Stage 1: 4 jobs of 12 runs (H100); per-run `--cap-gpu-hours` 0.25 for the first run of a job (cold compile) and 0.1
   for the others; `--time` 1:36 each -> at most 3.2 SU each, 12.8 SU.
 - Stage 2: 1 job of 4 runs (H100), per-run cap 0.25, `--time` 1:15 -> 2.5 SU; analysis of the checkpoints on Bridges-2 in
-  a V100 job, `--time` 1:00 -> 1.0 SU (the ~60 GB of checkpoints are not copied to the Mac).
-- P1b cap: 16.3 SU, from the pilot budget (120 - 8.0 for P1). A rerun needs the user's approval, as in P1.
+  a V100 job (the ~60 GB of checkpoints are not copied to the Mac). Its `--time` was first set to 1:00 (1.0 SU) and
+  then, before any P1b job, to 0:45 (0.75 SU): twice the estimate measured by Claude Code on the Mac (21.8 min for
+  95.5 GB read at 134 MB/s plus the CPU time of the stage-0 analysis on the P1 checkpoints; spec 1-7 sec. 6a-5).
+- P1b cap: 16.3 SU approved; planned job caps 12.8 + 2.5 + 0.75 = 16.05 SU, from the pilot budget (120 - 8.0 for P1).
+  A rerun needs the user's approval, as in P1.
 
 ### What P1b can and cannot show
 - Can show: whether the KL-SOAP spread is reproducible over three pairs; which single change reduces it; whether the

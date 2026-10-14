@@ -110,5 +110,19 @@ figures with the spec 1-4 rules:
    `--time` of `p1b_analysis.sbatch` to twice the estimate. If the P1b cap then exceeds 16.3 SU, the user approves the
    new cap before any submission.
 
+6. Second report of Claude Code (classification finished, analysis time measured): `classify()` follows the README
+   stage-2 rules and Q1-Q4 in this order: failed or missing run -> null; s_zero not reached -> "other finding";
+   s_sep not reached -> "undecided" if (1) holds, else "contradicts"; (1) fails or s_sep < s_zero -> "contradicts";
+   otherwise (3) decides ("supports" if it holds, "undecided" if not or if a group is empty). pytest 243 passed,
+   1 skipped (Claude Code's report); seven deliberate classification faults each detected.
+   Analysis job: 21.8 min estimated (95.5 GB at 134 MB/s from Ocean plus CPU time measured on the Mac, slowest of
+   three); `--time` 0:45 (twice, rounded up to 5 min) -> 0.75 SU; planned P1b caps 12.8 + 2.5 + 0.75 = 16.05 SU, within
+   the approved 16.3 SU (README "Cost" updated before any P1b job).
+   New details, approved by the user: a failed or missing stage-2 run makes the classification null even when no
+   near-zero eigenvalue appears (Q1 assumes all four runs); a matrix growth rate that cannot be computed makes the
+   classification null (distinct from an empty group, Q3 iii); s_zero = s_sep satisfies (2) (README "<="); the
+   estimate method (slowest of three, 134 MB/s, rounded up to 5 min); 20 files per stage-2 run (steps 5-95 and
+   `final.pt`; `train.py` line 1348 saves `step_*.pt` only for step < max_steps).
+
 ## 7. Out of scope
 - Stage 3 (intervention). Any change of `kl_opt.py`, `soap.py`, `train.py`. K of the diagnostics (still to be discussed).
