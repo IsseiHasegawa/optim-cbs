@@ -83,5 +83,32 @@ figures with the spec 1-4 rules:
 3. Claude Code reports the outputs of T5 (all DRY_RUN command lines), `git diff --stat main`, and the details it decided.
 4. No job is submitted by Claude Code. Submission after Claude's review, the pre-submit checks and the user's consent.
 
+## 6a. Implementation review (Claude, 2026-10-13; decisions by the user the same day)
+1. Claude Code stopped on four cases of the stage-2 classification that the README did not decide (Q1-Q4). Decided
+   by the user as Claude Code proposed and recorded in the README ("Stage 2 classification: clarifications before any
+   P1b job") before any P1b job.
+2. Correction of this spec: sec. 3.1 named `TORCH_COMPILE_DISABLE=1` for j2 only; the README's B2 applies to both
+   methods, so the SOAP B2 pair of j4 runs with it too (Claude Code's detail 1, correct).
+3. DRY_RUN of the six sbatch files matches the README (conditions, order, per-run caps 0.25 / 0.1, LRs, B5 1e-3, stage-2
+   flags).
+4. Details decided by Claude Code, all approved (its report, items 1-14): SOAP B2 with the variable; caps computed
+   per run position; job names `exp01-P1b-S1-J1..J4`, `exp01-P1b-S2-J1`, `exp01-P1b-analysis`; job ids passed to the
+   analysis sbatch as arguments, `--commit` = HEAD of the clean tree at analysis time, kl_opt.py required, an existing
+   output directory stops it; `p1b_check.py` arguments `--s1-jobs`, `--s2-job`, `--ledger-dir`, `--ckpt-dir`,
+   `--log-dir`; commit mismatches listed, not nulled; a run fails if its ledger is missing, its status is not
+   complete or steps_done != 100 (reasons from ledger and Slurm log); B4 per pair PASS / FAIL / ERROR, overall
+   FAIL > ERROR > PASS; stage-1 weight difference with `per_tensor_diff` (r1 reference) over all tensors; R(c) only with
+   all three d of c and of B0, null if the B0 median is 0, label "not strongly involved" above 0.1; stage-2 block
+   matrices = 2-D `blocks.<i>.*.weight` (40), A as reference, near-zero fractions and overlaps on every side, s_zero
+   from run-A block sides, natural-log least squares needing two positive points, nulls propagate, a failed A or B
+   nulls the method's stage-2 quantities; inputs hashed as read; figures (source line for P1b, SOAP orange, KL-SOAP
+   yellow, pairs by marker, undrawable counts noted, near-zero one thin line per side, 0.01 dotted, legends outside,
+   no loss-difference figure with `--no-wandb`); exit 0/1 (B4 not in the exit code); tests with a fake git and a
+   10-step stage-2 run.
+5. Analysis-job time (option a, decided by the user): before submission Claude Code measures, on the Mac, the time to
+   read one P1 `final.pt` pair and to run the stage-0 eigen-analysis on it, scales it to the P1b inputs, and sets
+   `--time` of `p1b_analysis.sbatch` to twice the estimate. If the P1b cap then exceeds 16.3 SU, the user approves the
+   new cap before any submission.
+
 ## 7. Out of scope
 - Stage 3 (intervention). Any change of `kl_opt.py`, `soap.py`, `train.py`. K of the diagnostics (still to be discussed).

@@ -214,6 +214,20 @@ These are diagnostics; none changes a P1 verdict.
   - other finding: no near-zero eigenvalue appears in this FP32 deterministic setting (then they may be tied to the
     low-precision path; read with stage 1 B3 and B4).
 
+### Stage 2 classification: clarifications before any P1b job (2026-10-13 21:08, decided by the user)
+Raised by Claude Code while implementing spec 1-7 (cases the text above does not decide); no P1b job had been
+submitted.
+- Q1: if no near-zero eigenvalue appears (Q4), the classification is always "other finding"; condition (1) is still
+  computed and reported next to it.
+- Q2: if s_sep is not reached by step 100, (2) and (3) cannot be checked and the result is never "supports": it is
+  "contradicts" if (1) fails, otherwise "undecided" (no extrapolation beyond step 100).
+- Q3: (i) the block matrices "with a side with near-zero eigenvalues at s_sep" are determined from run A only (as
+  s_zero); (ii) the growth rate of one matrix is the least-squares slope of ln(its per-tensor difference) against
+  step over the same saved steps as the method's growth rate (up to and including s_sep); (iii) if either group of
+  matrices is empty, (3) cannot be checked and the result is "undecided" when (1) and (2) hold.
+- Q4: "no near-zero eigenvalue appears" means: no KL-SOAP run-A block basis side has one at any saved step
+  (s_zero not reached).
+
 ### Cost (caps; actual use expected ~4 SU 【推測】)
 - Stage 1: 4 jobs of 12 runs (H100); per-run `--cap-gpu-hours` 0.25 for the first run of a job (cold compile) and 0.1
   for the others; `--time` 1:36 each -> at most 3.2 SU each, 12.8 SU.
