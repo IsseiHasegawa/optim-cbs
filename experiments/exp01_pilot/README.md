@@ -158,3 +158,72 @@ Figures (spec 1-4, `p1_figures.py`; values checked against the verdict, 19 of 19
 - Do not show: why KL-SOAP differs more (not tested); whether the differences grow or shrink in longer runs, or differ
   across nodes; throughput and cost (P2); batch range, target, LR (P3-P5); any ranking of the methods (100 steps,
   untuned LRs); behaviour after hundreds of evaluations (proposed for P3, B = 4096).
+
+## P1b: setup (added diagnostic, stages 1 and 2)
+Status: pre-registration, 2026-10-13 (drafted by Claude in the chat; the conditions, run counts, quantities,
+definitions and thresholds decided by the user in the chat the same day; the job split, the per-run caps and the
+P1b cost cap of the "Cost" subsection were proposed with this text and approved by the user before the commit).
+Committed before any P1b job. Not in the protocol: approved by the user
+as an added diagnostic before P2 (CLAUDE.md sec. 9). Stage 0 (existing checkpoints) is recorded in the notebook
+2026-10-13 and in `results/p1b_stage0_state.json` (spec 1-6).
+
+### Purpose
+Find where the KL-SOAP same-seed run-to-run difference of P1 comes from (full-dev fp32 loss difference 0.175 against
+0.0002-0.020 for the other methods, one pair each), and in particular whether a bug on the production-only path
+(compile, bf16, TF32) is involved, before P2. Stage 0 found, at step 100, near-zero eigenvalues (<= 1e-12 x max) of the
+KL factors GG on 15 of 80 KL-SOAP block basis sides and none in SOAP. Working hypothesis (stage 2): near-zero
+eigenvalues of the KL factors take part in amplifying small differences through the basis computation.
+These are diagnostics; none changes a P1 verdict.
+
+### Stage 1: source of the differences
+- Conditions (one change each from the P1 J2 setting: `test_small`, B = 16, micro-batch 16, 100 steps, seed 101,
+  `--horizon-ot 1 --eval-divisions 2000 --warmup-steps 20 --save-final`, bf16, compile, TF32, role pilot):
+  B0 none; B1 `--no-compile` (model eager, kl_opt.py still compiled); B2 environment `TORCH_COMPILE_DISABLE=1`
+  (everything eager); B3 `--precision fp32`; B4 `--deterministic` (TF32 off, deterministic algorithms);
+  B5 `--lr 1e-3` (both methods; otherwise SOAP and KL-SOAP 3e-3).
+- Runs: KL-SOAP 3 pairs per condition (6 runs), SOAP 1 pair per condition (2 runs); 48 runs. A pair = two runs of one
+  configuration in one job (`--run-tag`).
+- Primary quantity (fixed): d = abs difference of `final_val_loss_full_fp32` between the two runs of a pair (ledger).
+  Recorded only: max abs difference of the training loss over the logged steps, per-tensor weight difference.
+- Criterion (B4 only): both methods' B4 pairs are bit-identical (d = 0 and per-tensor weight difference 0). If a
+  KL-SOAP B4 pair is not identical, or B4 fails with a determinism error, stop and investigate as an implementation
+  inconsistency (protocol sec. 13.3); the failing operation is recorded.
+- Classification (other conditions, no pass/fail): ratio R(c) = median d of the three KL-SOAP pairs under c divided by
+  the median d of the three KL-SOAP pairs under B0. R(c) <= 0.1: "condition c strongly involved". If no condition reaches
+  it, "intrinsic amplification by KL-SOAP" remains as the explanation (to be tested by stage 2). The SOAP pair of each
+  condition is reported next to it.
+
+### Stage 2: amplification of a controlled tiny difference
+- Setting: FP32, `--deterministic`, `--no-compile` (the P1 1-A setting: same micro-batch -> bit-identical), otherwise
+  as stage 1 B0 (SOAP and KL-SOAP, lr 3e-3), with `--save-every 5` (steps 5, 10, ..., 100) and `--log-every 1`.
+  Run A: micro-batch 16; run B: micro-batch 8 (the only difference: summation order of the accumulated gradient,
+  ~5.6e-6 relative per tensor at step 1, P1 1-A). One pair per method: 4 runs.
+- At every saved step, with the stage-0 definitions (spec 1-6): per-tensor relative weight difference A vs B of every
+  block matrix; fraction of eigenvalues of GG <= 1e-12 x max per basis side (run A and run B); basis overlap; and the
+  training-loss difference at every step (W&B).
+- Definitions (fixed): s_sep = first saved step at which the median, over the block matrices, of the per-tensor
+  relative weight difference is >= 0.01. s_zero = first saved step at which any block basis side of run A has a
+  non-zero fraction of eigenvalues <= 1e-12 x max. Growth rate = slope of log(median weight difference) against step,
+  least squares over the saved steps up to and including s_sep (all saved steps if s_sep is not reached).
+- Classification (no pass/fail):
+  - supports the hypothesis: (1) KL-SOAP growth rate >= 2 x SOAP growth rate, and (2) for KL-SOAP s_zero <= s_sep, and
+    (3) within KL-SOAP, the median growth rate of the block matrices that have a side with near-zero eigenvalues at
+    s_sep is larger than that of the block matrices that have none;
+  - contradicts it: (1) fails, or for KL-SOAP s_sep < s_zero;
+  - undecided: neither;
+  - other finding: no near-zero eigenvalue appears in this FP32 deterministic setting (then they may be tied to the
+    low-precision path; read with stage 1 B3 and B4).
+
+### Cost (caps; actual use expected ~4 SU 【推測】)
+- Stage 1: 4 jobs of 12 runs (H100); per-run `--cap-gpu-hours` 0.25 for the first run of a job (cold compile) and 0.1
+  for the others; `--time` 1:36 each -> at most 3.2 SU each, 12.8 SU.
+- Stage 2: 1 job of 4 runs (H100), per-run cap 0.25, `--time` 1:15 -> 2.5 SU; analysis of the checkpoints on Bridges-2 in
+  a V100 job, `--time` 1:00 -> 1.0 SU (the ~60 GB of checkpoints are not copied to the Mac).
+- P1b cap: 16.3 SU, from the pilot budget (120 - 8.0 for P1). A rerun needs the user's approval, as in P1.
+
+### What P1b can and cannot show
+- Can show: whether the KL-SOAP spread is reproducible over three pairs; which single change reduces it; whether the
+  deterministic path is bit-reproducible for both methods; how fast a controlled tiny difference grows in each method
+  and whether near-zero KL-factor eigenvalues precede the separation.
+- Cannot show by itself: a mechanism proven by intervention (stage 3, only if needed); behaviour at other batch sizes,
+  longer runs or tuned LRs.
