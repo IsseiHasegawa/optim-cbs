@@ -1,7 +1,7 @@
 # spec 0-8: fixes before P2 — diagnostic interval K = 5 by default, experiment-id examples, documentation drift
 
-- Status: 【提案】 2026-10-15 (written by Claude in the chat; scope a-d approved by the user on 2026-10-15; this text
-  is not yet approved). After approval the user commits it on the branch below.
+- Status: 【決定】 2026-10-15 (written by Claude in the chat; scope a-d and this text approved by the user on
+  2026-10-15, 18:54 PDT; committed by the user on the branch below).
 - Why now: handoff 2026-10-13 sec. 7 "before P2: fix together what P1 found, before any run reads the 14 GB data
   (spec 0-8 if needed)". P1 1-D (overhead of the per-step diagnostics, B = 16: AdamW +5.3%, KL-SOAP +6.6%) gave the
   decision "compute every k steps" (notebook 2026-10-12 rule: <= 3% keep, 3-10% every k steps, > 10% redesign).
@@ -108,8 +108,38 @@ analysis jobs; no other package changed (`pip freeze` before/after in `$PROJECT/
 4. Claude Code reports the outputs of T1-T3, `git diff --stat main`, and any detail it decided.
 
 ## 6. Questions
-- None open. The two choices of this spec (default instead of job-script flag; spec 0-4 and 0-6 annotated rather than
-  rewritten) are the user's decisions of 2026-10-15 (a) or Claude's proposal in this text (annotation).
+- None open. Settled with the approval of this text (user, 2026-10-15): the default instead of a job-script flag (a);
+  spec 0-4 and 0-6 annotated rather than rewritten; spec 0-6 sec. 3.2.2 is corrected to match the code and D7-3 (the
+  text, not the code, was wrong); the spec is numbered 0-8 under `specs/exp00/` as named in handoff 2026-10-13;
+  notebook 2026-10-12 is not edited (dated record, already corrected in that file).
+
+## 6a. Implementation-plan review (Claude, 2026-10-15; Claude Code's plan of 2026-10-15, decisions by the user)
+Claude Code ran the whole suite on two scratch copies before changing anything: default 1 (`be9ebe6`) 243 passed,
+1 skipped (V3 compiled, known); default 5 only: 7 failed; default 5 with `--diag-every 1` added to those 7: they pass.
+1. Tests that rely on K = 1 (replaces the examples of F4, which were partly wrong: lines 231 and 354 already pass
+   `--diag-every` explicitly, and `test_klsoap.py` 482 was missing): `test_diagnostics.py`
+   `test_t1_unchanged_computation` [adamw, muon, soap] (call at 213, current-code side only, as `aux`),
+   `test_t6_soap_first_update` (378), `test_t7_adamw_decay_split` (408); `test_klsoap.py`
+   `test_t12_clamp_fraction_logged` (482), `test_t13_diagnostics` (504). `--diag-every 1` is added, assertions
+   unchanged.
+2. Not changed (they pass with K = 5 and keep their meaning): `test_klsoap.py::test_t10` and
+   `test_preflight_provenance.py::test_t10` (old copy K = 1, new code K = 5; they compare losses and state, which K
+   does not change, spec 0-4 T2); `test_diagnostics.py::test_t15_float32_norms_suffice` (its tensors come from hooks
+   around `opt.step()`, `tests/test_diagnostics.py` 118-141, not from the diagnostic steps; checked by Claude).
+3. No test asserts the old help or error text (`test_train_run_identity.py` 108-109 checks `SystemExit` only).
+4. The new help text takes two lines (120-column limit). Sec. 5-2 then reads: old lines 937, 992-993, 1014 = new
+   lines 937, 992-994, 1015. Accepted.
+5. New tests in `tests/test_pre_p2_fixes.py`. T1: adamw, role test, `--log-every 3 --max-steps 12`, no
+   `--diag-every`: `diag/...` keys at steps 6 and 12 only (the intervals (3, 6] and (9, 12] hold steps 5 and 10),
+   not at 3 and 9; ledger `diag_every: 5`. T3: `parse_args(["--help"])` output with whitespace normalised; the error
+   text with `--experiment exp1`; the report also shows `python scripts/train.py --help`. Accepted.
+6. Resume: `diag_every` is not in `RESUME_MAY_DIFFER`, so a checkpoint written with K = 1 (P1, P1b) resumes only with
+   `--diag-every 1`; otherwise the run stops with a RuntimeError before training. Safe; not changed in this spec.
+7. The P1 and P1b job scripts relied on the default K = 1 (`p1_j1_correctness` through `check_correctness.py`,
+   `p1_j2` r1/r2, `p1b_s1_j1`-`j4`, `p1b_s2_j1`). After this spec they would run with K = 5 if resubmitted unchanged:
+   same training computation, different diagnostics and step times. The scripts and records stay as they are
+   (sec. 2); a rerun that must reproduce them passes `--diag-every 1` (recorded in notebook 2026-10-15).
+8. `notebook/TEMPLATE.md` Ledger row keeps "(N records added)" (one record = one file).
 
 ## 7. Out of scope (later, recorded so they are not lost)
 - From spec 0-7 sec. 7 and handoff 2026-10-13 sec. 7, not needed for P2 (checked against `train.py` on 2026-10-15,
