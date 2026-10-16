@@ -319,3 +319,102 @@ Figures (`p1b_check.py`, layout check OK for all four): `figures/p1b_s1_d_by_con
 - Consequence for later phases (proposal, not a decision): no change is needed for P2. For P3-P5 and the main runs
   the same-configuration spread is a noise floor to measure at realistic settings before the P4 criteria are fixed
   (handoff 2026-10-13 sec. 7, open item).
+
+## P2: setup (time and memory)
+Status: pre-registration, 2026-10-15 (drafted by Claude in the chat; every setting, criterion and cap decided by the
+user in the chat the same day, 19:26 and 19:32 PDT). Committed before any P2 job (CLAUDE.md sec. 4.1).
+
+### Purpose
+Measure, on the H100 and with the production settings, the step time, throughput, GPU memory, refresh, evaluation and
+checkpoint times of the four methods over the candidate batch sizes (protocol sec. 6 step 2), as the basis of the cost
+ledger (protocol sec. 13; budget layer 2 right after P2) and of the GPU-time figures reported with steps-to-target
+(protocol sec. 2.2). Also: check that K = 5 (decided 2026-10-15) keeps the diagnostic overhead <= 3%, and measure the
+speed and memory of the evaluation options (spec 0-5 sec. 3.6; D6-2, D6-3, D6-4). P2 tests none of H1-H3 and compares no
+losses.
+Why the 2026-09-25 measurement (job 47066180) is not reused: `train.py` changed since (specs 0-2 to 0-8: evaluation,
+diagnostics, LR schedule, ledger), KL-SOAP was not measured, and the evaluation was not measured in the production
+design; its values are 【参考値】 (handoff 2026-10-15 sec. 0), used only for the estimates below.
+
+### Variable changed / conditions held fixed
+- Changed: the method (AdamW, SOAP, Muon, KL-SOAP) and the global batch B in {16, 64, 256, 1024, 4096} (protocol sec. 6
+  step 3 starting range); in the K check, `--diag-every` 5 against 0.
+- Fixed: commit (main at submission; code as `bbaf258`), data `$PROJECT/data/fineweb_edu_gpt2_7B` (exp00, read into
+  memory, the default), model (train.py defaults, P = 33,460,992, L = 1,024), seed 101 (development), role pilot,
+  bf16, compile, TF32 (defaults), K = 5 (default), `--horizon-ot 8 --eval-divisions 200` (production evaluation at the
+  token points), `--decay-frac 0`, `--warmup-steps 20`, `--max-steps 220`, `--measure-skip 20` (default; steps 21-220
+  measured), `--save-final`, micro-batch min(B, 32), H100 (`--gpus=h100-80:1`, GPU-shared), `$PROJECT/envs/soap`.
+- LR (not tuned; P2 needs completed runs, not good losses): AdamW 1e-3, SOAP 3e-3, Muon 0.02 (aux LR x 0.015),
+  KL-SOAP 3e-3, as in P1.
+- Why OT 8: `--max-steps` may not exceed the horizon S (train.py line 460); with OT 1, B = 4096 has S = 160 < 220.
+  With OT 8, S = 326,768 / 81,692 / 20,423 / 5,106 / 1,276 for B = 16 ... 4096 (Claude's calculation), and the 220
+  steps hold 0 / 0 / 2 / 8 / 34 evaluations of `--eval-seqs` 256 (default; D6-2 not fixed yet). The time of one
+  evaluation does not depend on B.
+
+### Jobs and runs 【決定 2026-10-15】
+One job per method, the four submitted together; runs in this order, one after another on one node:
+
+| Job | Runs (order) | Per-run `--cap-gpu-hours` | `--time` | Cap (SU) |
+|---|---|---|---|---|
+| J1 AdamW | B16 r1, B16 nodiag (`--diag-every 0`), B16 r2, B64, B256, B1024, B4096; then the evaluation measurement | 0.3, 0.1, 0.1, 0.1, 0.15, 0.25, 0.6; evaluation 0.3 h allotted (the script has no cap argument; the job's `--time` bounds it) | 2:09 | 4.3 |
+| J2 SOAP | B16, B64, B256, B1024, B4096 | 0.3, 0.1, 0.15, 0.25, 0.6 | 1:39 | 3.3 |
+| J3 Muon | as J2 | as J2 | 1:39 | 3.3 |
+| J4 KL-SOAP | as J1 without the evaluation measurement | as J1 | 1:51 | 3.7 |
+| **P2** | 24 training runs + 1 evaluation measurement | | | **14.6** |
+
+- `--time` = sum of the caps + 15 min. The first run of a job takes the cold compile; the B16 nodiag run sits between
+  r1 and r2 (as in P1). micro-batch 16 for B = 16, 32 otherwise.
+- W&B group `exp01-pilot-P2-r1`; run name `exp01-pilot-P2-r1_<method>_B<B>_ot8_s101_j<jobid>[_<tag>]`, tags r1 / r2 /
+  nodiag for the K check only. Ledger `experiment=exp01`, `role=pilot`.
+- A failed run does not stop the job; each run prints its exit code; the job exits 1 if any run failed.
+- Evaluation measurement (decision D2): after the B4096 run of J1, `scripts/eval_checkpoint.py` on the B1024 AdamW
+  `final.pt`: `--sizes 256 1024 2048 all --precisions bf16 fp32 --compile both`, micro-batch of the checkpoint (32),
+  W&B group `exp01-pilot-P2-r1` (job_type eval), output `$PROJECT/exp01/P2/eval_checkpoint_<jobid>.jsonl`. One
+  checkpoint suffices: the evaluation computes the model only, not the optimizer. Speed and memory only; the loss
+  differences between sizes and precisions on a 220-step checkpoint do not stand for the main runs and are not used
+  (accuracy is measured on trained checkpoints in P3 or P4).
+
+### Pass criteria (fixed before the run)
+1. Every one of the 24 runs: exit code 0, ledger `status == "complete"`, `steps_done == 220`, `measured_steps == 200`;
+   NaN/Inf is a stop condition (protocol sec. 13.3).
+2. No null in the required ledger fields (`REQUIRED_AT_START`) or in `throughput.tokens_per_s`,
+   `step_time_median_s`, `step_time_p90_s`, `peak_vram_reserved_gb`, `eval_time_total_s`, `checkpoint_time_total_s`;
+   `final_eval_seconds` not null; SOAP and KL-SOAP runs: `soap_refresh_count == 20`.
+3. Peak reserved memory <= 70 GB in every run (the 2026-09-25 micro-batch rule; micro-batch 32 is enough).
+4. K check: overhead = mean(`step_time_median_s` of B16 r1, r2) / `step_time_median_s`(B16 nodiag) - 1, for AdamW and
+   KL-SOAP; the larger decides (P1 1-D definition). <= 3%: K = 5 stays. > 3%: K = 10, and the B16 r1, nodiag, r2 runs
+   of AdamW and KL-SOAP are repeated with `--diag-every 10` (r1, r2) in one job, after a report and the user's approval;
+   P2 is complete when that check is <= 3% (if it is not, report and decide; > 10% would mean a redesign, rule of
+   notebook 2026-10-12).
+**P2: PASS** when 1-4 hold (4 possibly after the K = 10 repeat). A run that fails 1-3 is reported with its cause and
+repeated only after the user's approval (cost from the pilot budget, recorded as a revision).
+
+Recorded only (no pass/fail): per method and B, tokens/s, step time median and p90, optimizer-step medians (plain and
+refresh), refresh count, time of one point evaluation, `final_eval_seconds` (whole dev split, fp32), checkpoint save
+time and file size, startup and import time, peak allocated and reserved memory; the evaluation measurement (time and
+memory per size, precision and compile); the comparison with the 2026-09-25 【参考値】.
+- How p90 is read: with K = 5, diagnostic steps are 20% and refresh steps 10% of the steps, so p90 is likely set by
+  them 【推測】; p90 is reported, not used for cost. **The cost basis is tokens/s** (mean over the 200 measured steps,
+  refresh and diagnostic steps included): SU per 1e9 tokens = 2 x 1e9 / (3,600 x tokens/s).
+- If K becomes 10 after criterion 4, the B >= 64 runs keep their K = 5 values: their overhead is below that of B = 16
+  【推測: one diagnostic costs the same at every B, the step grows with B】, so the cost basis errs on the high side.
+
+### Analysis 【決定 2026-10-15: D1】
+`experiments/exp01_pilot/p2_check.py` (spec 2-1, written before the results), run on the Mac on copies: the 24 ledger
+files, each run's `eval_curve.jsonl`, a listing of the checkpoint sizes, the evaluation-measurement JSON lines, the job
+logs; W&B through the API. Outputs: `results/p2_verdict.json` (criteria 1-4), a cost table (SU per 1e9 tokens per method
+and B), figures by code (tokens/s against B per method; step time; peak memory; evaluation times) with the figure rules
+of spec 1-4.
+
+### Cost 【決定 2026-10-15: D3】
+- Expected 【推測】: ~4-5 SU (2026-09-25: three methods 2.52 SU 【参考値】; B = 4096 ~14 min per run at ~1.08e6 tokens/s;
+  KL-SOAP at B >= 64 never measured).
+- Caps ~2x the expected run times, so that P2 completes without a cap stop (user's requirement): **14.6 SU** (approved
+  as ~14.7). Pilot budget (120 SU): P1 8.0 + P1b 16.8 + P2 14.6 = 39.4 SU of caps; 3.04 SU used so far (sacct).
+- Budget layer 1 at submission: spent not yet shown + running caps + 14.6 + reserve 295 <= remaining (`projects`).
+
+### What P2 can and cannot show
+- Can show: speed, memory and the time of evaluation and checkpointing of the four methods at B = 16-4096 on the H100,
+  with the production code and data; whether K = 5 costs <= 3%; the speed and memory of the evaluation options.
+- Cannot show: anything about losses or the ranking of methods (220 steps, untuned LR); behaviour after hours of
+  training (memory over hundreds of evaluations: proposed for P3); speeds on other nodes or GPU types; the accuracy of
+  the evaluation options (P3 or P4); the batch range, target and LR (P3-P5).
