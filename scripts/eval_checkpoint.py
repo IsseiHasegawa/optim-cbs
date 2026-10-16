@@ -9,7 +9,7 @@ It uses the same `evaluate` as train.py, does not train, and only reads the chec
 
 Example:
   python scripts/eval_checkpoint.py $PROJECT/checkpoints/<run_id>/final.pt --sizes 256 1024 2048 all \
-      --precisions bf16 fp32 --compile both --out eval_<run_id>.jsonl --wandb-group exp02-pilot-P2-r1
+      --precisions bf16 fp32 --compile both --out eval_<run_id>.jsonl --wandb-group exp01-pilot-P2-r1
 """
 import argparse
 import sys

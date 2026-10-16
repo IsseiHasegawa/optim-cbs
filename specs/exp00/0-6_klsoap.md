@@ -51,7 +51,9 @@
      precondition_frequency, shampoo_beta=-1, init_factor=0.1, using_damping=False, using_clamping=True,
      max_clamp_value=4000, normalize_grads=False)`;
    - `SOAP(params = embedding + norm gains, betas, eps, weight_decay, precondition_frequency, max_precond_dim=10000)`
-     (the same arguments a SOAP run gives these parameters; embedding one-sided, norm gains Adam-type);
+     (the klsoap run's LR, betas, eps, weight decay, precondition frequency and max_precond_dim, sec. 3.2.4 and D7-3;
+     embedding one-sided, norm gains Adam-type, as in a SOAP run) [corrected by spec 0-8, 2026-10-15, to match the
+     code, `train.py` 327-331];
    - both receive the same LR and the same betas (D7-3, D9-2); each steps exactly once per global batch.
 3. The composite behaves as one `torch.optim.Optimizer` for the rest of `train.py`: `param_groups` lists both
    sides' groups (so the LR schedule of spec 0-3 scales both, D7-3), `zero_grad`, `step`, `state` (lookup by parameter
