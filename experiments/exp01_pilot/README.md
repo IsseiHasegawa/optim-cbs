@@ -244,3 +244,78 @@ submitted.
   and whether near-zero KL-factor eigenvalues precede the separation.
 - Cannot show by itself: a mechanism proven by intervention (stage 3, only if needed); behaviour at other batch sizes,
   longer runs or tuned LRs.
+
+## P1b: results
+Run 2026-10-15 at main `4a3159a` (Bridges-2, from login012). Analysis: `p1b_check.py` (spec 1-7) in job 49242792
+(V100, COMPLETED 0:0, 00:25:18, exit 0 "p1b_check: OK"), on the outputs read in place; `results/p1b_check.json`
+(sha256 starts `5bb63d9c0969`). The first analysis job 49235064 failed before reading any input (matplotlib missing in
+`$PROJECT/envs/soap`; notebook 2026-10-15); it was rerun with the user's approval after matplotlib 3.11.2 was added.
+
+| Job | Content | sacct | SU (elapsed x rate) |
+|---|---|---|---|
+| 49235051 | stage 1 J1: KL-SOAP B0, B1 | COMPLETED 0:0, 00:17:12, w006 | 0.57 |
+| 49235052 | stage 1 J2: KL-SOAP B2, B3 | COMPLETED 0:0, 00:10:15, w005 | 0.34 |
+| 49235053 | stage 1 J3: KL-SOAP B4, B5 | COMPLETED 0:0, 00:11:15, w010 | 0.38 |
+| 49235054 | stage 1 J4: SOAP B0-B5 | COMPLETED 0:0, 00:06:53, w005 | 0.23 |
+| 49235055 | stage 2: SOAP, KL-SOAP, A and B | COMPLETED 0:0, 00:09:28, w009 | 0.32 |
+| 49235064 | analysis (failed, see above) | FAILED 1:0, 00:01:59, v015 | 0.03 |
+| 49242792 | analysis | COMPLETED 0:0, 00:25:18, v006 | 0.42 |
+
+- All 52 training runs ended with exit 0 (job logs: 52 lines `run ... exit 0`). P1b total 2.29 SU (Claude's computation
+  from sacct, H100 x 2, V100 x 1).
+- Cap revision (user's approval, 2026-10-15): the analysis rerun added 0.75 SU of planned caps, 16.05 -> 16.8 SU,
+  above the approved P1b cap 16.3 SU; paid from the pilot budget.
+
+**Stage 1** (d = abs difference of `final_val_loss_full_fp32` within a pair, nats/token; ledger):
+
+| Condition | KL-SOAP pair 1 / 2 / 3 | KL-SOAP median | R(c) | Classification | SOAP pair |
+|---|---|---|---|---|---|
+| B0 none | 0.0364 / 0.0460 / 0.3637 | 0.0460 | — | — | 0.00032 |
+| B1 `--no-compile` | 0.1782 / 0.1849 / 0.1455 | 0.1782 | 3.88 | not strongly involved | 0.0117 |
+| B2 `TORCH_COMPILE_DISABLE=1` | 0.0488 / 0.3046 / 0.0801 | 0.0801 | 1.74 | not strongly involved | 0.0155 |
+| B3 fp32 | 0.0978 / 0.2743 / 0.1929 | 0.1929 | 4.20 | not strongly involved | 0.0125 |
+| B4 `--deterministic` | 0 / 0 / 0 | 0 | 0.0 | **strongly involved** | 0 |
+| B5 lr 1e-3 | 0.0039 / 0.0103 / 0.0058 | 0.0058 | 0.126 | not strongly involved | 0.0036 |
+
+- B4 criterion: **PASS**. All four B4 pairs (KL-SOAP 1-3, SOAP) are bit-identical: d = 0, max per-tensor weight
+  difference 0, training-loss difference 0. No determinism error.
+- Recorded only (per pair, in the JSON): max abs training-loss difference over the logged steps, max per-tensor weight
+  difference and its tensor. Outside B4, the max per-tensor weight difference is 0.49-3.19 for KL-SOAP and 0.84-1.18
+  for SOAP.
+
+**Stage 2** (A: micro-batch 16, B: micro-batch 8; FP32, deterministic, no compile; saved every 5 steps):
+
+| Quantity | SOAP | KL-SOAP |
+|---|---|---|
+| s_sep (median weight difference >= 0.01) | 5 (first saved step) | 5 (first saved step) |
+| s_zero (near-zero eigenvalue on a block side of run A) | 5 (reported, not used) | 5 |
+| median weight difference at step 5 / 100 | 0.052 / 0.491 | 0.054 / 0.873 |
+| growth rate | null: 1 saved step in the window, a slope needs 2 | null (same) |
+| classification | — | **null** ("a growth rate or s_sep is null") |
+
+- The classification is null, as `classify()` of spec 1-7 gives when a growth rate cannot be computed (two positive
+  points needed, spec 1-7 sec. 6a); null counts neither as supporting nor as contradicting the working hypothesis.
+  With saves every 5 steps the separation had already happened at the first saved step, so the pre-registered
+  comparison of s_zero and s_sep could not be made.
+- Training-loss difference A vs B (W&B, every step): 0 at steps 1-2 for both methods.
+
+Figures (`p1b_check.py`, layout check OK for all four): `figures/p1b_s1_d_by_condition.png`,
+`p1b_s2_weight_diff.png`, `p1b_s2_near_zero.png`, `p1b_s2_train_loss_diff.png` (with CSVs).
+
+## P1b: what the results show and do not show
+(The pre-run version of this section is "What P1b can and cannot show" above; this is the version after the results.)
+- Show: with `--deterministic` (TF32 off and deterministic algorithms), same-seed runs of SOAP and KL-SOAP are
+  bit-identical on the H100 (4 of 4 pairs). Removing compile (B1, B2) or bf16 (B3) does not reduce the KL-SOAP spread
+  (R 1.7-4.2). The P1 spread is therefore not evidence of a bug on the production-only path (compile, bf16).
+- Show: under every non-deterministic condition the KL-SOAP spread of the final full-dev loss exceeds SOAP's
+  (B0-B3: 0.046-0.19 against 0.0003-0.016; one SOAP pair per condition). With lr 1e-3 (B5) it is ~8x smaller than at
+  3e-3 (R 0.126, just above the 0.1 threshold).
+- Show: from the same controlled tiny difference, both methods' weights separate within 5 steps; at step 100 the
+  median weight difference is larger for KL-SOAP (0.87 vs 0.49).
+- Do not show: which part of `--deterministic` removes the spread (TF32 off and deterministic algorithms changed
+  together); whether near-zero KL-factor eigenvalues precede or cause the separation (stage 2 null); whether the
+  spread persists at the main settings (longer horizon, larger batch, tuned LR, `fineweb_edu` data) or across nodes;
+  any ranking of the methods.
+- Consequence for later phases (proposal, not a decision): no change is needed for P2. For P3-P5 and the main runs
+  the same-configuration spread is a noise floor to measure at realistic settings before the P4 criteria are fixed
+  (handoff 2026-10-13 sec. 7, open item).
