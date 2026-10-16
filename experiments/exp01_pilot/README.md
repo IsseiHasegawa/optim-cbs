@@ -389,6 +389,7 @@ One job per method, the four submitted together; runs in this order, one after a
    of AdamW and KL-SOAP are repeated with `--diag-every 10` (r1, r2) in one job, after a report and the user's approval;
    P2 is complete when that check is <= 3% (if it is not, report and decide; > 10% would mean a redesign, rule of
    notebook 2026-10-12).
+**The clarifications C1-C10 at the end of this section (2026-10-15 20:20 PDT) take precedence over the text above.**
 **P2: PASS** when 1-4 hold (4 possibly after the K = 10 repeat). A run that fails 1-3 is reported with its cause and
 repeated only after the user's approval (cost from the pilot budget, recorded as a revision).
 
@@ -422,3 +423,42 @@ of spec 1-4.
 - Cannot show: anything about losses or the ranking of methods (220 steps, untuned LR); behaviour after hours of
   training (memory over hundreds of evaluations: proposed for P3); speeds on other nodes or GPU types; the accuracy of
   the evaluation options (P3 or P4); the batch range, target and LR (P3-P5).
+
+### Clarifications before any P2 job (2026-10-15 20:20 PDT; decided by the user after an independent review)
+An independent reviewer (a separate agent that had not seen the design) checked this section, spec 2-1 and the
+implementation plan against the protocol and the code; Claude checked each finding in the code. Decided by the user;
+no P2 job had been submitted. They take precedence over the text above.
+- C1 (K check, corrects an error): with K = 5 the diagnostics run on 1 step in 5 (40 of the 200 measured steps;
+  `train.py` 573-606), so the median step time is a step without diagnostics and the P1 1-D median definition (made for
+  K = 1, every step) shows ~0 whatever the cost. The overhead is defined on the mean instead:
+  overhead = `tokens_per_s`(B16 nodiag) / mean(`tokens_per_s` of B16 r1, r2) - 1, for AdamW and KL-SOAP; the larger
+  decides (<= 3%: K = 5 stays; > 3%: K = 10 repeat). Spread rule: if |`tokens_per_s` r1 - r2| / their mean > 1% for
+  either method, the check is inconclusive: reported, and the user decides. The medians are recorded only.
+- C2 (cost basis): `tokens_per_s` is the training-step term only (the step time excludes evaluation, checkpointing,
+  logging and startup; protocol sec. 13 asks for these to be added). Recorded per run in addition: `actual_gpu_hours`,
+  `wall_time_s`, `loop_time_s`, `startup_s` and `import_s` (with a flag for the first run of a job, the cold start),
+  `final_eval_seconds`, the time of the `final_subset` evaluation, the median point-evaluation time,
+  `checkpoint_time_total_s`, and the residual `loop_time_s` - 200 x tokens per step / `tokens_per_s` -
+  `eval_time_total_s` - `checkpoint_time_total_s`; per job: sacct elapsed - sum of the runs' `actual_gpu_hours`.
+  Budget layer 2 adds these terms to the training-step term.
+- C3 (criterion 1, stricter): every one of the 24 ledgers has `protocol_revision` equal to the commit at submission.
+- C4 (evaluation measurement): `--sizes 256 256 1024 2048 all all`. dev.bin holds 11,791 sequences (exp00 README:
+  12,073,995 tokens; (tokens - 1) // 1,024, train.py `n_seq_from_size`), 15 more than a multiple of 32, so with compile on the first `all` evaluation recompiles for the
+  last micro-batch; the second `all` gives the clean time. The first occurrence of a repeated size in each
+  (precision, compile) pair is a warm-up.
+- C5: if the evaluation measurement fails or is missing, the P2 verdict is unchanged and the overall line says
+  "evaluation measurement incomplete"; only the measurement step is repeated, after the user's approval.
+- C6 (criterion 3): `peak_vram_reserved_gb` is in GiB (2^30 bytes, as the ledger writes it) and includes the final
+  full-dev fp32 evaluation; criterion 3 reads <= 70 GiB of that value (the 2026-09-25 rule used the same measure).
+  `peak_vram_before_final_eval_gb` and `peak_vram_after_final_eval_gb` are recorded.
+- C7 (cannot show): the four methods run on different nodes, so differences in speed between methods include an
+  unmeasured node-to-node variation; comparisons across B within one method share a node. The host and
+  `env.node_jobs_at_start` / `node_jobs_at_end` of every run are recorded.
+- C8 (divergence): a run that diverges fails criterion 1 (its exit code is 0; the ledger status shows it); its speed
+  over the completed steps is recorded only; that method and B alone are repeated at LR 1e-3 (stable in P1b B5),
+  after the user's approval.
+- C9 (analysis): `p2_check.py` does not read W&B (no criterion needs it); "W&B through the API" in "Analysis" above
+  is withdrawn. The runs still log to W&B.
+- C10 (K = 10 repeat): it repeats all three B16 runs of AdamW and KL-SOAP: r1 and r2 with `--diag-every 10`, and
+  nodiag.
+
