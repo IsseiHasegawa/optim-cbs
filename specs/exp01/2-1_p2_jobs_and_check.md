@@ -202,6 +202,40 @@ README "Jobs and runs": equal), the tests. Decisions:
     recompiles for each LR value was checked in `kl_opt.py` (SHA-256 `442d743e…`): its compiled functions do not take
     the LR (lines 101-246, 298-302); the P1 KL-SOAP logs are searched for "recompile" before submitting.
 
+## 6c. Implementation review (Claude, 2026-10-15; the files in the Mac working tree read before the commit)
+Read: the four sbatch files (J1 in full; J2-J4 by diff against J1 or J2), `p2_check.py` (constants, criteria 1-4,
+recorded values, K check, evaluation, SU, overall, report, main), `tests/test_p2_check.py` (test list, T3b and its
+helper), `tests/test_p2_jobs.py` (test list). pytest 295 passed, 1 skipped (known V3 compiled), 49 new tests, and 12
+deliberate faults each caught by a test: Claude Code's report (Mac `.venv`; not rerun by Claude, torch is not
+available in the chat's workspace).
+1. Job scripts: `--no-requeue`, job names, `--time` 02:09 / 01:39 / 01:39 / 01:51, the run order, caps, estimates,
+   LRs, micro-batch `min(B, 32)`, tags (`-` printed for untagged runs), `--diag-every 0` for nodiag, COMMON, the
+   evaluation step (`--sizes 256 256 1024 2048 all all`, skipped with exit 1 if the B1024 `final.pt` is missing; DRY_RUN
+   creates nothing) and `${SLURM_JOB_ID:-<jobid>}` match README "Jobs and runs", C4, C5 and sec. 3.
+2. `p2_check.py`: criterion 1 includes the commit (C3) and reads `throughput.*` (6a-a); criterion 2 the null checks
+   and 20 refreshes for SOAP / KL-SOAP; criterion 3 reserved GiB <= 70 (C6); criterion 4 `tokens_per_s(nodiag) /
+   mean(r1, r2) - 1` with the 1% spread rule checked first (C1), medians recorded only; overall FAIL > INCOMPLETE >
+   PASS / PENDING; the evaluation is "complete" only with exactly one `eval exit 0`, 24 lines in the expected order and
+   no null seconds (C5); warm-up = first occurrence of a repeated size per (precision, compile) pair (C4); C2, C6 and
+   C7 values recorded (`host` is a ledger field, `train.py` 1178). Constants checked against `train.py`
+   (`SU_PER_GPU_HOUR` line 70, `token_points` lines 488-495, `tokens_per_s` lines 1388-1399).
+3. T3b models train.py's own statistics (`measure_skip` 20, `tokens_per_s` from the mean): with a cost c on every 5th
+   update, the mean-based overhead is c / 5 / base (1.6% -> K = 5 stays, 8% -> K = 10 repeat) and the median-based
+   value is 0. Claude recomputed both cases by hand: 0.004 / 5 / 0.05 = 0.016, 0.02 / 5 / 0.05 = 0.08.
+4. Accepted details decided by Claude Code: Figure 5 in two panels (left tokens/s with overheads and spreads, which
+   decide; right medians, recorded only) instead of the single median panel of sec. 4.4-5, because the median no
+   longer decides (C1); a duplicated log line fails criterion 1 ("exactly one"); INCOMPLETE only when 1-3 pass and the
+   K decision is null (defensive); y axes in million tokens/s and GiB, Figure 4 x ticks 256, 1024, 2048, all (11,791);
+   `printf %q` shows `\<jobid\>` in DRY_RUN; figure-making tests limited to T1, T7 and the subprocess run; extra tests
+   (null peak fails 2 and 3, non-finite loss, duplicated log line, FAIL over PENDING, missing K ledger, missing job log,
+   wrong evaluation order, constants vs train.py, dirty tree, placeholder without `SLURM_JOB_ID`, figures without the
+   evaluation, command line); recorded `cold_start`, `eval_micro_batch`, `point_eval_count_expected`,
+   `protocol_revision_not_commit`.
+5. Note: if W&B fails at the end of `eval_checkpoint.py` (it logs after writing all lines), the J1 log shows a
+   non-zero `eval exit` although the JSON lines are complete; the evaluation is then reported "incomplete" (C5) and
+   the lines are still recorded. Accepted (recorded-only measurement).
+Verdict: the implementation follows README "P2: setup" with C1-C10 and this spec; ready to commit and merge.
+
 ## 7. Acceptance
 1. `pytest -q`: all pass; the only skip is the known V3 compiled test.
 2. `git diff --stat main` touches only the four sbatch files, `p2_check.py`, the two test files, this spec, and the
