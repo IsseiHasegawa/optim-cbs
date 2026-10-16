@@ -367,11 +367,15 @@ One job per method, the four submitted together; runs in this order, one after a
   nodiag for the K check only. Ledger `experiment=exp01`, `role=pilot`.
 - A failed run does not stop the job; each run prints its exit code; the job exits 1 if any run failed.
 - Evaluation measurement (decision D2): after the B4096 run of J1, `scripts/eval_checkpoint.py` on the B1024 AdamW
-  `final.pt`: `--sizes 256 1024 2048 all --precisions bf16 fp32 --compile both`, micro-batch of the checkpoint (32),
+  `final.pt`: `--sizes 256 256 1024 2048 all --precisions bf16 fp32 --compile both`, micro-batch of the checkpoint (32),
   W&B group `exp01-pilot-P2-r1` (job_type eval), output `$PROJECT/exp01/P2/eval_checkpoint_<jobid>.jsonl`. One
   checkpoint suffices: the evaluation computes the model only, not the optimizer. Speed and memory only; the loss
   differences between sizes and precisions on a 220-step checkpoint do not stand for the main runs and are not used
   (accuracy is measured on trained checkpoints in P3 or P4).
+- Clarification before any P2 job (2026-10-15 19:49 PDT, decided by the user with spec 2-1 Q1): the size 256 is
+  given twice. With `--compile both` the first evaluation of each setting includes the compilation (or the CUDA
+  warm-up), so the first 256 line is a warm-up and the second gives the clean time (pre-registration commit `f248f57`
+  had `--sizes 256 1024 2048 all`). Recorded-only measurement; no criterion changes.
 
 ### Pass criteria (fixed before the run)
 1. Every one of the 24 runs: exit code 0, ledger `status == "complete"`, `steps_done == 220`, `measured_steps == 200`;
