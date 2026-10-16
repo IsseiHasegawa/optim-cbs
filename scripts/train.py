@@ -934,7 +934,7 @@ def parse_args(argv=None):
                                 allow_abbrev=False)
     # run identity and ledger (protocol sec. 13.2)
     p.add_argument("--run-id", default=None, help="overrides the generated run_id")
-    p.add_argument("--experiment", required=True, help="experiment id, e.g. exp02 (CLAUDE.md sec. 5)")
+    p.add_argument("--experiment", required=True, help="experiment id, e.g. exp01 (CLAUDE.md sec. 5)")
     p.add_argument("--run-tag", default=None, help="appended to run_id (two runs of one configuration in one job)")
     p.add_argument("--role", required=True, choices=["test", "pilot", "tune", "confirm", "probe", "intervention"])
     p.add_argument("--seed", type=int, required=True)
@@ -989,8 +989,9 @@ def parse_args(argv=None):
     p.add_argument("--aux-weight-decay", type=float, default=OPTIMIZER_DEFAULTS["muon"]["aux_weight_decay"])
     p.add_argument("--clip-norm", type=float, default=float("inf"),
                    help="clip the global gradient norm to this value before opt.step() (inf = never)")
-    p.add_argument("--diag-every", type=int, default=1,
-                   help="per-step update diagnostics every K steps; 0 = off (roles pilot and test only)")
+    p.add_argument("--diag-every", type=int, default=5,
+                   help="per-step update diagnostics every K steps (default 5, decided 2026-10-15 from P1 1-D); "
+                        "1 = every step; 0 = off (roles pilot and test only)")
     # execution
     p.add_argument("--precision", choices=["bf16", "fp32"], default="bf16")
     p.add_argument("--compile", action=argparse.BooleanOptionalAction, default=None)
@@ -1011,7 +1012,7 @@ def parse_args(argv=None):
     if args.global_batch % args.micro_batch:
         p.error("--global-batch must be a multiple of --micro-batch")
     if not re.fullmatch(r"exp\d\d", args.experiment):
-        p.error("--experiment must look like exp02")
+        p.error("--experiment must look like exp01")
     if not args.wandb_group.startswith(f"{args.experiment}-"):
         p.error(f"--wandb-group must start with {args.experiment}-")
     # Schedule rules that do not need the parameter count (spec 0-3 sec. 3.4); the rest are in check_schedule.

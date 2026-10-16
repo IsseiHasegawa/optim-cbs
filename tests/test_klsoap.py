@@ -479,7 +479,7 @@ def test_t12_clamp_fraction_logged(data_dir, tmp_path, fake_wandb, hooks):
         expected.append(capped / total)
 
     hooks["post"].append(cap_some)
-    record = run(data_dir, tmp_path, "--log-every", "1", "--run-id", "c", wandb=True)
+    record = run(data_dir, tmp_path, "--log-every", "1", "--diag-every", "1", "--run-id", "c", wandb=True)
     logged = fake_wandb.runs[0].by_step()
     for u, fraction in enumerate(expected, start=1):
         assert logged[u]["klsoap/clamp_fraction/mean"] == pytest.approx(fraction, rel=1e-12)
@@ -501,7 +501,8 @@ def test_t13_diagnostics(data_dir, tmp_path, fake_wandb, hooks):
         direct.append({c: (math.sqrt(m), math.sqrt(v)) for c, (m, v) in norms.items()})
 
     hooks["post"].append(moments)
-    record = run(data_dir, tmp_path, "--log-every", "2", "--run-id", "d", ot=OT_S20, steps=None, wandb=True)
+    record = run(data_dir, tmp_path, "--log-every", "2", "--diag-every", "1", "--run-id", "d", ot=OT_S20, steps=None,
+                 wandb=True)
     assert record["decay_order"] == "after the update"
     assert record["skipped_updates"] == dict(method="klsoap", updates=[1])
     lr_wd = 1e-3 * 0.1

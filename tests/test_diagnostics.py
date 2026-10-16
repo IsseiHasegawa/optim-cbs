@@ -210,7 +210,7 @@ def test_t1_unchanged_computation(data_dir, tmp_path, base_module, monkeypatch, 
     new_losses = capture_losses(T, monkeypatch)
     # Spec 0-7: the Muon aux LR is --lr x --aux-lr-ratio; 1e-3 x 0.3 == 3e-4 (the base's fixed aux LR) exactly.
     aux = ["--aux-lr-ratio", "0.3"] if optimizer == "muon" else []
-    record = T.train(T.parse_args(common + ["--run-id", "new", *aux]))
+    record = T.train(T.parse_args(common + ["--run-id", "new", "--diag-every", "1", *aux]))
     assert record["clip_norm"] is None and record["clipping"] is False and record["diag_every"] == 1
     assert len(old_losses) == 10 and old_losses == new_losses
     assert_same(final_state(tmp_path, "old"), final_state(tmp_path, "new"))
@@ -375,7 +375,8 @@ def test_t6_per_step_diagnostics(data_dir, tmp_path, fake_wandb, hooks, every):
 def test_t6_soap_first_update(data_dir, tmp_path, fake_wandb, hooks):
     # SOAP's first step changes no parameter and applies no decay (sec. 3.3.4): every quantity but ||theta|| is 0.
     steps = brute_force(hooks, soap=True)
-    run(data_dir, tmp_path, "--log-every", "1", "--run-id", "s", optimizer="soap", steps="3", wandb=True)
+    run(data_dir, tmp_path, "--log-every", "1", "--diag-every", "1", "--run-id", "s", optimizer="soap", steps="3",
+        wandb=True)
     first = fake_wandb.runs[0].by_step()[1]
     for c in CATEGORIES:
         assert first[f"diag/{c}/delta_norm/mean"] == 0.0
@@ -405,7 +406,7 @@ def test_t7_adamw_decay_split(data_dir, tmp_path, fake_wandb, hooks):
 
     hooks["post"].append(post)
     # lr 1e-2: the update is large next to the float32 rounding of the weights.
-    run(data_dir, tmp_path, "--log-every", "1", "--run-id", "a", lr="1e-2", wandb=True)
+    run(data_dir, tmp_path, "--log-every", "1", "--diag-every", "1", "--run-id", "a", lr="1e-2", wandb=True)
     logged = fake_wandb.runs[0].by_step()
     for u, exp in enumerate(expected, start=1):
         for c in CATEGORIES:

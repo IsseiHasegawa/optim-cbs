@@ -39,11 +39,11 @@ pilot run uses the new data. Nothing here changes what a run computes (model, op
    after the compute is spent. 【Claude's addition】
 
 ### 3.2 Run naming (CLAUDE.md sec. 5)
-1. New required argument `--experiment` (pattern `exp\d\d`, e.g. `exp02`).
-2. `--wandb-group` becomes required and must start with `<experiment>-` (e.g. `exp02-pilot-P1-r1`).
+1. New required argument `--experiment` (pattern `exp\d\d`, e.g. `exp01`).
+2. `--wandb-group` becomes required and must start with `<experiment>-` (e.g. `exp01-pilot-P1-r1`).
    It is required even with `--no-wandb`, because it is part of the run name.
 3. Run name: `{group}_{method}_B{global_batch}_ot{horizon_ot:g}_s{seed}`
-   (e.g. `exp02-pilot-P1-r1_soap_B256_ot1_s101`).
+   (e.g. `exp01-pilot-P1-r1_soap_B256_ot1_s101`).
 4. `run_id` = run name + job suffix:
    - in Slurm: `_j{SLURM_JOB_ID}`, plus `_a{SLURM_ARRAY_TASK_ID}` in an array job;
    - outside Slurm: `_local{YYYYmmdd-HHMMSS}`;

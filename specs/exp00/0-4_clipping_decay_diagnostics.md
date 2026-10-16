@@ -86,7 +86,8 @@ only adds the arguments and the records.
 3. `--diag-every K` (int, default 1; Q2 e): the quantities of 3.4.1 are computed every K-th step (1 = every step,
    0 = off). The interval mean and max are then over the computed steps only. K = 0 is allowed only for roles
    `pilot` and `test` (the overhead run in P1, approved 2026-10-12); K > 1 is the fallback decided for a 3-10%
-   overhead. The ledger and W&B config record K.
+   overhead. The ledger and W&B config record K. [Revised by spec 0-8, 2026-10-15: the default is 5 (P1 1-D: 5.3% /
+   6.6% at K = 1).]
 
 ### 3.5 Moment norms at token points (option D)
 1. Points: every `horizon_tokens / 200` tokens when OT > 0 (the same points as the evaluation of D6-1; the helper

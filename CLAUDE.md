@@ -91,9 +91,9 @@ The experiment id appears in four places and must match:
 
 | Place | Example |
 |---|---|
-| Folder | `experiments/exp02_pilot/` |
-| W&B group | `exp02-pilot-P1-r1`; run `{group}_{method}_B{batch}_ot{ot}_s{seed}` |
-| Ledger fields | `experiment=exp02`, `role=pilot` |
+| Folder | `experiments/exp01_pilot/` |
+| W&B group | `exp01-pilot-P1-r1`; run `{group}_{method}_B{batch}_ot{ot}_s{seed}` |
+| Ledger fields | `experiment=exp01`, `role=pilot` |
 | Branch | suffix is the work item, e.g. `feat/0-1-...` |
 
 W&B: entity `hasegawa01-allegheny-college`, project `soap-cbs`. `job_type` carries the ledger role.
@@ -106,8 +106,8 @@ configuration gets its own name (decided 2026-10-12, spec 0-2).
 CLAUDE.md                     these rules
 paper/                        protocol, manuscript design, manuscript
 specs/expNN/                  implementation specs
-soapcbs/                      library code
-scripts/                      entry points (train.py, branch.py, ...)
+soapcbs/                      library code (planned; not created yet)
+scripts/                      entry points (train.py, check_correctness.py, eval_checkpoint.py, ...)
 tests/                        pytest, CPU only
 experiments/expNN_name/       README.md, *.sbatch, results/, figures/
 experiments/archive_2026-09/  superseded job scripts (kept, not used)
@@ -117,7 +117,8 @@ third_party/                  soap.py (pinned); kl_opt.py is gitignored, fetched
 ```
 
 Large files never enter git. They live on Ocean:
-`$PROJECT/data/`, `$PROJECT/checkpoints/<run_id>/`, `$PROJECT/ledger/runs.jsonl`, `$PROJECT/wandb/`.
+`$PROJECT/data/`, `$PROJECT/checkpoints/<run_id>/`, `$PROJECT/ledger/runs/<run_id>.json` (one file per run),
+`$PROJECT/wandb/`.
 
 ## 7. Commands and output to the user
 
@@ -164,3 +165,6 @@ hypothesis is not a reason to stop.
 - Mac: editing, tests and analysis.
 - Versions pinned as of 2026-09-25: Python 3.12.14, torch 2.14.0+cu130, numpy 2.5.3, wandb 0.30.0,
   tiktoken 0.14.0, muon-optimizer 0.1.0 (KellerJordan/Muon@f98f1ca), SOAP nikhilvyas/SOAP@a1e5535.
+- Bridges-2 `$PROJECT/envs/soap` also has matplotlib 3.11.2 (with contourpy 1.4.0, cycler 0.12.1, fonttools 4.67.0,
+  kiwisolver 1.5.1, pillow 12.3.0, pyparsing 3.3.3), added 2026-10-15 for the analysis jobs; no other package changed
+  (`pip freeze` before/after in `$PROJECT/envs/`). Training does not import it.
