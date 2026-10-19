@@ -1,0 +1,13 @@
+method,run,quantity,value
+adamw,r1,tokens_per_s,966675.4899827982
+adamw,nodiag,tokens_per_s,979894.9148242817
+adamw,r2,tokens_per_s,964366.6035000796
+klsoap,r1,tokens_per_s,314936.22658294183
+klsoap,nodiag,tokens_per_s,316377.577765448
+klsoap,r2,tokens_per_s,313206.73098787165
+adamw,r1,step_time_median_s,0.016759634017944336
+adamw,nodiag,step_time_median_s,0.016718149185180664
+adamw,r2,step_time_median_s,0.016803383827209473
+klsoap,r1,step_time_median_s,0.030549168586730957
+klsoap,nodiag,step_time_median_s,0.03052353858947754
+klsoap,r2,step_time_median_s,0.030486106872558594

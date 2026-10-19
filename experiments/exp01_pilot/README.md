@@ -462,3 +462,103 @@ no P2 job had been submitted. They take precedence over the text above.
 - C10 (K = 10 repeat): it repeats all three B16 runs of AdamW and KL-SOAP: r1 and r2 with `--diag-every 10`, and
   nodiag.
 
+
+## P2: results
+Run 2026-10-16 at main `9dbffa1` (Bridges-2, submitted 2026-10-15 21:04 PDT from login014; notebook 2026-10-15 "P2:
+submission"). Analysis: `p2_check.py` (spec 2-1), run 2026-10-17 on the Mac at main `9dbffa1` (clean tree) on copies of
+the outputs in `logs/exp01_P2/` (55 files; SHA-256 manifest `df52fb1828fc…` equal on Bridges-2 and the Mac, 55 of 55
+files OK); exit 0; `results/p2_verdict.json` (sha256 starts `49b552b158b5`). No W&B access (C9).
+
+| Job | Content | sacct | SU (elapsed x 2) |
+|---|---|---|---|
+| 49270090 | J1 AdamW: 7 runs, then the evaluation measurement | COMPLETED 0:0, 00:36:12, w002 | 1.207 |
+| 49270093 | J2 SOAP: 5 runs | COMPLETED 0:0, 00:32:04, w006 | 1.069 |
+| 49270096 | J3 Muon: 5 runs | COMPLETED 0:0, 00:31:35, w007 | 1.053 |
+| 49270097 | J4 KL-SOAP: 7 runs | COMPLETED 0:0, 00:33:41, w007 | 1.123 |
+
+- All four started 2026-10-16 00:06:16 (Bridges-2 time). P2 total **4.451 SU** against the 14.6 SU cap (sacct;
+  Claude's computation and `p2_check.py` agree). J3 and J4 ran at the same time on the same node (w007, separate GPUs).
+
+**Verdict: P2: PASS** (criteria 1-4 as fixed before the run, with C1-C10).
+
+| Criterion | Result |
+|---|---|
+| 1. exit 0, complete, 220 steps, 200 measured, finite losses; C3 `protocol_revision` = `9dbffa1` | PASS, 24 of 24 runs (0 commit mismatches) |
+| 2. no null in the required fields; SOAP and KL-SOAP 20 refreshes | PASS, 24 of 24 |
+| 3. `peak_vram_reserved_gb` <= 70 GiB, final evaluation included (C6) | PASS, 24 of 24; largest 26.10 GiB (SOAP B >= 256) |
+| 4. K check (C1): overhead = `tokens_per_s`(nodiag) / mean(r1, r2) - 1 <= 3%; spread <= 1% | AdamW +1.489% (spread 0.239%), KL-SOAP +0.734% (spread 0.551%): **K = 5 stays** |
+
+- K check, recorded only: the median-based overhead (the P1 definition, withdrawn by C1) is +0.379% (AdamW) and
+  -0.019% (KL-SOAP); B16 tokens/s r1 / r2 / nodiag: AdamW 966,675 / 964,367 / 979,895, KL-SOAP 314,936 / 313,207 /
+  316,378. Claude recomputed the overheads and spreads from these values; they agree with `p2_check.py`.
+- Evaluation measurement (C5): complete, 24 lines of `eval_checkpoint.jsonl`.
+
+**Cost basis** (training-step term, C2): tokens/s in millions (mean over steps 21-220) / SU per 1e9 tokens
+(2 x 1e9 / (3,600 x tokens/s)); B = 16 is the r1 run for AdamW and KL-SOAP. Ledger `throughput.tokens_per_s`.
+
+| Method | B = 16 | B = 64 | B = 256 | B = 1024 | B = 4096 |
+|---|---|---|---|---|---|
+| AdamW | 0.967 / 0.575 | 1.075 / 0.517 | 1.084 / 0.513 | 1.087 / 0.511 | 1.084 / 0.513 |
+| SOAP | 0.343 / 1.619 | 0.709 / 0.783 | 0.965 / 0.576 | 1.055 / 0.527 | 1.079 / 0.515 |
+| Muon | 0.539 / 1.030 | 0.891 / 0.623 | 1.035 / 0.537 | 1.074 / 0.517 | 1.085 / 0.512 |
+| KL-SOAP | 0.315 / 1.764 | 0.685 / 0.811 | 0.961 / 0.578 | 1.066 / 0.521 | 1.090 / 0.510 |
+
+Recorded only, per method (ranges over the five B; ledger `throughput.*`, `final.pt` sizes from `stat`):
+
+| Method | step median ms (B16 / B4096) | p90 ms (B16 / B4096) | opt step median ms | refresh opt step median ms | reserved GiB (B16 / B >= 64) | allocated GiB (B16 / B >= 64) | final.pt MB | ratio to 2026-09-25 【参考値】 |
+|---|---|---|---|---|---|---|---|---|
+| AdamW | 16.8 / 3868 | 17.8 / 3880 | 0.51-0.59 | — | 12.7 / 25.1-26.0 | 8.3 / 16.0 | 401.6 | 0.992-1.001 |
+| SOAP | 25.7 / 3865 | 48.7 / 3895 | 9.42-9.89 | 228-233 | 12.8 / 25.1-26.1 | 8.7 / 16.3-16.4 | 745.7 | 0.992-1.008 |
+| Muon | 30.1 / 3866 | 31.0 / 3872 | 13.62-13.87 | — | 12.7 / 25.1-26.0 | 8.3 / 16.0 | 345.0 | 0.992-1.002 |
+| KL-SOAP | 30.5 / 3827 | 53.8 / 3855 | 14.15-14.62 | 225-229 | 12.8 / 25.1-26.1 | 8.7 / 16.3-16.4 | 745.9 | — (not measured then) |
+
+- `peak_vram_before_final_eval_gb` equals `peak_vram_after_final_eval_gb` in every run: the final fp32 evaluation did
+  not set the peak.
+- Time outside the training steps (C2; ledger, all runs):
+  - Startup (process start to the end of the first step): 506.1-511.1 s in the first run of each job (cold start;
+    `import_s` 117.5 s in all four), 12.5-28.1 s in the other runs (`import_s` 1.0-1.4 s).
+  - Final full-dev fp32 evaluation (`final_eval_seconds`, 11,791 sequences, compile off: `--eval-compile` default
+    False, `train.py` line 964): 25.0-27.1 s per run. `final_subset` evaluation 0.29-1.20 s. Point evaluation
+    (256 sequences, bf16): median 0.29-0.32 s, 0 / 0 / 2 / 8 / 34 per run as expected for B = 16 ... 4096.
+  - Checkpoint save (`final.pt` only): 0.32-0.82 s per run.
+  - Residual (C2 formula): 125.0-132.8 s in the four cold-start runs; in the other runs 2.6-4.8 s (B16), 13.2-15.3 s
+    (B64), 7.0-8.6 s (B256), 21.2-22.7 s (B1024), 79.0-80.5 s (B4096). 20 x the step median (the 20 unmeasured
+    steps) is 0.3-0.6, 1.2-1.5, 4.8-5.1, 19.3-19.5 and 76.5-77.4 s (Claude's computation from the ledger).
+  - Per job, sacct elapsed minus the runs' `actual_gpu_hours`: J1 0.064 h (includes the evaluation measurement),
+    J2 0.009 h, J3 0.011 h, J4 0.010 h.
+
+**Evaluation measurement** (`eval_checkpoint.py` on the AdamW B1024 `final.pt`, micro-batch 32; seconds per sequence of
+the clean lines, i.e. without the first 256 and the first `all` of each setting; peak allocated memory):
+
+| Precision, compile | s per sequence (256 / 1024 / 2048 / all) | whole dev (11,791 seq.) | first 256 (warm-up) | first `all` | peak GiB |
+|---|---|---|---|---|---|
+| bf16, off | 1.14 / 1.14 / 1.14 / 1.14 ms | 13.41 s | 0.47 s | 13.44 s | 15.61 |
+| fp32, off | 2.14 / 2.14 / 2.15 / 2.15 ms | 25.31 s | 0.61 s | 25.31 s | 12.48 |
+| bf16, on | 0.308 / 0.309 / 0.309 / 0.319 ms | 3.76 s | 6.05 s | 10.70 s | 3.29 |
+| fp32, on | 1.87 / 1.87 / 1.87 / 1.87 ms | 22.07 s | 6.37 s | 22.03 s | 6.34 (first 256: 6.53) |
+
+- The loss values of these lines are not used (README "Jobs and runs": speed and memory only).
+
+Figures (`p2_check.py`, layout check OK for all five; each with its CSV): `figures/p2_fig1_tokens_per_s.png`,
+`p2_fig2_step_time.png`, `p2_fig3_peak_memory.png`, `p2_fig4_eval_time.png`, `p2_fig5_k_check.png`.
+
+## P2: what the results show and do not show
+(The pre-run version of this section is "What P2 can and cannot show" above; this is the version after the results.)
+- Show: with the production code and data, all four methods complete 220 steps at B = 16-4096 on the H100 with
+  micro-batch min(B, 32), within 26.1 GiB of reserved memory; memory does not limit B up to 4096 at this model size.
+- Show: the training-step cost per token depends strongly on B for SOAP, KL-SOAP and Muon and hardly for AdamW. At
+  B = 16, SOAP and KL-SOAP reach 0.36x and 0.33x of AdamW's tokens/s (1.62 and 1.76 SU per 1e9 tokens against 0.57);
+  at B = 4096 the four differ by at most 1.1% (0.510-0.515 SU per 1e9 tokens). This is the cost basis for budget
+  layer 2 and for the GPU-time figures (protocol sec. 2.2, 13).
+- Show: K = 5 costs <= 1.5% of the training-step throughput at B = 16 (AdamW +1.49%, KL-SOAP +0.73%), with a
+  same-configuration spread below 0.6%; K = 5 stays.
+- Show: the time outside the training steps is not negligible for short runs: a cold start adds 481-493 s to the
+  first run of a job (startup 506-511 s against 14.8-28.1 s in the second run of the same job), and each run's final full-dev fp32 evaluation takes
+  25-27 s. For B >= 1024 the warm residual is close to the 20 unmeasured steps 【推測: the residual is mostly those
+  steps】.
+- Show: whole-dev evaluation takes 3.8 s in bf16 with compile and 25.3 s in fp32 without; a compiled evaluation
+  pays ~6 s once per setting.
+- Do not show: anything about losses or the ranking of methods (220 steps, untuned LR); speed differences between
+  methods free of node effects (each method ran on one node; C7); speeds on other nodes, at other times or with other
+  jobs on the node; behaviour after hours of training (memory over hundreds of evaluations); the accuracy of the
+  evaluation options (P3 or P4); why the cold start takes ~500 s 【未確認】.
