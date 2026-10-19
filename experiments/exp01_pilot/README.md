@@ -562,3 +562,175 @@ Figures (`p2_check.py`, layout check OK for all five; each with its CSV): `figur
   methods free of node effects (each method ran on one node; C7); speeds on other nodes, at other times or with other
   jobs on the node; behaviour after hours of training (memory over hundreds of evaluations); the accuracy of the
   evaluation options (P3 or P4); why the cold start takes ~500 s 【未確認】.
+
+## P3: setup (centre LR and batch range)
+Status: pre-registration, 2026-10-19 (drafted by Claude in the chat; every setting, rule and cap decided by the user in
+the chat on 2026-10-19: 00:29 and 00:31 PDT, 17:18 and 17:30 EDT; two independent reviews before commit). Committed,
+with the notebook setup section (notebook 2026-10-19 "P3: setup"), before any P3 job (CLAUDE.md sec. 4.1).
+
+### Purpose
+- Protocol sec. 6 step 3: check the batch start range B = 16 ... 4096 ("lower the top if a large batch gives too few
+  updates"); the decision rule is fixed here and applied in P4 (below).
+- Protocol sec. 7.1 ("pilot で安定した中心 LR") and D9-5: find each method's centre LR at B = 16, 256 and 4096 (1x), the
+  centre of the tuning candidates {1/4, 1/2, 1, 2} x centre.
+- Inputs for later decisions (recorded only in P3): development learning curves for P4 (sec. 6.4); pre-clip gradient
+  norms for the clipping threshold (D5-3); checkpoints along the horizon for the evaluation subset and precision
+  comparison (D6-2, D6-3); the same-configuration run-to-run spread at the P2 LR and at the centre LR (for the P4
+  criteria, item (v)); peak memory over 160-200 evaluations per run.
+- P3 tests none of H1-H3 and compares no methods.
+
+### Revisions recorded with this pre-registration (user, 2026-10-19)
+- D9-5 ("one batch size, short runs"): three batch sizes, because the LR depends on B, and the full 1x horizon,
+  because protocol sec. 7.2 warns that short screens can rank differently.
+- Spec 0-3 sec. 1 ("W, f and the final multiplier are fixed by the pilot"): f and m are fixed now (below), because they
+  follow from the sec. 9 checkpoint positions, not from data (D4-3). W stays a starting value, judged in P4.
+- Pilot budget accounting: the 120 SU pilot cap (handoff 2026-10-11 sec. 3.2: stop when it is about to be exceeded) is
+  counted on use (sacct), no longer on caps as in "P2: setup" (Cost). Before each pilot submission: used + expected use
+  of the planned pilot work <= 120 SU, otherwise stop and record the protocol sec. 13.3 choice. Caps are checked against
+  the whole allocation (budget layer 1).
+
+### Decisions fixed before P3 (user, 2026-10-19)
+- Schedule 【決定】: `--warmup-steps 20 --decay-frac 0.10 --final-lr-frac 0`. With f = 0.10 the 90% checkpoint sits at
+  the decay start and the sec. 9C branches are taken from the 50% checkpoint. Decay length K = 4,085 / 255 / 16 updates
+  for B = 16 / 256 / 4096 (S - K = 36,761 / 2,298 / 144). With m = 0 the last update has LR 0 and changes nothing
+  (train.py lines 438-444). At B = 4096 the warmup is 20 of 160 updates (12.5%), at B = 16 20 of 40,846.
+- If P4 changes W 【決定】: the P3 centres stay the centres of the tuning grid (the centre needs only ~2x accuracy, and
+  sec. 7.1 extends the grid once); the difference is recorded as a limitation.
+- Selection criterion of the main tuning (protocol sec. 7.2, line 136) 【決定】: **steps-to-target** on the primary
+  target (fixed in P4), because the paper's quantity is the training CBS (sec. 2.2, 12.2). Fixed now because the P3 runs
+  are close to the configuration of tuning candidates (clipping and W may still change). This is not the P3 criterion:
+  P3 chooses the centre of the grid by the final 1x development loss (below), because no target exists before P4.
+- Divergence in an LR sweep 【決定】: a diverged candidate is an outcome to record (protocol line 128: "発散した候補も
+  試行として記録する"), not a cell stop; the immediate stop of protocol sec. 13.3 (line 292) is read as applying to
+  production cells (the user's reading of the two lines). NaN/Inf in a run at the P2 LR (the repeat pair) is reported as
+  a possible implementation problem before round 2.
+- Evaluation compile (D6-4) 【決定】: off (train.py default). One point evaluation costs ~0.29 s (256 sequences,
+  P2), ~58 s per run against 10-35 min of training steps; keeping the P1/P2 evaluation path avoids a change of the
+  final-evaluation path (train.py line 1255). To be decided again if the subset becomes 2,048 sequences or more.
+- Checkpoints: P3 keeps the final checkpoint of every run and 19 checkpoints along the horizon of the round-2 centre
+  runs (below). Which production runs keep the 25 / 50 / 90 % checkpoints is decided at the execution decision (P6),
+  with the sec. 9 pre-registration.
+- Long-memory candidate L (D9-2): defined at the execution decision (P6), before the tuning; the tuning uses the P3
+  centres for both memory candidates.
+
+### Variable changed / conditions held fixed
+- Changed: LR (grid below), B (16, 256, 4096) and method; the repeats change nothing (same configuration).
+- Fixed: commit (main at submission; code as `f54abb7`), data `$PROJECT/data/fineweb_edu_gpt2_7B`, model (train.py
+  defaults, P = 33,460,992), seed 101 (development), role pilot, `--horizon-ot 1` (S = 40,846 / 2,553 / 160 updates),
+  `--eval-divisions 200` (B = 4096: every update, 160 evaluations), `--eval-seqs 256` in bf16, evaluation compile off,
+  final whole-dev fp32, the schedule above, `--diag-every 5` (default), `--clip-norm inf` (measured only),
+  `--save-final`, micro-batch min(B, 32), bf16, compile, TF32 (defaults), H100 (`--gpus=h100-80:1`, GPU-shared),
+  upstream betas and weight decay (train.py recipes), Muon aux LR ratio 0.015 (D7-3).
+
+### Runs (round 1) 【決定 2026-10-19】
+- 4 methods x B = 16, 256, 4096 x 5 LRs, plus one repeat per method and B at the P2 LR = **72 runs**:
+  - AdamW, SOAP, KL-SOAP: LR 1e-4, 3e-4, 1e-3, 3e-3, 1e-2 (D9-5 range; half-decade points).
+  - Muon: 0.002, 0.006, 0.02, 0.06, 0.2 (around the default 0.02, which D9-5's range does not contain); aux AdamW LR =
+    LR x 0.015, i.e. 3e-5 ... 3e-3, so the low end changes both groups.
+  - Repeat at the P2 LR: AdamW 1e-3, SOAP 3e-3, Muon 0.02, KL-SOAP 3e-3.
+- Jobs: one per method x B (12 jobs, 6 runs each: the five LRs in ascending order, then the repeat), so that the cold
+  start (~510 s, P2) is paid once per job. Run tag `lr<value>` as written above (e.g. `lr3e-3`, `lr0.002`), repeat
+  `<tag>_r2`; the run_id is unique through the job id and the tag (train.py lines 1047-1062). The analysis reads the LR
+  from the ledger (`optimizer_config.lr`), not from the tag.
+- Per-run `--cap-gpu-hours` = 1.5 x the estimate (P2 speeds, startup included; the first run of a job with the cold
+  start); `--time` = sum of the run caps + 15 min.
+- W&B group `exp01-pilot-P3-r1`; ledger `experiment=exp01`, `role=pilot`.
+
+### Selection rule for the centre LR (fixed before the results) 【決定 2026-10-19】
+Per method and B, on the ledger value `final_val_loss_full_fp32` (nats/token, whole dev, fp32), by a script:
+1. Run classes. Valid: `status == "complete"` and the final loss not null. Unstable: `status == "diverged"` (non-finite
+   loss, train.py line 1319). Incomplete: any other status or a complete run without the final loss (cap stop, failed,
+   killed, failed final evaluation). An incomplete run puts the cell on hold: its cause is reported, and a rerun (new
+   run_id, tag suffix `_rerun`, linked to the failed run) replaces it after the user's approval. A `failed` run with a
+   linear-algebra error at a high LR is reported and classed by the user before the rule continues.
+2. Score of an LR: the mean final loss of its valid runs; an LR with any unstable run, or without a valid run, has no
+   score.
+3. Best = the scored LR with the lowest score; an exact tie goes to the smaller LR.
+4. Edge (round-1 scores): if the best is the lowest or highest round-1 grid point, round 2 adds one run at the next
+   half-decade point outward (AdamW / SOAP / KL-SOAP 3e-5 or 3e-2; Muon 0.0006 or 0.6).
+5. Noise (round-1 scores): s = |loss(P2 LR) - loss(P2 LR, `_r2`)| if both runs are valid, otherwise null. If s is null,
+   or the gap between the best and the second-best score is smaller than s, round 2 adds one run at the second-best LR
+   (the best LR always gets one, below).
+6. After round 2, steps 2-3 are applied once to all valid runs of rounds 1 and 2; nothing further is repeated. The best
+   is the centre. Flags recorded: "edge" if the centre is the outward point of step 4, "bounded by instability" if the
+   outward point of step 4 is unstable, "noisy" if step 5 triggered. A cell without any scored LR is reported and
+   decided by the user.
+7. Centre at B = 64 and 1024 (not run): the geometric mean of the neighbouring measured centres (64 and 1024 are the
+   log-midpoints of 16-256 and 256-4096) 【未確認: interpolation】.
+
+### Round 2 【決定 2026-10-19】
+- Always: one run per cell at the round-1 best LR (tag `<tag>_c`), with `--save-every N`, N = ceil(S / 20) = 2,043 /
+  128 / 8 for B = 16 / 256 / 4096: 19 checkpoints along the horizon (train.py lines 1160-1161, 1349: multiples of N
+  below S; the final checkpoint is saved once by `--save-final`). 12 runs, 127.6 GB (P2 `final.pt` sizes; Claude's
+  computation; Ocean 757 GB free on 2026-10-18). They give (a) checkpoints near the later target for D6-2 / D6-3 and
+  (b) a same-configuration pair at the round-1 best LR, s_c = |round-1 run - round-2 run|, for the P4 criteria
+  (item (v)). The saves add moment-diagnostic points, which only read tensors.
+- When triggered: the runs of steps 4 and 5. Worst case 3 runs per cell (best, second-best, outward point).
+- One submission after the round-1 analysis, with the settings of round 1; one job per method (4 jobs; runs in the
+  order B = 16, 256, 4096 and, within a B, best, outward point, second-best), so that the cold start is paid 4 times.
+  Expected ~8 SU (12 runs + 4 cold starts), worst case ~22 SU (36 runs); limit **25 SU** of use (the pilot is counted
+  on use, revision above). Per-run caps 1.5 x the estimate as in round 1 (sum <= 33.4 SU in the worst case, checked
+  in budget layer 1).
+- Its job scripts are committed after round 1, so `protocol_revision` differs from round 1: `scripts/` and
+  `third_party/` must be unchanged between the two commits (checked with `git diff --stat`). W&B group
+  `exp01-pilot-P3-r1` (the job id keeps the run_ids apart).
+
+### Upper end of the batch range (fixed now, applied in P4) 【決定 2026-10-19】
+- The P4 primary target is chosen without reference to the B = 4096 curves.
+- The target and this test use curves measured with the evaluation setting chosen by D6-2 / D6-3. If that setting is
+  the P3 one (256 sequences, bf16), the P3 curves are used; otherwise the centre-LR curves are measured again in P4 with
+  the chosen setting (cost counted in P4).
+- B = 4096 stays in the grid if, for every method, every valid run at its P3 centre LR at B = 4096 has an evaluation
+  point at or before update S - K = 144 (the decay start) whose loss is at or below the target. This test does not
+  decide item (i) (cells reaching the target in the decay part), which is recorded before P4.
+- Otherwise the upper end is lowered to B = 2048; P4 runs every method at B = 2048 at the LR log-linear between the
+  measured centres of 256 and 4096 (lr_256^(1/4) x lr_4096^(3/4)) and applies the same test (S - K = 288); if that
+  fails too, the upper end is 1024.
+- Reason: sec. 6.3 "too few updates" is read as "the target and knee cannot be identified" (sec. 6.4); choosing the
+  target without the B = 4096 curves keeps the target choice from deciding the range (CLAUDE.md sec. 8.1).
+
+### Clipping threshold (procedure fixed now, value before P4) 【決定 2026-10-19】
+One threshold for every method and B (D5-3), from the pre-clip gradient norms (`grad_norms.npy`) after the warmup of
+the P3 runs at the centre LR; the quantile and the bias criteria are recorded before that analysis is run (before P4).
+The fraction of P3 steps that would have been clipped is reported.
+
+### Completion criteria (fixed before the run)
+1. Every run of rounds 1 and 2 has a ledger record (any status) with `protocol_revision` equal to the commit at its
+   submission, and its job log line `run <n> <tag> <method> exit <code>`.
+2. No null in `REQUIRED_AT_START` of any run; valid runs: `throughput.steps_done` = S, finite first and final train
+   loss, `throughput.peak_vram_reserved_gb` <= 70 GiB (P2 C6); each round-2 centre run has its 19 checkpoints.
+3. For each of the 12 method x B cells, the selection rule gives a centre LR (possibly with a flag).
+**P3: COMPLETE** when 1-3 hold. A failure of 1-2 is reported with its cause; a rerun needs the user's approval.
+
+Recorded only: per run the final loss and the eval curve; per cell the scores, s, s_c, the gap, the centre and its
+flags; peak reserved memory of each run against P2 at the same method and B (largest 26.1 GiB; a growth over 160-200
+evaluations would show here); the gradient-norm quantiles; tokens/s and SU against P2; KL-SOAP clamp fraction.
+
+### Analysis 【決定 2026-10-19】
+`experiments/exp01_pilot/p3_check.py` (spec 3-1, written and tested on synthetic inputs before the results), run on the
+Mac on copies of the ledgers, `eval_curve.jsonl`, `grad_norms.npy`, the checkpoint listing (`stat`), the job logs and
+sacct (no W&B). Outputs: `results/p3_round1.json` (scores, flags, the list of round-2 runs), `results/p3_verdict.json`
+after round 2 (centres, s_c, completion criteria), figures by code (final loss against LR per method and B; eval curves
+at the centre; gradient-norm quantiles) with the rules of spec 1-4 sec. 3.1.
+
+### Cost 【決定 2026-10-19】
+- Expected round 1: 46 SU (P2 speeds, warm starts + 12 cold starts; Claude's computation; a reviewer's 44.6).
+  Run caps 69.6 SU; with `--time` = run caps + 15 min the jobs can hold up to 75.6 SU.
+- Round 2: expected ~8 SU, worst case ~22 SU, limit 25 SU of use; caps up to 33.4 SU.
+- Evaluation comparison (D6-2, D6-3) with `eval_checkpoint.py`: < 1 SU 【推測】, designed with its criteria before it
+  is run.
+- Pilot budget on use (revision above): 7.49 (sacct) + 46 + round 2 (8-22) + P4 (2-9) + P5 (~12-24) = 76-109 SU of
+  120 【推測】. P5 is planned as one LR per method at one representative condition (~12 SU); whether the 1x LR ranking
+  holds at 8x is checked in the 8x tuning. The P5 ranking criterion is fixed in the P5 pre-registration.
+- Budget layer 1 at submission: spent not yet shown in `projects` + running caps + 75.6 + 33.4 + reserve 295 <=
+  remaining (`projects`).
+
+### What P3 can and cannot show
+- Can show: per method and B (16, 256, 4096) the LR with the lowest final 1x development loss under the fixed schedule;
+  whether it is at the edge of the grid or bounded by instability; learning curves for P4; the same-configuration
+  spread at the P2 LR and at the round-1 best LR (one pair each per cell).
+- Cannot show: centre LRs at 8x (P5, tuning) or at B = 64 and 1024 (interpolated); the effect of W (judged in P4; at
+  B = 4096 the warmup is 12.5% of the run); seed-to-seed variation (one seed; the repeats measure GPU non-determinism
+  only, P1b B4); a precise noise floor (one pair per LR and cell; in P1b the KL-SOAP pairs varied tenfold and the spread
+  depended on LR); any ranking of methods; the effect of clipping (runs unclipped). Means over two runs and single runs
+  are compared in step 6 as they are.
