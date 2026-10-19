@@ -734,3 +734,48 @@ at the centre; gradient-norm quantiles) with the rules of spec 1-4 sec. 3.1.
   only, P1b B4); a precise noise floor (one pair per LR and cell; in P1b the KL-SOAP pairs varied tenfold and the spread
   depended on LR); any ranking of methods; the effect of clipping (runs unclipped). Means over two runs and single runs
   are compared in step 6 as they are.
+
+### Clarifications before any P3 job (2026-10-19; decided by the user after independent reviews of spec 3-1)
+They take precedence over the text above; no setting, LR, run or criterion of the pre-registration in `9ea08ac`
+changes in substance.
+- P3-C1 (B = 2048 numbers): train.py rounds S = round(OT x 20P / (B x L)) half-to-even (`horizon_steps`, lines
+  429-436), so for B = 2048 S = 319, K = 32 and S - K = **287** (not 288, Claude's error: ceil was used). The 1x values
+  for B = 16, 256, 4096 above are right.
+- P3-C2 (caps and the round-2 limit): per-run caps are 1.5 x the unrounded estimate, rounded up to 0.01 GPU-hours
+  (spec 3-1 sec. 3.2). The 12 round-1 `--time` values, rounded up to the minute, sum to 75.7 SU (75.6 before
+  rounding). The worst-case round-2 caps (36 runs) sum to 16.90 GPU-hours = **33.8 SU** (not 33.4); the "limit 25 SU of
+  use" is checked before the round-2 submission on 2 x the sum of the estimates (worst case 22.7 SU). Budget layer 1:
+  spent not yet shown + running caps + 75.7 + 33.8 + reserve 295 <= remaining.
+- P3-C3 (log lines): a run's log line is matched by (job, n, tag, method), n being its position in the job.
+- P3-C4 (failed runs and reruns): the user's class of a `failed` run (`unstable` or `incomplete`, step 1) is written
+  in a committed file `experiments/exp01_pilot/p3_user_classes.tsv` (run_id, class, decided_at, note) before the
+  analysis uses it. A rerun (tag `<tag>_rerun`) replaces its run in the selection rule and in the completion criteria;
+  the replaced run stays in the record. "The commit at its submission" (criterion 1) is the commit printed in the run's
+  own job log.
+- P3-C5 (rule details): with a single scored LR no noise run is added (flag `single_scored_lr`); a round-1 cell
+  without any scored LR is on hold; after round 2, unstable runs remove their LR's score as in step 2; if the centre
+  moves away from the round-1 best, the round-2 centre run keeps its 19 checkpoints and the quantiles and curves are
+  taken at the final centre (flag `centre_moved`). Rounds are told apart by the Slurm job name
+  (`exp01-P3-r1-*`, `exp01-P3-r2-*`, `exp01-P3-rerun-*`).
+- P3-C6 (code between rounds): nothing is merged into `scripts/` or `third_party/` from the round-1 submission to the
+  round-2 submission (the probe code of track B stays on its branch until then); `p3_r2.sbatch` checks it.
+- P3-C7 (s, s_c and what they can be used for; decided 2026-10-19 18:09 EDT after a cross-phase review): s (round-1
+  pair at the P2 LR, one job, one node) and s_c (round-1 run against the round-2 centre run: different jobs, nodes and
+  commits, and only the centre run has the 19 saves and their extra gradient-norm reads) are recorded as separate
+  quantities and never pooled; P4 decides how each enters its criteria (item (v)). Whether saves and diagnostics
+  change the GPU trajectory is not verified (P2 AdamW B16 observation, notebook 2026-10-17; the CPU read-only test
+  covers AdamW, Muon and SOAP only); spec 3-1 adds a CPU test, `--save-every` against none, for all four methods. A
+  GPU check under `--deterministic` (~1 SU, not in the protocol) is decided by the user if s_c is clearly larger than
+  s. Recorded only, per cell: the flag "best-to-second gap < s_c" (the selection rule is unchanged); s is measured at
+  the P2 LR only and does not give the spread at the best LRs (P1b: the spread depends on LR); the "GPU
+  non-determinism only" reading of the repeats rests on P1b B4 (test_small, B = 16, no gradient accumulation) and is
+  not verified for B >= 64 with accumulation.
+- P3-C8 (paths new on the GPU and like-for-like limits): the decay with f > 0 and m = 0 (an update with LR 0) runs on
+  the GPU for the first time (P1, P1b, P2 used f = 0); in `kl_opt.py` (lines 298-302) and `soap.py` (178-204) the LR
+  only scales the step and the weight decay. Spec 3-1 adds a CPU test of a full run with f = 0.10, m = 0 for all four
+  methods. After submission, the first completed runs (~25 min) are checked (`status`, `horizon_fraction_reached` = 1,
+  `throughput.steps_done` = S, finite final loss); a failure linked to the decay or LR 0 cancels the remaining jobs and
+  is reported. Comparisons with P2 are checks, not like-for-like measurements: at B = 4096 every update of P3 is a
+  moment point with a gradient-norm read (in P2 about one update in six), so its tokens/s may be lower; memory growth
+  over evaluations is judged at B = 256 and 4096 only (P2 had no point evaluation at B = 16) and only through the run
+  maximum; the ledger `env` fields are compared with P2's; P3 use totals are not added to the cap totals of P1-P2.
