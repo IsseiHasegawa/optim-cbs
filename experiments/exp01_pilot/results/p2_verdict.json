@@ -1,0 +1,2683 @@
+{
+  "script": "experiments/exp01_pilot/p2_check.py",
+  "spec": "specs/exp01/2-1_p2_jobs_and_check.md",
+  "checked_at": "2026-10-17T02:46:47-07:00",
+  "commit": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7",
+  "jobs": {
+    "adamw": 49270090,
+    "soap": 49270093,
+    "muon": 49270096,
+    "klsoap": 49270097
+  },
+  "expected_point_evaluations": {
+    "16": 0,
+    "64": 0,
+    "256": 2,
+    "1024": 8,
+    "4096": 34
+  },
+  "runs": [
+    {
+      "n": 1,
+      "method": "adamw",
+      "batch": 16,
+      "tag": "r1",
+      "run_id": "exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_r1",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "adamw B16 r1: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.901657104492188,
+            "final_train_loss": 6.589488983154297,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J1-adamw-49270090.out 'run 1 r1 adamw exit <code>'; ledger/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_r1.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "adamw B16 r1: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": []
+          },
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_r1.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds"
+        },
+        {
+          "id": "adamw B16 r1: 3",
+          "verdict": "PASS",
+          "value": 12.748046875,
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_r1.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.901657104492188,
+        "final_train_loss": 6.589488983154297,
+        "measured_steps": 200,
+        "tokens_per_s": 966675.4899827982,
+        "step_time_median_s": 0.016759634017944336,
+        "step_time_p90_s": 0.017751359939575197,
+        "opt_step_median_s": 0.0005114078521728516,
+        "soap_refresh_opt_step_median_s": null,
+        "soap_refresh_count": 0,
+        "peak_vram_allocated_gb": 8.322433471679688,
+        "peak_vram_reserved_gb": 12.748046875,
+        "eval_time_total_s": 28.327259302139282,
+        "checkpoint_time_total_s": 0.8248906135559082,
+        "startup_s": 506.1298041343689,
+        "import_s": 117.53478693962097,
+        "wall_time_s": 540.6118817329407,
+        "loop_time_s": 157.8809576034546,
+        "final_eval_seconds": 27.126457691192627,
+        "final_val_loss_full_fp32": 6.5666494500939345,
+        "actual_gpu_hours": 0.15016996973090702,
+        "peak_vram_before_final_eval_gb": 8.322433471679688,
+        "peak_vram_after_final_eval_gb": 8.322433471679688,
+        "host": "w002",
+        "slurm_job_id": "49270090",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 6,
+        "cold_start": true,
+        "eval_micro_batch": 16,
+        "final_pt_mb": 401.606859,
+        "final_subset_eval_seconds": 1.2008016109466553,
+        "point_eval_count": 0,
+        "point_eval_count_expected": 0,
+        "point_eval_median_s": null,
+        "su_per_1e9_tokens": 0.5747073979970688,
+        "residual_s": 125.33904552459717,
+        "tokens_per_s_0925": 974813,
+        "ratio_to_0925": 0.9916522348212409,
+        "notes": {
+          "point_eval_median_s": "no point evaluation in 220 steps at B = 16"
+        }
+      }
+    },
+    {
+      "n": 2,
+      "method": "adamw",
+      "batch": 16,
+      "tag": "nodiag",
+      "run_id": "exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_nodiag",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "adamw B16 nodiag: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.901657104492188,
+            "final_train_loss": 6.319740295410156,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J1-adamw-49270090.out 'run 2 nodiag adamw exit <code>'; ledger/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_nodiag.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "adamw B16 nodiag: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": []
+          },
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_nodiag.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds"
+        },
+        {
+          "id": "adamw B16 nodiag: 3",
+          "verdict": "PASS",
+          "value": 13.06640625,
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_nodiag.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.901657104492188,
+        "final_train_loss": 6.319740295410156,
+        "measured_steps": 200,
+        "tokens_per_s": 979894.9148242817,
+        "step_time_median_s": 0.016718149185180664,
+        "step_time_p90_s": 0.016750431060791014,
+        "opt_step_median_s": 0.0005078315734863281,
+        "soap_refresh_opt_step_median_s": null,
+        "soap_refresh_count": 0,
+        "peak_vram_allocated_gb": 8.19550371170044,
+        "peak_vram_reserved_gb": 13.06640625,
+        "eval_time_total_s": 26.551002502441406,
+        "checkpoint_time_total_s": 0.40180134773254395,
+        "startup_s": 14.841324806213379,
+        "import_s": 1.2785520553588867,
+        "wall_time_s": 45.53057599067688,
+        "loop_time_s": 32.90588903427124,
+        "final_eval_seconds": 26.201863765716553,
+        "final_val_loss_full_fp32": 6.280446933593957,
+        "actual_gpu_hours": 0.012647383742862277,
+        "peak_vram_before_final_eval_gb": 8.19550371170044,
+        "peak_vram_after_final_eval_gb": 8.19550371170044,
+        "host": "w002",
+        "slurm_job_id": "49270090",
+        "node_jobs_at_start": 6,
+        "node_jobs_at_end": 6,
+        "cold_start": false,
+        "eval_micro_batch": 16,
+        "final_pt_mb": 401.606923,
+        "final_subset_eval_seconds": 0.3491387367248535,
+        "point_eval_count": 0,
+        "point_eval_count_expected": 0,
+        "point_eval_median_s": null,
+        "su_per_1e9_tokens": 0.5669542184073685,
+        "residual_s": 2.609053134918213,
+        "tokens_per_s_0925": 974813,
+        "ratio_to_0925": 1.0052132202014967,
+        "notes": {
+          "point_eval_median_s": "no point evaluation in 220 steps at B = 16"
+        }
+      }
+    },
+    {
+      "n": 3,
+      "method": "adamw",
+      "batch": 16,
+      "tag": "r2",
+      "run_id": "exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_r2",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "adamw B16 r2: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.901657104492188,
+            "final_train_loss": 6.548456192016602,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J1-adamw-49270090.out 'run 3 r2 adamw exit <code>'; ledger/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_r2.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "adamw B16 r2: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": []
+          },
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_r2.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds"
+        },
+        {
+          "id": "adamw B16 r2: 3",
+          "verdict": "PASS",
+          "value": 13.19140625,
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_r2.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.901657104492188,
+        "final_train_loss": 6.548456192016602,
+        "measured_steps": 200,
+        "tokens_per_s": 964366.6035000796,
+        "step_time_median_s": 0.016803383827209473,
+        "step_time_p90_s": 0.017771124839782715,
+        "opt_step_median_s": 0.0005133152008056641,
+        "soap_refresh_opt_step_median_s": null,
+        "soap_refresh_count": 0,
+        "peak_vram_allocated_gb": 8.32108449935913,
+        "peak_vram_reserved_gb": 13.19140625,
+        "eval_time_total_s": 26.449403524398804,
+        "checkpoint_time_total_s": 0.37652158737182617,
+        "startup_s": 13.149726152420044,
+        "import_s": 1.2510685920715332,
+        "wall_time_s": 43.795785903930664,
+        "loop_time_s": 32.785760164260864,
+        "final_eval_seconds": 26.0976722240448,
+        "final_val_loss_full_fp32": 6.5294726509425525,
+        "actual_gpu_hours": 0.012165498005019294,
+        "peak_vram_before_final_eval_gb": 8.32108449935913,
+        "peak_vram_after_final_eval_gb": 8.32108449935913,
+        "host": "w002",
+        "slurm_job_id": "49270090",
+        "node_jobs_at_start": 6,
+        "node_jobs_at_end": 6,
+        "cold_start": false,
+        "eval_micro_batch": 16,
+        "final_pt_mb": 401.606923,
+        "final_subset_eval_seconds": 0.3517313003540039,
+        "point_eval_count": 0,
+        "point_eval_count_expected": 0,
+        "point_eval_median_s": null,
+        "su_per_1e9_tokens": 0.5760833624258844,
+        "residual_s": 2.5619571208953857,
+        "tokens_per_s_0925": 974813,
+        "ratio_to_0925": 0.9892836918466205,
+        "notes": {
+          "point_eval_median_s": "no point evaluation in 220 steps at B = 16"
+        }
+      }
+    },
+    {
+      "n": 4,
+      "method": "adamw",
+      "batch": 64,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_adamw_B64_ot8_s101_j49270090",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "adamw B64 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.902276992797852,
+            "final_train_loss": 6.349515438079834,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J1-adamw-49270090.out 'run 4 - adamw exit <code>'; ledger/exp01-pilot-P2-r1_adamw_B64_ot8_s101_j49270090.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "adamw B64 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": []
+          },
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B64_ot8_s101_j49270090.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds"
+        },
+        {
+          "id": "adamw B64 -: 3",
+          "verdict": "PASS",
+          "value": 25.05859375,
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B64_ot8_s101_j49270090.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.902276992797852,
+        "final_train_loss": 6.349515438079834,
+        "measured_steps": 200,
+        "tokens_per_s": 1075457.8514341947,
+        "step_time_median_s": 0.060796499252319336,
+        "step_time_p90_s": 0.061704182624816896,
+        "opt_step_median_s": 0.0005102157592773438,
+        "soap_refresh_opt_step_median_s": null,
+        "soap_refresh_count": 0,
+        "peak_vram_allocated_gb": 16.013436794281006,
+        "peak_vram_reserved_gb": 25.05859375,
+        "eval_time_total_s": 25.626105070114136,
+        "checkpoint_time_total_s": 0.6406710147857666,
+        "startup_s": 22.59477472305298,
+        "import_s": 1.1497750282287598,
+        "wall_time_s": 62.27799606323242,
+        "loop_time_s": 51.678776025772095,
+        "final_eval_seconds": 25.286356925964355,
+        "final_val_loss_full_fp32": 6.291842107584373,
+        "actual_gpu_hours": 0.017299444476763407,
+        "peak_vram_before_final_eval_gb": 16.013436794281006,
+        "peak_vram_after_final_eval_gb": 16.013436794281006,
+        "host": "w002",
+        "slurm_job_id": "49270090",
+        "node_jobs_at_start": 6,
+        "node_jobs_at_end": 6,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 401.606923,
+        "final_subset_eval_seconds": 0.3397481441497803,
+        "point_eval_count": 0,
+        "point_eval_count_expected": 0,
+        "point_eval_median_s": null,
+        "su_per_1e9_tokens": 0.5165758516846432,
+        "residual_s": 13.224446535110474,
+        "tokens_per_s_0925": 1078471,
+        "ratio_to_0925": 0.9972060921751208,
+        "notes": {
+          "point_eval_median_s": "no point evaluation in 220 steps at B = 64"
+        }
+      }
+    },
+    {
+      "n": 5,
+      "method": "adamw",
+      "batch": 256,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_adamw_B256_ot8_s101_j49270090",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "adamw B256 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.898260116577148,
+            "final_train_loss": 6.059144020080566,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J1-adamw-49270090.out 'run 5 - adamw exit <code>'; ledger/exp01-pilot-P2-r1_adamw_B256_ot8_s101_j49270090.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "adamw B256 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": []
+          },
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B256_ot8_s101_j49270090.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds"
+        },
+        {
+          "id": "adamw B256 -: 3",
+          "verdict": "PASS",
+          "value": 26.029296875,
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B256_ot8_s101_j49270090.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.898260116577148,
+        "final_train_loss": 6.059144020080566,
+        "measured_steps": 200,
+        "tokens_per_s": 1083725.2673196453,
+        "step_time_median_s": 0.24188673496246338,
+        "step_time_p90_s": 0.24320907592773439,
+        "opt_step_median_s": 0.0005161762237548828,
+        "soap_refresh_opt_step_median_s": null,
+        "soap_refresh_count": 0,
+        "peak_vram_allocated_gb": 16.013986110687256,
+        "peak_vram_reserved_gb": 26.029296875,
+        "eval_time_total_s": 26.286118030548096,
+        "checkpoint_time_total_s": 0.3832275867462158,
+        "startup_s": 14.331526279449463,
+        "import_s": 0.9963500499725342,
+        "wall_time_s": 94.04351449012756,
+        "loop_time_s": 82.03557753562927,
+        "final_eval_seconds": 25.35575795173645,
+        "final_val_loss_full_fp32": 6.040412802741117,
+        "actual_gpu_hours": 0.02612320045630137,
+        "peak_vram_before_final_eval_gb": 16.013986110687256,
+        "peak_vram_after_final_eval_gb": 16.013986110687256,
+        "host": "w002",
+        "slurm_job_id": "49270090",
+        "node_jobs_at_start": 6,
+        "node_jobs_at_end": 7,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 401.606795,
+        "final_subset_eval_seconds": 0.2939035892486572,
+        "point_eval_count": 2,
+        "point_eval_count_expected": 2,
+        "point_eval_median_s": 0.31822824478149414,
+        "su_per_1e9_tokens": 0.5126350490374736,
+        "residual_s": 6.987919092178345,
+        "tokens_per_s_0925": 1084750,
+        "ratio_to_0925": 0.999055328250422
+      }
+    },
+    {
+      "n": 6,
+      "method": "adamw",
+      "batch": 1024,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_adamw_B1024_ot8_s101_j49270090",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "adamw B1024 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.897223472595215,
+            "final_train_loss": 5.682583332061768,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J1-adamw-49270090.out 'run 6 - adamw exit <code>'; ledger/exp01-pilot-P2-r1_adamw_B1024_ot8_s101_j49270090.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "adamw B1024 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": []
+          },
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B1024_ot8_s101_j49270090.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds"
+        },
+        {
+          "id": "adamw B1024 -: 3",
+          "verdict": "PASS",
+          "value": 26.029296875,
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B1024_ot8_s101_j49270090.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.897223472595215,
+        "final_train_loss": 5.682583332061768,
+        "measured_steps": 200,
+        "tokens_per_s": 1086738.8787305467,
+        "step_time_median_s": 0.9649040699005127,
+        "step_time_p90_s": 0.9688149452209472,
+        "opt_step_median_s": 0.0005352497100830078,
+        "soap_refresh_opt_step_median_s": null,
+        "soap_refresh_count": 0,
+        "peak_vram_allocated_gb": 16.013986110687256,
+        "peak_vram_reserved_gb": 26.029296875,
+        "eval_time_total_s": 28.147475481033325,
+        "checkpoint_time_total_s": 0.38335561752319336,
+        "startup_s": 15.557711124420166,
+        "import_s": 1.006579875946045,
+        "wall_time_s": 255.43678903579712,
+        "loop_time_s": 243.08198380470276,
+        "final_eval_seconds": 25.461731433868408,
+        "final_val_loss_full_fp32": 5.676441525494958,
+        "actual_gpu_hours": 0.07095466534296671,
+        "peak_vram_before_final_eval_gb": 16.013986110687256,
+        "peak_vram_after_final_eval_gb": 16.013986110687256,
+        "host": "w002",
+        "slurm_job_id": "49270090",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 7,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 401.606859,
+        "final_subset_eval_seconds": 0.2925395965576172,
+        "point_eval_count": 8,
+        "point_eval_count_expected": 8,
+        "point_eval_median_s": 0.29367172718048096,
+        "su_per_1e9_tokens": 0.5112134721861771,
+        "residual_s": 21.574528694152832,
+        "tokens_per_s_0925": 1086026,
+        "ratio_to_0925": 1.000656410371894
+      }
+    },
+    {
+      "n": 7,
+      "method": "adamw",
+      "batch": 4096,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_adamw_B4096_ot8_s101_j49270090",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "adamw B4096 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.897734642028809,
+            "final_train_loss": 5.700484275817871,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J1-adamw-49270090.out 'run 7 - adamw exit <code>'; ledger/exp01-pilot-P2-r1_adamw_B4096_ot8_s101_j49270090.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "adamw B4096 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": []
+          },
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B4096_ot8_s101_j49270090.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds"
+        },
+        {
+          "id": "adamw B4096 -: 3",
+          "verdict": "PASS",
+          "value": 26.029296875,
+          "source": "ledger/exp01-pilot-P2-r1_adamw_B4096_ot8_s101_j49270090.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.897734642028809,
+        "final_train_loss": 5.700484275817871,
+        "measured_steps": 200,
+        "tokens_per_s": 1083969.138652612,
+        "step_time_median_s": 3.868435859680176,
+        "step_time_p90_s": 3.8798046588897703,
+        "opt_step_median_s": 0.0005937814712524414,
+        "soap_refresh_opt_step_median_s": null,
+        "soap_refresh_count": 0,
+        "peak_vram_allocated_gb": 16.013986110687256,
+        "peak_vram_reserved_gb": 26.029296875,
+        "eval_time_total_s": 35.653600215911865,
+        "checkpoint_time_total_s": 0.3929097652435303,
+        "startup_s": 17.09287428855896,
+        "import_s": 1.0162768363952637,
+        "wall_time_s": 900.5781743526459,
+        "loop_time_s": 889.5757133960724,
+        "final_eval_seconds": 25.327247142791748,
+        "final_val_loss_full_fp32": 5.675859780320077,
+        "actual_gpu_hours": 0.2501606054438485,
+        "peak_vram_before_final_eval_gb": 16.013986110687256,
+        "peak_vram_after_final_eval_gb": 16.013986110687256,
+        "host": "w002",
+        "slurm_job_id": "49270090",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 5,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 401.606859,
+        "final_subset_eval_seconds": 0.29428791999816895,
+        "point_eval_count": 34,
+        "point_eval_count_expected": 34,
+        "point_eval_median_s": 0.293904185295105,
+        "su_per_1e9_tokens": 0.5125197164248776,
+        "residual_s": 79.65034461021423,
+        "tokens_per_s_0925": 1084578,
+        "ratio_to_0925": 0.9994386191243156
+      }
+    },
+    {
+      "n": 1,
+      "method": "soap",
+      "batch": 16,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_soap_B16_ot8_s101_j49270093",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "soap B16 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.901657104492188,
+            "final_train_loss": 5.963371753692627,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J2-soap-49270093.out 'run 1 - soap exit <code>'; ledger/exp01-pilot-P2-r1_soap_B16_ot8_s101_j49270093.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "soap B16 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": [],
+            "soap_refresh_count": 20
+          },
+          "source": "ledger/exp01-pilot-P2-r1_soap_B16_ot8_s101_j49270093.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds, throughput.soap_refresh_count (expected 20)"
+        },
+        {
+          "id": "soap B16 -: 3",
+          "verdict": "PASS",
+          "value": 12.8203125,
+          "source": "ledger/exp01-pilot-P2-r1_soap_B16_ot8_s101_j49270093.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.901657104492188,
+        "final_train_loss": 5.963371753692627,
+        "measured_steps": 200,
+        "tokens_per_s": 343204.7574374915,
+        "step_time_median_s": 0.0256803035736084,
+        "step_time_p90_s": 0.04869844913482543,
+        "opt_step_median_s": 0.00941920280456543,
+        "soap_refresh_opt_step_median_s": 0.2280280590057373,
+        "soap_refresh_count": 20,
+        "peak_vram_allocated_gb": 8.662499904632568,
+        "peak_vram_reserved_gb": 12.8203125,
+        "eval_time_total_s": 26.89180564880371,
+        "checkpoint_time_total_s": 0.7896349430084229,
+        "startup_s": 510.2210178375244,
+        "import_s": 117.534095287323,
+        "wall_time_s": 549.4198999404907,
+        "loop_time_s": 166.6802680492401,
+        "final_eval_seconds": 26.239617824554443,
+        "final_val_loss_full_fp32": 5.938758402580059,
+        "actual_gpu_hours": 0.15261664085918003,
+        "peak_vram_before_final_eval_gb": 8.662499904632568,
+        "peak_vram_after_final_eval_gb": 8.662499904632568,
+        "host": "w006",
+        "slurm_job_id": "49270093",
+        "node_jobs_at_start": 5,
+        "node_jobs_at_end": 5,
+        "cold_start": true,
+        "eval_micro_batch": 16,
+        "final_pt_mb": 745.694315,
+        "final_subset_eval_seconds": 0.6521878242492676,
+        "point_eval_count": 0,
+        "point_eval_count_expected": 0,
+        "point_eval_median_s": null,
+        "su_per_1e9_tokens": 1.6187291799320116,
+        "residual_s": 129.4511742591858,
+        "tokens_per_s_0925": 340449,
+        "ratio_to_0925": 1.0080944794594535,
+        "notes": {
+          "point_eval_median_s": "no point evaluation in 220 steps at B = 16"
+        }
+      }
+    },
+    {
+      "n": 2,
+      "method": "soap",
+      "batch": 64,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_soap_B64_ot8_s101_j49270093",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "soap B64 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.902276992797852,
+            "final_train_loss": 5.315020561218262,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J2-soap-49270093.out 'run 2 - soap exit <code>'; ledger/exp01-pilot-P2-r1_soap_B64_ot8_s101_j49270093.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "soap B64 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": [],
+            "soap_refresh_count": 20
+          },
+          "source": "ledger/exp01-pilot-P2-r1_soap_B64_ot8_s101_j49270093.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds, throughput.soap_refresh_count (expected 20)"
+        },
+        {
+          "id": "soap B64 -: 3",
+          "verdict": "PASS",
+          "value": 25.126953125,
+          "source": "ledger/exp01-pilot-P2-r1_soap_B64_ot8_s101_j49270093.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.902276992797852,
+        "final_train_loss": 5.315020561218262,
+        "measured_steps": 200,
+        "tokens_per_s": 709328.3293513308,
+        "step_time_median_s": 0.07002639770507812,
+        "step_time_p90_s": 0.09347414970397824,
+        "opt_step_median_s": 0.009746074676513672,
+        "soap_refresh_opt_step_median_s": 0.2325953245162964,
+        "soap_refresh_count": 20,
+        "peak_vram_allocated_gb": 16.34946870803833,
+        "peak_vram_reserved_gb": 25.126953125,
+        "eval_time_total_s": 25.682011365890503,
+        "checkpoint_time_total_s": 0.6488590240478516,
+        "startup_s": 28.095425128936768,
+        "import_s": 1.3593504428863525,
+        "wall_time_s": 74.96331357955933,
+        "loop_time_s": 60.093000411987305,
+        "final_eval_seconds": 25.34211015701294,
+        "final_val_loss_full_fp32": 5.260419507657953,
+        "actual_gpu_hours": 0.02082314458158281,
+        "peak_vram_before_final_eval_gb": 16.34946870803833,
+        "peak_vram_after_final_eval_gb": 16.34946870803833,
+        "host": "w006",
+        "slurm_job_id": "49270093",
+        "node_jobs_at_start": 5,
+        "node_jobs_at_end": 5,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 745.694315,
+        "final_subset_eval_seconds": 0.3399012088775635,
+        "point_eval_count": 0,
+        "point_eval_count_expected": 0,
+        "point_eval_median_s": null,
+        "su_per_1e9_tokens": 0.7832135452190414,
+        "residual_s": 15.283804178237915,
+        "tokens_per_s_0925": 715286,
+        "ratio_to_0925": 0.9916709251283133,
+        "notes": {
+          "point_eval_median_s": "no point evaluation in 220 steps at B = 64"
+        }
+      }
+    },
+    {
+      "n": 3,
+      "method": "soap",
+      "batch": 256,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_soap_B256_ot8_s101_j49270093",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "soap B256 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.898260116577148,
+            "final_train_loss": 4.732060432434082,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J2-soap-49270093.out 'run 3 - soap exit <code>'; ledger/exp01-pilot-P2-r1_soap_B256_ot8_s101_j49270093.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "soap B256 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": [],
+            "soap_refresh_count": 20
+          },
+          "source": "ledger/exp01-pilot-P2-r1_soap_B256_ot8_s101_j49270093.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds, throughput.soap_refresh_count (expected 20)"
+        },
+        {
+          "id": "soap B256 -: 3",
+          "verdict": "PASS",
+          "value": 26.09765625,
+          "source": "ledger/exp01-pilot-P2-r1_soap_B256_ot8_s101_j49270093.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.898260116577148,
+        "final_train_loss": 4.732060432434082,
+        "measured_steps": 200,
+        "tokens_per_s": 964593.5980744687,
+        "step_time_median_s": 0.2493424415588379,
+        "step_time_p90_s": 0.2757392168045032,
+        "opt_step_median_s": 0.009520173072814941,
+        "soap_refresh_opt_step_median_s": 0.23195743560791016,
+        "soap_refresh_count": 20,
+        "peak_vram_allocated_gb": 16.356479167938232,
+        "peak_vram_reserved_gb": 26.09765625,
+        "eval_time_total_s": 26.22311282157898,
+        "checkpoint_time_total_s": 0.6807999610900879,
+        "startup_s": 14.270771265029907,
+        "import_s": 1.3195292949676514,
+        "wall_time_s": 100.64503407478333,
+        "loop_time_s": 89.51037120819092,
+        "final_eval_seconds": 25.297171592712402,
+        "final_val_loss_full_fp32": 4.723303096570007,
+        "actual_gpu_hours": 0.027956955035527548,
+        "peak_vram_before_final_eval_gb": 16.356479167938232,
+        "peak_vram_after_final_eval_gb": 16.356479167938232,
+        "host": "w006",
+        "slurm_job_id": "49270093",
+        "node_jobs_at_start": 5,
+        "node_jobs_at_end": 5,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 745.694379,
+        "final_subset_eval_seconds": 0.29250597953796387,
+        "point_eval_count": 2,
+        "point_eval_count_expected": 2,
+        "point_eval_median_s": 0.31671762466430664,
+        "su_per_1e9_tokens": 0.5759477946614627,
+        "residual_s": 8.253205299377441,
+        "tokens_per_s_0925": 969839,
+        "ratio_to_0925": 0.9945914714447126
+      }
+    },
+    {
+      "n": 4,
+      "method": "soap",
+      "batch": 1024,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_soap_B1024_ot8_s101_j49270093",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "soap B1024 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.897223472595215,
+            "final_train_loss": 4.43331241607666,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J2-soap-49270093.out 'run 4 - soap exit <code>'; ledger/exp01-pilot-P2-r1_soap_B1024_ot8_s101_j49270093.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "soap B1024 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": [],
+            "soap_refresh_count": 20
+          },
+          "source": "ledger/exp01-pilot-P2-r1_soap_B1024_ot8_s101_j49270093.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds, throughput.soap_refresh_count (expected 20)"
+        },
+        {
+          "id": "soap B1024 -: 3",
+          "verdict": "PASS",
+          "value": 26.09765625,
+          "source": "ledger/exp01-pilot-P2-r1_soap_B1024_ot8_s101_j49270093.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.897223472595215,
+        "final_train_loss": 4.43331241607666,
+        "measured_steps": 200,
+        "tokens_per_s": 1055017.9103777977,
+        "step_time_median_s": 0.9718958139419556,
+        "step_time_p90_s": 0.9982651233673083,
+        "opt_step_median_s": 0.009641051292419434,
+        "soap_refresh_opt_step_median_s": 0.23138105869293213,
+        "soap_refresh_count": 20,
+        "peak_vram_allocated_gb": 16.356479167938232,
+        "peak_vram_reserved_gb": 26.09765625,
+        "eval_time_total_s": 28.01401400566101,
+        "checkpoint_time_total_s": 0.7235288619995117,
+        "startup_s": 16.402793884277344,
+        "import_s": 1.2977924346923828,
+        "wall_time_s": 262.70880937576294,
+        "loop_time_s": 250.03951287269592,
+        "final_eval_seconds": 25.329248905181885,
+        "final_val_loss_full_fp32": 4.406221388678607,
+        "actual_gpu_hours": 0.07297467099295722,
+        "peak_vram_before_final_eval_gb": 16.356479167938232,
+        "peak_vram_after_final_eval_gb": 16.356479167938232,
+        "host": "w006",
+        "slurm_job_id": "49270093",
+        "node_jobs_at_start": 5,
+        "node_jobs_at_end": 5,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 745.694315,
+        "final_subset_eval_seconds": 0.2925260066986084,
+        "point_eval_count": 8,
+        "point_eval_count_expected": 8,
+        "point_eval_median_s": 0.29348742961883545,
+        "su_per_1e9_tokens": 0.5265840040162099,
+        "residual_s": 22.52316451072693,
+        "tokens_per_s_0925": 1056765,
+        "ratio_to_0925": 0.9983467567319108
+      }
+    },
+    {
+      "n": 5,
+      "method": "soap",
+      "batch": 4096,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_soap_B4096_ot8_s101_j49270093",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "soap B4096 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.897734642028809,
+            "final_train_loss": 4.28307580947876,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J2-soap-49270093.out 'run 5 - soap exit <code>'; ledger/exp01-pilot-P2-r1_soap_B4096_ot8_s101_j49270093.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "soap B4096 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": [],
+            "soap_refresh_count": 20
+          },
+          "source": "ledger/exp01-pilot-P2-r1_soap_B4096_ot8_s101_j49270093.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds, throughput.soap_refresh_count (expected 20)"
+        },
+        {
+          "id": "soap B4096 -: 3",
+          "verdict": "PASS",
+          "value": 26.09765625,
+          "source": "ledger/exp01-pilot-P2-r1_soap_B4096_ot8_s101_j49270093.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.897734642028809,
+        "final_train_loss": 4.28307580947876,
+        "measured_steps": 200,
+        "tokens_per_s": 1079175.9326009639,
+        "step_time_median_s": 3.8646316528320312,
+        "step_time_p90_s": 3.8949193000793447,
+        "opt_step_median_s": 0.009885907173156738,
+        "soap_refresh_opt_step_median_s": 0.2329171895980835,
+        "soap_refresh_count": 20,
+        "peak_vram_allocated_gb": 16.356479167938232,
+        "peak_vram_reserved_gb": 26.09765625,
+        "eval_time_total_s": 35.6247398853302,
+        "checkpoint_time_total_s": 0.6738705635070801,
+        "startup_s": 18.039272785186768,
+        "import_s": 1.3316621780395508,
+        "wall_time_s": 905.45947432518,
+        "loop_time_s": 894.1364185810089,
+        "final_eval_seconds": 25.323277711868286,
+        "final_val_loss_full_fp32": 4.27286490600595,
+        "actual_gpu_hours": 0.25151652223534054,
+        "peak_vram_before_final_eval_gb": 16.356479167938232,
+        "peak_vram_after_final_eval_gb": 16.356479167938232,
+        "host": "w006",
+        "slurm_job_id": "49270093",
+        "node_jobs_at_start": 5,
+        "node_jobs_at_end": 4,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 745.694315,
+        "final_subset_eval_seconds": 0.2937805652618408,
+        "point_eval_count": 34,
+        "point_eval_count_expected": 34,
+        "point_eval_median_s": 0.2928866147994995,
+        "su_per_1e9_tokens": 0.5147960946614047,
+        "residual_s": 80.52173328399647,
+        "tokens_per_s_0925": 1080548,
+        "ratio_to_0925": 0.9987302115231936
+      }
+    },
+    {
+      "n": 1,
+      "method": "muon",
+      "batch": 16,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_muon_B16_ot8_s101_j49270096",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "muon B16 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.901657104492188,
+            "final_train_loss": 6.364392280578613,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J3-muon-49270096.out 'run 1 - muon exit <code>'; ledger/exp01-pilot-P2-r1_muon_B16_ot8_s101_j49270096.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "muon B16 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": []
+          },
+          "source": "ledger/exp01-pilot-P2-r1_muon_B16_ot8_s101_j49270096.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds"
+        },
+        {
+          "id": "muon B16 -: 3",
+          "verdict": "PASS",
+          "value": 12.7421875,
+          "source": "ledger/exp01-pilot-P2-r1_muon_B16_ot8_s101_j49270096.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.901657104492188,
+        "final_train_loss": 6.364392280578613,
+        "measured_steps": 200,
+        "tokens_per_s": 539239.987052492,
+        "step_time_median_s": 0.030118823051452637,
+        "step_time_p90_s": 0.031044960021972656,
+        "opt_step_median_s": 0.01380467414855957,
+        "soap_refresh_opt_step_median_s": null,
+        "soap_refresh_count": 0,
+        "peak_vram_allocated_gb": 8.269237518310547,
+        "peak_vram_reserved_gb": 12.7421875,
+        "eval_time_total_s": 27.032439947128296,
+        "checkpoint_time_total_s": 0.3994433879852295,
+        "startup_s": 506.1389391422272,
+        "import_s": 117.54386067390442,
+        "wall_time_s": 541.2817764282227,
+        "loop_time_s": 158.50148749351501,
+        "final_eval_seconds": 26.45890522003174,
+        "final_val_loss_full_fp32": 6.335071058494122,
+        "actual_gpu_hours": 0.15035605159070756,
+        "peak_vram_before_final_eval_gb": 8.269237518310547,
+        "peak_vram_after_final_eval_gb": 8.269237518310547,
+        "host": "w007",
+        "slurm_job_id": "49270096",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 7,
+        "cold_start": true,
+        "eval_micro_batch": 16,
+        "final_pt_mb": 344.959315,
+        "final_subset_eval_seconds": 0.5735347270965576,
+        "point_eval_count": 0,
+        "point_eval_count_expected": 0,
+        "point_eval_median_s": null,
+        "su_per_1e9_tokens": 1.0302565998346027,
+        "residual_s": 124.99290347099304,
+        "tokens_per_s_0925": 543346,
+        "ratio_to_0925": 0.9924430971287025,
+        "notes": {
+          "point_eval_median_s": "no point evaluation in 220 steps at B = 16"
+        }
+      }
+    },
+    {
+      "n": 2,
+      "method": "muon",
+      "batch": 64,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_muon_B64_ot8_s101_j49270096",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "muon B64 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.902276992797852,
+            "final_train_loss": 5.962935447692871,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J3-muon-49270096.out 'run 2 - muon exit <code>'; ledger/exp01-pilot-P2-r1_muon_B64_ot8_s101_j49270096.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "muon B64 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": []
+          },
+          "source": "ledger/exp01-pilot-P2-r1_muon_B64_ot8_s101_j49270096.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds"
+        },
+        {
+          "id": "muon B64 -: 3",
+          "verdict": "PASS",
+          "value": 25.052734375,
+          "source": "ledger/exp01-pilot-P2-r1_muon_B64_ot8_s101_j49270096.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.902276992797852,
+        "final_train_loss": 5.962935447692871,
+        "measured_steps": 200,
+        "tokens_per_s": 891285.9033653319,
+        "step_time_median_s": 0.07334291934967041,
+        "step_time_p90_s": 0.07427659034729003,
+        "opt_step_median_s": 0.013621926307678223,
+        "soap_refresh_opt_step_median_s": null,
+        "soap_refresh_count": 0,
+        "peak_vram_allocated_gb": 15.959941864013672,
+        "peak_vram_reserved_gb": 25.052734375,
+        "eval_time_total_s": 25.625507593154907,
+        "checkpoint_time_total_s": 0.6214923858642578,
+        "startup_s": 25.2279212474823,
+        "import_s": 1.3121700286865234,
+        "wall_time_s": 67.65859699249268,
+        "loop_time_s": 54.96716666221619,
+        "final_eval_seconds": 25.28671360015869,
+        "final_val_loss_full_fp32": 5.916416544837813,
+        "actual_gpu_hours": 0.0187940565082762,
+        "peak_vram_before_final_eval_gb": 15.959941864013672,
+        "peak_vram_after_final_eval_gb": 15.959941864013672,
+        "host": "w007",
+        "slurm_job_id": "49270096",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 7,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 344.959315,
+        "final_subset_eval_seconds": 0.3387939929962158,
+        "point_eval_count": 0,
+        "point_eval_count_expected": 0,
+        "point_eval_median_s": null,
+        "su_per_1e9_tokens": 0.6233191318945804,
+        "residual_s": 14.014223337173462,
+        "tokens_per_s_0925": 889399,
+        "ratio_to_0925": 1.002121548782191,
+        "notes": {
+          "point_eval_median_s": "no point evaluation in 220 steps at B = 64"
+        }
+      }
+    },
+    {
+      "n": 3,
+      "method": "muon",
+      "batch": 256,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_muon_B256_ot8_s101_j49270096",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "muon B256 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.898260116577148,
+            "final_train_loss": 5.589832782745361,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J3-muon-49270096.out 'run 3 - muon exit <code>'; ledger/exp01-pilot-P2-r1_muon_B256_ot8_s101_j49270096.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "muon B256 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": []
+          },
+          "source": "ledger/exp01-pilot-P2-r1_muon_B256_ot8_s101_j49270096.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds"
+        },
+        {
+          "id": "muon B256 -: 3",
+          "verdict": "PASS",
+          "value": 26.0234375,
+          "source": "ledger/exp01-pilot-P2-r1_muon_B256_ot8_s101_j49270096.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.898260116577148,
+        "final_train_loss": 5.589832782745361,
+        "measured_steps": 200,
+        "tokens_per_s": 1035444.7862850437,
+        "step_time_median_s": 0.2530931234359741,
+        "step_time_p90_s": 0.2542285919189453,
+        "opt_step_median_s": 0.01387488842010498,
+        "soap_refresh_opt_step_median_s": null,
+        "soap_refresh_count": 0,
+        "peak_vram_allocated_gb": 15.959758758544922,
+        "peak_vram_reserved_gb": 26.0234375,
+        "eval_time_total_s": 26.20407795906067,
+        "checkpoint_time_total_s": 0.32520508766174316,
+        "startup_s": 12.615036964416504,
+        "import_s": 1.0449306964874268,
+        "wall_time_s": 94.65795707702637,
+        "loop_time_s": 84.35723543167114,
+        "final_eval_seconds": 25.28275465965271,
+        "final_val_loss_full_fp32": 5.5640199544947215,
+        "actual_gpu_hours": 0.026293878422843087,
+        "peak_vram_before_final_eval_gb": 15.959758758544922,
+        "peak_vram_after_final_eval_gb": 15.959758758544922,
+        "host": "w007",
+        "slurm_job_id": "49270096",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 7,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 344.959251,
+        "final_subset_eval_seconds": 0.29133081436157227,
+        "point_eval_count": 2,
+        "point_eval_count_expected": 2,
+        "point_eval_median_s": 0.31499624252319336,
+        "su_per_1e9_tokens": 0.5365380780454466,
+        "residual_s": 7.193866729736328,
+        "tokens_per_s_0925": 1036914,
+        "ratio_to_0925": 0.9985830900971958
+      }
+    },
+    {
+      "n": 4,
+      "method": "muon",
+      "batch": 1024,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_muon_B1024_ot8_s101_j49270096",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "muon B1024 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.897223472595215,
+            "final_train_loss": 5.313884258270264,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J3-muon-49270096.out 'run 4 - muon exit <code>'; ledger/exp01-pilot-P2-r1_muon_B1024_ot8_s101_j49270096.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "muon B1024 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": []
+          },
+          "source": "ledger/exp01-pilot-P2-r1_muon_B1024_ot8_s101_j49270096.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds"
+        },
+        {
+          "id": "muon B1024 -: 3",
+          "verdict": "PASS",
+          "value": 26.0234375,
+          "source": "ledger/exp01-pilot-P2-r1_muon_B1024_ot8_s101_j49270096.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.897223472595215,
+        "final_train_loss": 5.313884258270264,
+        "measured_steps": 200,
+        "tokens_per_s": 1074224.3594978126,
+        "step_time_median_s": 0.9765218496322632,
+        "step_time_p90_s": 0.9793961524963379,
+        "opt_step_median_s": 0.013703465461730957,
+        "soap_refresh_opt_step_median_s": null,
+        "soap_refresh_count": 0,
+        "peak_vram_allocated_gb": 15.959758758544922,
+        "peak_vram_reserved_gb": 26.0234375,
+        "eval_time_total_s": 27.94403076171875,
+        "checkpoint_time_total_s": 0.32180356979370117,
+        "startup_s": 13.020412921905518,
+        "import_s": 1.0073609352111816,
+        "wall_time_s": 255.10128378868103,
+        "loop_time_s": 244.65231156349182,
+        "final_eval_seconds": 25.26477336883545,
+        "final_val_loss_full_fp32": 5.280940173408496,
+        "actual_gpu_hours": 0.0708614691760805,
+        "peak_vram_before_final_eval_gb": 15.959758758544922,
+        "peak_vram_after_final_eval_gb": 15.959758758544922,
+        "host": "w007",
+        "slurm_job_id": "49270096",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 7,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 344.959315,
+        "final_subset_eval_seconds": 0.29358553886413574,
+        "point_eval_count": 8,
+        "point_eval_count_expected": 8,
+        "point_eval_median_s": 0.2930483818054199,
+        "su_per_1e9_tokens": 0.5171690165500169,
+        "residual_s": 21.161710500717163,
+        "tokens_per_s_0925": 1073622,
+        "ratio_to_0925": 1.00056105360901
+      }
+    },
+    {
+      "n": 5,
+      "method": "muon",
+      "batch": 4096,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_muon_B4096_ot8_s101_j49270096",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "muon B4096 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.897734642028809,
+            "final_train_loss": 5.139794826507568,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J3-muon-49270096.out 'run 5 - muon exit <code>'; ledger/exp01-pilot-P2-r1_muon_B4096_ot8_s101_j49270096.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "muon B4096 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": []
+          },
+          "source": "ledger/exp01-pilot-P2-r1_muon_B4096_ot8_s101_j49270096.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds"
+        },
+        {
+          "id": "muon B4096 -: 3",
+          "verdict": "PASS",
+          "value": 26.0234375,
+          "source": "ledger/exp01-pilot-P2-r1_muon_B4096_ot8_s101_j49270096.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.897734642028809,
+        "final_train_loss": 5.139794826507568,
+        "measured_steps": 200,
+        "tokens_per_s": 1085071.0649632802,
+        "step_time_median_s": 3.865634560585022,
+        "step_time_p90_s": 3.8715031147003174,
+        "opt_step_median_s": 0.013870954513549805,
+        "soap_refresh_opt_step_median_s": null,
+        "soap_refresh_count": 0,
+        "peak_vram_allocated_gb": 15.959758758544922,
+        "peak_vram_reserved_gb": 26.0234375,
+        "eval_time_total_s": 35.56143617630005,
+        "checkpoint_time_total_s": 0.3359649181365967,
+        "startup_s": 15.014140129089355,
+        "import_s": 1.013183832168579,
+        "wall_time_s": 897.5379528999329,
+        "loop_time_s": 887.9936020374298,
+        "final_eval_seconds": 25.286909580230713,
+        "final_val_loss_full_fp32": 5.117223335984665,
+        "actual_gpu_hours": 0.24931609955098893,
+        "peak_vram_before_final_eval_gb": 15.959758758544922,
+        "peak_vram_after_final_eval_gb": 15.959758758544922,
+        "host": "w007",
+        "slurm_job_id": "49270096",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 6,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 344.959379,
+        "final_subset_eval_seconds": 0.29286718368530273,
+        "point_eval_count": 34,
+        "point_eval_count_expected": 34,
+        "point_eval_median_s": 0.29230785369873047,
+        "su_per_1e9_tokens": 0.5119992353444206,
+        "residual_s": 79.00324225425709,
+        "tokens_per_s_0925": 1085161,
+        "ratio_to_0925": 0.999917122863133
+      }
+    },
+    {
+      "n": 1,
+      "method": "klsoap",
+      "batch": 16,
+      "tag": "r1",
+      "run_id": "exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_r1",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "klsoap B16 r1: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.901657104492188,
+            "final_train_loss": 6.356391906738281,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J4-klsoap-49270097.out 'run 1 r1 klsoap exit <code>'; ledger/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_r1.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "klsoap B16 r1: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": [],
+            "soap_refresh_count": 20
+          },
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_r1.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds, throughput.soap_refresh_count (expected 20)"
+        },
+        {
+          "id": "klsoap B16 r1: 3",
+          "verdict": "PASS",
+          "value": 12.818359375,
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_r1.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.901657104492188,
+        "final_train_loss": 6.356391906738281,
+        "measured_steps": 200,
+        "tokens_per_s": 314936.22658294183,
+        "step_time_median_s": 0.030549168586730957,
+        "step_time_p90_s": 0.05381624698638798,
+        "opt_step_median_s": 0.014346122741699219,
+        "soap_refresh_opt_step_median_s": 0.22502601146697998,
+        "soap_refresh_count": 20,
+        "peak_vram_allocated_gb": 8.653638362884521,
+        "peak_vram_reserved_gb": 12.818359375,
+        "eval_time_total_s": 26.49539065361023,
+        "checkpoint_time_total_s": 0.6466474533081055,
+        "startup_s": 511.0656054019928,
+        "import_s": 117.54424047470093,
+        "wall_time_s": 553.1328315734863,
+        "loop_time_s": 170.3424150943756,
+        "final_eval_seconds": 26.14865756034851,
+        "final_val_loss_full_fp32": 6.334799210358572,
+        "actual_gpu_hours": 0.15364801075723436,
+        "peak_vram_before_final_eval_gb": 8.653638362884521,
+        "peak_vram_after_final_eval_gb": 8.653638362884521,
+        "host": "w007",
+        "slurm_job_id": "49270097",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 7,
+        "cold_start": true,
+        "eval_micro_batch": 16,
+        "final_pt_mb": 745.925419,
+        "final_subset_eval_seconds": 0.34673309326171875,
+        "point_eval_count": 0,
+        "point_eval_count_expected": 0,
+        "point_eval_median_s": null,
+        "su_per_1e9_tokens": 1.7640255666467257,
+        "residual_s": 132.7957308292389,
+        "tokens_per_s_0925": null,
+        "ratio_to_0925": null,
+        "notes": {
+          "point_eval_median_s": "no point evaluation in 220 steps at B = 16",
+          "ratio_to_0925": "no 2026-09-25 value for this method"
+        }
+      }
+    },
+    {
+      "n": 2,
+      "method": "klsoap",
+      "batch": 16,
+      "tag": "nodiag",
+      "run_id": "exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_nodiag",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "klsoap B16 nodiag: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.901657104492188,
+            "final_train_loss": 6.414851188659668,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J4-klsoap-49270097.out 'run 2 nodiag klsoap exit <code>'; ledger/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_nodiag.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "klsoap B16 nodiag: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": [],
+            "soap_refresh_count": 20
+          },
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_nodiag.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds, throughput.soap_refresh_count (expected 20)"
+        },
+        {
+          "id": "klsoap B16 nodiag: 3",
+          "verdict": "PASS",
+          "value": 13.138671875,
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_nodiag.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.901657104492188,
+        "final_train_loss": 6.414851188659668,
+        "measured_steps": 200,
+        "tokens_per_s": 316377.577765448,
+        "step_time_median_s": 0.03052353858947754,
+        "step_time_p90_s": 0.05316762924194217,
+        "opt_step_median_s": 0.01431739330291748,
+        "soap_refresh_opt_step_median_s": 0.22622036933898926,
+        "soap_refresh_count": 20,
+        "peak_vram_allocated_gb": 8.53337812423706,
+        "peak_vram_reserved_gb": 13.138671875,
+        "eval_time_total_s": 26.530229806900024,
+        "checkpoint_time_total_s": 0.6707737445831299,
+        "startup_s": 18.103248119354248,
+        "import_s": 1.2123785018920898,
+        "wall_time_s": 57.10863947868347,
+        "loop_time_s": 42.322707414627075,
+        "final_eval_seconds": 26.1802077293396,
+        "final_val_loss_full_fp32": 6.400715274631234,
+        "actual_gpu_hours": 0.015863512886895074,
+        "peak_vram_before_final_eval_gb": 8.53337812423706,
+        "peak_vram_after_final_eval_gb": 8.53337812423706,
+        "host": "w007",
+        "slurm_job_id": "49270097",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 7,
+        "cold_start": false,
+        "eval_micro_batch": 16,
+        "final_pt_mb": 745.925355,
+        "final_subset_eval_seconds": 0.3500220775604248,
+        "point_eval_count": 0,
+        "point_eval_count_expected": 0,
+        "point_eval_median_s": null,
+        "su_per_1e9_tokens": 1.7559890289299396,
+        "residual_s": 4.764459133148193,
+        "tokens_per_s_0925": null,
+        "ratio_to_0925": null,
+        "notes": {
+          "point_eval_median_s": "no point evaluation in 220 steps at B = 16",
+          "ratio_to_0925": "no 2026-09-25 value for this method"
+        }
+      }
+    },
+    {
+      "n": 3,
+      "method": "klsoap",
+      "batch": 16,
+      "tag": "r2",
+      "run_id": "exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_r2",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "klsoap B16 r2: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.901657104492188,
+            "final_train_loss": 6.398226737976074,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J4-klsoap-49270097.out 'run 3 r2 klsoap exit <code>'; ledger/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_r2.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "klsoap B16 r2: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": [],
+            "soap_refresh_count": 20
+          },
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_r2.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds, throughput.soap_refresh_count (expected 20)"
+        },
+        {
+          "id": "klsoap B16 r2: 3",
+          "verdict": "PASS",
+          "value": 13.26171875,
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_r2.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.901657104492188,
+        "final_train_loss": 6.398226737976074,
+        "measured_steps": 200,
+        "tokens_per_s": 313206.73098787165,
+        "step_time_median_s": 0.030486106872558594,
+        "step_time_p90_s": 0.05578300952911259,
+        "opt_step_median_s": 0.014156341552734375,
+        "soap_refresh_opt_step_median_s": 0.22714293003082275,
+        "soap_refresh_count": 20,
+        "peak_vram_allocated_gb": 8.663599491119385,
+        "peak_vram_reserved_gb": 13.26171875,
+        "eval_time_total_s": 26.507341384887695,
+        "checkpoint_time_total_s": 0.6392402648925781,
+        "startup_s": 13.430835962295532,
+        "import_s": 1.0323486328125,
+        "wall_time_s": 52.529170513153076,
+        "loop_time_s": 42.365182638168335,
+        "final_eval_seconds": 26.1577308177948,
+        "final_val_loss_full_fp32": 6.383865110120563,
+        "actual_gpu_hours": 0.014591438041792975,
+        "peak_vram_before_final_eval_gb": 8.663599491119385,
+        "peak_vram_after_final_eval_gb": 8.663599491119385,
+        "host": "w007",
+        "slurm_job_id": "49270097",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 7,
+        "cold_start": false,
+        "eval_micro_batch": 16,
+        "final_pt_mb": 745.925355,
+        "final_subset_eval_seconds": 0.3496105670928955,
+        "point_eval_count": 0,
+        "point_eval_count_expected": 0,
+        "point_eval_median_s": null,
+        "su_per_1e9_tokens": 1.7737663357466875,
+        "residual_s": 4.7565014362335205,
+        "tokens_per_s_0925": null,
+        "ratio_to_0925": null,
+        "notes": {
+          "point_eval_median_s": "no point evaluation in 220 steps at B = 16",
+          "ratio_to_0925": "no 2026-09-25 value for this method"
+        }
+      }
+    },
+    {
+      "n": 4,
+      "method": "klsoap",
+      "batch": 64,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_klsoap_B64_ot8_s101_j49270097",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "klsoap B64 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.902276992797852,
+            "final_train_loss": 6.535842418670654,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J4-klsoap-49270097.out 'run 4 - klsoap exit <code>'; ledger/exp01-pilot-P2-r1_klsoap_B64_ot8_s101_j49270097.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "klsoap B64 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": [],
+            "soap_refresh_count": 20
+          },
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B64_ot8_s101_j49270097.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds, throughput.soap_refresh_count (expected 20)"
+        },
+        {
+          "id": "klsoap B64 -: 3",
+          "verdict": "PASS",
+          "value": 25.123046875,
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B64_ot8_s101_j49270097.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.902276992797852,
+        "final_train_loss": 6.535842418670654,
+        "measured_steps": 200,
+        "tokens_per_s": 685023.5424283021,
+        "step_time_median_s": 0.07395720481872559,
+        "step_time_p90_s": 0.09749524593353152,
+        "opt_step_median_s": 0.01461946964263916,
+        "soap_refresh_opt_step_median_s": 0.22732365131378174,
+        "soap_refresh_count": 20,
+        "peak_vram_allocated_gb": 16.346595287322998,
+        "peak_vram_reserved_gb": 25.123046875,
+        "eval_time_total_s": 25.38575768470764,
+        "checkpoint_time_total_s": 0.6532442569732666,
+        "startup_s": 22.88274645805359,
+        "import_s": 1.0036349296569824,
+        "wall_time_s": 70.35608434677124,
+        "loop_time_s": 60.50758719444275,
+        "final_eval_seconds": 25.046898126602173,
+        "final_val_loss_full_fp32": 6.4863163150405265,
+        "actual_gpu_hours": 0.01954335848490397,
+        "peak_vram_before_final_eval_gb": 16.346595287322998,
+        "peak_vram_after_final_eval_gb": 16.346595287322998,
+        "host": "w007",
+        "slurm_job_id": "49270097",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 7,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 745.925355,
+        "final_subset_eval_seconds": 0.33885955810546875,
+        "point_eval_count": 0,
+        "point_eval_count_expected": 0,
+        "point_eval_median_s": null,
+        "su_per_1e9_tokens": 0.8110021351765478,
+        "residual_s": 15.334644317626953,
+        "tokens_per_s_0925": null,
+        "ratio_to_0925": null,
+        "notes": {
+          "point_eval_median_s": "no point evaluation in 220 steps at B = 64",
+          "ratio_to_0925": "no 2026-09-25 value for this method"
+        }
+      }
+    },
+    {
+      "n": 5,
+      "method": "klsoap",
+      "batch": 256,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_klsoap_B256_ot8_s101_j49270097",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "klsoap B256 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.898260116577148,
+            "final_train_loss": 5.376467227935791,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J4-klsoap-49270097.out 'run 5 - klsoap exit <code>'; ledger/exp01-pilot-P2-r1_klsoap_B256_ot8_s101_j49270097.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "klsoap B256 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": [],
+            "soap_refresh_count": 20
+          },
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B256_ot8_s101_j49270097.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds, throughput.soap_refresh_count (expected 20)"
+        },
+        {
+          "id": "klsoap B256 -: 3",
+          "verdict": "PASS",
+          "value": 26.09375,
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B256_ot8_s101_j49270097.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.898260116577148,
+        "final_train_loss": 5.376467227935791,
+        "measured_steps": 200,
+        "tokens_per_s": 961128.3866887618,
+        "step_time_median_s": 0.25105345249176025,
+        "step_time_p90_s": 0.2749046325683582,
+        "opt_step_median_s": 0.014149785041809082,
+        "soap_refresh_opt_step_median_s": 0.2282264232635498,
+        "soap_refresh_count": 20,
+        "peak_vram_allocated_gb": 16.35302209854126,
+        "peak_vram_reserved_gb": 26.09375,
+        "eval_time_total_s": 25.942348957061768,
+        "checkpoint_time_total_s": 0.6532266139984131,
+        "startup_s": 12.53307294845581,
+        "import_s": 1.0077605247497559,
+        "wall_time_s": 99.36423087120056,
+        "loop_time_s": 89.74424338340759,
+        "final_eval_seconds": 25.017629623413086,
+        "final_val_loss_full_fp32": 5.355560430567659,
+        "actual_gpu_hours": 0.027601176632775202,
+        "peak_vram_before_final_eval_gb": 16.35302209854126,
+        "peak_vram_after_final_eval_gb": 16.35302209854126,
+        "host": "w007",
+        "slurm_job_id": "49270097",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 7,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 745.925355,
+        "final_subset_eval_seconds": 0.29314279556274414,
+        "point_eval_count": 2,
+        "point_eval_count_expected": 2,
+        "point_eval_median_s": 0.31578826904296875,
+        "su_per_1e9_tokens": 0.5780242923315705,
+        "residual_s": 8.599451780319214,
+        "tokens_per_s_0925": null,
+        "ratio_to_0925": null,
+        "notes": {
+          "ratio_to_0925": "no 2026-09-25 value for this method"
+        }
+      }
+    },
+    {
+      "n": 6,
+      "method": "klsoap",
+      "batch": 1024,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_klsoap_B1024_ot8_s101_j49270097",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "klsoap B1024 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.897223472595215,
+            "final_train_loss": 4.824143409729004,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J4-klsoap-49270097.out 'run 6 - klsoap exit <code>'; ledger/exp01-pilot-P2-r1_klsoap_B1024_ot8_s101_j49270097.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "klsoap B1024 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": [],
+            "soap_refresh_count": 20
+          },
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B1024_ot8_s101_j49270097.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds, throughput.soap_refresh_count (expected 20)"
+        },
+        {
+          "id": "klsoap B1024 -: 3",
+          "verdict": "PASS",
+          "value": 26.09375,
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B1024_ot8_s101_j49270097.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.897223472595215,
+        "final_train_loss": 4.824143409729004,
+        "measured_steps": 200,
+        "tokens_per_s": 1065553.4980198382,
+        "step_time_median_s": 0.9628629684448242,
+        "step_time_p90_s": 0.9871232271194447,
+        "opt_step_median_s": 0.014173030853271484,
+        "soap_refresh_opt_step_median_s": 0.22766971588134766,
+        "soap_refresh_count": 20,
+        "peak_vram_allocated_gb": 16.35302209854126,
+        "peak_vram_reserved_gb": 26.09375,
+        "eval_time_total_s": 27.66590976715088,
+        "checkpoint_time_total_s": 0.6543502807617188,
+        "startup_s": 13.086743354797363,
+        "import_s": 1.0119733810424805,
+        "wall_time_s": 257.32629656791687,
+        "loop_time_s": 247.85298323631287,
+        "final_eval_seconds": 24.993595600128174,
+        "final_val_loss_full_fp32": 4.795552388512242,
+        "actual_gpu_hours": 0.07147952874501547,
+        "peak_vram_before_final_eval_gb": 16.35302209854126,
+        "peak_vram_after_final_eval_gb": 16.35302209854126,
+        "host": "w007",
+        "slurm_job_id": "49270097",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 7,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 745.925355,
+        "final_subset_eval_seconds": 0.29236721992492676,
+        "point_eval_count": 8,
+        "point_eval_count_expected": 8,
+        "point_eval_median_s": 0.29212796688079834,
+        "su_per_1e9_tokens": 0.5213774405395574,
+        "residual_s": 22.719329595565796,
+        "tokens_per_s_0925": null,
+        "ratio_to_0925": null,
+        "notes": {
+          "ratio_to_0925": "no 2026-09-25 value for this method"
+        }
+      }
+    },
+    {
+      "n": 7,
+      "method": "klsoap",
+      "batch": 4096,
+      "tag": null,
+      "run_id": "exp01-pilot-P2-r1_klsoap_B4096_ot8_s101_j49270097",
+      "verdict": "PASS",
+      "criteria": [
+        {
+          "id": "klsoap B4096 -: 1",
+          "verdict": "PASS",
+          "value": {
+            "log_exit": [
+              0
+            ],
+            "status": "complete",
+            "steps_done": 220,
+            "measured_steps": 200,
+            "nonfinite_fields": [],
+            "first_train_loss": 10.897734642028809,
+            "final_train_loss": 4.8686299324035645,
+            "protocol_revision": "9dbffa17ed52dacec6ebc0dcbdbb4c76741e9fe7"
+          },
+          "source": "slurm/exp01-P2-J4-klsoap-49270097.out 'run 7 - klsoap exit <code>'; ledger/exp01-pilot-P2-r1_klsoap_B4096_ot8_s101_j49270097.json status, throughput.steps_done, throughput.measured_steps, nonfinite_fields, throughput.first_train_loss, throughput.final_train_loss, protocol_revision (expected --commit)"
+        },
+        {
+          "id": "klsoap B4096 -: 2",
+          "verdict": "PASS",
+          "value": {
+            "null_or_missing": [],
+            "soap_refresh_count": 20
+          },
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B4096_ot8_s101_j49270097.json fields of train.REQUIRED_AT_START, throughput.tokens_per_s, throughput.step_time_median_s, throughput.step_time_p90_s, throughput.peak_vram_reserved_gb, throughput.eval_time_total_s, throughput.checkpoint_time_total_s, final_eval_seconds, throughput.soap_refresh_count (expected 20)"
+        },
+        {
+          "id": "klsoap B4096 -: 3",
+          "verdict": "PASS",
+          "value": 26.09375,
+          "source": "ledger/exp01-pilot-P2-r1_klsoap_B4096_ot8_s101_j49270097.json throughput.peak_vram_reserved_gb (GiB, includes the final full-dev fp32 evaluation; limit 70)"
+        }
+      ],
+      "recorded": {
+        "steps_done": 220,
+        "first_train_loss": 10.897734642028809,
+        "final_train_loss": 4.8686299324035645,
+        "measured_steps": 200,
+        "tokens_per_s": 1090346.006831611,
+        "step_time_median_s": 3.826513409614563,
+        "step_time_p90_s": 3.855309009552001,
+        "opt_step_median_s": 0.014544248580932617,
+        "soap_refresh_opt_step_median_s": 0.22933924198150635,
+        "soap_refresh_count": 20,
+        "peak_vram_allocated_gb": 16.35302209854126,
+        "peak_vram_reserved_gb": 26.09375,
+        "eval_time_total_s": 35.24376940727234,
+        "checkpoint_time_total_s": 0.6767621040344238,
+        "startup_s": 16.23436713218689,
+        "import_s": 1.017195701599121,
+        "wall_time_s": 894.9306061267853,
+        "loop_time_s": 885.1667478084564,
+        "final_eval_seconds": 24.96297597885132,
+        "final_val_loss_full_fp32": 4.868842229397482,
+        "actual_gpu_hours": 0.24859183688958486,
+        "peak_vram_before_final_eval_gb": 16.35302209854126,
+        "peak_vram_after_final_eval_gb": 16.35302209854126,
+        "host": "w007",
+        "slurm_job_id": "49270097",
+        "node_jobs_at_start": 7,
+        "node_jobs_at_end": 5,
+        "cold_start": false,
+        "eval_micro_batch": 32,
+        "final_pt_mb": 745.925355,
+        "final_subset_eval_seconds": 0.29243040084838867,
+        "point_eval_count": 34,
+        "point_eval_count_expected": 34,
+        "point_eval_median_s": 0.29235100746154785,
+        "su_per_1e9_tokens": 0.5095222544721563,
+        "residual_s": 79.89337348937977,
+        "tokens_per_s_0925": null,
+        "ratio_to_0925": null,
+        "notes": {
+          "ratio_to_0925": "no 2026-09-25 value for this method"
+        }
+      }
+    }
+  ],
+  "k_check": {
+    "methods": {
+      "adamw": {
+        "tokens_per_s": {
+          "r1": 966675.4899827982,
+          "r2": 964366.6035000796,
+          "nodiag": 979894.9148242817
+        },
+        "step_time_median_s": {
+          "r1": 0.016759634017944336,
+          "r2": 0.016803383827209473,
+          "nodiag": 0.016718149185180664
+        },
+        "source": "ledger throughput.tokens_per_s (decides) and throughput.step_time_median_s (recorded only)",
+        "overhead": 0.014887161840079433,
+        "spread": 0.0023913372893433573,
+        "median_overhead": 0.00378987749746873,
+        "median_spread": 0.0026070247596316066
+      },
+      "klsoap": {
+        "tokens_per_s": {
+          "r1": 314936.22658294183,
+          "r2": 313206.73098787165,
+          "nodiag": 316377.577765448
+        },
+        "step_time_median_s": {
+          "r1": 0.030549168586730957,
+          "r2": 0.030486106872558594,
+          "nodiag": 0.03052353858947754
+        },
+        "source": "ledger throughput.tokens_per_s (decides) and throughput.step_time_median_s (recorded only)",
+        "overhead": 0.007342592803904147,
+        "spread": 0.005506694214191553,
+        "median_overhead": -0.00019332161687168892,
+        "median_spread": 0.002066402214058176
+      }
+    },
+    "larger_overhead": 0.014887161840079433,
+    "larger_spread": 0.005506694214191553,
+    "decision": "K = 5 stays",
+    "thresholds": {
+      "keep": 0.03,
+      "spread_max": 0.01
+    }
+  },
+  "evaluation": {
+    "status": "complete",
+    "reasons": [],
+    "log_eval_exit": [
+      0
+    ],
+    "log_eval_skipped": 0,
+    "lines": [
+      {
+        "compile": false,
+        "precision": "bf16",
+        "size": "256",
+        "eval_seqs": 256,
+        "seconds": 0.47471046447753906,
+        "seconds_per_seq": 0.001854337751865387,
+        "peak_vram_gb": 15.606040954589844,
+        "loss": 5.67816549539566,
+        "warm_up": true
+      },
+      {
+        "compile": false,
+        "precision": "bf16",
+        "size": "256",
+        "eval_seqs": 256,
+        "seconds": 0.29192399978637695,
+        "seconds_per_seq": 0.001140328124165535,
+        "peak_vram_gb": 15.606040954589844,
+        "loss": 5.67816549539566,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "bf16",
+        "size": "1024",
+        "eval_seqs": 1024,
+        "seconds": 1.1671969890594482,
+        "seconds_per_seq": 0.0011398408096283674,
+        "peak_vram_gb": 15.606040954589844,
+        "loss": 5.680058687925339,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "bf16",
+        "size": "2048",
+        "eval_seqs": 2048,
+        "seconds": 2.331221103668213,
+        "seconds_per_seq": 0.0011382915545254946,
+        "peak_vram_gb": 15.606040954589844,
+        "loss": 5.680821523070335,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "bf16",
+        "size": "all",
+        "eval_seqs": 11791,
+        "seconds": 13.44088363647461,
+        "seconds_per_seq": 0.0011399273714252066,
+        "peak_vram_gb": 15.606040954589844,
+        "loss": 5.676451758102509,
+        "warm_up": true
+      },
+      {
+        "compile": false,
+        "precision": "bf16",
+        "size": "all",
+        "eval_seqs": 11791,
+        "seconds": 13.40908932685852,
+        "seconds_per_seq": 0.0011372308817622356,
+        "peak_vram_gb": 15.606040954589844,
+        "loss": 5.676451758102509,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "fp32",
+        "size": "256",
+        "eval_seqs": 256,
+        "seconds": 0.6088442802429199,
+        "seconds_per_seq": 0.002378297969698906,
+        "peak_vram_gb": 12.475367546081543,
+        "loss": 5.678159058094025,
+        "warm_up": true
+      },
+      {
+        "compile": false,
+        "precision": "fp32",
+        "size": "256",
+        "eval_seqs": 256,
+        "seconds": 0.546668291091919,
+        "seconds_per_seq": 0.0021354230120778084,
+        "peak_vram_gb": 12.475367546081543,
+        "loss": 5.678159058094025,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "fp32",
+        "size": "1024",
+        "eval_seqs": 1024,
+        "seconds": 2.1934139728546143,
+        "seconds_per_seq": 0.0021420058328658342,
+        "peak_vram_gb": 12.475367546081543,
+        "loss": 5.680024072527885,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "fp32",
+        "size": "2048",
+        "eval_seqs": 2048,
+        "seconds": 4.395668029785156,
+        "seconds_per_seq": 0.0021463222801685333,
+        "peak_vram_gb": 12.475367546081543,
+        "loss": 5.680792219936848,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "fp32",
+        "size": "all",
+        "eval_seqs": 11791,
+        "seconds": 25.312769174575806,
+        "seconds_per_seq": 0.002146787310200645,
+        "peak_vram_gb": 12.475367546081543,
+        "loss": 5.676441525494958,
+        "warm_up": true
+      },
+      {
+        "compile": false,
+        "precision": "fp32",
+        "size": "all",
+        "eval_seqs": 11791,
+        "seconds": 25.31037926673889,
+        "seconds_per_seq": 0.0021465846210447707,
+        "peak_vram_gb": 12.475367546081543,
+        "loss": 5.676441525494958,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "bf16",
+        "size": "256",
+        "eval_seqs": 256,
+        "seconds": 6.051437139511108,
+        "seconds_per_seq": 0.023638426326215267,
+        "peak_vram_gb": 3.2884464263916016,
+        "loss": 5.6781370639801025,
+        "warm_up": true
+      },
+      {
+        "compile": true,
+        "precision": "bf16",
+        "size": "256",
+        "eval_seqs": 256,
+        "seconds": 0.07895231246948242,
+        "seconds_per_seq": 0.0003084074705839157,
+        "peak_vram_gb": 3.2884464263916016,
+        "loss": 5.6781370639801025,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "bf16",
+        "size": "1024",
+        "eval_seqs": 1024,
+        "seconds": 0.3162729740142822,
+        "seconds_per_seq": 0.0003088603261858225,
+        "peak_vram_gb": 3.2884464263916016,
+        "loss": 5.680039152503014,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "bf16",
+        "size": "2048",
+        "eval_seqs": 2048,
+        "seconds": 0.6319246292114258,
+        "seconds_per_seq": 0.0003085569478571415,
+        "peak_vram_gb": 3.2884464263916016,
+        "loss": 5.680801935493946,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "bf16",
+        "size": "all",
+        "eval_seqs": 11791,
+        "seconds": 10.703112602233887,
+        "seconds_per_seq": 0.0009077357817177412,
+        "peak_vram_gb": 3.2884464263916016,
+        "loss": 5.676436002902954,
+        "warm_up": true
+      },
+      {
+        "compile": true,
+        "precision": "bf16",
+        "size": "all",
+        "eval_seqs": 11791,
+        "seconds": 3.764432907104492,
+        "seconds_per_seq": 0.0003192632437540914,
+        "peak_vram_gb": 3.2864933013916016,
+        "loss": 5.676436017138106,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "fp32",
+        "size": "256",
+        "eval_seqs": 256,
+        "seconds": 6.36798095703125,
+        "seconds_per_seq": 0.02487492561340332,
+        "peak_vram_gb": 6.533463478088379,
+        "loss": 5.678159058094025,
+        "warm_up": true
+      },
+      {
+        "compile": true,
+        "precision": "fp32",
+        "size": "256",
+        "eval_seqs": 256,
+        "seconds": 0.47846126556396484,
+        "seconds_per_seq": 0.0018689893186092377,
+        "peak_vram_gb": 6.340478897094727,
+        "loss": 5.678159058094025,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "fp32",
+        "size": "1024",
+        "eval_seqs": 1024,
+        "seconds": 1.9111263751983643,
+        "seconds_per_seq": 0.0018663343507796526,
+        "peak_vram_gb": 6.340478897094727,
+        "loss": 5.680024042725563,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "fp32",
+        "size": "2048",
+        "eval_seqs": 2048,
+        "seconds": 3.8327534198760986,
+        "seconds_per_seq": 0.0018714616307988763,
+        "peak_vram_gb": 6.340478897094727,
+        "loss": 5.680792219936848,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "fp32",
+        "size": "all",
+        "eval_seqs": 11791,
+        "seconds": 22.034895658493042,
+        "seconds_per_seq": 0.0018687893866926506,
+        "peak_vram_gb": 6.340478897094727,
+        "loss": 5.67644154231832,
+        "warm_up": true
+      },
+      {
+        "compile": true,
+        "precision": "fp32",
+        "size": "all",
+        "eval_seqs": 11791,
+        "seconds": 22.070931673049927,
+        "seconds_per_seq": 0.0018718456172546795,
+        "peak_vram_gb": 6.340478897094727,
+        "loss": 5.67644154231832,
+        "warm_up": false
+      }
+    ],
+    "clean": [
+      {
+        "compile": false,
+        "precision": "bf16",
+        "size": "256",
+        "eval_seqs": 256,
+        "seconds": 0.29192399978637695,
+        "seconds_per_seq": 0.001140328124165535,
+        "peak_vram_gb": 15.606040954589844,
+        "loss": 5.67816549539566,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "bf16",
+        "size": "1024",
+        "eval_seqs": 1024,
+        "seconds": 1.1671969890594482,
+        "seconds_per_seq": 0.0011398408096283674,
+        "peak_vram_gb": 15.606040954589844,
+        "loss": 5.680058687925339,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "bf16",
+        "size": "2048",
+        "eval_seqs": 2048,
+        "seconds": 2.331221103668213,
+        "seconds_per_seq": 0.0011382915545254946,
+        "peak_vram_gb": 15.606040954589844,
+        "loss": 5.680821523070335,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "bf16",
+        "size": "all",
+        "eval_seqs": 11791,
+        "seconds": 13.40908932685852,
+        "seconds_per_seq": 0.0011372308817622356,
+        "peak_vram_gb": 15.606040954589844,
+        "loss": 5.676451758102509,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "fp32",
+        "size": "256",
+        "eval_seqs": 256,
+        "seconds": 0.546668291091919,
+        "seconds_per_seq": 0.0021354230120778084,
+        "peak_vram_gb": 12.475367546081543,
+        "loss": 5.678159058094025,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "fp32",
+        "size": "1024",
+        "eval_seqs": 1024,
+        "seconds": 2.1934139728546143,
+        "seconds_per_seq": 0.0021420058328658342,
+        "peak_vram_gb": 12.475367546081543,
+        "loss": 5.680024072527885,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "fp32",
+        "size": "2048",
+        "eval_seqs": 2048,
+        "seconds": 4.395668029785156,
+        "seconds_per_seq": 0.0021463222801685333,
+        "peak_vram_gb": 12.475367546081543,
+        "loss": 5.680792219936848,
+        "warm_up": false
+      },
+      {
+        "compile": false,
+        "precision": "fp32",
+        "size": "all",
+        "eval_seqs": 11791,
+        "seconds": 25.31037926673889,
+        "seconds_per_seq": 0.0021465846210447707,
+        "peak_vram_gb": 12.475367546081543,
+        "loss": 5.676441525494958,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "bf16",
+        "size": "256",
+        "eval_seqs": 256,
+        "seconds": 0.07895231246948242,
+        "seconds_per_seq": 0.0003084074705839157,
+        "peak_vram_gb": 3.2884464263916016,
+        "loss": 5.6781370639801025,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "bf16",
+        "size": "1024",
+        "eval_seqs": 1024,
+        "seconds": 0.3162729740142822,
+        "seconds_per_seq": 0.0003088603261858225,
+        "peak_vram_gb": 3.2884464263916016,
+        "loss": 5.680039152503014,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "bf16",
+        "size": "2048",
+        "eval_seqs": 2048,
+        "seconds": 0.6319246292114258,
+        "seconds_per_seq": 0.0003085569478571415,
+        "peak_vram_gb": 3.2884464263916016,
+        "loss": 5.680801935493946,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "bf16",
+        "size": "all",
+        "eval_seqs": 11791,
+        "seconds": 3.764432907104492,
+        "seconds_per_seq": 0.0003192632437540914,
+        "peak_vram_gb": 3.2864933013916016,
+        "loss": 5.676436017138106,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "fp32",
+        "size": "256",
+        "eval_seqs": 256,
+        "seconds": 0.47846126556396484,
+        "seconds_per_seq": 0.0018689893186092377,
+        "peak_vram_gb": 6.340478897094727,
+        "loss": 5.678159058094025,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "fp32",
+        "size": "1024",
+        "eval_seqs": 1024,
+        "seconds": 1.9111263751983643,
+        "seconds_per_seq": 0.0018663343507796526,
+        "peak_vram_gb": 6.340478897094727,
+        "loss": 5.680024042725563,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "fp32",
+        "size": "2048",
+        "eval_seqs": 2048,
+        "seconds": 3.8327534198760986,
+        "seconds_per_seq": 0.0018714616307988763,
+        "peak_vram_gb": 6.340478897094727,
+        "loss": 5.680792219936848,
+        "warm_up": false
+      },
+      {
+        "compile": true,
+        "precision": "fp32",
+        "size": "all",
+        "eval_seqs": 11791,
+        "seconds": 22.070931673049927,
+        "seconds_per_seq": 0.0018718456172546795,
+        "peak_vram_gb": 6.340478897094727,
+        "loss": 5.67644154231832,
+        "warm_up": false
+      }
+    ],
+    "source": "eval_checkpoint.jsonl; J1 log"
+  },
+  "su": {
+    "J1": {
+      "job": 49270090,
+      "state": "COMPLETED",
+      "exit_code": "0:0",
+      "elapsed": "00:36:12",
+      "node": "w002",
+      "gpu_hours": 0.6033333333333334,
+      "su": 1.2066666666666668,
+      "source": "sacct.txt",
+      "runs_actual_gpu_hours": 0.5395207671986686,
+      "outside_runs_hours": 0.0638125661346648
+    },
+    "J2": {
+      "job": 49270093,
+      "state": "COMPLETED",
+      "exit_code": "0:0",
+      "elapsed": "00:32:04",
+      "node": "w006",
+      "gpu_hours": 0.5344444444444445,
+      "su": 1.068888888888889,
+      "source": "sacct.txt",
+      "runs_actual_gpu_hours": 0.5258879337045882,
+      "outside_runs_hours": 0.008556510739856305
+    },
+    "J3": {
+      "job": 49270096,
+      "state": "COMPLETED",
+      "exit_code": "0:0",
+      "elapsed": "00:31:35",
+      "node": "w007",
+      "gpu_hours": 0.5263888888888889,
+      "su": 1.0527777777777778,
+      "source": "sacct.txt",
+      "runs_actual_gpu_hours": 0.5156215552488963,
+      "outside_runs_hours": 0.010767333639992605
+    },
+    "J4": {
+      "job": 49270097,
+      "state": "COMPLETED",
+      "exit_code": "0:0",
+      "elapsed": "00:33:41",
+      "node": "w007",
+      "gpu_hours": 0.5613888888888889,
+      "su": 1.1227777777777779,
+      "source": "sacct.txt",
+      "runs_actual_gpu_hours": 0.5513188624382019,
+      "outside_runs_hours": 0.010070026450686997
+    },
+    "total_su": 4.4511111111111115,
+    "cap_su": 14.6
+  },
+  "protocol_revision_not_commit": [],
+  "overall": {
+    "verdict": "PASS",
+    "failed": [],
+    "not_checked": [],
+    "k_decision": "K = 5 stays",
+    "evaluation_measurement": "complete",
+    "line": "P2: PASS"
+  },
+  "figures": [
+    {
+      "figure": "p2_fig1_tokens_per_s",
+      "png": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/figures/p2_fig1_tokens_per_s.png",
+      "csv": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/figures/p2_fig1_tokens_per_s.csv",
+      "rows": 35,
+      "text_problems": []
+    },
+    {
+      "figure": "p2_fig2_step_time",
+      "png": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/figures/p2_fig2_step_time.png",
+      "csv": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/figures/p2_fig2_step_time.csv",
+      "rows": 40,
+      "text_problems": []
+    },
+    {
+      "figure": "p2_fig3_peak_memory",
+      "png": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/figures/p2_fig3_peak_memory.png",
+      "csv": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/figures/p2_fig3_peak_memory.csv",
+      "rows": 40,
+      "text_problems": []
+    },
+    {
+      "figure": "p2_fig4_eval_time",
+      "png": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/figures/p2_fig4_eval_time.png",
+      "csv": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/figures/p2_fig4_eval_time.csv",
+      "rows": 24,
+      "text_problems": []
+    },
+    {
+      "figure": "p2_fig5_k_check",
+      "png": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/figures/p2_fig5_k_check.png",
+      "csv": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/figures/p2_fig5_k_check.csv",
+      "rows": 12,
+      "text_problems": []
+    }
+  ],
+  "inputs": {
+    "in_dir": "/Users/issei/Documents/soap-cbs/logs/exp01_P2",
+    "sha256": {
+      "slurm/exp01-P2-J1-adamw-49270090.out": "0aa55f089b5f1734a1ef922e73b9de8647a65d146c0579b3e14a44c384259066",
+      "slurm/exp01-P2-J2-soap-49270093.out": "a5be2b1bb1f3d6cb5c6c74e0efcb4727782e2a23ece95900c18cf8f0ae21118e",
+      "slurm/exp01-P2-J3-muon-49270096.out": "ab3f61fb0bb706f361196cbd3347fb0689a8c7837080a9adad9062127bc7dd15",
+      "slurm/exp01-P2-J4-klsoap-49270097.out": "961d84ac1ecda8c7317027ee1ea8123ad10bd112e096a8d4eb440a65fd8e3800",
+      "final_pt_stat.txt": "ae8b9a5b52b4d5a25db2d6453de4518f00feb5a547f86936aaf4a08f1c17bd8a",
+      "ledger/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_r1.json": "34d77fd99c65881ec2a862a4f76916bf415828f2aef8750d94d42529b4d2166e",
+      "ckpt/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_r1/eval_curve.jsonl": "b942109e1bfe8b68cbd4d374ade221696f798609ed8167107faf4f3d6e959cb8",
+      "ledger/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_nodiag.json": "9965dcf7bcccbd2a50e74f95a8dd27f8f0ad8b70b9995808d29e28746bb723f9",
+      "ckpt/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_nodiag/eval_curve.jsonl": "031f4300f2963a6dc117c45158a494048e9fd109e3a212a94222223f4fb8902b",
+      "ledger/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_r2.json": "09168557f49abc28d0941f257b827d301161a69abbb943f6ff5b2da6c5734957",
+      "ckpt/exp01-pilot-P2-r1_adamw_B16_ot8_s101_j49270090_r2/eval_curve.jsonl": "3d42168eb4da487d2940f88d862e6c01870c52c9ac675b53d57bb3b99215a2ff",
+      "ledger/exp01-pilot-P2-r1_adamw_B64_ot8_s101_j49270090.json": "c2f16084e6ab7f0562b99d3e5f88eacff8426279a0f2406635794d0644ab9691",
+      "ckpt/exp01-pilot-P2-r1_adamw_B64_ot8_s101_j49270090/eval_curve.jsonl": "cdf9067b311ce1d07866dcb8d90186a8d2907d9b711207733b1a8a18e23d5a23",
+      "ledger/exp01-pilot-P2-r1_adamw_B256_ot8_s101_j49270090.json": "a5c6440c520c8a83aa229af295b3d9a273d659e1a7ee528a70bd35111217a8df",
+      "ckpt/exp01-pilot-P2-r1_adamw_B256_ot8_s101_j49270090/eval_curve.jsonl": "bb140fd3f462b4dfbbea13aa123b03adbfecf7c5423081715ea0f6540c482550",
+      "ledger/exp01-pilot-P2-r1_adamw_B1024_ot8_s101_j49270090.json": "5194a1d9c55c84aa7fd46df9d1f288f278cea804add145a0cf7985853fdf574b",
+      "ckpt/exp01-pilot-P2-r1_adamw_B1024_ot8_s101_j49270090/eval_curve.jsonl": "b40b10a5bbfa6c8da6228893ba6f6854c42be00d11ba024c2c4b38857b9bf2aa",
+      "ledger/exp01-pilot-P2-r1_adamw_B4096_ot8_s101_j49270090.json": "cb986a0b930ef9a0f4c657cfe234538120d6959fc0b8ddb35cfcea8f5cfde2a8",
+      "ckpt/exp01-pilot-P2-r1_adamw_B4096_ot8_s101_j49270090/eval_curve.jsonl": "0172d82e7545f367a26e43ae671b23ff454d202c46ea1fb2b3f33e6b47045305",
+      "ledger/exp01-pilot-P2-r1_soap_B16_ot8_s101_j49270093.json": "a88f5454232c344c3d3d40c5391047ff04d342f7d5c46cee4fb928bb8361d451",
+      "ckpt/exp01-pilot-P2-r1_soap_B16_ot8_s101_j49270093/eval_curve.jsonl": "7e5e7148c278c7a7e71940685a7ef0d42e842d109d68bfe6a6268db36d05bcfa",
+      "ledger/exp01-pilot-P2-r1_soap_B64_ot8_s101_j49270093.json": "41f73d571f8d2a7fe7aaa4fb8d42e1372c4f3526a226b5de7d9cb2c5f4b11fe7",
+      "ckpt/exp01-pilot-P2-r1_soap_B64_ot8_s101_j49270093/eval_curve.jsonl": "47618ae29893680a799b97f5b04f236829ca06aeff907dc2ab43f0b00ec0f4b8",
+      "ledger/exp01-pilot-P2-r1_soap_B256_ot8_s101_j49270093.json": "2a423f3f09022acb1390203564ca8158699e8127c4db9ace3a9f866b5854be23",
+      "ckpt/exp01-pilot-P2-r1_soap_B256_ot8_s101_j49270093/eval_curve.jsonl": "5575eb28576d62f2690a2c9c7a00151944d4923c8636c54e215e68306a65c55a",
+      "ledger/exp01-pilot-P2-r1_soap_B1024_ot8_s101_j49270093.json": "e9242eb96f83fb51adc85fb51ec0500ecc7f7e76d2d9dda2bb7575370b96c888",
+      "ckpt/exp01-pilot-P2-r1_soap_B1024_ot8_s101_j49270093/eval_curve.jsonl": "2452dd93e71881c9a2e5a10577163428b5bf4414bd0d2786b58428585fbb9d15",
+      "ledger/exp01-pilot-P2-r1_soap_B4096_ot8_s101_j49270093.json": "b97daed81a9e26f14c1baa15461deac737fabb4f671d997f2b8715b27164818e",
+      "ckpt/exp01-pilot-P2-r1_soap_B4096_ot8_s101_j49270093/eval_curve.jsonl": "7798bcfc74a88ba7bf4e7bc7f3ba1a6a398edda27582afdfad8a0025fb275feb",
+      "ledger/exp01-pilot-P2-r1_muon_B16_ot8_s101_j49270096.json": "d85cb998805e3fad7973212e48ed4da7498475f58f04b0ca367c6c0c143729e7",
+      "ckpt/exp01-pilot-P2-r1_muon_B16_ot8_s101_j49270096/eval_curve.jsonl": "3c24a10c2c1c1e863d3794a52fed9f0cc733ec13e9f92625a7467ae403becf1c",
+      "ledger/exp01-pilot-P2-r1_muon_B64_ot8_s101_j49270096.json": "c19c84f48092a1910482df761409d4597f0fcd086709ecb533c176db26f9459e",
+      "ckpt/exp01-pilot-P2-r1_muon_B64_ot8_s101_j49270096/eval_curve.jsonl": "b4fc6f9e87fdcc0318aad8fe10575af71fc1f25a600f7b15d2f6d7d4731682e3",
+      "ledger/exp01-pilot-P2-r1_muon_B256_ot8_s101_j49270096.json": "e9d37db35def1ff536a9dde965f656eacd916f5af5b96167185b5bcb6bdce7d3",
+      "ckpt/exp01-pilot-P2-r1_muon_B256_ot8_s101_j49270096/eval_curve.jsonl": "2fd874fb6bbab03ed77a0b44a6694e9867cb5dddc303e969f7816dc1da233353",
+      "ledger/exp01-pilot-P2-r1_muon_B1024_ot8_s101_j49270096.json": "3d647742569ccf33baaad551a4ef5a8f3f05752976090d7296743ae4e7e17063",
+      "ckpt/exp01-pilot-P2-r1_muon_B1024_ot8_s101_j49270096/eval_curve.jsonl": "42d823c6fa85556b6e0e49dc75faece847892574306be972d9369b293224b190",
+      "ledger/exp01-pilot-P2-r1_muon_B4096_ot8_s101_j49270096.json": "ef53d0c45c65892f9cac88d50ac3b2a18644fecb827dd3294157296a8272dba1",
+      "ckpt/exp01-pilot-P2-r1_muon_B4096_ot8_s101_j49270096/eval_curve.jsonl": "d4f3aa9171e027106b5c5c251d3bcc04fa982bb2459b8fcfe2c10c57b1b4c1d7",
+      "ledger/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_r1.json": "8c17f3de7e42e28e2861979ea11130ac9a17f1b80491626daab57ce69c5bad57",
+      "ckpt/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_r1/eval_curve.jsonl": "0d9a6f6e726b7a1eec2807b998a68254f29a1c54570d09d5a470510c0a6e9cca",
+      "ledger/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_nodiag.json": "eac226fe9ade395509ad8a638c14b25201707e980fa0e60e5abaf0a2fdea648f",
+      "ckpt/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_nodiag/eval_curve.jsonl": "b3783a97947d079393a433b948d4fa9bd1464a19547193a01947b7a583db0122",
+      "ledger/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_r2.json": "5abc581b786584962be696c0b05facf905343f22d2e295ccdb56a9bd3ff1b10c",
+      "ckpt/exp01-pilot-P2-r1_klsoap_B16_ot8_s101_j49270097_r2/eval_curve.jsonl": "7c56ea9029bf1109b7ebe0130b5871c44360d8c179f047fa9a9e6aa7f24a2315",
+      "ledger/exp01-pilot-P2-r1_klsoap_B64_ot8_s101_j49270097.json": "d0a51afc2693e43b4f88b978928e9163fd667b3b96624acf151f586ed4dbeda7",
+      "ckpt/exp01-pilot-P2-r1_klsoap_B64_ot8_s101_j49270097/eval_curve.jsonl": "96ac2f7b17963f0533b327b186fcf4b940fdd2eb1061c9dff5695cca10db3e95",
+      "ledger/exp01-pilot-P2-r1_klsoap_B256_ot8_s101_j49270097.json": "69eb3cf33dbe8836380732586b9729cac5fca33cf61dace163c34a13963ebadc",
+      "ckpt/exp01-pilot-P2-r1_klsoap_B256_ot8_s101_j49270097/eval_curve.jsonl": "25941bcb6bc80d4630aac4b0734f92db80c4fa1fe97b195a97ee679a84b17eca",
+      "ledger/exp01-pilot-P2-r1_klsoap_B1024_ot8_s101_j49270097.json": "3fa561abc7921f4c15a8bea382de325ea21aaf80ea50eaa1bb4fa6aaaf917e13",
+      "ckpt/exp01-pilot-P2-r1_klsoap_B1024_ot8_s101_j49270097/eval_curve.jsonl": "5275c69d0e1ac2e167de3f2f0ee11a5a51793815c7543b7db19445b365f5921f",
+      "ledger/exp01-pilot-P2-r1_klsoap_B4096_ot8_s101_j49270097.json": "3f61985e1d7ff1b751a915450f9e1299476ea3347050d393bad497e8dc7c6d5a",
+      "ckpt/exp01-pilot-P2-r1_klsoap_B4096_ot8_s101_j49270097/eval_curve.jsonl": "9f94d77ca8bc09e2a2da400b515f8fbb0465586fd1bc01924b265d598804aa99",
+      "eval_checkpoint.jsonl": "16be17bdfb30369aaf7ab7625d3ffd18049742e5da39a60aab51872d3f175eca",
+      "sacct.txt": "c7afb9cf8048dab7d513d6ded65cdeca577cdf9b7c1530b35301db1d6645ec30"
+    }
+  },
+  "nonfinite_fields": []
+}
