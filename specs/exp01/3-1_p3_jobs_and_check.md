@@ -20,14 +20,14 @@
 | F2 | Schedule: `--warmup-steps`, `--decay-frac`, `--final-lr-frac` (f > 0 needs m in [0, 1]); `lr_multiplier`; `horizon_steps`: S = round(OT x 20P / (B x L)), K = round(f x S), exact rationals, half-to-even; `check_schedule` (W + K <= S) | `scripts/train.py` 429-436, 438-459, 976-978, 1019-1025, 1115 |
 | F3 | Defaults kept: data dir, `--data-in-memory`, `--eval-seqs 256`, `--eval-divisions 200`, `--eval-compile` off, `--diag-every 5`, `--clip-norm inf`, `--log-every 10`, bf16 (950-1003); compile on CUDA (1075-1076); TF32 on unless `--deterministic` (1081-1082); `--micro-batch` default 64 (must be given) | `scripts/train.py` |
 | F4 | run_id = `{group}_{method}_B{B}_ot{OT:g}_s{seed}` + `_j<job>` (+ `_a<task>`) + `_<tag>`; an existing ledger file stops the run; the ledger stores `run_id` and `slurm_job_id` but not the tag (the arguments are in the checkpoint and the W&B config only) | `scripts/train.py` 1043-1062, 1126-1127, 1178, 1209-1211, 901, 1219 |
-| F5 | Ledger: `status` in {`running`, `complete`, `diverged`, `stopped_cap`, `failed`} (1166, 1319, 1352, 1356, 1384-1386); `final_val_loss_full_fp32` (set only by the final evaluation of a complete run, 1362-1373); `optimizer_config.lr` (400-426, 1188); `method`, `global_sequences` (1167); `horizon_steps` (1190); `protocol_revision`; `throughput.steps_done`, `.first_train_loss`, `.final_train_loss`, `.tokens_per_s`, `.peak_vram_reserved_gb` (1390-1412); `grad_norms_path`, `grad_norms_first_step` (1194); `klsoap_clamp_fraction_mean` (1198); non-finite numbers are written as null and listed in `nonfinite_fields` (857-865) | `scripts/train.py` |
+| F5 | Ledger: `status` in {`running`, `complete`, `diverged`, `stopped_cap`, `failed`} (1166, 1319, 1352, 1356, 1384-1386); `final_val_loss_full_fp32` (set only by the final evaluation of a complete run, 1362-1373); `optimizer_config.lr` (403-426, 1188; corrected in 6a-a); `method`, `global_sequences` (1167); `horizon_steps` (1190); `protocol_revision`; `throughput.steps_done`, `.first_train_loss`, `.final_train_loss`, `.tokens_per_s`, `.peak_vram_reserved_gb` (1390-1412); `grad_norms_path`, `grad_norms_first_step` (1194); `klsoap_clamp_fraction_mean` (1198); non-finite numbers are written as null and listed in `nonfinite_fields` (857-865) | `scripts/train.py` |
 | F6 | `REQUIRED_AT_START` (19 fields) | `scripts/train.py` 73-77 |
 | F7 | `--save-every N` saves `step_<7-digit step>.pt` at every multiple of N below `max_steps` (and adds moment points, 1160-1161); `--save-final` saves `final.pt` (1366); both in `$PROJECT/checkpoints/<run_id>/`, with `grad_norms.npy` (float32, pre-clip norm of every step from `grad_norms_first_step`; 1147, 1269, 1417) and `eval_curve.jsonl` (one strict-JSON line per evaluation: `kind` in `point`, `final_subset`, `final_dev_full_fp32`, ...; `step`, `tokens`, `val/loss`, `eval_seqs`, `eval_precision`, `eval_seconds`; 1148, 1253-1261) | `scripts/train.py` 1349-1350 |
 | F8 | `kl_opt.py` is gitignored; train.py checks its SHA-256 before a KL-SOAP run | `scripts/train.py` 230-236 |
 | F9 | Helpers to reuse: `p1_check.py` `Inputs`, `Parser`, `ScriptError`, `sha256_file`, `read_sacct`, `elapsed_hours`, `su_per_job`, `LOG_LINE`, `read_j2_log` (keys log lines by (n, tag, optimizer), 175-182), `criterion`, `combine`, `missing_note`, `fmt`, `table`, `T` (the train.py module); `p1_figures.py` `new_figure`, `style`, `text_problems`, `DPI`, `METHOD_STYLE`; `p2_check.py` its own `finish`/source line | `experiments/exp01_pilot/p1_check.py`, `p1_figures.py`, `p2_check.py` |
 | F10 | P2 per method and B (B = 16: run r1 for adamw and klsoap): `runs[].recorded.peak_vram_reserved_gb`, `.tokens_per_s` | `experiments/exp01_pilot/results/p2_verdict.json` |
 | F12 | LR use in the optimizers: `kl_opt.py` (gitignored, read on the Mac) uses `group["lr"]` only as the step size and in the weight decay (298-302); `soap.py` likewise (178-204); torch AdamW and Muon scale the update by the LR. Ledger `env` (python, torch, CUDA, cuDNN, numpy, wandb, GPU identity, node load, compile caches) | `third_party/kl_opt.py`, `third_party/soap.py`, `scripts/train.py` 812-830 |
-| F13 | The CPU read-only test of the diagnostics (`--diag-every` 1, 2, 0 give identical losses and final states) covers AdamW, Muon and SOAP, not KL-SOAP; no test compares a run with and without `--save-every`; training tests with decay use m = 0.1 only | `tests/test_diagnostics.py` 219-231, `tests/test_lr_schedule.py` 56-57, 91, `tests/test_klsoap.py` 251 |
+| F13 | The CPU read-only test of the diagnostics (`--diag-every` 1, 2, 0 give identical losses and final states) covers AdamW, Muon and SOAP, not KL-SOAP; no test compares a run with and without `--save-every`; training tests with decay use m = 0.1 only | `tests/test_diagnostics.py` 219-231, `tests/test_lr_schedule.py` 58-59, 92, `tests/test_klsoap.py` 251 (corrected in 6a-a) |
 | F11 | Horizon (train.py rules, Claude's computation): S = 40,846 / 2,553 / 160 for B = 16 / 256 / 4096; K = 4,085 / 255 / 16; S - K = 36,761 / 2,298 / 144; `--save-every` N = ceil(S / 20) = 2,043 / 128 / 8, 19 saves each. B = 2048: S = 319, K = 32, S - K = 287 (P3-C1) | computed |
 
 ## 2. What must NOT change
@@ -214,8 +214,52 @@ source line with job ids and commit, methods by colour and marker, `text_problem
 | T12 | Job scripts: `bash -n` on the 14 files (12 round-1, `p3_r2.sbatch`, `p3_submit.sh`); `--no-requeue`; with `DRY_RUN=1` the printed train.py commands of the 12 round-1 files equal, in order, a table written independently from README "P3: setup" and sec. 3 (method, B, micro-batch, LR string, tag, cap, est, COMMON) |
 | T13 | Round trip: the TSV written in T1 (and a worst-case 36-row TSV) through `p3_r2.sbatch` DRY_RUN (rows in order, `--save-every` only on centre rows) and `p3_submit.sh 2` DRY_RUN (`--time` per method; the 36-row case is accepted: 2 x estimates <= 25 SU; a TSV over 25 SU is refused); `p3_r2.sbatch` exits 1 when the TSV is missing, has no row for the method, or the fake `git diff` is not empty |
 | T14 | Non-DRY_RUN path with a fake python and `nvidia-smi` (as spec 2-1 T8b): a failing run -> job exit 1 and the next run still runs; the log lines parse with `LOG_LINE`; `p3_submit.sh 1` DRY_RUN prints 12 `sbatch` commands in table order with the right `--time` |
-| T15 | CPU, train.py unchanged (P3-C7): for each of the four methods, a short run with `--save-every 2` and the same run without saves give bit-identical losses and final states (fp32, `--deterministic`, `--no-compile`, test data of `tests/conftest.py`). A failure is a train.py finding: stop and report, no workaround |
+| T15 | CPU, train.py unchanged (P3-C7): for each of the four methods, a short run with `--save-every 2` and the same run without saves give bit-identical losses and final states (fp32, `--deterministic`, `--no-compile`, data from the generator of `tests/test_diagnostics.py`; 6a-a). A failure is a train.py finding: stop and report, no workaround |
 | T16 | CPU, train.py unchanged (P3-C8): for each of the four methods, a full run to S with `--warmup-steps 2 --decay-frac 0.10 --final-lr-frac 0` ends `complete` with `horizon_fraction_reached` = 1; the multiplier of the last update is 0, and the parameters after the last update equal those before it (no step, no weight decay); a failure: stop and report |
+
+## 6a. Implementation-plan review (Claude, 2026-10-19; decisions by the user, 18:44 EDT)
+Claude Code's plan (no code written; HEAD `cbf6ef2`, clean; `scripts/` and `third_party/` identical to `f54abb7` and
+`9dbffa1`): 17 files (12 round-1 job scripts, `p3_r2.sbatch`, `p3_submit.sh`, `p3_check.py`, two test files); F1-F13
+confirmed in the code with quoted lines; the 3.2 table and F11 recomputed from `p2_verdict.json` (equal); the 72
+DRY_RUN commands listed (equal to sec. 3, checked by Claude); bash 3.2 compatible shell (the Mac's `/bin/bash`).
+Corrections and decisions:
+- a. F5: `optimizer_config` is built at lines 403-426. F13: the m = 0.1 default schedule of `test_lr_schedule.py` is at
+  lines 58-59 and the only m = 0 case at line 92 (a unit test of `lr_multiplier`, not a training run); Claude had
+  "corrected" a reviewer's right numbers to wrong ones. T15's "test data of `tests/conftest.py`" does not exist: the
+  data are generated per test module; T15/T16 use the generator of `test_diagnostics.py`.
+- b. Q1 (round1_commit with reruns): `round1_commit` is the commit of the 12 `exp01-P3-r1-*` jobs (from their logs);
+  if they differ: no TSV, `P3: FAIL` (exit 1), the JSON is written (Q3). Reruns are covered by the code check (c).
+- c. Q2 (code check): every commit of a scored run (round 1, round 2, reruns) is checked with `git diff --quiet
+  f54abb7 <commit> -- scripts third_party`; a difference: `P3: FAIL` (exit 1, no TSV); a git error: exit 3. Reason:
+  P3 interprets its runs, and compares them with P2, on the premise of the same code (P3-C6, P3-C8).
+- d. Q4 (env against P2): `--p2-ledger-dir` (default `logs/exp01_P2/ledger`, the Mac copy of 2026-10-17); the 24
+  files' sha256 are checked against `p2_verdict.json` `inputs.sha256`. Software fields compared (python, torch,
+  torch_cuda, cudnn, numpy, wandb, nvidia driver, Muon commit, TF32 flags, TORCH_COMPILE_DISABLE); node fields recorded.
+  Missing directory or a hash mismatch: recorded as "not compared" with the reason; no effect on the verdict (a
+  recorded-only item).
+- e. Q5: two flags, `gap_lt_s_c` (`lr<x>` against `_c`) and `gap_lt_s_c_r2` (`_r2` against `_c`, when x is the P2
+  LR); never combined (P3-C7).
+- f. Q6: figures 2 and 4 draw every valid run at the centre LR (colour = method, line style = tag), so that the
+  same-configuration spread is visible.
+- g. Q7: `p3_submit.sh 1` runs `sbatch <file>` only; T14 checks the order and each file's `#SBATCH --time` against the
+  table.
+- h. Q8 additions accepted: `p3_r2.sbatch` checks `SLURM_JOB_NAME == exp01-P3-r2-<method>` outside DRY_RUN;
+  `p3_submit.sh` checks the repository root and `logs/`; `p3_check.py` recomputes the 3.2 table from `p2_verdict.json`
+  and exits 3 on a difference; the extra exit-3 consistency checks (tag LR against ledger LR, (method, B) against job
+  name or TSV row, an unexpected ledger in a P3 job, an unknown job name, a round-2 job in `--round 1`).
+- i. The ten small points of the plan are accepted as proposed (own data fixture; figure names from the `--out` stem;
+  English labels in figures; `single_scored_lr` recorded for both rounds; rerun log lines matched by (job, tag,
+  method); a round-2 cell without score is HOLD; the user-classes file format; a repeated round-1 analysis after the
+  TSV exists needs the TSV moved (exit 3 otherwise); rerun SU listed separately; the source line on two lines if
+  needed).
+- j. T7 as planned: (a) the rule triggers and the round-2 data restore the true best (`centre_moved`); (b) the rule
+  does not trigger (a known limit, documented); each with the wrong best on the lower and on the higher LR side.
+- k. Acceptance addition: in the Mac `pytest` run, T15 and T16 must run for all four methods (no KL-SOAP skip; the
+  Mac has `third_party/kl_opt.py`); their run time is reported.
+- l. Implementation order: T15 and T16 first (a failure stops P3 and is reported, no workaround), then the round-1
+  scripts and `p3_submit.sh 1` (T12, T14), then round 2 (T13), then `p3_check.py` (T1-T11).
+- m. Carried to later phases (notebook 2026-10-19): the code check of (c) goes into the P4 and P5 specs; the Mac
+  copy `logs/exp01_P2/` (read by (d)) is kept until the pilot ends.
 
 ## 6b. Independent review (2026-10-19, before the user's decision)
 A reviewer who had not seen the design checked this spec (v2) against README "P3: setup" and the code. All A and B
