@@ -275,6 +275,42 @@ P3 run the same `scripts/`; P1/P1b differ only in the `--diag-every` default, ju
 the first GPU use of m = 0 and the limits of the comparisons with P2 became P3-C7 and P3-C8, tests T15-T16 and the
 recorded fields of 5.3-8 and 5.4.
 
+## 6c. Implementation review (Claude, 2026-10-19)
+Claude Code's implementation (not committed; on `3a0c1a9`): the 17 files of 6a, `git diff --stat` empty (only new
+files), `scripts/` and `third_party/` unchanged (checked on the Mac against `f54abb7`), `kl_opt.py` SHA-256 equal to
+train.py's pinned value. pytest on the Mac (Claude Code's report): 416 passed, 1 skipped (the known `test_klsoap.py`
+compile skip); before: 295 passed; T15 and T16 ran for all four methods (no skip), each in under 2 s. Not rerun by
+Claude: the cloud workspace has no torch and the PyTorch wheel index is blocked there.
+Checked by Claude:
+- The 12 round-1 scripts against a table written independently from sec. 3: job name, `--time`, the six `run` lines
+  (LR string, tag, cap, est, order) all equal; the script bodies identical to each other apart from the header and the
+  run lines; `bash -n` on `p3_r2.sbatch` and `p3_submit.sh`.
+- `p3_r2.sbatch` (TSV checks, `round1_commit`, the `git diff --stat` check of P3-C6, `--save-every` on centre rows
+  only, the job-name check of 6a-h) and `p3_submit.sh` (round 1 `sbatch <file>`; round 2 sums in hundredths of a
+  GPU-hour, `--time`, the 25 SU check on 2 x the estimates).
+- `p3_check.py` against sec. 5.3 step by step: `classify` (step 1, P3-C4), `scores` (step 2), `ranked` (step 3, tie to
+  the smaller LR), `round1_cell` (steps 4-5: edge, noise with s at the P2 LR, `single_scored_lr`, centre row always,
+  holds), `round2_cell` (step 6, flags, s_c, s_c_r2, `gap_lt_s_c`), `interpolated` (step 7), `criteria` (5.2,
+  incomplete runs give HOLD, not FAIL), `overall` (FAIL before HOLD), `main` (TSV only on round-1 OK; round 2 rechecks
+  the TSV header and rows; `horizon` and `estimates` recompute F11 and 3.2 and stop on a difference; code check of
+  every scored commit against `f54abb7`).
+- T7, T15 and T16 read: T15 uses S = 250 so that the saves add moment reads (25 extra), B = 4 with micro-batch 2
+  (gradient accumulation as at B >= 64), and compares losses, model and optimizer state, gradient norms, eval curve
+  and final loss bit for bit; T16 checks the LR of every update, that update S - 1 changes the parameters and update S
+  (LR 0) changes none.
+Departures accepted (Claude Code's report, part 4): T13 lives in `test_p3_check.py` (it needs the TSV written by
+`p3_check.py`); the 25 SU check also under DRY_RUN; TSV sums in integers and two-decimal rows enforced; extra input
+checks in `p3_r2.sbatch`; extra exit-3 checks (ledger file name, `decay_steps`, `round1_commit` of the TSV); a missing
+`ckpt_stat.txt` fails criterion 2 of the centre runs instead of exit 3; a `protocol_revision` that is not a 40-hex
+commit fails the code check; P2-LR runs classed `unstable` by the user are listed under "report before round 2"; the
+round-1 success line "P3 round 1: round-2 run list written (N rows)"; legends below the panels; unstable marks at 97%
+of the panel height; **figures 2-4 tell runs apart by role (round-1 run, round-2 centre run, repeat, round-2 edge run)
+instead of by tag (6a-f amended: a tag changes with the LR, a role is comparable across B)**; one bug found by the
+tests and fixed (the noise tag `_r<k>` recomputed after round 2 counted round 2's own `_r3`; now from round-1 runs
+only).
+Remaining before submission: acceptance 2 (DRY_RUN of the 12 round-1 scripts and `p3_submit.sh 1` on a Bridges-2 login
+node with the real git, after the merge and the pull).
+
 ## 7. Questions (settled by the user, 2026-10-19 18:09 EDT)
 - Q1: the clarifications P3-C1 to P3-C8 in README, committed with this spec before any P3 job. **Decided: accept.**
 - Q2: the round-1 figure (fig 1 with the `--out` stem). **Decided: yes** (it shows the loss against LR before round 2
