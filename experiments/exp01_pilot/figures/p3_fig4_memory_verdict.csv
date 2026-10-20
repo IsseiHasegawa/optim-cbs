@@ -1,0 +1,43 @@
+method,B,run_id,tag,peak_vram_reserved_gb,source
+adamw,16,exp01-pilot-P3-r1_adamw_B16_ot1_s101_j49492460_lr1e-3,lr1e-3,13.19140625,P3
+adamw,16,exp01-pilot-P3-r1_adamw_B16_ot1_s101_j49492460_lr1e-3_r2,lr1e-3_r2,13.19140625,P3
+adamw,16,exp01-pilot-P3-r1_adamw_B16_ot1_s101_j49499450_lr1e-3_c,lr1e-3_c,12.748046875,P3
+adamw,256,exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49492463_lr1e-3,lr1e-3,26.029296875,P3
+adamw,256,exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49492463_lr1e-3_r2,lr1e-3_r2,26.029296875,P3
+adamw,256,exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49499450_lr1e-3_c,lr1e-3_c,25.05859375,P3
+adamw,4096,exp01-pilot-P3-r1_adamw_B4096_ot1_s101_j49492464_lr3e-4,lr3e-4,26.029296875,P3
+adamw,4096,exp01-pilot-P3-r1_adamw_B4096_ot1_s101_j49499450_lr3e-4_c,lr3e-4_c,26.029296875,P3
+adamw,16,,,12.748046875,P2 (reference value: 220-step runs)
+adamw,256,,,26.029296875,P2 (reference value: 220-step runs)
+adamw,4096,,,26.029296875,P2 (reference value: 220-step runs)
+soap,16,exp01-pilot-P3-r1_soap_B16_ot1_s101_j49492465_lr1e-3,lr1e-3,13.265625,P3
+soap,16,exp01-pilot-P3-r1_soap_B16_ot1_s101_j49499451_lr1e-3_c,lr1e-3_c,12.822265625,P3
+soap,256,exp01-pilot-P3-r1_soap_B256_ot1_s101_j49492466_lr3e-3,lr3e-3,26.09765625,P3
+soap,256,exp01-pilot-P3-r1_soap_B256_ot1_s101_j49492466_lr3e-3_r2,lr3e-3_r2,26.09765625,P3
+soap,256,exp01-pilot-P3-r1_soap_B256_ot1_s101_j49499451_lr3e-3_c,lr3e-3_c,25.126953125,P3
+soap,4096,exp01-pilot-P3-r1_soap_B4096_ot1_s101_j49492467_lr3e-3,lr3e-3,26.09765625,P3
+soap,4096,exp01-pilot-P3-r1_soap_B4096_ot1_s101_j49492467_lr3e-3_r2,lr3e-3_r2,26.09765625,P3
+soap,4096,exp01-pilot-P3-r1_soap_B4096_ot1_s101_j49499451_lr3e-3_c,lr3e-3_c,26.09765625,P3
+soap,16,,,12.8203125,P2 (reference value: 220-step runs)
+soap,256,,,26.09765625,P2 (reference value: 220-step runs)
+soap,4096,,,26.09765625,P2 (reference value: 220-step runs)
+muon,16,exp01-pilot-P3-r1_muon_B16_ot1_s101_j49492468_lr0.006,lr0.006,13.185546875,P3
+muon,16,exp01-pilot-P3-r1_muon_B16_ot1_s101_j49499452_lr0.006_c,lr0.006_c,12.7421875,P3
+muon,256,exp01-pilot-P3-r1_muon_B256_ot1_s101_j49492469_lr0.02,lr0.02,26.0234375,P3
+muon,256,exp01-pilot-P3-r1_muon_B256_ot1_s101_j49492469_lr0.02_r2,lr0.02_r2,26.0234375,P3
+muon,256,exp01-pilot-P3-r1_muon_B256_ot1_s101_j49499452_lr0.02_c,lr0.02_c,25.052734375,P3
+muon,4096,exp01-pilot-P3-r1_muon_B4096_ot1_s101_j49492470_lr0.06,lr0.06,26.0234375,P3
+muon,4096,exp01-pilot-P3-r1_muon_B4096_ot1_s101_j49499452_lr0.06_c,lr0.06_c,26.0234375,P3
+muon,16,,,12.7421875,P2 (reference value: 220-step runs)
+muon,256,,,26.0234375,P2 (reference value: 220-step runs)
+muon,4096,,,26.0234375,P2 (reference value: 220-step runs)
+klsoap,16,exp01-pilot-P3-r1_klsoap_B16_ot1_s101_j49492471_lr1e-3,lr1e-3,13.26171875,P3
+klsoap,16,exp01-pilot-P3-r1_klsoap_B16_ot1_s101_j49499453_lr1e-3_c,lr1e-3_c,12.818359375,P3
+klsoap,256,exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49492472_lr3e-3,lr3e-3,26.095703125,P3
+klsoap,256,exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49492472_lr3e-3_r2,lr3e-3_r2,26.095703125,P3
+klsoap,256,exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49499453_lr3e-3_c,lr3e-3_c,25.125,P3
+klsoap,4096,exp01-pilot-P3-r1_klsoap_B4096_ot1_s101_j49492473_lr1e-3,lr1e-3,26.09375,P3
+klsoap,4096,exp01-pilot-P3-r1_klsoap_B4096_ot1_s101_j49499453_lr1e-3_c,lr1e-3_c,26.09375,P3
+klsoap,16,,,12.818359375,P2 (reference value: 220-step runs)
+klsoap,256,,,26.09375,P2 (reference value: 220-step runs)
+klsoap,4096,,,26.09375,P2 (reference value: 220-step runs)
