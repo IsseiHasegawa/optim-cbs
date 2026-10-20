@@ -1,0 +1,18 @@
+# round1_commit 8289e9218cf665b9895d36d28d3c9be26b57a87f
+# written_by p3_check.py fa5adf2a833c0f85320b2d098995fdb8f49c0d16
+adamw	16	1e-3	lr1e-3_c	2043	0.40	0.60	centre
+adamw	256	1e-3	lr1e-3_c	128	0.21	0.31	centre
+adamw	256	3e-3	lr3e-3_r2	0	0.21	0.31	noise
+adamw	4096	3e-4	lr3e-4_c	8	0.21	0.31	centre
+soap	16	1e-3	lr1e-3_c	2043	0.75	1.12	centre
+soap	256	3e-3	lr3e-3_c	128	0.23	0.34	centre
+soap	4096	3e-3	lr3e-3_c	8	0.21	0.31	centre
+soap	4096	1e-3	lr1e-3_r2	0	0.21	0.31	noise
+muon	16	0.006	lr0.006_c	2043	0.55	0.83	centre
+muon	256	0.02	lr0.02_c	128	0.22	0.33	centre
+muon	4096	0.06	lr0.06_c	8	0.21	0.31	centre
+klsoap	16	1e-3	lr1e-3_c	2043	0.80	1.20	centre
+klsoap	256	3e-3	lr3e-3_c	128	0.23	0.35	centre
+klsoap	256	1e-2	lr1e-2_r2	0	0.23	0.35	noise
+klsoap	4096	1e-3	lr1e-3_c	8	0.21	0.31	centre
+klsoap	4096	3e-3	lr3e-3_r3	0	0.21	0.31	noise
