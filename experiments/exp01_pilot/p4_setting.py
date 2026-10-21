@@ -6,8 +6,9 @@ can call it, and p4_check.py imports it: one definition for all of them.
 
 The decisions file (committed; 6a Q2): a header line 'key<TAB>value<TAB>decided_at<TAB>note', then one row per decision.
 Keys and values: compile on|off; accept_v1 yes|no; accept_v2 yes|no; chosen_setting '<size> <precision>' (a setting of
-step 1, e.g. '1024 fp32'); upper_run_<run_id> fails_b|rerun (a failed upper-end run counts as a failure of its B, or
-waits for its <tag>_rerun). No file means no decision.
+step 1, e.g. '1024 fp32'); budget_over_16 proceed|stop (the upper-end runs above the 16 SU limit of P4, P-4: submitted
+or not); upper_run_<run_id> fails_b|rerun (a failed upper-end run counts as a failure of its B, or waits for its
+<tag>_rerun). No file means no decision.
 
 python experiments/exp01_pilot/p4_setting.py [--eval-json PATH] [--decisions PATH] prints '<size> <precision>
 <compile>' (exit 0), or names what is missing (exit 1).
@@ -23,6 +24,7 @@ SETTINGS = (("256", "bf16"), ("256", "fp32"), ("1024", "bf16"), ("1024", "fp32")
             ("all", "bf16"), ("all", "fp32"))
 DECISION_COLUMNS = ("key", "value", "decided_at", "note")
 VALUES = {"compile": ("on", "off"), "accept_v1": ("yes", "no"), "accept_v2": ("yes", "no"),
+          "budget_over_16": ("proceed", "stop"),
           "chosen_setting": tuple(f"{size} {precision}" for size, precision in SETTINGS)}
 UPPER_RUN = re.compile(r"upper_run_\S+")
 UPPER_VALUES = ("fails_b", "rerun")

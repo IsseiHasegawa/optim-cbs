@@ -10,7 +10,11 @@ the Mac; it does not read W&B.
 --stage 3 (steps 4-5): the upper-end runs, U, the knee check, W / (S - K), the warmup records and the completion
   criteria (results/p4_verdict.json, with the stage-1 values); figure (c).
 Stages 2 and 3 compute stage 1 again from the inputs and stop (exit 3) if it differs from the committed
-results/p4_eval.json and results/p4_stage1.json (6a Q4); stage 3 also recomputes the committed upper-end run list.
+results/p4_eval.json and results/p4_stage1.json (6a Q4); stage 3 also recomputes the committed upper-end run list. They
+read p4_user_decisions.tsv only if it is committed (else exit 1). A stage 2 or 3 that ends waiting for the user's
+decision writes p4_upper4096_decide_<commit>.json or p4_verdict_decide_<commit>.json (commit = the first 7 characters
+of --commit) instead of the final name, so that the analysis after the decision can write the final name. P4 use is the
+sum over every sacct row whose JobName starts with exp01-P4- (a job submitted again counts too).
 
 Inputs: --in-dir (copies from Bridges-2 with a SHA-256 manifest): jeval_<job>.jsonl and jeval_compile_<job>.jsonl,
 reeval4096_<job>.jsonl (if run), the upper-end runs' ledger/<run_id>.json, ckpt/<run_id>/eval_curve.jsonl and
@@ -20,10 +24,11 @@ NodeList); --p3-dir (the P3 copies: ledger/, ckpt/<run_id>/eval_curve.jsonl, ckp
 through p4_setting.py); git in --repo (code check against f54abb7; the committed results and run list).
 
 Exit codes: 0 = stage 1: every check passed and the chosen size is < 2048; stage 2: the run list written, or U = 4096;
-stage 3: P4: COMPLETE. 1 = the user decides, or a check failed: stage 1 no passing setting, a size >= 2048 (compile),
-V1 or V2 failed, a code-check difference; stage 2 a decision missing, the re-evaluated centre runs pass (spec 4-1b),
-the 16 SU limit of use (6a Q1), a code-check difference; stage 3 a failed or incomplete run, a decision missing, a
-code-check difference. 3 = no verdict: an argument error, an input that cannot be read, an existing output, a mismatch
+stage 3: P4: COMPLETE (completion criteria 1-5 all PASS). 1 = the user decides, or a check failed: stage 1 no passing
+setting, a size >= 2048 (compile), V1 or V2 failed, a code-check difference; stage 2 a decision missing, the
+re-evaluated centre runs pass (spec 4-1b), the 16 SU limit of use (6a Q1) without budget_over_16 = proceed, a
+code-check difference; stage 3 a completion criterion not PASS (a failed or incomplete run, a decision missing, a
+code-check difference). 3 = no verdict: an argument error, an input that cannot be read, an existing output, a mismatch
 with train.py, the README constants or the committed results, an unexpected exception. A figure layout problem is
 listed; it changes neither the verdict nor the exit code.
 """
@@ -90,7 +95,7 @@ EVAL_JSON, STAGE1_JSON, UPPER4096_JSON, VERDICT_JSON = ("p4_eval.json", "p4_stag
 UPPER_TSV = REPO / "experiments" / "exp01_pilot" / "p4_upper_runs.tsv"
 UPPER_COLUMNS = ("method", "B", "lr", "tag", "eval_seqs", "eval_precision", "eval_compile", "est_gpu_h", "cap_gpu_h")
 FIGURES = {1: ("p4_fig_a_eval_offsets", "p4_fig_b_grad_norms_tau"), 2: (), 3: ("p4_fig_c_reach_vs_b",)}
-EXIT = {"OK": 0, "COMPLETE": 0, "DECIDE": 1, "FAIL": 1}
+EXIT = {"OK": 0, "COMPLETE": 0, "DECIDE": 1, "STOP": 1, "FAIL": 1}
 
 
 def horizon(b):
@@ -200,6 +205,32 @@ def reeval_expected(setting):
     size, precision, comp = setting
     n = horizon(4096)[2]
     return {(ref_id(m, 4096), k * n, size, precision, comp == "on") for m in METHODS for k in REEVAL_CKPTS}
+
+
+def tf32_summary(rows):
+    """Review item 5: the tf32 state of every J-eval row, counted; bf16 rows must be True and fp32 rows False (the
+    state of P3's in-run evaluations), else no verdict."""
+    counts, bad = {}, []
+    for key, r in rows.items():
+        name = f"{key[3]} tf32={r.get('tf32')}"
+        counts[name] = counts.get(name, 0) + 1
+        if r.get("tf32") is not (key[3] == "bf16"):
+            bad.append(key)
+    if bad:
+        raise ScriptError(f"{len(bad)} J-eval rows with an unexpected tf32 state, e.g. {bad[0]}")
+    return counts
+
+
+def check_eval_setting(inp, rid, setting, dev_seqs):
+    """Review item 4: every point evaluation of an upper-end run in the chosen size and precision, else no verdict.
+    The ledger does not record eval_compile (train.py lines 1165-1202), so compile is not checked here."""
+    size, precision, _ = setting
+    n = dev_seqs if size == "all" else int(size)
+    found = {(e.get("eval_seqs"), e.get("eval_precision")) for e in inp.jsonl(f"ckpt/{rid}/eval_curve.jsonl") or []
+             if e.get("kind") == "point"}
+    if found != {(n, precision)}:
+        raise ScriptError(f"{rid}: point evaluations with (sequences, precision) {sorted(found)}; the chosen "
+                          f"setting is ({n}, {precision})")
 
 
 def loss_of(rows, rid, step, setting, compile_on=False):
@@ -533,13 +564,16 @@ def read_upper_tsv(path):
     return rows
 
 
-def su_of(sacct, jobs):
-    """SU per P4 job from sacct (elapsed x 2 on H100) and the total."""
-    per = PC.su_per_job(sacct, [(j["job"], j["job"]) for j in jobs])
-    rows = [dict(per[j["job"]], name=j["name"], kind=j["kind"]) for j in jobs]
-    if any(r["su"] is None for r in rows):
-        raise ScriptError("a P4 job of --jobs has no sacct row")
-    return dict(jobs=rows, total=math.fsum(r["su"] for r in rows))
+def p4_use(sacct, jobs):
+    """P4 use from sacct (elapsed x 2 on H100): every row whose JobName starts with exp01-P4- (a job submitted again
+    counts too); the jobs of --jobs alone recorded separately (review item 3)."""
+    rows = [dict(job=jid, name=r.get("JobName"), state=r.get("State"), elapsed=r.get("Elapsed"),
+                 su=PC.elapsed_hours(r["Elapsed"]) * T.SU_PER_GPU_HOUR["H100"])
+            for jid, r in sorted(sacct.items()) if (r.get("JobName") or "").startswith("exp01-P4-")]
+    listed = {j["job"] for j in jobs}
+    return dict(jobs=rows, total=math.fsum(r["su"] for r in rows),
+                jobs_listed_total=math.fsum(r["su"] for r in rows if r["job"] in listed),
+                basis="sacct rows with JobName exp01-P4-*, elapsed x 2")
 
 
 # ----------------------------------------------------------------------------- step 5: knee
@@ -590,21 +624,27 @@ def outcome(segments):
     return "passes"
 
 
-def knee(m, sources, upper_b, sigma):
+def knee(m, sources, upper_b, sigma, above=()):
     """Per target: the reach brackets, the main segments 16 -> 256 and 256 -> U (one segment if U = 256), the
-    segments through the other B recorded, and the outcome (README step 5)."""
+    segments through the other B up to U recorded, and the outcome (README step 5). The segments from U through the
+    tested B above it (above, which failed or lie above a failure) are recorded with the mark above_U and never enter
+    the outcome (review item 6)."""
     out = {}
     for p in TARGET_K:
         reaches = {}
         for b, src in sources.items():
             r = reach(src["points"], src["targets"][p])
             r["in_decay"] = bool(r["reached"] and r["step"] > src["S"] - src["K"])  # item (i), G2a
-            reaches[b] = dict(r, source=src["source"], target=src["targets"][p], S_minus_K=src["S"] - src["K"])
+            reaches[b] = dict(r, source=src["source"], target=src["targets"][p], S_minus_K=src["S"] - src["K"],
+                              above_U=b in above)
         main = [(16, 256)] + ([(256, upper_b)] if upper_b > 256 else [])
-        chain = sorted(reaches)
+        chain = sorted(b for b in reaches if b not in above)
+        up = [upper_b] + sorted(above)
         segs = [segment(b1, reaches[b1], b2, reaches[b2], sigma) for b1, b2 in main]
         out[p] = dict(reaches={str(b): v for b, v in reaches.items()}, segments=segs,
                       chain=[segment(b1, reaches[b1], b2, reaches[b2], sigma) for b1, b2 in zip(chain, chain[1:])],
+                      above_U=[dict(segment(b1, reaches[b1], b2, reaches[b2], sigma), above_U=True)
+                               for b1, b2 in zip(up, up[1:])],
                       outcome=outcome(segs), primary=p == PRIMARY)
     return out
 
@@ -828,7 +868,7 @@ def common(args):
     rows.update(read_eval_rows(inp, f"jeval_compile_{jeval['job']}.jsonl", part2))
     p3v = json.loads(Path(args.p3_verdict).read_text())
     p3 = load_p3(inp3, p3_runs(p3v))
-    s1 = step1(rows, p3)
+    s1 = dict(step1(rows, p3), tf32=tf32_summary(rows))
     st1 = dict(tau=step2(p3), **step3(rows, p3))
     return dict(inp=inp, inp3=inp3, jobs=jobs, sacct=sacct, rows=rows, p3=p3, step1=s1, stage1=st1,
                 p2=json.loads(Path(args.p2_verdict).read_text()))
@@ -903,16 +943,25 @@ def stage2(args, c, decisions):
         return dict(out, verdict="OK", upper_end=4096, line="P4 stage 2: B = 4096 passes, U = 4096 (no upper-end "
                                                             "runs)"), None
     rows = upper_rows(setting, s1["dev_seqs"], c["p2"])
-    use = su_of(c["sacct"], c["jobs"])
+    use = p4_use(c["sacct"], c["jobs"])
     planned = 2 * math.fsum(float(r[7]) for r in rows)
+    total = use["total"] + planned
+    over = total > LIMIT_SU
     out.update(rows=[dict(zip(UPPER_COLUMNS, r)) for r in rows],
-               budget=dict(use_su=use, planned_su=planned, total_su=use["total"] + planned, limit_su=LIMIT_SU,
-                           basis="use (sacct) + 2 x the sum of the estimates (6a Q1)"))
-    if use["total"] + planned > LIMIT_SU:
-        line = f"P4 stage 2: STOP, {use['total'] + planned:.2f} SU > 16 SU (P-4)"
-        return dict(out, verdict="DECIDE", line=line), None
+               budget=dict(use_su=use, planned_su=planned, total_su=total, limit_su=LIMIT_SU, over=over,
+                           basis="use (sacct, every exp01-P4- job) + 2 x the sum of the estimates (6a Q1)",
+                           decision=(decisions or {}).get("budget_over_16") if over else None))
+    if over:
+        d = PS.decision(decisions, "budget_over_16")
+        if d is None:
+            return dict(out, verdict="DECIDE", line=f"P4 stage 2: USER DECISION NEEDED (budget_over_16: {total:.2f} "
+                                                    "SU > 16 SU, P-4)"), None
+        if d == "stop":
+            return dict(out, verdict="STOP", line=f"P4 stage 2: STOP by the user's decision budget_over_16 = stop "
+                                                  f"({total:.2f} SU > 16 SU)"), None
+    note = f"; {total:.2f} SU > 16 SU, budget_over_16 = proceed" if over else ""
     return dict(out, verdict="OK", line=f"P4 stage 2: B = 4096 fails; upper-end run list written ({len(rows)} rows, "
-                                        f"{planned:.2f} SU expected)"), rows
+                                        f"{planned:.2f} SU expected{note})"), rows
 
 
 def stage3(args, c, decisions):
@@ -948,6 +997,8 @@ def stage3(args, c, decisions):
             r.update(points=pts, S=HORIZON_README[r["batch"]][0], K=HORIZON_README[r["batch"]][1],
                      first=(r["ledger"] or {}).get("grad_norms_first_step") or 1,
                      norms=np.load(norms).astype(np.float64) if norms else None)
+            if pts is not None:
+                check_eval_setting(c["inp"], r["run_id"], setting, s1["dev_seqs"])
             if r["class"] == "valid" and (pts is None or norms is None):
                 r["checks"].append("eval_curve.jsonl or grad_norms.npy missing")
         for b in B_UPPER:
@@ -998,11 +1049,29 @@ def stage3(args, c, decisions):
                     r = next(x for x in runs if (x["method"], x["batch"]) == (m, b) and not x["replaced_by"])
                     sources[b] = dict(points=step_loss(r["points"]), targets=st1["targets"][s], S=r["S"], K=r["K"],
                                       source=f"upper-end run ({s})")
+            ref4096 = next(x for x in c["p3"][(m, 4096)] if x["reference"])
             if upper_b == 4096:
-                r = next(x for x in c["p3"][(m, 4096)] if x["reference"])
-                sources[4096] = dict(points=step_loss(r["points"]), targets=st1["targets"][P3_SETTING], S=r["S"],
-                                     K=r["K"], source="P3 curve (256 bf16)")
-            knees[m] = knee(m, sources, upper_b, st1["sigma_m"][m])
+                sources[4096] = dict(points=step_loss(ref4096["points"]), targets=st1["targets"][P3_SETTING],
+                                     S=ref4096["S"], K=ref4096["K"], source="P3 curve (256 bf16)")
+            above = []
+            if not test["passes"]:  # review item 6: the tested B above U, recorded only
+                for b in (512, 1024, 2048):
+                    r = next(x for x in runs if (x["method"], x["batch"]) == (m, b) and not x["replaced_by"])
+                    if b > upper_b and r["class"] == "valid" and r["points"] is not None:
+                        sources[b] = dict(points=step_loss(r["points"]), targets=st1["targets"][s], S=r["S"],
+                                          K=r["K"], source=f"upper-end run ({s}), above U")
+                        above.append(b)
+                if s == P3_SETTING:
+                    pts4096, src = step_loss(ref4096["points"]), "P3 curve (256 bf16), above U"
+                else:
+                    n = HORIZON_README[4096][2]
+                    pts4096 = [(k * n, loss_of(reeval_rows, ref_id(m, 4096), k * n, s, setting[2] == "on"))
+                               for k in REEVAL_CKPTS]
+                    src = f"re-evaluated checkpoints 1-18 ({s}), above U"
+                sources[4096] = dict(points=pts4096, targets=st1["targets"][s], S=ref4096["S"], K=ref4096["K"],
+                                     source=src)
+                above.append(4096)
+            knees[m] = knee(m, sources, upper_b, st1["sigma_m"][m], above)
     valid = [r for r in runs if r["class"] == "valid" and not r["replaced_by"] and r["points"] is not None]
     records = {r["run_id"]: dict(warmup_record(r, st1["tau"]["value"]), batch=r["batch"], method=r["method"])
                for r in valid if r["norms"] is not None}
@@ -1016,24 +1085,36 @@ def stage3(args, c, decisions):
     code = code_check_jobs(args.repo, c["jobs"], ("jeval", "reeval4096"), extra - {None})
     bad = {r["run_id"]: r["checks"] for r in runs
            if not r["replaced_by"] and r["checks"] and r["class"] != "incomplete"}
-    decided = all(st["state"] != "pending" for st in status.values())
+    pending = [st["run_id"] for st in status.values() if st["state"] == "pending"]
+    sk = HORIZON_README[upper_b][0] - HORIZON_README[upper_b][1] if upper_b else None
+    fails = [f"{rid}: {'; '.join(p)}" for rid, p in bad.items()] + ([] if code["passes"] else [
+        "code check: a P4 commit differs from f54abb7, or a job log has no commit"])
+    live_valid = [r for r in runs if not r["replaced_by"] and r["class"] == "valid"]
+    # Completion criteria 1-5 (README "P4: setup"); P4: COMPLETE only if all five pass (review item 1).
+    notes = {
+        3: [f"target {set_} p = {p} not finite" for set_, ts in st1["targets"].items() for p, v in ts.items()
+            if not finite(v)]
+           + [f"{name} not computable for {m}" for name in ("sigma_m", "m_m") for m, v in st1[name].items()
+              if v is None],
+        4: fails + ([f"U undetermined: upper-end runs without a decision: {', '.join(pending)}"] if pending else []),
+        5: ([] if upper_b is not None and set(knees) == set(METHODS) else ["no knee outcome (U undetermined)"])
+           + ([] if sk else ["W / (S - K) not computed"])
+           + [f"no warmup record for {r['run_id']}" for r in live_valid if r["run_id"] not in records]}
     crit = [
         PC.criterion("1 J-eval complete, setting chosen", True, s, "J-eval rows, p4_setting"),
         PC.criterion("2 tau", st1["tau"]["value"] is not None, st1["tau"]["value"], "P3 grad_norms.npy"),
-        PC.criterion("3 targets, V1, V2, sigma_m, m_m", None not in st1["sigma_m"].values()
-                     and None not in st1["m_m"].values(), dict(v1=st1["v1"][s]["passes"], v2=st1["v2"]["passes"]),
-                     "J-eval rows, P3 curves"),
-        PC.criterion("4 B = 4096 tested; upper-end runs complete or decided; U", upper_b is not None and not bad
-                     and decided and code["passes"], dict(U=upper_b, failed_checks=bad), "ledgers, logs, curves"),
-        PC.criterion("5 knee outcome per method; W / (S - K); warmup records", upper_b is not None and len(knees) == 4,
-                     {m: k[PRIMARY]["outcome"] for m, k in knees.items()}, "reach brackets")]
-    verdict = ("FAIL" if bad or not code["passes"] else "DECIDE" if upper_b is None or not decided else "COMPLETE")
-    reasons = ([f"{rid}: {'; '.join(p)}" for rid, p in bad.items()] + ([] if code["passes"] else ["code check"])
-               + ([] if decided else ["upper-end runs without a decision: " + ", ".join(
-                   st["run_id"] for st in status.values() if st["state"] == "pending")]))
+        PC.criterion("3 targets, V1, V2, sigma_m, m_m", not notes[3],
+                     dict(v1=st1["v1"][s]["passes"], v2=st1["v2"]["passes"]), "J-eval rows, P3 curves",
+                     "; ".join(notes[3]) or None),
+        PC.criterion("4 B = 4096 tested; upper-end runs complete or decided; U", not notes[4],
+                     dict(U=upper_b, failed_checks=bad), "ledgers, logs, curves", "; ".join(notes[4]) or None),
+        PC.criterion("5 knee outcome per method; W / (S - K); warmup records", not notes[5],
+                     {m: k[PRIMARY]["outcome"] for m, k in knees.items()}, "reach brackets",
+                     "; ".join(notes[5]) or None)]
+    verdict = "FAIL" if fails else "COMPLETE" if all(x["verdict"] == PASS for x in crit) else "DECIDE"
+    reasons = fails if fails else [f"criterion {x['id']}: {x.get('note')}" for x in crit if x["verdict"] != PASS]
     word = verdict if verdict != "DECIDE" else "USER DECISION NEEDED"
     line = "P4: COMPLETE" if verdict == "COMPLETE" else f"P4: {word} ({'; '.join(reasons)})"
-    sk = HORIZON_README[upper_b][0] - HORIZON_README[upper_b][1] if upper_b else None
     return dict(verdict=verdict, line=line, setting=s, b4096=test, upper_end=upper_b,
                 b_states={str(b): v for b, v in b_state.items()},
                 upper_runs=[dict(run_id=r["run_id"], job=r["job"], n=r["n"], method=r["method"], batch=r["batch"],
@@ -1042,7 +1123,7 @@ def stage3(args, c, decisions):
                                  class_note=r["class_note"], checks=r["checks"],
                                  protocol_revision=(r["ledger"] or {}).get("protocol_revision")) for r in runs],
                 tests={f"{m} B{b}": v for (m, b), v in status.items()}, knee=knees,
-                w_over_s_minus_k=dict(U=upper_b, value=W / sk if sk else None),
+                w_over_s_minus_k=dict(U=upper_b, value=W / sk if sk else None), pending=pending,
                 warmup_records=records, last_point_minus_final=last_vs_final, code_check=code, criteria=crit)
 
 
@@ -1071,9 +1152,12 @@ def main(argv=None):
     if not re.fullmatch(r"[0-9a-f]{40}", args.commit):
         p.error("--commit must be the full 40-character hash")
     out_dir, fig_dir = Path(args.out_dir), Path(args.fig_dir)
-    outputs = {1: [out_dir / EVAL_JSON, out_dir / STAGE1_JSON], 2: [out_dir / UPPER4096_JSON, UPPER_TSV],
-               3: [out_dir / VERDICT_JSON]}[args.stage]
-    outputs += [fig_dir / f"{n}.{e}" for n in FIGURES[args.stage] for e in ("png", "csv")]
+    tail = f"_decide_{args.commit[:7]}"  # review item 2: a result waiting for the user's decision
+    decide = {2: out_dir / f"{Path(UPPER4096_JSON).stem}{tail}.json",
+              3: out_dir / f"{Path(VERDICT_JSON).stem}{tail}.json"}
+    outputs = {1: [out_dir / EVAL_JSON, out_dir / STAGE1_JSON], 2: [out_dir / UPPER4096_JSON, UPPER_TSV, decide[2]],
+               3: [out_dir / VERDICT_JSON, decide[3]]}[args.stage]
+    outputs += [fig_dir / f"{n}{x}.{e}" for n in FIGURES[args.stage] for x in ("", tail) for e in ("png", "csv")]
     existing = [str(x) for x in outputs if x.exists()]
     if existing:
         p.error(f"never overwritten, exist: {', '.join(existing)}")
@@ -1102,27 +1186,27 @@ def main(argv=None):
         return EXIT[res["verdict"]]
     for name, values in ((EVAL_JSON, c["step1"]), (STAGE1_JSON, c["stage1"])):
         check_committed(args.repo, name, values)
+    if decisions is not None and not committed(args.repo, args.user_decisions):  # review item 7
+        print(f"P4 stage {args.stage}: USER DECISION NOT USABLE ({args.user_decisions} is not committed)")
+        return EXIT["DECIDE"]
     inputs = dict(in_dir=str(Path(args.in_dir).resolve()), sha256=c["inp"].sha256, p3_sha256=c["inp3"].sha256,
                   p3_verdict=PC.sha256_file(args.p3_verdict), p2_verdict=PC.sha256_file(args.p2_verdict),
                   user_decisions=decisions)
     if args.stage == 2:
         res, rows = stage2(args, c, decisions)
-        if res["verdict"] == "DECIDE" and "missing" in res:
-            print_report(2, c, res)
-            return EXIT["DECIDE"]
-        write_json(out_dir / UPPER4096_JSON, dict(base, values=res, inputs=inputs))
+        final = res["verdict"] in ("OK", "FAIL")
+        write_json(out_dir / UPPER4096_JSON if final else decide[2], dict(base, values=res, inputs=inputs))
         if rows is not None:
             UPPER_TSV.write_text(f"# written_by p4_check.py {args.commit}\n"
                                  + "".join("\t".join(r) + "\n" for r in rows))
         print_report(2, c, res)
         return EXIT[res["verdict"]]
     res = stage3(args, c, decisions)
-    if res["verdict"] == "DECIDE" and "missing" in res:
-        print_report(3, c, res)
-        return EXIT["DECIDE"]
-    res["figures"] = write_figures(make_figures(3, res, meta), fig_dir) if res.get("knee") else []
-    write_json(out_dir / VERDICT_JSON, dict(base, values=res, stage1=dict(step1=c["step1"], steps_2_3=c["stage1"]),
-                                            inputs=inputs))
+    final = res["verdict"] in ("COMPLETE", "FAIL")
+    figs = make_figures(3, res, meta) if res.get("knee") else {}
+    res["figures"] = write_figures({n if final else f"{n}{tail}": f for n, f in figs.items()}, fig_dir)
+    write_json(out_dir / VERDICT_JSON if final else decide[3],
+               dict(base, values=res, stage1=dict(step1=c["step1"], steps_2_3=c["stage1"]), inputs=inputs))
     print_report(3, c, res)
     return EXIT[res["verdict"]]
 

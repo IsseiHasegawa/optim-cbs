@@ -119,12 +119,12 @@ class World:
         v = 3.5 + self.amplitude.get((m, b), 3.0) * math.exp(-5 * u / S) + CELL_SHIFT[cell or (m, b)] + shift
         return v + (self.extra4096 if b == 4096 else 0.0)
 
-    def points(self, m, b, loss):
+    def points(self, m, b, loss, seqs=256, precision="bf16"):
         T = self.P.T
         S = S_K_N[b][0]
         pts = T.token_points(S * b * 1024, b * 1024)
         return [{"kind": "point", "step": u, "tokens": u * b * 1024, "k_first": ks[0], "k_last": ks[-1],
-                 "val/loss": loss(u), "eval_seqs": 256, "eval_precision": "bf16", "nonfinite_fields": []}
+                 "val/loss": loss(u), "eval_seqs": seqs, "eval_precision": precision, "nonfinite_fields": []}
                 for u, ks in sorted(pts.items())]
 
     def write_p3(self):
@@ -163,13 +163,14 @@ class World:
                     for s in SETTINGS:
                         size, prec = s.split()
                         part1.append(dict(run_id=rid, step=k * N, size=size, precision=prec, compile=False,
-                                          eval_seqs=DEV_SEQS if size == "all" else int(size),
+                                          eval_seqs=DEV_SEQS if size == "all" else int(size), tf32=prec == "bf16",
                                           loss=self.jeval_loss(m, b, k, s), nonfinite_fields=[]))
                 for size in ("2048", "all"):
                     for prec in ("bf16", "fp32"):
                         part2.append(dict(run_id=rid, step=5 * N, size=size, precision=prec, compile=True,
-                                          eval_seqs=DEV_SEQS if size == "all" else int(size),
-                                          loss=self.jeval_loss(m, b, 5, f"{size} {prec}") + 1e-4, nonfinite_fields=[]))
+                                          eval_seqs=DEV_SEQS if size == "all" else int(size), tf32=prec == "bf16",
+                                          loss=self.jeval_loss(m, b, 5, f"{size} {prec}") + 1e-4,
+                                          nonfinite_fields=[]))
         write_jsonl(self.in_dir / f"jeval_{JEVAL}.jsonl", part1[:len(part1) - drop])
         write_jsonl(self.in_dir / f"jeval_compile_{JEVAL}.jsonl", part2)
         self.job(JEVAL, "exp01-P4-jeval", "01:30:00")
@@ -193,9 +194,10 @@ class World:
         write_jsonl(self.in_dir / f"reeval4096_{REEVAL}.jsonl", lines)
         self.job(REEVAL, "exp01-P4-reeval4096", "00:30:00")
 
-    def upper(self, rows, extra=None, status=None):
-        """The upper-end runs of the run list: ledgers, curves, gradient norms, job logs. extra[(m, B)] raises a
-        curve (a failing run); status[(m, B)] gives a ledger status other than complete."""
+    def upper(self, rows, extra=None, status=None, seqs=256, precision="bf16"):
+        """The upper-end runs of the run list: ledgers, curves (point evaluations with seqs and precision), gradient
+        norms, job logs. extra[(m, B)] raises a curve (a failing run); status[(m, B)] gives a ledger status other than
+        complete."""
         for m in METHODS:
             job, lines = UPPER_JOBS[m], []
             for n, r in enumerate([r for r in rows if r[0] == m], 1):
@@ -204,7 +206,7 @@ class World:
                 rid = rid4(m, b, job, tag)
                 add = (extra or {}).get((m, b), 0.0)
                 loss = lambda u: self.curve(m, b, u, add, cell=(m, 256))
-                write_jsonl(self.in_dir / "ckpt" / rid / "eval_curve.jsonl", self.points(m, b, loss))
+                write_jsonl(self.in_dir / "ckpt" / rid / "eval_curve.jsonl", self.points(m, b, loss, seqs, precision))
                 norms = np.full(S, 1.5)
                 norms[:20] = 3.0 + n
                 np.save(self.in_dir / "ckpt" / rid / "grad_norms.npy", norms.astype(np.float32))
@@ -226,15 +228,18 @@ class World:
             f"{k}\t{v}\t2026-10-21 10:00 EDT\ttest\n" for k, v in values.items()))
 
 
-def run_stage(P, w, tmp_path, capsys, stage, jobs, out=None):
+def run_stage(P, w, tmp_path, capsys, stage, jobs, out=None, commit=ANALYSIS):
+    """Runs a stage; returns (exit code, the JSON written: the final name, or else the decide name, text)."""
     out_dir = out or (w.results if stage == 1 else tmp_path / f"out{stage}")
-    code = P.main(["--stage", str(stage), "--jobs", *jobs, "--commit", ANALYSIS, "--in-dir", str(w.in_dir),
+    code = P.main(["--stage", str(stage), "--jobs", *jobs, "--commit", commit, "--in-dir", str(w.in_dir),
                    "--p3-dir", str(w.p3_dir), "--p3-verdict", str(w.p3_verdict), "--p2-verdict", str(P2_VERDICT),
                    "--user-decisions", str(w.decisions), "--repo", str(w.repo), "--out-dir", str(out_dir),
                    "--fig-dir", str(tmp_path / f"figs{stage}")])
     text = capsys.readouterr().out
     names = {1: "p4_stage1.json", 2: "p4_upper4096.json", 3: "p4_verdict.json"}
     path = out_dir / names[stage]
+    if not path.exists():
+        path = out_dir / names[stage].replace(".json", f"_decide_{commit[:7]}.json")
     return code, json.loads(path.read_text()) if path.exists() else None, text
 
 
@@ -536,8 +541,9 @@ def test_t5_budget_stop(P, tmp_path, capsys):
     code, _, _ = run_stage(P, w, tmp_path, capsys, 1, [JEVAL])
     assert code == 0
     code, res, out = run_stage(P, w, tmp_path, capsys, 2, [JEVAL])
-    assert code == 1 and "16 SU" in out.splitlines()[-1] and not P.UPPER_TSV.exists()
-    assert res["values"]["budget"]["total_su"] == pytest.approx(16.44)
+    assert code == 1 and "budget_over_16" in out.splitlines()[-1] and not P.UPPER_TSV.exists()
+    assert res["values"]["budget"]["total_su"] == pytest.approx(16.44) and res["values"]["verdict"] == "DECIDE"
+    assert not (tmp_path / "out2" / "p4_upper4096.json").exists()
 
 
 @pytest.mark.parametrize("case", ["no file", "compile undecided", "v1 not accepted"])
@@ -553,7 +559,8 @@ def test_t5_missing_decision(P, tmp_path, capsys, case):
     elif case == "v1 not accepted":
         w.decide(accept_v1="no")
     code, res, out = run_stage(P, w, tmp_path, capsys, 2, [JEVAL])
-    assert code == 1 and res is None and "USER DECISION NEEDED" in out.splitlines()[-1]
+    assert code == 1 and res["values"]["missing"] and "USER DECISION NEEDED" in out.splitlines()[-1]
+    assert not (tmp_path / "out2" / "p4_upper4096.json").exists()  # only the decide name (review item 2)
     assert ("accept_v1" if case == "v1 not accepted" else "compile") in out.splitlines()[-1]
 
 
@@ -600,7 +607,8 @@ def test_t5_diverged_run(P, tmp_path, capsys):
     assert "without a decision" in out.splitlines()[-1]
     rid = rid4("muon", 1024, UPPER_JOBS["muon"], "lr0.034641_B1024")
     w.decide(**{f"upper_run_{rid}": "fails_b"})
-    code, res, _ = run_stage(P, w, tmp_path, capsys, 3, [JEVAL, *UPPER_JOBS.values()], out=tmp_path / "out3b")
+    # The analysis after the decision writes the final name in the same directory (review item 2).
+    code, res, _ = run_stage(P, w, tmp_path, capsys, 3, [JEVAL, *UPPER_JOBS.values()], commit="b" * 40)
     assert code == 0 and res["values"]["upper_end"] == 512 and res["values"]["b_states"]["1024"] == "fail"
 
 
@@ -757,3 +765,194 @@ def test_exit_3_as_a_script(P, tmp_path):
                           "--repo", str(w.repo), "--out-dir", str(tmp_path / "o"), "--fig-dir", str(tmp_path / "f")],
                          capture_output=True, text=True)
     assert res.returncode == 3 and "rows missing" in res.stderr and not (tmp_path / "o").exists()
+
+
+# ----------------------------------------------------------------------------- review of the implementation (6c)
+
+def test_a_band_is_checkpoints_3_to_10(P, tmp_path, capsys):
+    """(a) d large at checkpoints 1 and 2 (0.5) and small at 3-10: step 1 takes the band 3-10 only."""
+    w = World(P, tmp_path)
+    for m in METHODS:
+        for b in (16, 256):
+            for k in (1, 2):
+                w.v1_bump[(m, b, k, "256 bf16")] = 0.5
+    w.jeval()
+    code, _, _ = run_stage(P, w, tmp_path, capsys, 1, [JEVAL])
+    ev = json.loads((w.results / "p4_eval.json").read_text())["values"]
+    assert code == 0 and ev["chosen"] == "256 bf16" and ev["ranges"]["256 bf16"] == pytest.approx(0.001)
+    assert ev["band"] == list(range(3, 11)) and {k.rsplit(" ", 1)[1] for k in ev["offsets"]["256 bf16"]} == {
+        f"k{k}" for k in range(3, 11)}
+
+
+def test_b_reference_reach_from_checkpoints(P, tmp_path, capsys):
+    """(b) P-1 (a): the setting is not 256 bf16 (256 fp32 chosen), so the reference reach steps come from the J-eval
+    checkpoints 1-10 in that setting (steps k x N); B = 4096 from the re-evaluated checkpoints."""
+    w = World(P, tmp_path, ranges={"256 bf16": 0.05})
+    w.jeval()
+    assert run_stage(P, w, tmp_path, capsys, 1, [JEVAL])[0] == 0
+    w.reeval("256 fp32 off")
+    assert run_stage(P, w, tmp_path, capsys, 2, [JEVAL, REEVAL])[0] == 0
+    w.upper(tsv_rows(P.UPPER_TSV), precision="fp32", extra={("soap", 2048): 2.0})
+    code, res, out = run_stage(P, w, tmp_path, capsys, 3, [JEVAL, REEVAL, *UPPER_JOBS.values()])
+    v = res["values"]
+    assert code == 0 and v["setting"] == "256 fp32" and v["upper_end"] == 1024, out
+    for m in METHODS:
+        reaches = v["knee"][m]["0.25"]["reaches"]
+        for b in ("16", "256"):
+            assert reaches[b]["source"] == "J-eval checkpoints 1-10 (256 fp32, P-1 (a))"
+            assert reaches[b]["step"] % S_K_N[int(b)][2] == 0 and reaches[b]["above"] % S_K_N[int(b)][2] == 0
+        assert reaches["4096"]["source"] == "re-evaluated checkpoints 1-18 (256 fp32), above U"
+
+
+def test_c_upper_end_4096(P, tmp_path, capsys):
+    """(c) B = 4096 passes in the P3 setting: U = 4096 without upper-end runs; the knee uses the P3 4096 curve."""
+    w = World(P, tmp_path, extra4096=-1.0)
+    stage1_ok(P, w, tmp_path, capsys)
+    code, res, _ = run_stage(P, w, tmp_path, capsys, 2, [JEVAL])
+    assert code == 0 and res["values"]["upper_end"] == 4096 and not P.UPPER_TSV.exists()
+    code, res, out = run_stage(P, w, tmp_path, capsys, 3, [JEVAL])
+    v = res["values"]
+    assert code == 0 and out.splitlines()[-1] == "P4: COMPLETE" and v["upper_end"] == 4096
+    assert all(c["verdict"] == "PASS" for c in v["criteria"]) and v["upper_runs"] == []
+    for m in METHODS:
+        k = v["knee"][m]["0.25"]
+        assert [(s["B1"], s["B2"]) for s in k["segments"]] == [(16, 256), (256, 4096)] and k["above_U"] == []
+    assert v["w_over_s_minus_k"]["value"] == pytest.approx(20 / 144)
+
+
+def test_d_not_complete_unless_every_criterion_passes(P, tmp_path, capsys):
+    """(d) Criterion 3 not met (sigma_m of SOAP not computable: a round-1 run never reaches the target), V2 accepted:
+    stage 3 waits for the user (exit 1), not P4: COMPLETE, although U and the knee are determined."""
+    w = World(P, tmp_path)
+    rid = rid3("soap", 16, R1_JOBS[("soap", 16)], "lr1e-3")
+    path = w.p3_dir / "ckpt" / rid / "eval_curve.jsonl"
+    lines = [json.loads(x) for x in path.read_text().splitlines()]
+    for x in lines:
+        x["val/loss"] += 2.0
+    write_jsonl(path, lines)
+    w.jeval()
+    assert run_stage(P, w, tmp_path, capsys, 1, [JEVAL])[0] == 1
+    w.decide(accept_v2="yes")
+    assert run_stage(P, w, tmp_path, capsys, 2, [JEVAL])[0] == 0
+    w.upper(tsv_rows(P.UPPER_TSV))
+    code, res, out = run_stage(P, w, tmp_path, capsys, 3, [JEVAL, *UPPER_JOBS.values()])
+    v = res["values"]
+    assert code == 1 and v["verdict"] == "DECIDE" and v["upper_end"] == 2048
+    assert [c["verdict"] for c in v["criteria"]] == ["PASS", "PASS", "FAIL", "PASS", "PASS"]
+    assert "criterion 3" in out.splitlines()[-1] and "sigma_m not computable for soap" in out.splitlines()[-1]
+    assert not (tmp_path / "out3" / "p4_verdict.json").exists()
+    assert (tmp_path / "out3" / f"p4_verdict_decide_{ANALYSIS[:7]}.json").exists()
+
+
+def test_e_undetermined_when_every_low_end_is_at_most_0_2(P):
+    """(e) The other undetermined branch: e_min - delta_e <= 0.2 on every segment, not all saturation."""
+    segs = [P.segment(16, r(2000, 1320), 256, r(1000, 500), 0.01),
+            P.segment(256, r(1000, 500), 1024, r(406, 380), 0.01)]
+    assert all(s["low"] <= 0.2 for s in segs) and any(s["high"] > 0.2 for s in segs)
+    assert not all(s["high"] >= 0.8 for s in segs)
+    assert P.outcome(segs) == "undetermined"
+
+
+def test_f_decide_output_does_not_block_the_analysis_after_the_decision(P, tmp_path, capsys):
+    """(f) Stage 2 stops at the 16 SU limit (decide name); after budget_over_16 = proceed the final name and the run
+    list are written in the same directory; budget_over_16 = stop ends with exit 1, nothing final."""
+    w = World(P, tmp_path)
+    w.jeval()
+    w.sacct[-1] = w.sacct[-1].replace("01:30:00", "05:00:00")
+    (w.in_dir / "sacct.txt").write_text("\n".join(w.sacct) + "\n")
+    assert run_stage(P, w, tmp_path, capsys, 1, [JEVAL])[0] == 0
+    code, res, _ = run_stage(P, w, tmp_path, capsys, 2, [JEVAL])
+    out2 = tmp_path / "out2"
+    assert code == 1 and (out2 / f"p4_upper4096_decide_{ANALYSIS[:7]}.json").exists()
+    assert not (out2 / "p4_upper4096.json").exists() and not P.UPPER_TSV.exists()
+    w.decide(budget_over_16="stop")
+    code, res, out = run_stage(P, w, tmp_path, capsys, 2, [JEVAL], commit="b" * 40)
+    assert code == 1 and res["values"]["verdict"] == "STOP" and not (out2 / "p4_upper4096.json").exists()
+    w.decide(budget_over_16="proceed")
+    code, res, out = run_stage(P, w, tmp_path, capsys, 2, [JEVAL], commit="c" * 40)
+    b = res["values"]["budget"]
+    assert code == 0 and (out2 / "p4_upper4096.json").exists() and len(tsv_rows(P.UPPER_TSV)) == 12
+    assert b["over"] and b["decision"]["value"] == "proceed" and "budget_over_16 = proceed" in out.splitlines()[-1]
+
+
+def test_g_use_from_sacct(P, tmp_path, capsys):
+    """(g) P4 use is the sum over every exp01-P4- row of sacct (a J-eval submitted again counts); the --jobs total is
+    recorded separately; other jobs are not counted."""
+    w = World(P, tmp_path)
+    w.jeval()
+    w.sacct += ["50000009|exp01-P4-jeval|FAILED|1:0|00:30:00|w001",
+                "49499999|exp01-P3-r2-soap|COMPLETED|0:0|01:00:00|w001"]
+    (w.in_dir / "sacct.txt").write_text("\n".join(w.sacct) + "\n")
+    assert run_stage(P, w, tmp_path, capsys, 1, [JEVAL])[0] == 0
+    code, res, _ = run_stage(P, w, tmp_path, capsys, 2, [JEVAL])
+    use = res["values"]["budget"]["use_su"]
+    assert code == 0 and use["total"] == pytest.approx(4.0) and use["jobs_listed_total"] == pytest.approx(3.0)
+    assert [r["job"] for r in use["jobs"]] == ["50000001", "50000009"]
+
+
+def test_tf32_recorded_and_checked(P, tmp_path, capsys):
+    """Review item 5: the tf32 counts in p4_eval.json; a bf16 row without tf32 is no verdict."""
+    w = World(P, tmp_path)
+    w.jeval()
+    run_stage(P, w, tmp_path, capsys, 1, [JEVAL])
+    ev = json.loads((w.results / "p4_eval.json").read_text())["values"]
+    assert ev["tf32"] == {"bf16 tf32=True": 8 * 10 * 4 + 16, "fp32 tf32=False": 8 * 10 * 4 + 16}
+    path = w.in_dir / f"jeval_{JEVAL}.jsonl"
+    lines = [json.loads(x) for x in path.read_text().splitlines()]
+    next(x for x in lines if x["precision"] == "bf16")["tf32"] = False
+    write_jsonl(path, lines)
+    with pytest.raises(P.ScriptError, match="unexpected tf32 state"):
+        run_stage(P, w, tmp_path / "again", capsys, 1, [JEVAL], out=tmp_path / "again_out")
+
+
+@pytest.mark.parametrize("seqs, precision", [(512, "bf16"), (256, "fp32")])
+def test_upper_runs_in_the_chosen_setting(P, tmp_path, capsys, seqs, precision):
+    """Review item 4: the upper-end point evaluations must use the chosen size and precision (exit 3 otherwise)."""
+    w = World(P, tmp_path)
+    stage1_ok(P, w, tmp_path, capsys)
+    run_stage(P, w, tmp_path, capsys, 2, [JEVAL])
+    w.upper(tsv_rows(P.UPPER_TSV), seqs=seqs, precision=precision)
+    with pytest.raises(P.ScriptError, match="the chosen setting is"):
+        run_stage(P, w, tmp_path, capsys, 3, [JEVAL, *UPPER_JOBS.values()])
+
+
+def test_segments_above_u_recorded_only(P, tmp_path, capsys):
+    """Review item 6: U = 1024 (2048 fails); the segments 1024 -> 2048 -> 4096 are recorded with the mark above_U and
+    do not change the outcome."""
+    w = World(P, tmp_path)
+    stage1_ok(P, w, tmp_path, capsys)
+    run_stage(P, w, tmp_path, capsys, 2, [JEVAL])
+    w.upper(tsv_rows(P.UPPER_TSV))
+    # The klsoap 2048 run gets down to target - 0.002: it reaches target(0.25) but not target - m_m (m_m = 0.004).
+    path = w.in_dir / "ckpt" / rid4("klsoap", 2048, UPPER_JOBS["klsoap"], "lr0.00131607_B2048") / "eval_curve.jsonl"
+    lines = [json.loads(x) for x in path.read_text().splitlines()]
+    for x in lines:
+        x["val/loss"] = max(x["val/loss"], primary_target(w) - 0.002)
+    write_jsonl(path, lines)
+    code, res, _ = run_stage(P, w, tmp_path, capsys, 3, [JEVAL, *UPPER_JOBS.values()])
+    v = res["values"]
+    assert code == 0 and v["upper_end"] == 1024
+    for m in METHODS:
+        k = v["knee"][m]["0.25"]
+        assert [(s["B1"], s["B2"]) for s in k["above_U"]] == [(1024, 2048), (2048, 4096)]
+        assert all(s["above_U"] for s in k["above_U"]) and k["reaches"]["2048"]["above_U"]
+        assert [(s["B1"], s["B2"]) for s in k["segments"]] == [(16, 256), (256, 1024)]
+    kl = v["knee"]["klsoap"]["0.25"]["above_U"][0]
+    assert kl["e_min"] is not None  # the klsoap 2048 run reaches target(0.25) but not with the margin: e recorded
+    sources = {b: dict(points=[(u, 5.0 - u / s) for u in range(1, s + 1)], targets={"0.15": 4.8, "0.25": 4.6,
+                                                                                    "0.5": 4.0},
+                       S=s, K=s // 10, source="t") for b, s in ((16, 4000), (256, 250), (1024, 63), (2048, 32))}
+    a = P.knee("adamw", sources, 1024, 0.01, above=[2048])
+    b = P.knee("adamw", {k: v for k, v in sources.items() if k != 2048}, 1024, 0.01)
+    assert a["0.25"]["outcome"] == b["0.25"]["outcome"] and a["0.25"]["segments"] == b["0.25"]["segments"]
+
+
+def test_uncommitted_decisions_not_used(P, tmp_path, capsys, monkeypatch):
+    """Review item 7: a p4_user_decisions.tsv that is not committed stops stages 2 and 3 with exit 1; nothing is
+    written."""
+    w = World(P, tmp_path)
+    stage1_ok(P, w, tmp_path, capsys)
+    w.decide(accept_v1="yes")
+    monkeypatch.setattr(P, "committed", lambda repo, path: Path(path) != w.decisions)
+    code, res, out = run_stage(P, w, tmp_path, capsys, 2, [JEVAL])
+    assert code == 1 and res is None and "is not committed" in out.splitlines()[-1] and not P.UPPER_TSV.exists()
