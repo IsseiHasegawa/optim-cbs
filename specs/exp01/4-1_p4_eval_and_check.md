@@ -191,7 +191,42 @@ layout check), each with its CSV
 5. Recording points for the presentation video (user, 2026-10-20): 2 at the J-eval submission, 3 at stage 1, 4 at the
    upper-end submission, 5 at stage 3; nothing is changed for them.
 
-## 6a. Implementation-plan review (Claude) — to be filled
+## 6a. Implementation-plan review (Claude, 2026-10-20 ~21:45 EDT; the answers passed to Claude Code by the user)
+- Claude Code's plan (F1-F11 checked against the files, except F9, which it did not read because it is under `logs/`;
+  the numbers of this spec recomputed and equal; the design of the files; a rule-to-function table; T1-T7; 15 questions;
+  the DRY_RUN steps) was checked against sec. 1 and README "P4: setup": consistent. Answers:
+  - Q1 (the 16 SU stop, P-4): P4 use (sacct, every `exp01-P4-` job) + the estimates of the jobs to be submitted
+    (2 x GPU-hours) <= 16 SU; not the caps (with 2048 bf16 the caps would stop runs whose expected use is ~12 SU,
+    against P4-C3); the caps are checked in budget layer 1.
+  - Q2 (user decisions): a committed `experiments/exp01_pilot/p4_user_decisions.tsv` (key, value, decided_at, note);
+    keys `compile` (on|off), `accept_v1`, `accept_v2` (yes|no), `chosen_setting` ('<size> <precision>'),
+    `upper_run_<run_id>` (fails_b|rerun), `budget_over_16` (proceed|stop, added in 6c); no file means no decision.
+  - Q3: arguments `--jobs`, `--p3-verdict`, `--p2-verdict`, `--repo`, `--user-decisions`.
+  - Q4: every stage recomputes from its inputs; a difference from the committed `p4_eval.json` / `p4_stage1.json`
+    -> exit 3.
+  - Q5: `p4_eval_ckpts.py` sets TF32 on, as `train.py` does without `--deterministic` (lines 1081-1082), so that its
+    bf16 values match the training-time point evaluations (fp32 turns TF32 off inside `evaluate`); each row records
+    `tf32`. Added (Claude Code's proposal, record only): where a checkpoint step equals a point-evaluation step
+    (B = 16 k = 1; B = 256 k = 1, 2), the J-eval 256 bf16 value minus the P3 point value.
+  - Q6: a B without a valid run of a method does not pass; exit 1, U null until the user decides.
+  - Q7: definitions as proposed (order; the order statistics that set tau; firing and shrink per cell and run; one
+    interval = the reach-bracket width in updates; e outside [0, 1] flagged; U = 4096 uses the round-2 centre run; a
+    run without a reach gives sigma_m null and exit 1), except that a segment whose run reaches at the first point is
+    flagged and gets no e (undetermined).
+  - Q8: part 2 runs after a failed part 1 and the job exits 1; list files `jeval_list_<job>.txt`,
+    `jeval_list_compile_<job>.txt`; DRY_RUN writes no list.
+  - Q9: `p4_submit.sh` refuses (not only prints) on a dirty tree, `scripts/` or `third_party/` differing from
+    `f54abb7`, or an `exp01-` job RUNNING or PENDING; HEAD printed, no `git fetch`.
+  - Q10: P4 versions of `finish` and `tsv_text` in `p4_check.py` (P1-P3 scripts unchanged). Q11: the code check of
+    the J-eval and re-evaluation commits is a FAIL. Q12: est rounded up to 0.01 GPU-h, cap = 1.5 x the unrounded
+    estimate rounded up (P3-C2), size all -> `--eval-seqs 11791`, LR strings with 6 significant digits. Q13: all fp32
+    has d = 0, so "no passing setting" occurs only if delta <= 0. Q14: figures `p4_fig_a_eval_offsets`,
+    `p4_fig_b_grad_norms_tau`, `p4_fig_c_reach_vs_b`. Q15: loss rises > 0.05 recorded over the whole run, those in or
+    right after the warmup flagged.
+  - Correction: `--time` rounded up to the minute (P3-C2); the 2048 bf16 re-evaluation gets 00:45:00.
+- Added by Claude Code and accepted: `experiments/exp01_pilot/p4_setting.py` (standard library only; the chosen
+  setting completed by the decisions; used by `p4_check.py`, `p4_reeval4096.sbatch` and `p4_submit.sh`).
+
 ## 6b. Independent review (2026-10-20, before the user's decision)
 - v1 reviewed by a fresh agent (spec, README "P4: setup", `train.py`, `eval_checkpoint.py`, `p3_check.py`, spec 3-1).
   Fixed in v2: stage 2 set U = 4096 when the re-evaluated centre run passed (README: measure the other runs again) ->
@@ -201,7 +236,46 @@ layout check), each with its CSV
   the P3 job safety checks (F11) for the conditional jobs, `p4_submit.sh`, the TSV header and reruns; LR digits marked
   as Claude's addition and the B = 512 formula; output files aligned with README; the permission to read the
   outputs; the source of the time constants.
-## 6c. Implementation review (Claude) — to be filled
+
+## 6c. Implementation review (Claude and an independent reviewer, 2026-10-20 ~22:30-23:15 EDT)
+- `7fa4549` reviewed. Claude read `p4_eval_ckpts.py`, `p4_jeval.sbatch`, `p4_upper.sbatch` and `p4_submit.sh` (the last
+  lines of `p4_submit.sh`, 136-162, read while writing this record): no change needed at this review (`p4_upper.sbatch`
+  is changed later for item 4, below) (per-checkpoint micro-batch, TF32 state in each row, rows flushed at once;
+  checkpoint paths `..._j<round-2 job>_lr<centre>_c/step_<k x N>.pt` with N = 2043 / 128 and a stop on a missing file;
+  the TSV columns and their checks; job name and `kl_opt.py` checks; refusal conditions; `--time` rounding; a job-status
+  format without the user column). A fresh agent checked `p4_check.py`, `p4_setting.py` and `tests/test_p4_check.py`
+  against README "P4: setup" rule by rule: the computations of steps 1-5 are as written.
+- Fixed in `295436a`: (1) stage 3 is COMPLETE only when criteria 1-5 all PASS; (2) a result waiting for a decision is
+  written as `p4_upper4096_decide_<commit7>.json` / `p4_verdict_decide_<commit7>.json`, so that the final names stay
+  free for the run after the decision; decision key `budget_over_16`; (3) P4 use is summed over every sacct row
+  `exp01-P4-*` (a resubmitted job counts), the `--jobs` sum recorded separately; (4) the upper-end point
+  evaluations' `eval_seqs` and `eval_precision` are checked against the chosen setting (exit 3); (5) `tf32` of the
+  J-eval rows counted and checked (exit 3); (6) segments through a failed B above U recorded, flagged `above_U`;
+  (7) a decisions file must be committed when used; (8) tests for the checkpoint band 3-10, the P-1 (a) path,
+  U = 4096, a failing criterion, the second undetermined branch, decide outputs and re-runs, use from sacct.
+- Accepted as implemented: stage 1 writes its final names also when a decision is needed (the user commits those
+  two files with the decision); a FAIL writes the final names (a re-run after an investigation uses another
+  `--out-dir`); est rounded up to 0.01 GPU-h, also in the 16 SU check (Claude Code's report: 6.44 SU with 256 bf16,
+  9.20 with 2048 bf16; sec. 3.2 gives 6.35 / 9.1 from the unrounded estimates).
+- Pre-existing failure: `tests/test_p3_check.py::test_t9_exit_3_as_a_script` has failed since `5b4b231` (the committed
+  `p3_round2_runs.tsv` stops the script before the off-grid LR the test is about); fixed test-only in `a6328fb`
+  (runs the script from a copy in a temporary directory; `p3_check.py` unchanged), option (a) approved by the user.
+  Exception to sec. 7 "the existing tests unchanged", recorded here.
+- Item 4, `eval_compile`: it is in neither the ledger nor `eval_curve.jsonl` (`train.py` 1165-1202, 1258-1260), only in
+  the checkpoint args and the W&B config (Claude Code's report; Claude checked that `train.py` at `f54abb7` names
+  `eval_compile` only at lines 964 and 1155). Option (i), recommended by Claude and passed by the user to a new Claude
+  Code session (~22:53 EDT): `p4_upper.sbatch` logs each `train.py` command ('cmd <n> <tag> <arguments>'), and stage 3
+  checks `--eval-compile` / `--no-eval-compile`, `--eval-seqs`, `--eval-precision`, `--lr` and `--run-tag` against the
+  TSV (exit 3 on a missing line or a mismatch). Not chosen: (ii) extracting `eval_compile` from `final.pt` on Bridges-2,
+  (iii) no check. Implemented in `6627c68`, reviewed by Claude (diff of `p4_upper.sbatch` and `p4_check.py`; `scripts/`
+  and `third_party/` equal to `f54abb7`). Accepted as implemented: a rerun is checked against the row of the run it
+  replaces, with the tag `<tag>_rerun` (the rerun job script, not written yet, must print the same cmd line); a missing
+  job log gives exit 3 (before: a run-check FAIL, exit 1); a run without a ledger may have no cmd line (the job stopped
+  before it); an option given twice is a mismatch (`train.py` would use the last one); the values read are recorded in
+  `p4_verdict.json` as `upper_runs[].cmd`. Tags of the run list are never '-', so every upper-end command has
+  `--run-tag`.
+- pytest (Claude Code's reports, on the Mac): after `a6328fb` 532 passed, 1 skipped; after `6627c68` 545 passed,
+  1 skipped (13 new tests; the skip is `tests/test_klsoap.py:212`, torch.compile unavailable on the Mac, pre-existing).
 
 ## 7. Acceptance
 - pytest passes on the Mac (the existing tests unchanged); DRY_RUN output reviewed; `scripts/` and `third_party/`
