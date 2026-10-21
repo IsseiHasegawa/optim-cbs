@@ -8,8 +8,9 @@
 #                                                                          run, after the user's approval
 #   FLAG = --u8x-due <U> (stage 1 said "U at 8x: due, U = <U>") or --u8x-not-due
 # Before anything is submitted it prints HEAD and refuses (exit 1) if the tree is not clean, if scripts/ or
-# third_party/ differ from f54abb7, or if an exp01- job is running or pending (squeue --me, R or PD). It does not fetch
-# or pull: every P5 job runs from the commit of the first P5 submission (README 1220, 1300).
+# third_party/ differ from f54abb7, or if an exp01- job is in the queue in any state (squeue --me; running, pending,
+# configuring, completing, ...: the user's decision, spec 5-1 sec. 11). It does not fetch or pull: every P5 job runs
+# from the commit of the first P5 submission (README 1220, 1300).
 # The budget rules (pilot 125 SU, P5 34 SU, spec 5-1 sec. 4) are computed by p5_runs.py budget from sacct; each term
 # is printed and a refusal submits nothing. first and u8x skip a job whose name is already in sacct (spec 5-1 sec. 10).
 # Prints "<job-name> <job id>" per submitted job and stops at the first sbatch that fails (the jobs already submitted
@@ -27,8 +28,14 @@ usage() {
 [ -d logs ] || { echo "logs/ is missing at the repository root; create it with: mkdir logs" >&2; exit 1; }
 DIR=experiments/exp01_pilot
 PY=$PROJECT/envs/soap/bin/python
-case "$1 $#" in
-    "first 1"|"u8x 2"|"re 4"|"re 5"|"s1 3"|"s1 4") ;;
+flag_ok() {  # flag_ok <arguments after the run>: exactly --u8x-not-due, or --u8x-due <number>
+    { [ $# -eq 1 ] && [ "$1" = --u8x-not-due ]; } || { [ $# -eq 2 ] && [ "$1" = --u8x-due ] && [[ $2 =~ ^[0-9]+$ ]]; }
+}
+case $1 in  # nothing else reaches p5_runs.py (an option there would change the rows and --time)
+    first) [ $# -eq 1 ] || usage ;;
+    u8x) { [ $# -eq 2 ] && [[ $2 =~ ^[0-9]+$ ]]; } || usage ;;
+    re) { [ $# -ge 4 ] && [[ $2 =~ ^[a-z]+$ ]] && [[ $3 =~ ^[0-9]+$ ]] && flag_ok "${@:4}"; } || usage ;;
+    s1) { [ $# -ge 3 ] && [[ $2 =~ ^exp01-pilot-P5_[A-Za-z0-9._-]+$ ]] && flag_ok "${@:3}"; } || usage ;;
     *) usage ;;
 esac
 
@@ -47,9 +54,8 @@ checks() {
     fi
     queue=$(squeue --me -o "%.10i %.24j %.8T %.10M")  # no user column (presentation recording, notebook 2026-10-20)
     echo "$queue"
-    if echo "$queue" | awk 'NR > 1 && $2 ~ /^exp01-/ && ($3 == "RUNNING" || $3 == "PENDING") { found = 1 }
-                            END { exit !found }'; then
-        echo "ERROR: an exp01- job is running or pending; nothing is submitted" >&2
+    if echo "$queue" | awk 'NR > 1 && $2 ~ /^exp01-/ { found = 1 } END { exit !found }'; then
+        echo "ERROR: an exp01- job is in the queue (any state); nothing is submitted" >&2
         exit 1
     fi
 }

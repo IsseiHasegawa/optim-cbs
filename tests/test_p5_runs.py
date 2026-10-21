@@ -291,3 +291,15 @@ def test_budget_command_line(R, tmp_path):
     res = subprocess.run(cmd + ["s1", "exp01-pilot-P5_adamw_B256_ot8_s101_j1_lr3e-3", "--u8x-not-due"] + files,
                          input=SACCT_N, capture_output=True, text=True)
     assert res.returncode == 1 and "is not the run_id" in res.stderr  # adamw's tag is lr1e-3
+
+
+@pytest.mark.parametrize("elapsed", ["INVALID", "1:xx:00", "a-01:00:00"])
+def test_budget_unreadable_elapsed(R, tmp_path, elapsed):
+    """Sec. 11 item 13: an Elapsed that cannot be read is an ERROR line and exit 1, not a traceback, in both forms."""
+    files = ["--p2-verdict", str(write_p2(tmp_path / "p2.json", RATES)), "--p4-stage1",
+             str(write_p4_stage1(tmp_path / "p4s1.json"))]
+    res = subprocess.run([sys.executable, str(JOBS_DIR / "p5_runs.py"), "budget", "first"] + files,
+                         input=f"1|exp01-P4-jeval|COMPLETED|{elapsed}\n", capture_output=True, text=True)
+    assert res.returncode == 1 and res.stderr.startswith("ERROR: sacct Elapsed") and "Traceback" not in res.stderr
+    with pytest.raises(R.RunsError, match="Elapsed"):
+        R.parse_sacct(f"JobID|JobName|State|ExitCode|Elapsed|NodeList\n1|exp01-P5-x|FAILED|1:0|{elapsed}|w001\n")

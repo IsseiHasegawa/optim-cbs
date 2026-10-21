@@ -481,3 +481,45 @@ committed when used; no file = no decision) 【提案】
      (512, 1024, 2048) is required.
   5. The Bridges-2 DRY_RUN is done after the merge (after `main` is pulled, before any submission), as in P4. This
      changes the order of sec. 7 item 2 (DRY_RUN outputs before the review and the merge).
+
+## 11. Implementation review (2026-10-21; Claude and two independent reviewers)
+- `10baed5` reviewed. `p5_runs.py`, `p5_train.sbatch` and `p5_submit.sh` follow this spec, and every value of sec. 2
+  was reproduced. `p5_check.py` implements the core of the rules; fixed in the commit that adds this section (a new
+  commit on `feat/5-1-p5-code`; `aed926e` and `10baed5` unchanged):
+  1. Stage 1 reads no exploratory rerun (of an unstable run, or of a run not yet classed): listed as ignored, as the
+     U-at-8x jobs, and read in stage 2 (sec. 5.2, last item; sec. 5.4). Before, such a rerun entered the stage-1
+     runs and code check, so stage 2's comparison failed whenever its output arrived after stage 1. An approved
+     rerun of an incomplete run still replaces the run in stage 1.
+  2. The report prints the U-at-8x rows only when stage 1 is final and due (`u_at_8x.due`), not with HOLD or FAIL.
+  3. A lowered primary target at or below target(0.5) flags every judgement (step 4 at each B, the gate, U at 8x,
+     stage 2's U8 and step 5) and the report line (README 1088, 1254-1255; sec. 5.3 item 2). With `accept_v1` or
+     `accept_v3` = no, the target, the gate and the judgements that use it are "not determined (user's decision)"
+     (sec. 5.5), and so is U8.
+  4. Stage 2 computes step 5 only with a usable target (`target_state` ok; sec. 5.5).
+  5. An s1 job's commit is checked: without a commit line, or at a commit whose `scripts/` or `third_party/` differ
+     from `f54abb7`, its rows are not used and the job is a criterion-1 failure (as `p4_check.code_check_jobs`). A
+     training job without a commit line is recorded only if it has no ledger (it never started); with a ledger it is
+     a criterion-1 failure.
+  6. A valid run without its `eval_curve.jsonl` or `grad_norms.npy` is exit 3 (a copy that lacks a file).
+  7. Output names (the user's decision): anything waiting for a decision or an output gives the `_decide_` name, and
+     the failed checks and the missing decisions are both written; failed checks alone give FAIL under the final
+     name. Stage 1 and stage 2 alike (README 1325 and sec. 5.2; README takes precedence over sec. 5.4's "exit 1 ...
+     `_decide_`").
+  8. An approved rerun without output holds its cell with "the rerun's output is not in --in-dir" (no decision is
+     asked for the rerun).
+  9. The report names the `--p4-verdict` path used, and says when the file is not found (sec. 10 I3).
+  10. Four U-at-8x jobs expected: another number is exit 3 with "spec 5-1 does not define this case". `if lowered`
+     made `if lowered is not None`.
+  11. `p5_submit.sh`: `re` and `s1` accept exactly `--u8x-not-due` or `--u8x-due <number>` after the run; any other
+      argument is refused (before, a fifth argument reached `p5_runs.py` and could change the rows and `--time`).
+  12. `p5_submit.sh` refuses when an `exp01-` job is in the queue in any state (configuring, completing, ...), not
+      only running or pending (the user's decision).
+  13. `p5_runs.py`: an unreadable sacct Elapsed is an `ERROR:` line and exit 1, not a traceback.
+  14. Tests added (`tests/test_p5_jobs.py`): no `git pull` or `git fetch`, checked word by word; an sbatch failing on
+      the way, sacct failing, U at 8x refused on budget; items 11 and 12.
+  15. Tests added (`tests/test_p5_check.py`): s1 rows and partial rows with different values (not mixed); a norm equal
+      to float32(tau) = 19.78511619567871 (0 in float32, 1 in float64); the depth boundary (a first reach at 3,370
+      lowers the target, at 3,472 not) and V3 at update 18,381; the U-at-8x order (WAIT with the gate failing, the
+      step-3 hold with the gate failing or B = 4096 passing, B = 4096 not determined with the gate failing, a declined
+      rerun with `stop_`); the code check with git (not a stand-in), `protocol_revision` against the log, a job that
+      never started; the recorded-only tests' values and that no decision reads them; one test per item 1-10.

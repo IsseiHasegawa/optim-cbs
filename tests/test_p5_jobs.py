@@ -57,12 +57,14 @@ exit 0
 """
 FAKE_SACCT = """#!/bin/sh
 echo "$*" >> "$SACCTCALLS"
+[ -n "$FAKE_SACCT_FAIL" ] && { echo "sacct: error: slurmdbd unreachable" >&2; exit 1; }
 [ -n "$FAKE_SACCT" ] && printf '%s\\n' "$FAKE_SACCT"
 exit 0
 """
 FAKE_SBATCH = """#!/bin/sh
 echo "$*" >> "$CALLS"
 n=$(wc -l < "$CALLS" | tr -d ' ')
+[ "$n" = "$FAKE_SBATCH_FAIL_AT" ] && { echo "sbatch: error: QOSMaxSubmitJobPerUserLimit" >&2; exit 1; }
 echo "Submitted batch job $((7000 + n))"
 """
 
@@ -407,8 +409,10 @@ def test_t3_p5_limit(tmp_path):
 
 @pytest.mark.parametrize("env, message", [
     (dict(FAKE_DIRTY="1"), "not clean"), (dict(FAKE_CODE_DIFF="1"), "differ from f54abb7"),
-    (dict(FAKE_QUEUE="  49543542   exp01-P4-upper-adamw  RUNNING      12:00"), "running or pending"),
-    (dict(FAKE_QUEUE="  49600001     exp01-P5-adamw-B256  PENDING       0:00"), "running or pending")])
+    (dict(FAKE_QUEUE="  49543542   exp01-P4-upper-adamw  RUNNING      12:00"), "in the queue"),
+    (dict(FAKE_QUEUE="  49600001     exp01-P5-adamw-B256  PENDING       0:00"), "in the queue"),
+    (dict(FAKE_QUEUE="  49600002     exp01-P5-adamw-B256 CONFIGURING    0:01"), "in the queue"),
+    (dict(FAKE_QUEUE="  49600003   exp01-P4-upper-klsoap COMPLETING    2:10:00"), "in the queue")])
 def test_t3_refuses(tmp_path, env, message):
     t = Tree(tmp_path)
     for dry in (True, False):
@@ -433,5 +437,57 @@ def test_t3_submits_and_never_pulls(tmp_path):
     assert t.sbatch_calls()[0].split() == ["--job-name", "exp01-P5-U8-adamw-B2048", "--time", "02:54:00",
                                            "experiments/exp01_pilot/p5_train.sbatch", "u8x", "adamw", "2048"]
     assert "REMINDER: submit only after p5_check.py --stage 1" in res.stdout
-    gitcalls = (tmp_path / "git_calls.txt").read_text()
-    assert " fetch" not in gitcalls and " pull" not in gitcalls
+    for line in (tmp_path / "git_calls.txt").read_text().splitlines():  # word by word (spec 5-1 sec. 11 item 14)
+        assert not {"pull", "fetch"} & set(line.split()), line
+
+
+def test_t3_other_queue_jobs_do_not_block(tmp_path):
+    t = Tree(tmp_path)
+    res = t.run(["experiments/exp01_pilot/p5_submit.sh", "first"], FAKE_SACCT=sacct(*P4_USE),
+                FAKE_QUEUE="  49600009          interactive  RUNNING       1:00")
+    assert res.returncode == 0, res.stderr
+
+
+@pytest.mark.parametrize("args", [
+    ["re", "adamw", "256", "--u8x-not-due", "--p2-verdict=x.json"], ["re", "adamw", "256", "--p2-verdict=x.json"],
+    ["re", "adamw", "256", "--u8x-due", "1024", "--p4-stage1", "x.json"], ["re", "adamw", "256", "--u8x-due", "x"],
+    ["re", "adamw", "256", "--u8x-due"], ["re", "--u8x-not-due", "256", "--u8x-not-due"],
+    ["s1", "exp01-pilot-P5_adamw_B256_ot8_s101_j1_lr1e-3", "--u8x-not-due", "--p2-verdict=x.json"],
+    ["s1", "--p2-verdict=x.json", "--u8x-not-due"], ["u8x", "--p2-verdict=x.json"], ["first", "--p2-verdict=x.json"]])
+def test_t3_only_the_flags_reach_p5_runs(tmp_path, args):
+    """Sec. 11 item 11: re and s1 take exactly --u8x-not-due or --u8x-due <number>; nothing else is passed on (an
+    option of p5_runs.py would change the rows and --time)."""
+    t = Tree(tmp_path)
+    res = t.run(["experiments/exp01_pilot/p5_submit.sh", *args], FAKE_SACCT=sacct(*P4_USE))
+    assert res.returncode == 1 and "usage" in res.stderr and t.dry_lines(res) == []
+    assert not (tmp_path / "sacct_calls.txt").exists()  # refused before the checks and sacct
+
+
+def test_t3_sbatch_fails_on_the_way(tmp_path):
+    """The third sbatch fails: the two jobs before it stay submitted (printed), nothing more is submitted."""
+    t = Tree(tmp_path)
+    res = t.run(["experiments/exp01_pilot/p5_submit.sh", "first"], dry=False, FAKE_SACCT=sacct(*P4_USE),
+                FAKE_SBATCH_FAIL_AT="3")
+    assert res.returncode == 1 and "sbatch failed for exp01-P5-soap-B256; nothing more is submitted" in res.stderr
+    assert [x for x in res.stdout.splitlines() if x.startswith("exp01-P5-")] == ["exp01-P5-adamw-B256 7001",
+                                                                                "exp01-P5-adamw-B4096 7002"]
+    assert len(t.sbatch_calls()) == 3
+
+
+def test_t3_sacct_fails(tmp_path):
+    t = Tree(tmp_path)
+    for dry in (True, False):
+        res = t.run(["experiments/exp01_pilot/p5_submit.sh", "first"], dry=dry, FAKE_SACCT_FAIL="1")
+        assert res.returncode == 1 and "sacct failed; nothing is submitted" in res.stderr and t.dry_lines(res) == []
+    assert t.sbatch_calls() == []
+
+
+def test_t3_u8x_refused_on_budget(tmp_path):
+    """U at 8x (14.27 SU at U = 1024) does not fit: refused, nothing submitted, the u8x_budget reminder printed."""
+    t = Tree(tmp_path)
+    use = sacct(*P4_USE, ("exp01-P4-upper-adamw", "COMPLETED", "22:00:00"))
+    for dry in (True, False):
+        res = t.run(["experiments/exp01_pilot/p5_submit.sh", "u8x", "1024"], dry=dry, FAKE_SACCT=use)
+        assert res.returncode == 1 and "pilot rule: 126.93 <= 125.00 SU: REFUSED" in res.stdout  # 107.76 + 14.27 + 4.9
+        assert "record u8x_budget = refused" in res.stdout and "nothing is submitted" in res.stderr
+    assert t.sbatch_calls() == []

@@ -211,12 +211,15 @@ def job_name(kind, m, b=None):
 # ----------------------------------------------------------------------------- budget (spec 5-1 sec. 4; 10 Q1)
 
 def elapsed_hours(text):
-    """sacct Elapsed, [D-][HH:]MM:SS, in hours (p1_check.elapsed_hours)."""
+    """sacct Elapsed, [D-][HH:]MM:SS, in hours (p1_check.elapsed_hours); RunsError if it cannot be read."""
     days, _, clock = text.rpartition("-")
-    seconds = 0.0
-    for part in clock.split(":"):
-        seconds = seconds * 60 + float(part)
-    return (int(days) if days else 0) * 24 + seconds / 3600
+    try:
+        seconds = 0.0
+        for part in clock.split(":"):
+            seconds = seconds * 60 + float(part)
+        return (int(days) if days else 0) * 24 + seconds / 3600
+    except ValueError:
+        raise RunsError(f"sacct Elapsed {text!r} is not [D-][HH:]MM:SS") from None
 
 
 def parse_sacct(text):
@@ -231,12 +234,16 @@ def parse_sacct(text):
         if any(len(x.split("|")) != len(header) for x in lines[1:]) or not {"JobName", "State", "Elapsed"} <= set(
                 header):
             raise RunsError("sacct output: a row does not fit the header, or JobName, State or Elapsed is missing")
-        return [(r["JobName"], r["State"], r["Elapsed"]) for r in rows]
+        out = [(r["JobName"], r["State"], r["Elapsed"]) for r in rows]
+        for _, _, e in out:
+            elapsed_hours(e)
+        return out
     out = []
     for x in lines:
         cells = x.split("|")
         if len(cells) != 4:
             raise RunsError(f"sacct -n output: expected JobID|JobName|State|Elapsed, got {x!r}")
+        elapsed_hours(cells[3])
         out.append((cells[1], cells[2], cells[3]))
     return out
 

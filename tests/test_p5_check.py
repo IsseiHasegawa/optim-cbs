@@ -14,6 +14,8 @@ import math
 import re
 import shlex
 import shutil
+import subprocess
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -57,7 +59,7 @@ def P():
 
 @pytest.fixture(autouse=True)
 def stand_ins(P, monkeypatch):
-    real = dict(make_figures=P.make_figures, committed=P.committed)
+    real = dict(make_figures=P.make_figures, committed=P.committed, code_check=P.P3.code_check)
     monkeypatch.setattr(P, "committed", lambda repo, path: True)
     monkeypatch.setattr(P.P3, "code_check", lambda repo, commits: {c: True for c in commits})
     monkeypatch.setattr(P, "make_figures", lambda *a: {})
@@ -134,9 +136,9 @@ class World:
                 "--eval-precision", "bf16", "--eval-compile"]
         return f"cmd 1 {tag} {shlex.join(argv)}"
 
-    def step1_rows(self, m, rid, base=None):
+    def step1_rows(self, m, rid, base=None, bump=0.0):
         N = TABLE[256][3]
-        base = base or (lambda u: self.normal(m, 256, u))
+        base = base or (lambda u: self.normal(m, 256, u) + bump)
         out = []
         for k in (3, 5, 10):
             for s in SETTINGS:
@@ -146,16 +148,21 @@ class World:
                                 loss=base(k * N) + OFFSET[s] + self.bumps.get((m, k, s), 0.0)))
         return out
 
-    def job(self, job, name, lines, elapsed="01:50:00"):
+    def job(self, job, name, lines, elapsed="01:50:00", commit=COMMIT):
+        """The job log (with a commit line unless commit is None) and its sacct row (once per job)."""
         log = self.in_dir / "slurm" / f"{name}-{job}.out"
         log.parent.mkdir(parents=True, exist_ok=True)
-        log.write_text("\n".join([f"job {job} on w001, commit {COMMIT}", *lines]) + "\n")
-        self.sacct.append(f"{job}|{name}|COMPLETED|0:0|{elapsed}|w001")
+        head = [f"job {job} on w001, commit {commit}"] if commit else []
+        log.write_text("\n".join([*head, *lines]) + "\n")
+        if not any(x.startswith(f"{job}|") for x in self.sacct):
+            self.sacct.append(f"{job}|{name}|COMPLETED|0:0|{elapsed}|w001")
         self.write_sacct()
 
-    def run(self, m, b, job, kind, status="complete", curve=None, step1="full", rerun=False, end=None):
+    def run(self, m, b, job, kind, status="complete", curve=None, step1="full", rerun=False, end=None, commit=COMMIT,
+            norms_at=None):
         """One training job: ledger, curve, gradient norms, step-1 rows (B = 256) and job log. status: complete,
-        diverged, stopped_cap, failed or none (the job stopped before the run)."""
+        diverged, stopped_cap, failed or none (the job stopped before the run, no commit line). commit: of the ledger
+        and the job log (None: no commit line); norms_at: {update index: norm}."""
         row = self.row(m, b)
         tag = row["tag"] + ("_rerun" if rerun else "")
         rid = self.R.run_id(m, b, job, tag)
@@ -172,9 +179,11 @@ class World:
             norms = np.full(end, 1.5, dtype=np.float32)
             norms[:20] = 25.0
             norms[100::997] = 30.0
+            for i, x in (norms_at or {}).items():
+                norms[i] = x
             np.save(self.in_dir / "ckpt" / rid / "grad_norms.npy", norms)
             rec = {k: f"value of {k}" for k in self.T.REQUIRED_AT_START}
-            rec.update(run_id=rid, protocol_revision=COMMIT, method=m, global_sequences=b, slurm_job_id=job,
+            rec.update(run_id=rid, protocol_revision=commit or COMMIT, method=m, global_sequences=b, slurm_job_id=job,
                        status=status, horizon_steps=S, grad_norms_first_step=1, nonfinite_fields=[], clip_norm=TAU,
                        clipping=True, clip_count=int((norms > TAU).sum()), clip_rate=0.0,
                        estimated_gpu_hours=float(row["est_gpu_h"]), hard_gpu_hour_cap=float(row["cap_gpu_h"]),
@@ -193,21 +202,22 @@ class World:
             elif step1 == "partial":
                 write_jsonl(self.in_dir / f"step1_{job}.jsonl", rows[:20])
                 lines += ["cmd step1 x", "step1 exit 1"]
-        self.job(job, self.R.job_name(kind, m, b), lines)
+        self.job(job, self.R.job_name(kind, m, b), lines, commit=commit if status != "none" else None)
         return rid
 
-    def first(self, status=None, curves=None, step1=None):
+    def first(self, status=None, curves=None, step1=None, commits=None, norms_at=None, commit=COMMIT):
         return {(m, b): self.run(m, b, FIRST_JOBS[(m, b)], "first", (status or {}).get((m, b), "complete"),
-                                 (curves or {}).get((m, b)), (step1 or {}).get((m, b), "full"))
+                                 (curves or {}).get((m, b)), (step1 or {}).get((m, b), "full"),
+                                 commit=(commits or {}).get((m, b), commit), norms_at=(norms_at or {}).get((m, b)))
                 for m in METHODS for b in (256, 4096)}
 
     def u8(self, U, status=None, curves=None):
         return {m: self.run(m, U, U8_JOBS[m], "u8x", (status or {}).get(m, "complete"), (curves or {}).get(m))
                 for m in METHODS}
 
-    def s1(self, m, rid, job=S1_JOB, rows=24):
-        write_jsonl(self.in_dir / f"step1_{job}.jsonl", self.step1_rows(m, rid)[:rows])
-        self.job(job, f"exp01-P5-s1-{m}", ["cmd step1 x", "step1 exit 0"], "00:30:00")
+    def s1(self, m, rid, job=S1_JOB, rows=24, bump=0.0, commit=COMMIT):
+        write_jsonl(self.in_dir / f"step1_{job}.jsonl", self.step1_rows(m, rid, bump=bump)[:rows])
+        self.job(job, f"exp01-P5-s1-{m}", ["cmd step1 x", "step1 exit 0"], "00:30:00", commit=commit)
 
     def decide(self, **values):
         self.decisions.parent.mkdir(parents=True, exist_ok=True)
@@ -249,6 +259,7 @@ def run_stage(P, w, tmp_path, capsys, stage, jobs, out=None, commit=ANALYSIS):
                    "--fig-dir", str(tmp_path / f"figs{stage}"), "--user-decisions", str(w.decisions),
                    "--p4-verdict", str(w.p4_verdict_path)])
     text = capsys.readouterr().out
+    w.text = text  # the whole report
     name = {1: "p5_stage1.json", 2: "p5_verdict.json"}[stage]
     path = out_dir / name
     if not path.exists():
@@ -323,7 +334,12 @@ def test_t4_v3(P, tmp_path, capsys, answer, label):
         assert "accept_v3" in line and v["step4"] is None
     else:
         assert code == 0 and line == f"P5 stage 1: U at 8x: {label}"
-        assert (v["step4"] is None) == (answer == "no")
+        if answer == "no":  # sec. 11 item 3: the target, the gate and every judgement using it
+            assert v["target_status"] == "not determined (user's decision)"
+            assert all(x == dict(B=int(b), state="not determined", label="not determined (user's decision)")
+                       for b, x in v["step4"].items())
+        else:
+            assert v["target_status"] == "determined" and v["step4"]["256"]["state"] == "fail"
 
 
 @pytest.mark.parametrize("answer", [None, "yes", "no"])
@@ -818,7 +834,9 @@ def test_t6_stage1_fail(P, tmp_path, capsys):
     stage1(P, w, tmp_path, capsys)
     code, v, line, path = stage2(P, w, tmp_path, capsys)
     crit = {c["id"][0]: c for c in v["criteria"]}
-    assert code == 1 and path.name.startswith("p5_verdict_decide_") and crit["1"]["verdict"] != "PASS"
+    # Sec. 11 item 7: a criterion not PASS without a missing decision is FAIL under the final name.
+    assert code == 1 and path.name == "p5_verdict.json" and line.startswith("P5: FAIL")
+    assert crit["1"]["verdict"] != "PASS"
     assert v["u8"]["value"] is None and v["u8"]["not_obtained"] == "stage 1 FAIL"
 
 
@@ -845,3 +863,325 @@ def test_figures(P, tmp_path, capsys, stand_ins, monkeypatch):
     w.u8(1024)
     code, v, _, _ = stage2(P, w, tmp_path, capsys, U8_JOBS.values())
     assert [f["figure"] for f in v["figures"]] == ["p5_fig_a_curves_stage2"]
+
+
+# ----------------------------------------------------------------------------- spec 5-1 sec. 11: review fixes
+
+def test_fix1_exploratory_reruns_left_to_stage_2(P, tmp_path, capsys):
+    """Item 1: AdamW B = 256 diverges (stop_ acknowledged, rerun_ approved, its re job without output yet) and SOAP
+    B = 4096 diverges (rerun_ approved, its rerun done): stage 1 reads neither rerun (listed as ignored) and is final;
+    once the B = 256 rerun's output arrives, stage 2 passes the comparison with stage 1 and records both reruns as
+    exploratory."""
+    w = World(P, tmp_path)
+    w.first(status={("adamw", 256): "diverged", ("soap", 4096): "diverged"})
+    a256, s4096 = rid_of(w, "adamw", 256), rid_of(w, "soap", 4096)
+    w.decide(**{f"stop_{a256}": "acknowledged", f"rerun_{a256}": "approved", f"rerun_{s4096}": "approved"})
+    w.run("adamw", 256, RE_JOB, "re", status="none", rerun=True)
+    w.run("soap", 4096, RE_JOB2, "re", rerun=True)
+    code, v, line, path = stage1(P, w, tmp_path, capsys, [RE_JOB, RE_JOB2])
+    assert code == 0 and path.name == "p5_stage1.json" and line == "P5 stage 1: U at 8x: not run: user's decision"
+    assert sorted(v["ignored"]) == [RE_JOB, RE_JOB2] and not any("_rerun" in r["run_id"] for r in v["runs"])
+    w.run("adamw", 256, RE_JOB, "re", rerun=True)  # the rerun's output arrives
+    code, v, line, _ = stage2(P, w, tmp_path, capsys, [RE_JOB, RE_JOB2])
+    roles = {r["run_id"]: r["role"] for r in v["runs"]}
+    assert roles == {rid_of(w, "adamw", 256, RE_JOB, True): "exploratory",
+                     rid_of(w, "soap", 4096, RE_JOB2, True): "exploratory"}
+    assert set(v["step2"]) == set(roles) and code == 0
+    assert v["u8"]["not_obtained"] == "not determined (user's decision)" and v["step5"] is None  # items 3, 4
+
+
+@pytest.mark.parametrize("case", ["due", "hold", "fail"])
+def test_fix2_rows_only_when_final_and_due(P, tmp_path, capsys, case):
+    """Item 2: the U-at-8x rows are printed only when stage 1 is final and due; not with an undecided run (B = 4096
+    already fails) nor with a failed check."""
+    w = World(P, tmp_path)
+    status = {("muon", 4096): "stopped_cap", ("soap", 4096): "diverged"} if case == "hold" else None
+    rids = w.first(status=status)
+    if case == "fail":
+        w.edit_ledger(rids[("soap", 4096)], **{"throughput.peak_vram_reserved_gb": 71.0})
+    code, v, line, _ = stage1(P, w, tmp_path, capsys)
+    assert v["u_at_8x"]["kind"] == "due" and v["u_at_8x"]["due"] == (case == "due")
+    assert ("U-at-8x rows:" in w.text) == (case == "due") and (v["u_at_8x"]["rows"] is None) == (case != "due")
+    if case == "due":
+        rows = w.text.split("U-at-8x rows:\n")[1].splitlines()[:4]
+        assert [r.split("\t")[:3] for r in rows] == [[f"  {m}", "1024", w.row(m, 1024)["lr"]] for m in METHODS]
+
+
+def hold_curve(w):
+    """Muon 1.5 lower after update 2,000: the lowered primary target (~3.19) is at or below target(0.5) (~3.28)."""
+    return lambda u: w.normal("muon", 256, u) - (1.5 if u > 2000 else 0.0)
+
+
+def test_fix3_hold_flags_every_judgement(P, tmp_path, capsys):
+    w = World(P, tmp_path)
+    w.first(curves={("muon", 256): hold_curve(w)})
+    w.decide(u8x_hold="submit")
+    code, v, line, _ = stage1(P, w, tmp_path, capsys)
+    flag = P.HOLD_FLAG
+    assert code == 0 and line == f"P5 stage 1: U at 8x: due, U = 1024 [{flag}]"
+    assert all(x["flag"] == flag for x in v["step4"].values()) and v["u_at_8x"]["flag"] == flag
+    w.u8(1024)
+    code, v, line, _ = stage2(P, w, tmp_path, capsys, U8_JOBS.values())
+    assert code == 0 and line == f"P5: COMPLETE [{flag}]" and v["u8"]["value"] == 1024
+    assert v["u8"]["flag"] == v["step5"]["flag"] == v["u8x_test"]["flag"] == flag
+
+
+def test_fix3_4_accept_v3_no(P, tmp_path, capsys):
+    """Items 3 and 4: accept_v3 = no: the target, the gate and the judgements using it 'not determined (user's
+    decision)'; stage 2: U8 the same, step 5 not computed."""
+    w = World(P, tmp_path)
+    w.first(curves={("muon", 256): lambda u: w.normal("muon", 256, u) - 1.0,
+                    ("adamw", 256): lambda u: max(w.normal("adamw", 256, u), 3.75)})
+    w.decide(accept_v3="no")
+    code, v, line, _ = stage1(P, w, tmp_path, capsys)
+    assert code == 0 and v["target_status"] == "not determined (user's decision)"
+    assert v["step4"]["256"]["label"] == "not determined (user's decision)" and v["recorded_only_tests"] is None
+    code, v, line, _ = stage2(P, w, tmp_path, capsys)
+    assert code == 0 and v["u8"]["not_obtained"] == "not determined (user's decision)" and v["step5"] is None
+
+
+@pytest.mark.parametrize("case", ["no commit line", "code differs"])
+def test_fix5_s1_job_commit(P, tmp_path, capsys, monkeypatch, case):
+    """Item 5: the rows of an s1 job without a commit line, or at a commit whose scripts/ differ from f54abb7, are
+    not used: the cell stays held and the job is a criterion-1 failure (decide name, both written)."""
+    w = World(P, tmp_path)
+    w.first(step1={("adamw", 256): "partial"})
+    rid = rid_of(w, "adamw", 256)
+    w.decide(**{f"s1_{rid}": "approved"})
+    bad = "5" * 40
+    w.s1("adamw", rid, commit=None if case == "no commit line" else bad)
+    monkeypatch.setattr(P.P3, "code_check", lambda repo, commits: {c: c != bad for c in commits})
+    code, v, line, path = stage1(P, w, tmp_path, capsys, [S1_JOB])
+    want = (f"s1 job {S1_JOB}: no commit line in the job log" if case == "no commit line" else
+            f"s1 job {S1_JOB}: scripts/ or third_party/ at {bad} differ from f54abb7")
+    assert code == 1 and path.name.startswith("p5_stage1_decide_") and line.startswith("P5 stage 1: HOLD")
+    assert "the s1 job's rows are not used" in line and f"failed checks: job {S1_JOB}: {want}" in line
+    assert v["checks"]["failed"] == {f"job {S1_JOB}": [want]} and v["step1"] is None
+
+
+def test_fix5_training_jobs_without_a_commit_line(P, tmp_path, capsys):
+    """Item 5: a first job that never started (no ledger, no commit line) is recorded only and its cell waits for
+    rerun_; a job with a ledger (a cut run) and no commit line is a criterion-1 failure."""
+    w = World(P, tmp_path / "a")
+    w.first(status={("muon", 4096): "none"})
+    code, v, line, _ = stage1(P, w, tmp_path / "a", capsys)
+    job = FIRST_JOBS[("muon", 4096)]
+    assert v["checks"]["code_check"]["jobs_never_started_without_commit"] == [job] and v["checks"]["failed"] == {}
+    assert code == 1 and line.startswith("P5 stage 1: HOLD") and f"rerun_{rid_of(w, 'muon', 4096)}" in line
+    w = World(P, tmp_path / "b")
+    w.first(status={("muon", 4096): "stopped_cap"})
+    w.edit_log(job, "exp01-P5-muon-B4096", lambda lines: [x for x in lines if not x.startswith("job ")])
+    code, v, line, path = stage1(P, w, tmp_path / "b", capsys)
+    assert path.name.startswith("p5_stage1_decide_") and f"decisions needed: rerun_{rid_of(w, 'muon', 4096)}" in line
+    assert f"failed checks: job {job}: job {job}: no commit line in the job log" in line
+
+
+@pytest.mark.parametrize("name", ["eval_curve.jsonl", "grad_norms.npy"])
+def test_fix6_valid_run_without_its_file_exit_3(P, tmp_path, capsys, name):
+    w = World(P, tmp_path)
+    rids = w.first()
+    (w.in_dir / "ckpt" / rids[("muon", 4096)] / name).unlink()
+    with pytest.raises(P.ScriptError, match=f"{name} missing for a valid run"):
+        stage1(P, w, tmp_path, capsys)
+
+
+def test_fix7_failed_check_and_a_missing_decision(P, tmp_path, capsys):
+    """Item 7: a failed check and a missing decision: the decide name, both written; the check alone: FAIL under the
+    final name (test_t4_run_check_fails_stage_1)."""
+    w = World(P, tmp_path)
+    rids = w.first(status={("muon", 4096): "stopped_cap"})
+    w.edit_ledger(rids[("soap", 4096)], **{"throughput.peak_vram_reserved_gb": 71.0})
+    code, v, line, path = stage1(P, w, tmp_path, capsys)
+    assert code == 1 and path.name.startswith("p5_stage1_decide_") and line.startswith("P5 stage 1: HOLD")
+    assert f"decisions needed: rerun_{rid_of(w, 'muon', 4096)}" in line and "failed checks:" in line
+    assert "70 GiB" in line and not v["u_at_8x"]["due"]
+
+
+def test_fix8_approved_rerun_without_output(P, tmp_path, capsys):
+    w = World(P, tmp_path)
+    w.first(status={("muon", 4096): "stopped_cap"})
+    w.decide(**{f"rerun_{rid_of(w, 'muon', 4096)}": "approved"})
+    w.run("muon", 4096, RE_JOB, "re", status="none", rerun=True)
+    code, v, line, _ = stage1(P, w, tmp_path, capsys, [RE_JOB])
+    assert code == 1 and line.startswith("P5 stage 1: HOLD") and "the rerun's output is not in --in-dir" in line
+    assert "rerun_exp01-pilot-P5_muon_B4096_ot8_s101_j51000021" not in line  # no decision asked for the rerun
+
+
+@pytest.mark.parametrize("p4", [None, "COMPLETE"])
+def test_fix9_report_names_the_p4_verdict(P, tmp_path, capsys, p4):
+    w = World(P, tmp_path)
+    w.p4_verdict(p4, 1024)
+    w.first()
+    stage1(P, w, tmp_path, capsys)
+    tail = "file not found (U not determined)" if p4 is None else "verdict COMPLETE, upper_end 1024, U 1024"
+    assert f"--p4-verdict {w.p4_verdict_path}: {tail}" in w.text
+
+
+def test_fix10_three_u8x_jobs_exit_3(P, tmp_path, capsys):
+    w = World(P, tmp_path)
+    w.first()
+    stage1(P, w, tmp_path, capsys)
+    w.u8(1024)
+    with pytest.raises(P.ScriptError, match=re.escape("3 of the 4 U-at-8x jobs (spec 5-1 does not define this case)")):
+        stage2(P, w, tmp_path, capsys, list(U8_JOBS.values())[:3])
+
+
+# ----------------------------------------------------------------------------- sec. 11 item 15
+
+def test_s1_rows_not_mixed_with_the_partial_rows(P, tmp_path, capsys):
+    """The s1 rows are 0.07 higher than the 20 rows of the training job: the targets come from the s1 rows only
+    (AdamW's s1 checkpoint-5 value becomes the largest), the partial rows are counted, not used."""
+    w = World(P, tmp_path)
+    w.first(step1={("adamw", 256): "partial"})
+    rid = rid_of(w, "adamw", 256)
+    w.decide(**{f"s1_{rid}": "approved"})
+    w.s1("adamw", rid, bump=0.07)
+    code, v, _, _ = stage1(P, w, tmp_path, capsys, [S1_JOB])
+    s1_value, partial_max = w.normal("adamw", 256, 5110) + 0.07, w.normal("klsoap", 256, 5110)
+    assert code == 0 and s1_value > partial_max
+    assert v["targets"]["all bf16"]["0.25"] == pytest.approx(s1_value) and v["cells"]["adamw B256"]["step1"][
+        "own_rows"] == 20
+
+
+def test_clip_count_at_float32_tau(P, tmp_path, capsys):
+    """Sec. 10 I6: a norm equal to float32(tau) = 19.78511619567871 is not counted in float32 (train.py's
+    clip_count, numpy 2) but is above tau in float64: the recount agrees with the ledger; firing (float64, as P4)
+    counts it."""
+    x = np.float32(TAU)
+    assert float(x) == 19.78511619567871
+    assert int((np.array([x], dtype=np.float32) > TAU).sum()) == 0 and int((np.array([float(x)]) > TAU).sum()) == 1
+    w = World(P, tmp_path)
+    rids = w.first(norms_at={("adamw", 256): {500: x}})
+    code, v, _, _ = stage1(P, w, tmp_path, capsys)
+    rec = v["step2"][rids[("adamw", 256)]]
+    fired = len(range(100, 20423, 997))
+    assert code == 0 and rec["clip_count"] == rec["clip_count_ledger"] == 20 + fired
+    assert rec["firing"]["after_warmup"]["fired"] == fired + 1
+
+
+@pytest.mark.parametrize("first_reach, lowered", [(3370, True), (3472, False)])
+def test_depth_condition_boundary(P, tmp_path, capsys, first_reach, lowered):
+    """README 1250: a first reach at update 3,370 (< u_c = 3,375.7) lowers the target; at 3,472 it does not."""
+    w = World(P, tmp_path)
+    t = w.primary()
+    w.first(curves={("adamw", 256): lambda u: t + 1.0 if u < first_reach else min(t - 0.01,
+                                                                                 w.normal("adamw", 256, u))})
+    v = stage1(P, w, tmp_path, capsys)[1]
+    s3 = v["step3"]
+    assert s3["brackets"]["adamw"]["0.25"]["step"] == first_reach
+    assert s3["depth"]["early_reach"] == (["adamw"] if lowered else []) and (s3["lowered"] is not None) == lowered
+    if lowered:
+        assert s3["lowered"] == pytest.approx(t - 0.01 - 1e-4)
+
+
+@pytest.mark.parametrize("at, passes", [(18381, True), (18483, False)])
+def test_v3_at_s_minus_k(P, tmp_path, capsys, at, passes):
+    """README 1256-1257: V3 counts a point at update 18,381 = S - K (inclusive), not the next point (18,483)."""
+    w = World(P, tmp_path)
+    w.first(curves={("muon", 256): lambda u: w.normal("muon", 256, u) - 1.0,
+                    ("adamw", 256): lambda u: 3.6 if u == at else max(w.normal("adamw", 256, u), 3.75)})
+    v3 = stage1(P, w, tmp_path, capsys)[1]["step3"]["v3"]
+    assert v3["end"] == 18381 and v3["passes"] == passes
+    assert v3["lowest_to_end"]["adamw"] == pytest.approx(3.6 if passes else 3.75)
+
+
+def test_u8x_order_wait_before_the_gate(P, tmp_path, capsys):
+    """(i) U not determined and the gate fails: WAIT (U is waited for before the gate-dependent labels)."""
+    w = World(P, tmp_path)
+    w.p4_verdict(None, None)
+    w.first(curves={("soap", 256): never(w, "soap")})
+    code, v, line, _ = stage1(P, w, tmp_path, capsys)
+    assert v["step4"]["256"]["state"] == "fail" and code == 1 and line.startswith("P5 stage 1: WAIT")
+
+
+def test_u8x_order_hold_with_the_gate_failing(P, tmp_path, capsys):
+    """(ii) The step-3 hold and a failing gate: 'predicted to fail', not DECIDE (accept_v3 = yes: SOAP's curve never
+    reaches the lowered target)."""
+    w = World(P, tmp_path)
+    w.first(curves={("muon", 256): hold_curve(w), ("soap", 256): never(w, "soap")})
+    w.decide(accept_v3="yes")
+    code, v, line, _ = stage1(P, w, tmp_path, capsys)
+    assert v["step3"]["hold"] and code == 0
+    assert line == f"P5 stage 1: U at 8x: not run: predicted to fail under the sec. 2.2 model [{P.HOLD_FLAG}]"
+
+
+def test_u8x_order_hold_with_b4096_passing(P, tmp_path, capsys):
+    """(iii) The step-3 hold and B = 4096 passing: no U-at-8x runs, not DECIDE."""
+    w = World(P, tmp_path, extra={4096: 0.0})
+    w.first(curves={("muon", 256): hold_curve(w)})
+    code, v, line, _ = stage1(P, w, tmp_path, capsys)
+    assert code == 0 and line == f"P5 stage 1: B = 4096 passes: no U-at-8x runs [{P.HOLD_FLAG}]"
+
+
+def test_u8x_order_4096_not_determined_and_the_gate_failing(P, tmp_path, capsys):
+    """(iv) B = 4096 not determined (a declined rerun, no failing method) and the gate failing: both reasons."""
+    w = World(P, tmp_path, extra={4096: 0.0})
+    w.first(status={("muon", 4096): "stopped_cap"}, curves={("soap", 256): never(w, "soap")})
+    w.decide(**{f"rerun_{rid_of(w, 'muon', 4096)}": "declined"})
+    code, v, line, _ = stage1(P, w, tmp_path, capsys)
+    assert code == 0 and line == "P5 stage 1: U at 8x: not run: incomplete (B = 256 fails)"
+    assert v["u_at_8x"]["extra"] == ["B = 256 fails"] and v["step4"]["4096"]["state"] == "not determined"
+
+
+def test_u8x_order_declined_rerun_and_stop(P, tmp_path, capsys):
+    """(v) A declined reference rerun and an acknowledged diverged reference run: 'not run: incomplete' first."""
+    w = World(P, tmp_path)
+    w.first(status={("adamw", 256): "diverged", ("soap", 256): "stopped_cap"})
+    w.decide(**{f"stop_{rid_of(w, 'adamw', 256)}": "acknowledged", f"rerun_{rid_of(w, 'soap', 256)}": "declined"})
+    code, v, line, _ = stage1(P, w, tmp_path, capsys)
+    assert code == 0 and line == "P5 stage 1: U at 8x: not run: incomplete"
+    assert v["target_status"] == "not determined (not run: incomplete)"
+
+
+def real_commits():
+    """f54abb7 in full and an older commit whose scripts/ differ from it (git of this repository), else skip."""
+    git = ["git", "-C", str(REPO), "--no-optional-locks"]
+    base = subprocess.run(git + ["rev-parse", "f54abb7"], capture_output=True, text=True).stdout.strip()
+    older = subprocess.run(git + ["rev-list", "--max-count=40", "f54abb7~1", "--", "scripts"], capture_output=True,
+                           text=True).stdout.split()
+    old = next((x for x in older if subprocess.run(git + ["diff", "--quiet", "f54abb7", x, "--", "scripts",
+                                                          "third_party"]).returncode == 1), None)
+    if not re.fullmatch(r"[0-9a-f]{40}", base) or old is None:
+        pytest.skip("git history with f54abb7 not available")
+    return base, old
+
+
+@pytest.mark.parametrize("case", ["all at f54abb7", "one run at an older commit"])
+def test_commit_check_with_git(P, tmp_path, capsys, monkeypatch, stand_ins, case):
+    """The real code check (git diff --quiet f54abb7 <commit> -- scripts third_party, here in this repository)."""
+    base, old = real_commits()
+    monkeypatch.setattr(P.P3, "code_check", lambda repo, commits: stand_ins["code_check"](REPO, commits))
+    w = World(P, tmp_path)
+    w.first(commit=base, commits={("soap", 4096): old} if case != "all at f54abb7" else None)
+    code, v, line, path = stage1(P, w, tmp_path, capsys)
+    if case == "all at f54abb7":
+        assert code == 0 and v["checks"]["code_check"]["commits"] == {base: True}
+    else:
+        assert code == 1 and path.name == "p5_stage1.json" and line.startswith("P5 stage 1: FAIL")
+        assert f"scripts/ or third_party/ at {old} differ from f54abb7" in line
+
+
+def test_protocol_revision_differs_from_the_log(P, tmp_path, capsys):
+    w = World(P, tmp_path)
+    rids = w.first()
+    w.edit_ledger(rids[("klsoap", 256)], protocol_revision="6" * 40)
+    code, v, line, _ = stage1(P, w, tmp_path, capsys)
+    assert code == 1 and line.startswith("P5 stage 1: FAIL") and "protocol_revision differs" in line
+
+
+def test_recorded_only_tests_are_recorded_and_unused(P, tmp_path, capsys, monkeypatch):
+    """README 1157-1160: KL-SOAP flattens 0.1 below the target: the loss-margin test passes with 0.094 and fails with
+    0.252, the per-method time margin passes; the decisions are the same when the recorded-only tests are replaced."""
+    w = World(P, tmp_path)
+    t = w.primary()
+    w.first(curves={("klsoap", 256): lambda u: max(w.normal("klsoap", 256, u), t - 0.1)})
+    code, v, line, _ = stage1(P, w, tmp_path, capsys)
+    r = v["recorded_only_tests"]["256"]["methods"]["klsoap"]
+    sigma = json.loads((JOBS_DIR / "results" / "p4_stage1.json").read_text())["values"]["sigma_m"]["klsoap"]
+    assert r["loss_margins"][repr(P.PAIR_256)]["passes"] and not r["loss_margins"][repr(P.M_MAX)]["passes"]
+    assert r["time_margin"] == dict(sigma_m=sigma, end=math.floor(Fraction(18381) / (1 + Fraction(sigma))),
+                                    passes=True)
+    assert v["step4"]["256"]["methods"]["klsoap"]["state"] == "pass" and line == "P5 stage 1: U at 8x: due, U = 1024"
+    monkeypatch.setattr(P, "recorded_only", lambda *a: dict(methods={}, note="replaced"))
+    code2, v2, line2, _ = stage1(P, w, tmp_path / "b", capsys, out=tmp_path / "o")
+    assert (code2, line2, v2["step4"], v2["u_at_8x"]["kind"]) == (code, line, v["step4"], v["u_at_8x"]["kind"])

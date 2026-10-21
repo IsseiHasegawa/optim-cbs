@@ -4,7 +4,9 @@ recorded only. It adds, drops or loosens no rule. Run on the Mac; it does not re
 
 --stage 1 (after the 8 first runs; README 1322-1324): the run classes, step 1 (8x evaluation setting), step 3 (8x
   targets, depth condition, V1, V3), step 4 for B = 256 and 4096 (the gate), the U-at-8x outcome with the budget check
-  and the step-3 hold, the step-2 records and the records -> results/p5_stage1.json, figures (a) and (b).
+  and the step-3 hold, the step-2 records and the records -> results/p5_stage1.json, figures (a) and (b). It reads
+  neither the U-at-8x jobs nor the exploratory reruns (of unstable runs); they are listed as ignored and read in
+  stage 2.
 --stage 2 (after stage 1, and after U at 8x if it is run): stage 1 computed again over the jobs it used and compared
   with the committed results/p5_stage1.json (exit 3 if it differs; the budget terms, the decisions and the U-at-8x
   outcome are not compared, the outcome is taken from the file), the U-at-8x runs, U8 or its label, step 5 (e on one
@@ -18,9 +20,11 @@ SHA-256 equal to p4_stage1.json inputs.p3_sha256); committed in --repo: results/
 (through p5_runs.py), the --p4-verdict file (U), p5_user_decisions.tsv (spec 5-1 sec. 5.5).
 
 Exit codes: 0 = stage 1 final without a missing decision (U at 8x due, no U-at-8x runs, or an outcome label); stage 2
-P5: COMPLETE. 1 = stage 1 STOP, HOLD, DECIDE or WAIT (written as p5_stage1_decide_<commit7>.json), or FAIL (a
-criterion-1 check of a run failed, written under the final name, spec 5-1 sec. 10 Q2); stage 2 a criterion not PASS or
-a decision missing (p5_verdict_decide_<commit7>.json); an uncommitted decisions or --p4-verdict file (nothing written).
+P5: COMPLETE. 1 = something waits for a decision or an output (stage 1 STOP, HOLD, DECIDE or WAIT; stage 2 USER
+DECISION NEEDED), written as p5_stage1_decide_<commit7>.json or p5_verdict_decide_<commit7>.json with any failed
+checks too; or, with nothing waiting, a failed criterion-1 check (stage 1) or a criterion not PASS (stage 2): FAIL,
+written under the final name (spec 5-1 sec. 10 Q2, sec. 11 item 7); an uncommitted decisions or --p4-verdict file
+(nothing written).
 3 = no verdict: an argument error, an input that cannot be read, an existing output, a mismatch with train.py,
 p5_runs.py, the README constants or the committed stage 1, a cmd line or ledger setting that differs from the run list,
 a case spec 5-1 does not define, an unexpected exception. A figure layout problem is listed; it changes neither the
@@ -76,6 +80,9 @@ STEP1_EXIT, STEP1_SKIPPED = re.compile(r"step1 exit (-?\d+)"), re.compile(r"step
 NR_MODEL = "not run: predicted to fail under the sec. 2.2 model"
 NR_BUDGET, NR_INCOMPLETE, NR_USER = "not run: budget", "not run: incomplete", "not run: user's decision"
 UNCONFIRMED, ND_USER = "unconfirmed", "not determined (user's decision)"
+TARGET_STATUS = {"ok": "determined", "user": ND_USER, "incomplete": "not determined (not run: incomplete)"}
+HOLD_FLAG = ("flagged: the lowered primary target is at or below target(0.5), reported; the user decides at P6 "
+             "(README 1088, 1254-1255)")
 UNDEFINED = "spec 5-1 does not define this case"
 # Spec 5-1 sec. 5.5: decision keys and their values.
 DECISION_VALUES = {"accept_v1": ("yes", "no"), "accept_v3": ("yes", "no"), "u8x_hold": ("submit", "not_submit"),
@@ -88,8 +95,9 @@ DECISIONS = Path("experiments") / "exp01_pilot" / "p5_user_decisions.tsv"
 STAGE1_JSON, VERDICT_JSON = "p5_stage1.json", "p5_verdict.json"
 FIGURES = {1: ("p5_fig_a_curves", "p5_fig_b_eval_offsets"), 2: ("p5_fig_a_curves_stage2",)}
 # Stage 1 values compared in stage 2 (spec 5-1 sec. 5.4); the budget, the decisions and the outcome are not.
-COMPARED = ("runs", "cells", "step1", "targets", "step3", "step4", "recorded_only_tests", "step2", "records", "checks")
-EXIT = {"FINAL": 0, "COMPLETE": 0, "FAIL": 1, "HOLD": 1, "STOP": 1, "DECIDE": 1, "WAIT": 1, "NOT COMPLETE": 1}
+COMPARED = ("runs", "cells", "step1", "targets", "target_status", "step3", "step4", "recorded_only_tests", "step2",
+            "records", "checks")
+EXIT = {"FINAL": 0, "COMPLETE": 0, "FAIL": 1, "HOLD": 1, "STOP": 1, "DECIDE": 1, "WAIT": 1}
 B_COLOR = {256: "#2a78d6", 4096: "#eb6834", 512: "#1baf7a", 1024: "#1baf7a", 2048: "#1baf7a"}
 
 
@@ -245,33 +253,29 @@ def new_run(c, job, tag, led, kind):
                 rerun=None, role=None)
 
 
-def make_runs(c, jobs, decisions):
-    """The training runs of the jobs; a re job is the rerun of the run of its method and B, approved by the user."""
-    led = P3.read_ledgers(c["inp"], {j["job"] for j in jobs if j["kind"] != "s1"})
+def make_runs(c, jobs, led):
+    """The first and U-at-8x runs of the jobs, with their ledgers (led: {job: {run_id: ledger}}, popped)."""
     runs = []
     for j in jobs:
         if j["kind"] in ("first", "u8x"):
-            tag = c["rows"][(j["method"], j["batch"])]["tag"]
-            runs.append(new_run(c, j, tag, None, j["kind"]))
+            runs.append(new_run(c, j, c["rows"][(j["method"], j["batch"])]["tag"], None, j["kind"]))
             runs[-1]["ledger"] = led[j["job"]].pop(runs[-1]["run_id"], None)
-    for j in jobs:
-        if j["kind"] != "re":
-            continue
-        orig = [r for r in runs if (r["method"], r["batch"]) == (j["method"], j["batch"]) and r["kind"] != "re"]
-        if not orig:
-            raise ScriptError(f"rerun job {j['job']}: no run of {j['method']} at B = {j['batch']} in --jobs")
-        orig = orig[0]
-        if decision(decisions, f"rerun_{orig['run_id']}") != "approved":
-            raise ScriptError(f"rerun job {j['job']}: rerun_{orig['run_id']} = approved is not in the decisions file "
-                              "(spec 5-1 sec. 5.2)")
-        run = new_run(c, j, c["rows"][(j["method"], j["batch"])]["tag"] + "_rerun", None, "re")
-        run.update(ledger=led[j["job"]].pop(run["run_id"], None), rerun_of=orig["run_id"])
-        orig["rerun"] = run
-        runs.append(run)
-    left = {job: sorted(v) for job, v in led.items() if v}
-    if left:
-        raise ScriptError(f"unexpected ledger(s): {left}")
     return runs
+
+
+def rerun_of(c, j, runs, led, decisions):
+    """The run of a re job: the rerun of the run of its method and B, approved by the user (spec 5-1 sec. 5.2)."""
+    orig = [r for r in runs if (r["method"], r["batch"]) == (j["method"], j["batch"]) and r["kind"] != "re"]
+    if not orig:
+        raise ScriptError(f"rerun job {j['job']}: no run of {j['method']} at B = {j['batch']} in --jobs")
+    orig = orig[0]
+    if decision(decisions, f"rerun_{orig['run_id']}") != "approved":
+        raise ScriptError(f"rerun job {j['job']}: rerun_{orig['run_id']} = approved is not in the decisions file "
+                          "(spec 5-1 sec. 5.2)")
+    run = new_run(c, j, c["rows"][(j["method"], j["batch"])]["tag"] + "_rerun", None, "re")
+    run.update(ledger=led[j["job"]].pop(run["run_id"], None), rerun_of=orig["run_id"])
+    orig["rerun"] = run
+    return orig, run
 
 
 def cmd_values(argv):
@@ -355,6 +359,9 @@ def load_run(c, run, jobs, decisions):
     run["points"] = read_curve(c["inp"], run) if led is not None else None
     path = c["inp"].get(f"ckpt/{run['run_id']}/grad_norms.npy") if led is not None else None
     run["norms_raw"] = np.load(path) if path else None
+    missing = [f for f, x in (("eval_curve.jsonl", run["points"]), ("grad_norms.npy", run["norms_raw"])) if x is None]
+    if run["class"] == "valid" and missing:  # a copy that lacks a file (spec 5-1 sec. 11 item 6)
+        raise ScriptError(f"ckpt/{run['run_id']}: {' and '.join(missing)} missing for a valid run")
     run["first"] = (led or {}).get("grad_norms_first_step") or 1
     run["job_info"] = job
 
@@ -384,9 +391,20 @@ def step1_file(inp, job, run):
     return rows
 
 
-def step1_of(c, run, jobs, decisions):
+def s1_problems(job, code):
+    """Criterion 1 for an s1 job (as p4_check.code_check_jobs): a commit line in its log, and scripts/ and
+    third_party/ at that commit equal to f54abb7."""
+    if job["log_commit"] is None:
+        return [f"s1 job {job['job']}: no commit line in the job log"]
+    if code.get(job["log_commit"]) is False:
+        return [f"s1 job {job['job']}: scripts/ or third_party/ at {job['log_commit']} differ from f54abb7"]
+    return []
+
+
+def step1_of(c, run, jobs, decisions, code):
     """The step-1 rows of a B = 256 run (spec 5-1 sec. 5.2, Q3 (a)): its own job's 24 rows, or those of an approved s1
-    job (the partial rows of the training job recorded, never mixed); else hold (s1_<run_id>) or declined."""
+    job (the partial rows of the training job recorded, never mixed); else hold (s1_<run_id>) or declined. The rows of
+    an s1 job that fails its commit check are not used (spec 5-1 sec. 11 item 5)."""
     rid = run["run_id"]
     own_job = next(j for j in jobs if j["job"] == run["job"])
     own = step1_file(c["inp"], own_job, run) or {}
@@ -396,6 +414,9 @@ def step1_of(c, run, jobs, decisions):
         return dict(out, state="declined", note=f"s1_{rid} = declined: {NR_INCOMPLETE}")
     if d == "approved":
         s1 = [j for j in jobs if j["kind"] == "s1" and j.get("s1_run") == rid]
+        if s1 and s1_problems(s1[0], code):
+            return dict(out, state="hold", key=None, note=f"s1_{rid} = approved; the s1 job's rows are not used: "
+                                                          + "; ".join(s1_problems(s1[0], code)))
         rows = step1_file(c["inp"], s1[0], run) if s1 else None
         if not s1 or rows is None or len(rows) < 24 or s1[0]["step1_skipped"]:
             return dict(out, state="hold", key=None, note=f"s1_{rid} = approved; the s1 job's 24 rows are not in "
@@ -423,6 +444,10 @@ def resolve(run, decisions):
     """The state of a cell from its run (spec 5-1 sec. 5.2): use, hold, stop, stopped, fail or not_determined, with the
     run used, the decision key that is missing and a note. A rerun replaces only an incomplete run."""
     rid, cls = run["run_id"], run["class"]
+    if run["rerun_of"] and run["ledger"] is None:
+        run["role"] = "pending"
+        return dict(state="hold", key=None, note=f"rerun_{run['rerun_of']} = approved; the rerun's output is not in "
+                                                 "--in-dir")
     if cls == "valid":
         run["role"] = "used"
         return dict(state="use", run=run, note="valid")
@@ -447,7 +472,8 @@ def resolve(run, decisions):
         return dict(state="not_determined", note=f"incomplete, rerun_{rid} = declined: {NR_INCOMPLETE}")
     run["role"] = "replaced"
     if run["rerun"] is None:
-        return dict(state="hold", key=None, note=f"rerun_{rid} = approved; the rerun job is not in --jobs")
+        return dict(state="hold", key=None, note=f"rerun_{rid} = approved; the rerun's output is not in --in-dir "
+                                                 "(its job is not in --jobs)")
     out = resolve(run["rerun"], decisions)
     return dict(out, note=f"rerun of {rid}: {out['note']}")
 
@@ -477,16 +503,37 @@ def run_checks(run, code):
             problems.append("first or final training loss null or non-finite")
         if tp.get("peak_vram_reserved_gb") is None or tp["peak_vram_reserved_gb"] > VRAM_LIMIT_GIB:
             problems.append(f"peak_vram_reserved_gb {tp.get('peak_vram_reserved_gb')} > 70 GiB or null")
-        if run["points"] is None or run["norms_raw"] is None:
-            problems.append("eval_curve.jsonl or grad_norms.npy missing")
     return problems
 
 
 def code_check(repo, jobs, runs):
-    """The commit of every job log and of every run ledger against f54abb7 (git)."""
+    """The commit of every job log and of every run ledger against f54abb7 (git). A training job without a commit line
+    and without a ledger (it never started) is recorded only (spec 5-1 sec. 11 item 5)."""
     commits = {j["log_commit"] for j in jobs} | {(r["ledger"] or {}).get("protocol_revision") for r in runs}
     checked = P3.code_check(repo, sorted(x for x in commits if x))
-    return dict(commits=checked, jobs_without_commit=[j["job"] for j in jobs if j["log_commit"] is None])
+    started = {r["job"] for r in runs if r["ledger"] is not None}
+    return dict(commits=checked, jobs_never_started_without_commit=[
+        j["job"] for j in jobs if j["log_commit"] is None and j["kind"] != "s1" and j["job"] not in started])
+
+
+def job_problems(jobs, runs, code, checked):
+    """Criterion 1 for the jobs whose runs run_checks does not cover (an incomplete or undecided run with a ledger) and
+    for the s1 jobs: a commit line, and the code at that commit."""
+    out = {}
+    for j in jobs:
+        if j["kind"] == "s1":
+            p = s1_problems(j, code)
+        else:
+            mine = [r for r in runs if r["job"] == j["job"]]
+            if not any(r["ledger"] is not None for r in mine) or any(r["run_id"] in checked for r in mine) \
+                    or any(r["role"] == "exploratory" for r in mine):
+                continue
+            p = ([f"job {j['job']}: no commit line in the job log"] if j["log_commit"] is None else
+                 [f"job {j['job']}: scripts/ or third_party/ at {j['log_commit']} differ from f54abb7"]
+                 if code.get(j["log_commit"]) is False else [])
+        if p:
+            out[f"job {j['job']}"] = p
+    return out
 
 
 # ----------------------------------------------------------------------------- step 1 (README 1222-1236)
@@ -560,8 +607,8 @@ def step3(refs, targets, u_c, decisions):
                   passes=all(v is not None and v <= lowered for v in best.values()))
     l_deep = max(min(v for s, v in pts[m] if s <= S_K) for m in pts)
     used = dict(rule, **{PRIMARY: primary})
-    brackets = {m: {p: bracket(pts[m], t) for p, t in list(rule.items()) + ([("lowered", lowered)] if lowered else [])}
-                for m in pts}
+    extra = [("lowered", lowered)] if lowered is not None else []
+    brackets = {m: {p: bracket(pts[m], t) for p, t in list(rule.items()) + extra} for m in pts}
     out = dict(u_c=u_c, u_c_point=U_C_POINT_README, rule_targets=rule, targets_used=used, l_min=l_min, lowered=lowered,
                depth=dict(passes=not early[PRIMARY], early_reach=early[PRIMARY]),
                marked={p: bool(early[p]) for p in ("0.15", "0.5")},
@@ -725,21 +772,37 @@ def vs_1x(refs, p3):
 # ----------------------------------------------------------------------------- analysis of one set of jobs
 
 def analyse(c, ids, decisions, stage):
-    """Jobs, runs and cells of one set of job ids. Stage 1 uses the first jobs, their reruns and the s1 jobs; the
-    U-at-8x jobs and their reruns are read in stage 2 only."""
+    """Jobs, runs and cells of one set of job ids. Stage 1 uses the first jobs, the reruns of incomplete first runs and
+    the s1 jobs; the U-at-8x jobs, their reruns and the exploratory reruns (of unstable runs, or of runs not yet
+    classed) are left to stage 2 and listed as ignored (spec 5-1 sec. 5.2, 5.4; sec. 11 item 1)."""
     jobs = read_jobs(c["inp"], ids, c["sacct"])
-    stage1_kinds = lambda j: j["kind"] in ("first", "s1") or (j["kind"] == "re" and j["batch"] in B_FIRST)
-    ignored = [j["job"] for j in jobs if not stage1_kinds(j)] if stage == 1 else []
+    ignored = [j["job"] for j in jobs if j["kind"] == "u8x" or (j["kind"] == "re" and j["batch"] in B_U8)] \
+        if stage == 1 else []
     jobs = [j for j in jobs if j["job"] not in ignored]
-    runs = make_runs(c, jobs, decisions)
+    led = P3.read_ledgers(c["inp"], {j["job"] for j in jobs if j["kind"] != "s1"})
+    runs = make_runs(c, jobs, led)
     for r in runs:
         load_run(c, r, jobs, decisions)
+    for j in [j for j in jobs if j["kind"] == "re"]:
+        orig = next((r for r in runs if (r["method"], r["batch"]) == (j["method"], j["batch"])), None)
+        if stage == 1 and orig is not None and orig["class"] != "incomplete":
+            ignored.append(j["job"])
+            led.pop(j["job"], None)
+            continue
+        _, run = rerun_of(c, j, runs, led, decisions)
+        load_run(c, run, jobs, decisions)
+        runs.append(run)
+    jobs = [j for j in jobs if j["job"] not in ignored]
+    left = {job: sorted(v) for job, v in led.items() if v}
+    if left:
+        raise ScriptError(f"unexpected ledger(s): {left}")
     link_s1_jobs(jobs, runs, decisions)
+    code = code_check(c["repo"], jobs, runs)
     first = {(r["method"], r["batch"]): r for r in runs if r["kind"] in ("first", "u8x")}
     cells = {key: resolve(r, decisions) for key, r in first.items()}
     for (m, b), cell in cells.items():
         if b == 256 and cell["state"] == "use":
-            st1 = step1_of(c, cell["run"], jobs, decisions)
+            st1 = step1_of(c, cell["run"], jobs, decisions, code["commits"])
             cell["step1"] = {k: v for k, v in st1.items() if k != "rows"}
             if st1["state"] == "complete":
                 cell["step1_rows"] = st1["rows"]
@@ -747,10 +810,10 @@ def analyse(c, ids, decisions, stage):
                 cell.update(state="not_determined", note=st1["note"])
             else:
                 cell.update(state="hold", key=st1.get("key"), note=st1["note"])
-    code = code_check(c["repo"], jobs, runs)
     checks = {r["run_id"]: run_checks(r, code["commits"]) for r in runs
               if r["ledger"] is not None and r["class"] in ("valid", "unstable") and r["role"] != "exploratory"}
-    return dict(jobs=jobs, ignored=ignored, runs=runs, cells=cells, code=code, checks=checks)
+    return dict(jobs=jobs, ignored=ignored, runs=runs, cells=cells, code=code, checks=checks,
+                job_checks=job_problems(jobs, runs, code["commits"], checks))
 
 
 def run_summary(r):
@@ -781,7 +844,14 @@ def stage1_values(c, a, p4u, decisions):
         target_state = ("stop" if "stop" in states_256 else "hold" if "hold" in states_256 else
                         "incomplete" if "not_determined" in states_256 else "user")
     primary = s3["targets_used"][PRIMARY] if s3 and target_state == "ok" else None
+    v["target_status"] = TARGET_STATUS.get(target_state, "not determined yet")
     v["step4"] = {str(b): test_b(cells, b, primary, decisions) for b in B_FIRST} if primary is not None else None
+    if target_state == "user":  # spec 5-1 sec. 5.5: the target and every judgement that uses it
+        v["step4"] = {str(b): dict(B=b, state="not determined", label=ND_USER) for b in B_FIRST}
+    flag = HOLD_FLAG if s3 and s3["hold"] and target_state == "ok" else None
+    for x in (v["step4"] or {}).values():
+        if flag:
+            x["flag"] = flag
     v["recorded_only_tests"] = ({str(b): recorded_only(cells, b, primary, c["sigma_m"]) for b in B_FIRST}
                                 if primary is not None else None)
     stage_runs = [r for r in a["runs"] if r["role"] != "exploratory" and r["ledger"] is not None]
@@ -789,8 +859,8 @@ def stage1_values(c, a, p4u, decisions):
     v["records"] = dict(last_point_minus_final=last_minus_final(stage_runs),
                         vs_1x=vs_1x({m: (cells[(m, 256)]["run"], None) for m in METHODS
                                      if cells[(m, 256)]["state"] == "use"}, c["p3"]))
-    fails = {rid: p for rid, p in a["checks"].items() if p}
-    v["checks"] = dict(code_check=a["code"], runs=a["checks"], failed=fails)
+    fails = dict({rid: p for rid, p in a["checks"].items() if p}, **a["job_checks"])
+    v["checks"] = dict(code_check=a["code"], runs=a["checks"], jobs=a["job_checks"], failed=fails)
     # The outcome (README 1265-1270).
     missing = sorted({x["key"] for x in cells.values() if x["state"] in ("hold", "stop") and x.get("key")})
     pending = [f"{k}: {x['note']}" for k, x in v["cells"].items() if x["state"] in ("hold", "stop")]
@@ -808,28 +878,30 @@ def stage1_values(c, a, p4u, decisions):
         missing.append("u8x_hold")
     if out["kind"] == "WAIT":
         missing.append("u8x (or the final P4 verdict)")
-    undecided = any(x["state"] == "hold" for x in cells.values())
-    if fails:
-        verdict = "FAIL"
-    elif undecided:
+    # Spec 5-1 sec. 11 item 7: anything waiting (a decision or an output) gives the decide name, with the failed checks
+    # too; failed checks alone give FAIL under the final name.
+    if any(x["state"] == "hold" for x in cells.values()):
         verdict = "HOLD"
     elif target_state == "stop" or "stop" in states_256:
         verdict = "STOP"
     elif out["kind"] in ("HOLD", "WAIT", "DECIDE"):
         verdict = out["kind"]
     else:
-        verdict = "FINAL"
+        verdict = "FAIL" if fails else "FINAL"
+    failed = [f"failed checks: " + "; ".join(f"{k}: {', '.join(p)}" for k, p in fails.items())] if fails else []
     if verdict == "FINAL":
         text = (f"U at 8x: due, U = {out['U']}" if out["kind"] == "due" else f"U at 8x: {out['label']}" if
                 out["kind"] == "label" else out["note"])
         line = f"P5 stage 1: {text}" + (f" ({'; '.join(out['extra'])})" if out["extra"] else "")
     elif verdict == "FAIL":
-        line = "P5 stage 1: FAIL (" + "; ".join(f"{k}: {', '.join(p)}" for k, p in fails.items()) + ")"
+        line = f"P5 stage 1: FAIL ({'; '.join(failed)})"
     else:
-        line = f"P5 stage 1: {verdict} ({'; '.join(pending + ['decisions needed: ' + ', '.join(missing)])})"
-    v.update(u_at_8x=dict(out, gate=gate, b4096=b4096, target_state=target_state,
-                          rows=([c["rows"][(m, out["U"])] for m in METHODS] if out["kind"] == "due" else None),
-                          due=out["kind"] == "due" and verdict == "FINAL"),
+        line = f"P5 stage 1: {verdict} ({'; '.join(pending + ['decisions needed: ' + ', '.join(missing)] + failed)})"
+    if flag:
+        line += f" [{flag}]"
+    due = out["kind"] == "due" and verdict == "FINAL"
+    v.update(u_at_8x=dict(out, gate=gate, b4096=b4096, target_state=target_state, flag=flag,
+                          rows=[c["rows"][(m, out["U"])] for m in METHODS] if due else None, due=due),
              missing=missing, verdict=verdict, line=line)
     return v
 
@@ -893,7 +965,7 @@ def stage2_values(c, args, p4u, decisions):
     u8_jobs = [j for j in a["jobs"] if j["kind"] == "u8x"]
     v = dict(stage1=dict(path=str(path), verdict=s1v["verdict"], line=s1v["line"], u_at_8x=out1))
     U, u8x_state, missing = None, None, []
-    if out1["kind"] == "due" and s1v["verdict"] == "FINAL":
+    if out1.get("due"):
         U = out1["U"]
         bad = [j["job"] for j in u8_jobs if j["batch"] != U]
         if bad:
@@ -905,13 +977,17 @@ def stage2_values(c, args, p4u, decisions):
                 u8x_state = "pending"
                 missing.append("u8x_budget (U at 8x due, no U-at-8x job in --jobs)")
         elif len(u8_jobs) != len(METHODS):
-            raise ScriptError(f"--jobs has {len(u8_jobs)} of the 4 U-at-8x jobs")
+            raise ScriptError(f"--jobs has {len(u8_jobs)} of the 4 U-at-8x jobs ({UNDEFINED})")
     elif u8_jobs:
         raise ScriptError(f"U-at-8x job(s) {[j['job'] for j in u8_jobs]} in --jobs, but stage 1 did not say due")
-    target = (s1v["step3"] or {}).get("targets_used", {}).get(PRIMARY) if s1v["step3"] else None
+    target_ok = out1.get("target_state") == "ok"
+    target = s1v["step3"]["targets_used"][PRIMARY] if target_ok else None
+    flag = out1.get("flag")
     tu = None
     if U and u8_jobs:
         tu = test_b(cells, U, target, decisions)
+        if flag:
+            tu["flag"] = flag
         v["recorded_only_tests"] = recorded_only(cells, U, target, c["sigma_m"])
         missing += sorted({cells[(m, U)].get("key") for m in METHODS if cells[(m, U)]["state"] == "hold"} - {None})
         u8x_state = tu["state"]
@@ -921,6 +997,8 @@ def stage2_values(c, args, p4u, decisions):
     # U8 (README 1266-1271)
     if s1v["verdict"] == "FAIL":
         u8, reason = None, "stage 1 FAIL"
+    elif out1.get("target_state") == "user":  # spec 5-1 sec. 5.2, 5.5
+        u8, reason = None, ND_USER
     elif b4096 == "pass" and gate == "pass":
         u8, reason = 4096, None
     elif b4096 == "fail" and U and u8x_state == "pass":
@@ -943,14 +1021,20 @@ def stage2_values(c, args, p4u, decisions):
                    option_2_unavailable=gate == "fail")
     if gate == "fail":
         v["u8"]["note"] = "B = 256 fails: option (2) of README 1271-1280 is not available"
-    v["step5"] = step5(cells, U if U and u8_jobs else 4096, target) if target is not None else None
+    # Step 5 only with a usable target (spec 5-1 sec. 5.5; sec. 11 item 4).
+    v["step5"] = step5(cells, U if U and u8_jobs else 4096, target) if target_ok else None
+    for x in (v["u8"], v["step5"]):
+        if flag and x is not None:
+            x["flag"] = flag
     later = [r for r in a["runs"] if r["kind"] == "u8x" or r["role"] == "exploratory"
              or (r["kind"] == "re" and r["batch"] in B_U8)]
     v["runs"] = [run_summary(r) for r in later]
     v["step2"] = {r["run_id"]: step2_record(r, c["tau"]) for r in later if r["ledger"] is not None}
     v["records"] = dict(last_point_minus_final=last_minus_final([r for r in later if r["ledger"]]))
-    fails = {rid: p for rid, p in a["checks"].items() if p and rid in {r["run_id"] for r in later}}
-    v["checks"] = dict(runs={rid: p for rid, p in a["checks"].items() if rid in {r["run_id"] for r in later}},
+    later_ids, later_jobs = {r["run_id"] for r in later}, {f"job {r['job']}" for r in later}
+    jobs2 = {k: p for k, p in a["job_checks"].items() if k in later_jobs}
+    fails = dict({rid: p for rid, p in a["checks"].items() if p and rid in later_ids}, **jobs2)
+    v["checks"] = dict(runs={rid: p for rid, p in a["checks"].items() if rid in later_ids}, jobs=jobs2,
                        failed=fails, code_check=a["code"])
     # Completion criteria 1-5 (README 1310-1319).
     st3 = s1v["step3"]
@@ -974,11 +1058,13 @@ def stage2_values(c, args, p4u, decisions):
                          dict(U8=u8, not_obtained=v["u8"]["not_obtained"]), "stages 1 and 2",
                          "; ".join(notes[4]) or None),
             PC.criterion("5 records", not notes[5], None, "stages 1 and 2", "; ".join(notes[5]) or None)]
+    # Spec 5-1 sec. 11 item 7: a missing decision gives the decide name (with every criterion not PASS); a criterion
+    # not PASS without one gives FAIL under the final name.
     complete = all(x["verdict"] == PASS for x in crit)
-    verdict = "COMPLETE" if complete else "NOT COMPLETE"
+    verdict = "COMPLETE" if complete else "DECIDE" if missing else "FAIL"
     reasons = [f"criterion {x['id']}: {x.get('note')}" for x in crit if x["verdict"] != PASS]
-    line = "P5: COMPLETE" if complete else ("P5: USER DECISION NEEDED" if missing else "P5: NOT COMPLETE") + \
-        f" ({'; '.join(reasons)})"
+    line = {"COMPLETE": "P5: COMPLETE", "DECIDE": "P5: USER DECISION NEEDED", "FAIL": "P5: FAIL"}[verdict] + \
+        (f" ({'; '.join(reasons)})" if reasons else "") + (f" [{flag}]" if flag else "")
     v.update(criteria=crit, missing=missing, verdict=verdict, line=line, jobs_stage1=ids1,
              targets_used=(st3 or {}).get("targets_used"), lowered=(st3 or {}).get("lowered"))
     return v, a
@@ -1065,7 +1151,7 @@ def make_figures(stage, a, v, u_c, meta, bs):
 
 # ----------------------------------------------------------------------------- main
 
-def print_report(stage, v):
+def print_report(stage, v, p4u):
     out = [f"P5 check, stage {stage}"]
     if stage == 1:
         cells = ", ".join(f"{k} {x['state']}" for k, x in v["cells"].items())
@@ -1082,10 +1168,13 @@ def print_report(stage, v):
                        f"{None if s3['v3'] is None else s3['v3']['passes']}")
         if v["step4"]:
             out.append("step 4: " + ", ".join(f"B = {b} {x['state']}" for b, x in v["step4"].items()))
-        if v["u_at_8x"]["kind"] == "due":
+        if v["u_at_8x"]["due"]:  # stage 1 final and due (spec 5-1 sec. 11 item 2)
             out += ["U-at-8x rows:"] + ["  " + "\t".join(r.values()) for r in v["u_at_8x"]["rows"]]
     else:
         out.append(f"U8: {v['u8']['value']} (not obtained: {v['u8']['not_obtained']})")
+    pv = p4u
+    out.append(f"--p4-verdict {pv['path']}: " + (f"verdict {pv['verdict']}, upper_end {pv['upper_end']}, U "
+                                                 f"{pv['U']}" if pv["found"] else "file not found (U not determined)"))
     out += ["", v["line"]]
     print("\n".join(out))
 
@@ -1143,7 +1232,7 @@ def main(argv=None):
         bs = B_FIRST
     else:
         v, a = stage2_values(c, args, p4u, decisions)
-        final = v["verdict"] == "COMPLETE"
+        final = v["verdict"] in ("COMPLETE", "FAIL")
         U = v["stage1"]["u_at_8x"].get("U") if v["u8x_test"] else None
         bs = B_FIRST + ((U,) if U else ())
     figs = make_figures(args.stage, a, v, c["u_c"], meta, bs)
@@ -1155,7 +1244,7 @@ def main(argv=None):
                   committed=c["sha"], p4_verdict=p4u, user_decisions=decisions)
     P4.write_json(out_dir / (name if final else name.replace(".json", f"{tail}.json")),
                   dict(base, values=v, inputs=inputs))
-    print_report(args.stage, v)
+    print_report(args.stage, v, p4u)
     return EXIT[v["verdict"]]
 
 
