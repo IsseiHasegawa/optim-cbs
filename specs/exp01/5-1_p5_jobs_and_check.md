@@ -436,3 +436,48 @@ committed when used; no file = no decision) 【提案】
 - v3 final check by the same reviewer: no must-fix; four clarifications applied: exploratory reruns never hold stage
   1; `s1` declined -> "not run: incomplete"; Q3 (b) records its departure from README 1288-1289 and `class_` overriding
   `classify`; U is waited for before the gate-dependent labels (WAIT moved before them).
+
+## 10. Implementation-plan review (2026-10-21; the answers passed to Claude Code by the user)
+- Claude Code's plan (F1-F13 and the tables of sec. 1 and 2 checked against the files and recomputed: equal; the design
+  of the files; a rule-to-function table; T1-T6; 4 questions and 7 readings; the DRY_RUN steps) was checked against
+  this spec and README "P5: setup": consistent. Answers:
+  - Q1 (a): the budget rules are in `p5_runs.py` (standard library only) and used by both `p5_submit.sh` and
+    `p5_check.py` stage 1. Their input is parsed (JobName, State, Elapsed) rows; both sacct forms are tested: the
+    4-column `-n` output at submission and the `sacct.txt` with a header line (JobID, JobName, State, ExitCode,
+    Elapsed, NodeList).
+  - Q2 (a): a criterion-1 check failure found in stage 1 makes stage 1 FAIL: exit 1, written under the final name,
+    no "U at 8x: due"; steps 1-4 are still computed and recorded. The checks have the scope of `p4_check.run_checks`:
+    commit, job-log line and null fields for valid and unstable runs; steps, losses and VRAM for valid runs only; an
+    incomplete run follows the hold rule. Stage 2 then gives criterion 1 not PASS and U8 "not obtained" with the
+    reason "stage 1 FAIL". The final name for this exit 1 is an addition to sec. 5.3 item 7.
+  - Q3 (a): two `re` jobs of one cell, or two `s1` jobs of one method, give exit 3 with the message that spec 5-1
+    does not define this case.
+  - Q4 (b): e is not computed when either B of the segment reaches at its first point evaluation (the approved
+    proposal of sec. 8, "e not computed at a first-point reach", does not restrict B; as `p4_check.segment`); the note
+    "reached at the first point evaluation" is recorded.
+  - Readings accepted: (I1) a curve of a run that is not valid (diverged, cut) must equal the first part of
+    `T.token_point_steps`; a valid run's curve must equal all of it (the reading of "equal" in sec. 5.1). (I2) missing
+    or too few step-1 rows, or `step1 skipped`, put the cell on hold; any other anomaly of the rows (compile, tf32,
+    including fp32 rows false, run_id, a repeated or unexpected row, a non-finite loss) is exit 3. (I3) a
+    `--p4-verdict` file that does not exist means "U not determined" (WAIT); the path used and "file not found" are
+    written in the output and the report; a file that exists but is not committed is exit 1. (I4) `--jobs` must hold
+    the 8 first jobs, else exit 3; two jobs of the same first row are exit 3 (as `p4_check.read_jobs`). (I5) DRY_RUN
+    creates no directory and writes no list (sec. 3 step 5). (I6) `clip_count` is recomputed as `train.py` does
+    (the float32 array against the Python float); firing rates in float64, as P4. (I7) no point lies exactly on
+    last_allowed at any B (B = 256: the last point before it is 12,459, the next 12,561), so inclusiveness is tested
+    on `reach(..., end)` and on the last point before last_allowed.
+  - Out-of-scope proposal accepted in this form: `p5_submit.sh first` and `u8x <U>` do not submit a job whose name
+    (`exp01-P5-<method>-B<B>`, `exp01-P5-U8-<method>-B<B>`) is already in sacct; they submit the rest and print that
+    this is not the single submission of README 1208; if every job is already there, nothing is submitted (exit 1).
+- Further instructions:
+  1. `p5_train.sbatch` has the rest of sec. 3 step 1 (header citing `48d11c4` and this spec, `set -euo pipefail`,
+     repository root, `WANDB_DIR=$PROJECT/wandb`, commit printed); under `set -e` it catches the exit codes of the
+     training and of the step-1 evaluation and always prints `run 1 ... exit <code>` and `step1 exit <code>`.
+  2. The tests of `p5_submit.sh` (T3) include the cases: every job already in sacct, some, none.
+  3. `p5_runs.py s1` also prints the unrounded estimate (the budget uses unrounded values).
+  4. DRY_RUN (no pull is possible during P5, so every path is run before the first submission): besides `first`,
+     `p5_submit.sh u8x 1024`, `re adamw 256 --u8x-not-due`, `s1 <a well-formed placeholder run_id> --u8x-not-due`,
+     `p5_train.sbatch u8x adamw 1024`, `re adamw 256` and `s1 adamw 256 <placeholder run_id>`; `p5_runs.py rows u8x`
+     (512, 1024, 2048) is required.
+  5. The Bridges-2 DRY_RUN is done after the merge (after `main` is pulled, before any submission), as in P4. This
+     changes the order of sec. 7 item 2 (DRY_RUN outputs before the review and the merge).
