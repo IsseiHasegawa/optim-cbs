@@ -315,6 +315,30 @@ def test_t7_upper_runs_and_log_lines(tmp_path):
     assert len(t.calls()) == 3
 
 
+def test_t7_upper_cmd_lines(tmp_path):
+    """Review item 4 (compile): before each run the job prints 'cmd <n> <tag> <the train.py command, printf %q>';
+    p4_check.py reads it back as the arguments the run was given. DRY_RUN prints no cmd line."""
+    P4 = load_module(JOBS_DIR / "p4_check.py", "p4_check")
+    t = Tree(tmp_path, checkpoints=False)
+    t.file(TSV, upper_tsv("fp32", "on", "11791"))
+    res = t.run(["experiments/exp01_pilot/p4_upper.sbatch", "klsoap"], dry=False,
+                SLURM_JOB_NAME="exp01-P4-upper-klsoap", FAKE_FAIL_COMPILE="none")
+    assert res.returncode == 0, res.stderr
+    rows = [(n, f"lr{lr}_B{b}", lr) for n, (_, b, lr, _, _) in enumerate(
+        [r for r in UPPER_256 if r[0] == "klsoap"], 1)]
+    assert [x.split()[:3] for x in res.stdout.splitlines() if x.startswith(("cmd ", "run "))] == [
+        [word, str(n), tag] for n, tag, _ in rows for word in ("cmd", "run")]  # each cmd line before its run
+    cmds = P4.cmd_lines(res.stdout, "log")
+    assert list(cmds) == [(n, tag) for n, tag, _ in rows] and all(len(v) == 1 for v in cmds.values())
+    argvs = [v[0] for v in cmds.values()]
+    assert all(a[0] == str(t.project / "envs" / "soap" / "bin" / "python") for a in argvs)
+    assert [" ".join(a[1:]) for a in argvs] == t.calls()  # the command that ran
+    assert [P4.cmd_values(a) for a in argvs] == [
+        dict(lr=lr, tag=tag, eval_seqs="11791", eval_precision="fp32", eval_compile="on") for _, tag, lr in rows]
+    res = t.run(["experiments/exp01_pilot/p4_upper.sbatch", "klsoap"])
+    assert res.returncode == 0 and not [x for x in res.stdout.splitlines() if x.startswith("cmd ")]
+
+
 # ----------------------------------------------------------------------------- p4_submit.sh
 
 def test_t7_submit_jeval(tmp_path):

@@ -18,10 +18,11 @@ sum over every sacct row whose JobName starts with exp01-P4- (a job submitted ag
 
 Inputs: --in-dir (copies from Bridges-2 with a SHA-256 manifest): jeval_<job>.jsonl and jeval_compile_<job>.jsonl,
 reeval4096_<job>.jsonl (if run), the upper-end runs' ledger/<run_id>.json, ckpt/<run_id>/eval_curve.jsonl and
-ckpt/<run_id>/grad_norms.npy, slurm/<job-name>-<job id>.out, sacct.txt (JobID, JobName, State, ExitCode, Elapsed,
-NodeList); --p3-dir (the P3 copies: ledger/, ckpt/<run_id>/eval_curve.jsonl, ckpt/<run_id>/grad_norms.npy);
---p3-verdict (the P3 run classes and centres); --p2-verdict (tokens/s of the estimates); --user-decisions (read
-through p4_setting.py); git in --repo (code check against f54abb7; the committed results and run list).
+ckpt/<run_id>/grad_norms.npy, slurm/<job-name>-<job id>.out (in the upper-end jobs a line 'cmd <n> <tag> <train.py
+command>' before each run), sacct.txt (JobID, JobName, State, ExitCode, Elapsed, NodeList); --p3-dir (the P3 copies:
+ledger/, ckpt/<run_id>/eval_curve.jsonl, ckpt/<run_id>/grad_norms.npy); --p3-verdict (the P3 run classes and centres);
+--p2-verdict (tokens/s of the estimates); --user-decisions (read through p4_setting.py); git in --repo (code check
+against f54abb7; the committed results and run list).
 
 Exit codes: 0 = stage 1: every check passed and the chosen size is < 2048; stage 2: the run list written, or U = 4096;
 stage 3: P4: COMPLETE (completion criteria 1-5 all PASS). 1 = the user decides, or a check failed: stage 1 no passing
@@ -29,14 +30,16 @@ setting, a size >= 2048 (compile), V1 or V2 failed, a code-check difference; sta
 re-evaluated centre runs pass (spec 4-1b), the 16 SU limit of use (6a Q1) without budget_over_16 = proceed, a
 code-check difference; stage 3 a completion criterion not PASS (a failed or incomplete run, a decision missing, a
 code-check difference). 3 = no verdict: an argument error, an input that cannot be read, an existing output, a mismatch
-with train.py, the README constants or the committed results, an unexpected exception. A figure layout problem is
-listed; it changes neither the verdict nor the exit code.
+with train.py, the README constants or the committed results, an upper-end run whose cmd line in the job log is missing
+or differs from the run list, an unexpected exception. A figure layout problem is listed; it changes neither the
+verdict nor the exit code.
 """
 import argparse
 import csv
 import json
 import math
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -94,6 +97,8 @@ EVAL_JSON, STAGE1_JSON, UPPER4096_JSON, VERDICT_JSON = ("p4_eval.json", "p4_stag
                                                         "p4_verdict.json")
 UPPER_TSV = REPO / "experiments" / "exp01_pilot" / "p4_upper_runs.tsv"
 UPPER_COLUMNS = ("method", "B", "lr", "tag", "eval_seqs", "eval_precision", "eval_compile", "est_gpu_h", "cap_gpu_h")
+CMD_LINE = re.compile(r"cmd (\d+) (\S+) (.+)")  # p4_upper.sbatch, before each run
+CMD_OPTIONS = dict(lr="--lr", tag="--run-tag", eval_seqs="--eval-seqs", eval_precision="--eval-precision")
 FIGURES = {1: ("p4_fig_a_eval_offsets", "p4_fig_b_grad_norms_tau"), 2: (), 3: ("p4_fig_c_reach_vs_b",)}
 EXIT = {"OK": 0, "COMPLETE": 0, "DECIDE": 1, "STOP": 1, "FAIL": 1}
 
@@ -223,7 +228,8 @@ def tf32_summary(rows):
 
 def check_eval_setting(inp, rid, setting, dev_seqs):
     """Review item 4: every point evaluation of an upper-end run in the chosen size and precision, else no verdict.
-    The ledger does not record eval_compile (train.py lines 1165-1202), so compile is not checked here."""
+    The ledger does not record eval_compile (train.py lines 1165-1202), so compile is checked on the job log's cmd line
+    instead (check_cmd)."""
     size, precision, _ = setting
     n = dev_seqs if size == "all" else int(size)
     found = {(e.get("eval_seqs"), e.get("eval_precision")) for e in inp.jsonl(f"ckpt/{rid}/eval_curve.jsonl") or []
@@ -660,7 +666,7 @@ def upper_runs(inp, jobs, rows):
         for n, r in enumerate([r for r in rows if r[0] == m], 1):
             rid = upper_run_id(m, int(r[1]), job["job"], r[3]) if job else None
             runs.append(dict(run_id=rid, job=job["job"] if job else None, n=n, method=m, batch=int(r[1]), lr=r[2],
-                             tag=r[3], round="upper", replaced_by=None,
+                             tag=r[3], row=r, round="upper", replaced_by=None,
                              ledger=led[job["job"]].pop(rid, None) if job else None))
     for j in jobs:
         if j["kind"] == "upper" and led[j["job"]]:
@@ -716,6 +722,56 @@ def run_checks(run, jobs):
         if tp.get("peak_vram_reserved_gb") is None or tp["peak_vram_reserved_gb"] > VRAM_LIMIT_GIB:
             problems.append(f"peak_vram_reserved_gb {tp.get('peak_vram_reserved_gb')} > 70 GiB or null")
     return problems
+
+
+def cmd_lines(text, rel):
+    """{(n, run tag): [argument lists]} from the lines 'cmd <n> <tag> <train.py command, printf %q>' that
+    p4_upper.sbatch prints before each run."""
+    cmds = {}
+    for line in (text or "").splitlines():
+        mt = CMD_LINE.fullmatch(line.strip())
+        if mt:
+            try:
+                argv = shlex.split(mt[3])
+            except ValueError as e:
+                raise ScriptError(f"{rel}: cmd line not readable ({e}): {line.strip()}") from None
+            cmds.setdefault((int(mt[1]), mt[2]), []).append(argv)
+    return cmds
+
+
+def cmd_values(argv):
+    """The LR, run tag and evaluation setting of a train.py command in the run-list columns; an option given twice or
+    not at all is None (as are both or neither of --eval-compile and --no-eval-compile)."""
+    out = {}
+    for key, opt in CMD_OPTIONS.items():
+        at = [i for i, a in enumerate(argv) if a == opt]
+        out[key] = argv[at[0] + 1] if len(at) == 1 and at[0] + 1 < len(argv) else None
+    flags = [a for a in argv if a in ("--eval-compile", "--no-eval-compile")]
+    out["eval_compile"] = ("on" if flags[0] == "--eval-compile" else "off") if len(flags) == 1 else None
+    return out
+
+
+def check_cmd(run, cmds):
+    """Review item 4 (compile): the run's cmd line in its job log against its run-list row (a rerun: the row of the run
+    it replaces, with its own tag), else no verdict. A run without a ledger may have no cmd line (the job stopped
+    before it)."""
+    if run["round"] == "rerun":
+        found = [a for (_, tag), v in cmds.items() if tag == run["tag"] for a in v]
+    else:
+        found = cmds.get((run["n"], run["tag"]), [])
+    if not found and run["ledger"] is None:
+        return None
+    if len(found) != 1:
+        raise ScriptError(f"{run['run_id']}: {len(found)} job-log lines 'cmd <n> {run['tag']} <command>', one expected")
+    got = cmd_values(found[0])
+    row = dict(zip(UPPER_COLUMNS, run["row"]))
+    want = dict(lr=row["lr"], tag=run["tag"], eval_seqs=row["eval_seqs"], eval_precision=row["eval_precision"],
+                eval_compile=row["eval_compile"])
+    diff = [f"{k} {got[k]} (run list {v})" for k, v in want.items() if got[k] != v]
+    if diff:
+        raise ScriptError(f"{run['run_id']}: the train.py command in the job log differs from {UPPER_TSV.name}: "
+                          + ", ".join(diff))
+    return got
 
 
 def warmup_record(run, tau):
@@ -989,9 +1045,12 @@ def stage3(args, c, decisions):
         if not committed(args.repo, UPPER_TSV) or rows != upper_rows(setting, s1["dev_seqs"], c["p2"]):
             raise ScriptError(f"{UPPER_TSV}: not committed, or its rows differ from the rows computed again")
         runs = upper_runs(c["inp"], c["jobs"], rows)
+        cmds = {j["job"]: cmd_lines(c["inp"].text(j["log"]), j["log"]) for j in c["jobs"]
+                if j["kind"] in ("upper", "rerun")}
         for r in runs:
             r["class"], r["class_note"] = classify(r)
             r["checks"] = run_checks(r, c["jobs"])
+            r["cmd"] = check_cmd(r, cmds.get(r["job"], {}))
             pts = curve_points(c["inp"], r["run_id"], r["batch"], required=False) if r["ledger"] else None
             norms = c["inp"].get(f"ckpt/{r['run_id']}/grad_norms.npy") if r["ledger"] else None
             r.update(points=pts, S=HORIZON_README[r["batch"]][0], K=HORIZON_README[r["batch"]][1],
@@ -1120,7 +1179,7 @@ def stage3(args, c, decisions):
                 upper_runs=[dict(run_id=r["run_id"], job=r["job"], n=r["n"], method=r["method"], batch=r["batch"],
                                  lr=r["lr"], tag=r["tag"], round=r["round"], replaced_by=r["replaced_by"],
                                  status=(r["ledger"] or {}).get("status"), **{"class": r["class"]},
-                                 class_note=r["class_note"], checks=r["checks"],
+                                 class_note=r["class_note"], checks=r["checks"], cmd=r["cmd"],
                                  protocol_revision=(r["ledger"] or {}).get("protocol_revision")) for r in runs],
                 tests={f"{m} B{b}": v for (m, b), v in status.items()}, knee=knees,
                 w_over_s_minus_k=dict(U=upper_b, value=W / sk if sk else None), pending=pending,

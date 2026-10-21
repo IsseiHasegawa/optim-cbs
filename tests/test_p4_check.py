@@ -9,6 +9,8 @@ stand-ins (the real ones run git; the code check has its own test in tests/test_
 import importlib.util
 import json
 import math
+import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -75,6 +77,18 @@ def rid3(m, b, job, tag):
 
 def rid4(m, b, job, tag):
     return f"exp01-pilot-P4_{m}_B{b}_ot1_s101_j{job}_{tag}"
+
+
+def cmd_line(n, row, tag=None):
+    """The line p4_upper.sbatch prints before run n of a run-list row: the train.py command quoted as printf %q does
+    (shlex.join gives the same text for these arguments); tag replaces the row's tag (a rerun)."""
+    m, b, lr, row_tag, seqs, precision, compile_, est, cap = row
+    tag = tag or row_tag
+    argv = ["/ocean/projects/x/envs/soap/bin/python", "scripts/train.py", "--optimizer", m, "--lr", lr,
+            "--global-batch", b, "--micro-batch", "32", "--cap-gpu-hours", cap, "--est-gpu-hours", est, "--run-tag",
+            tag, "--experiment", "exp01", "--role", "pilot", "--wandb-group", "exp01-pilot-P4", "--eval-seqs", seqs,
+            "--eval-precision", precision, "--eval-compile" if compile_ == "on" else "--no-eval-compile"]
+    return f"cmd {n} {tag} {shlex.join(argv)}"
 
 
 def write_json(path, obj):
@@ -196,8 +210,8 @@ class World:
 
     def upper(self, rows, extra=None, status=None, seqs=256, precision="bf16"):
         """The upper-end runs of the run list: ledgers, curves (point evaluations with seqs and precision), gradient
-        norms, job logs. extra[(m, B)] raises a curve (a failing run); status[(m, B)] gives a ledger status other than
-        complete."""
+        norms, job logs (the cmd line from the row, then the exit line). extra[(m, B)] raises a curve (a failing run);
+        status[(m, B)] gives a ledger status other than complete."""
         for m in METHODS:
             job, lines = UPPER_JOBS[m], []
             for n, r in enumerate([r for r in rows if r[0] == m], 1):
@@ -219,7 +233,7 @@ class World:
                            throughput=dict(steps_done=S if st == "complete" else 9, first_train_loss=10.9,
                                            final_train_loss=loss(S), peak_vram_reserved_gb=26.1))
                 write_json(self.in_dir / "ledger" / f"{rid}.json", rec)
-                lines.append(f"run {n} {tag} {m} exit 0")
+                lines += [cmd_line(n, r), f"run {n} {tag} {m} exit 0"]
             self.job(job, f"exp01-P4-upper-{m}", "00:45:00", lines)
 
     def decide(self, **values):
@@ -627,7 +641,9 @@ def test_t5_rerun_replaces(P, tmp_path, capsys):
                final_val_loss_full_fp32=loss(S), throughput=dict(steps_done=S, first_train_loss=10.0,
                                                                   final_train_loss=4.0, peak_vram_reserved_gb=26.0))
     write_json(w.in_dir / "ledger" / f"{rid}.json", rec)
-    w.job(RERUN, "exp01-P4-rerun-soap", "00:20:00", ["run 1 lr0.003_B2048_rerun soap exit 0"])
+    row = next(x for x in tsv_rows(P.UPPER_TSV) if x[:2] == ("soap", "2048"))
+    w.job(RERUN, "exp01-P4-rerun-soap", "00:20:00",
+          [cmd_line(1, row, "lr0.003_B2048_rerun"), "run 1 lr0.003_B2048_rerun soap exit 0"])
     code, res, _ = run_stage(P, w, tmp_path, capsys, 3, [JEVAL, *UPPER_JOBS.values(), RERUN], out=tmp_path / "o3")
     v = res["values"]
     replaced = next(r for r in v["upper_runs"] if r["tag"] == "lr0.003_B2048")
@@ -914,6 +930,85 @@ def test_upper_runs_in_the_chosen_setting(P, tmp_path, capsys, seqs, precision):
     w.upper(tsv_rows(P.UPPER_TSV), seqs=seqs, precision=precision)
     with pytest.raises(P.ScriptError, match="the chosen setting is"):
         run_stage(P, w, tmp_path, capsys, 3, [JEVAL, *UPPER_JOBS.values()])
+
+
+def upper_ready(P, w, tmp_path, capsys):
+    """Stages 1 and 2 (B = 4096 fails: the 256 bf16 run list), then the upper-end runs with their job logs."""
+    stage1_ok(P, w, tmp_path, capsys)
+    assert run_stage(P, w, tmp_path, capsys, 2, [JEVAL])[0] == 0
+    w.upper(tsv_rows(P.UPPER_TSV))
+
+
+def edit_log(w, m, edit):
+    log = w.in_dir / "slurm" / f"exp01-P4-upper-{m}-{UPPER_JOBS[m]}.out"
+    log.write_text("\n".join(edit(log.read_text().splitlines())) + "\n")
+
+
+MUON_1024 = "cmd 2 lr0.034641_B1024 "  # the cmd line of run 2 of the muon job
+
+
+def test_cmd_lines_agree_with_the_run_list(P, tmp_path, capsys):
+    """Review item 4 (compile): stage 3 reads every upper-end run's train.py command from its cmd line; all agree with
+    the run list, the verdict is unchanged and the values are recorded."""
+    w = World(P, tmp_path)
+    upper_ready(P, w, tmp_path, capsys)
+    code, res, out = run_stage(P, w, tmp_path, capsys, 3, [JEVAL, *UPPER_JOBS.values()])
+    runs = res["values"]["upper_runs"]
+    assert code == 0 and out.splitlines()[-1] == "P4: COMPLETE" and len(runs) == 12
+    assert all(r["cmd"] == dict(lr=r["lr"], tag=r["tag"], eval_seqs="256", eval_precision="bf16", eval_compile="off")
+               for r in runs)
+
+
+@pytest.mark.parametrize("old, new, message", [
+    ("--no-eval-compile", "--eval-compile", "eval_compile on (run list off)"),
+    (" --no-eval-compile", "", "eval_compile None (run list off)"),
+    ("--no-eval-compile", "--no-eval-compile --eval-compile", "eval_compile None (run list off)"),
+    ("--eval-seqs 256", "--eval-seqs 512", "eval_seqs 512 (run list 256)"),
+    ("--eval-precision bf16", "--eval-precision fp32", "eval_precision fp32 (run list bf16)"),
+    ("--lr 0.034641", "--lr 0.0346410", "lr 0.0346410 (run list 0.034641)"),
+    ("--run-tag lr0.034641_B1024", "--run-tag lr0.034641_B1024_x",
+     "tag lr0.034641_B1024_x (run list lr0.034641_B1024)")],
+    ids=["compile on", "no compile flag", "both compile flags", "eval-seqs", "eval-precision", "lr", "run-tag"])
+def test_cmd_line_differs_exit_3(P, tmp_path, capsys, old, new, message):
+    """Review item 4 (compile): a cmd line that differs from the run list in the compile flag (or in another compared
+    option) is no verdict (exit 3)."""
+    w = World(P, tmp_path)
+    upper_ready(P, w, tmp_path, capsys)
+    edit_log(w, "muon", lambda lines: [x.replace(old, new) if x.startswith(MUON_1024) else x for x in lines])
+    with pytest.raises(P.ScriptError, match=re.escape(f"differs from p4_upper_runs.tsv: {message}")):
+        run_stage(P, w, tmp_path, capsys, 3, [JEVAL, *UPPER_JOBS.values()])
+
+
+@pytest.mark.parametrize("case, message", [
+    ("no cmd line", "0 job-log lines 'cmd <n> lr0.034641_B1024 <command>'"),
+    ("two cmd lines", "2 job-log lines 'cmd <n> lr0.034641_B1024 <command>'"),
+    ("no job log", "0 job-log lines 'cmd <n> lr0.0455901_B2048 <command>'")])
+def test_cmd_line_missing_exit_3(P, tmp_path, capsys, case, message):
+    """Review item 4 (compile): a run with a ledger needs exactly one cmd line in its job log (a missing log has none,
+    and run 1 is reported first), else no verdict (exit 3)."""
+    w = World(P, tmp_path)
+    upper_ready(P, w, tmp_path, capsys)
+    if case == "no job log":
+        (w.in_dir / "slurm" / f"exp01-P4-upper-muon-{UPPER_JOBS['muon']}.out").unlink()
+    else:
+        k = 0 if case == "no cmd line" else 2
+        edit_log(w, "muon", lambda lines: [y for x in lines for y in [x] * (k if x.startswith(MUON_1024) else 1)])
+    with pytest.raises(P.ScriptError, match=re.escape(message)):
+        run_stage(P, w, tmp_path, capsys, 3, [JEVAL, *UPPER_JOBS.values()])
+
+
+def test_run_not_started_needs_no_cmd_line(P, tmp_path, capsys):
+    """A job stopped before its last run (no ledger, no cmd line, no exit line): that run is not checked on a cmd line;
+    it stays incomplete and waits for the user's decision (exit 1)."""
+    w = World(P, tmp_path)
+    upper_ready(P, w, tmp_path, capsys)
+    rid = rid4("muon", 512, UPPER_JOBS["muon"], "lr0.0263215_B512")
+    (w.in_dir / "ledger" / f"{rid}.json").unlink()
+    edit_log(w, "muon", lambda lines: [x for x in lines if "lr0.0263215_B512" not in x])
+    code, res, out = run_stage(P, w, tmp_path, capsys, 3, [JEVAL, *UPPER_JOBS.values()])
+    run = next(r for r in res["values"]["upper_runs"] if r["run_id"] == rid)
+    assert code == 1 and run["class"] == "incomplete" and run["cmd"] is None
+    assert "without a decision" in out.splitlines()[-1]
 
 
 def test_segments_above_u_recorded_only(P, tmp_path, capsys):

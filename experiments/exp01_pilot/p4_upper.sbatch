@@ -14,6 +14,8 @@
 # 3-1 sec. 3.1-2) with W&B group exp01-pilot-P4; micro-batch min(B, 32) = 32.
 # scripts/ and third_party/ must equal f54abb7 (P-3; README completion criterion 4): checked before any run (exit 2).
 # --no-requeue: a requeued job keeps its id, so every run would stop on its existing ledger file.
+# Before each run the job prints "cmd <n> <run-tag> <the train.py command, printf %q>": p4_check.py --stage 3 compares
+# it with the run list (the ledger has no eval_compile field).
 # A failed run does not stop the job; each run prints "run <n> <run-tag> <optimizer> exit <code>"; the job exits 1 if
 # any failed. A rerun needs the user's decision (tag <tag>_rerun, its own job script; spec 4-1 sec. 3.2).
 # DRY_RUN=1 prints the commands instead of running them.
@@ -99,6 +101,7 @@ run() {  # run <optimizer> <lr> <global batch> <run-tag, or -> <cap GPU-hours> <
         printf 'DRY_RUN:'; printf ' %q' "${cmd[@]}"; echo
         return 0
     fi
+    printf 'cmd %d %s' "$N" "$tag"; printf ' %q' "${cmd[@]}"; echo
     local code=0
     "${cmd[@]}" || code=$?
     echo "run $N $tag $opt exit $code"
