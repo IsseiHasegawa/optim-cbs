@@ -1,0 +1,384 @@
+{
+  "script": "experiments/exp01_pilot/p4_check.py",
+  "spec": "specs/exp01/4-1_p4_eval_and_check.md",
+  "checked_at": "2026-10-21T08:24:17-04:00",
+  "stage": 2,
+  "commit": "27689a7222163c0fdaccb1d714e11db11fe5ad1b",
+  "jobs": [
+    {
+      "job": "49531803",
+      "name": "exp01-P4-jeval",
+      "kind": "jeval",
+      "method": null,
+      "log": "slurm/exp01-P4-jeval-49531803.out",
+      "log_found": true,
+      "log_commit": "3ecd1b1420f2ae56c1615eb0b172df797d42b9e6"
+    },
+    {
+      "job": "49535830",
+      "name": "exp01-P4-reeval4096",
+      "kind": "reeval4096",
+      "method": null,
+      "log": "slurm/exp01-P4-reeval4096-49535830.out",
+      "log_found": true,
+      "log_commit": "27689a7222163c0fdaccb1d714e11db11fe5ad1b"
+    }
+  ],
+  "values": {
+    "setting": "all bf16 on",
+    "b4096": {
+      "setting": "all bf16 on",
+      "source": "re-evaluation",
+      "target": 5.118305660772239,
+      "m_m": {
+        "adamw": 0.09424605965614319,
+        "soap": 0.25224095582962036,
+        "muon": 0.011876702308654785,
+        "klsoap": 0.06879323720932007
+      },
+      "end": 144,
+      "methods": {
+        "adamw": {
+          "runs": {
+            "exp01-pilot-P3-r1_adamw_B4096_ot1_s101_j49499450_lr3e-4_c": {
+              "passes": false,
+              "step": null,
+              "loss": null,
+              "min_loss_to_end": 6.070094984245608,
+              "threshold": 5.024059601116096
+            }
+          },
+          "passes": false
+        },
+        "soap": {
+          "runs": {
+            "exp01-pilot-P3-r1_soap_B4096_ot1_s101_j49499451_lr3e-3_c": {
+              "passes": false,
+              "step": null,
+              "loss": null,
+              "min_loss_to_end": 5.301052045057813,
+              "threshold": 4.866064704942619
+            }
+          },
+          "passes": false
+        },
+        "muon": {
+          "runs": {
+            "exp01-pilot-P3-r1_muon_B4096_ot1_s101_j49499452_lr0.06_c": {
+              "passes": false,
+              "step": null,
+              "loss": null,
+              "min_loss_to_end": 5.185380015439148,
+              "threshold": 5.106428958463584
+            }
+          },
+          "passes": false
+        },
+        "klsoap": {
+          "runs": {
+            "exp01-pilot-P3-r1_klsoap_B4096_ot1_s101_j49499453_lr1e-3_c": {
+              "passes": false,
+              "step": null,
+              "loss": null,
+              "min_loss_to_end": 5.440294056182983,
+              "threshold": 5.049512423562919
+            }
+          },
+          "passes": false
+        }
+      },
+      "passes": false
+    },
+    "code_check": {
+      "commits": {
+        "27689a7222163c0fdaccb1d714e11db11fe5ad1b": true,
+        "3ecd1b1420f2ae56c1615eb0b172df797d42b9e6": true
+      },
+      "jobs_without_commit": [],
+      "passes": true
+    },
+    "rows": [
+      {
+        "method": "adamw",
+        "B": "2048",
+        "lr": "0.00040536",
+        "tag": "lr0.00040536_B2048",
+        "eval_seqs": "11791",
+        "eval_precision": "bf16",
+        "eval_compile": "on",
+        "est_gpu_h": "0.57",
+        "cap_gpu_h": "0.85"
+      },
+      {
+        "method": "adamw",
+        "B": "1024",
+        "lr": "0.000547723",
+        "tag": "lr0.000547723_B1024",
+        "eval_seqs": "11791",
+        "eval_precision": "bf16",
+        "eval_compile": "on",
+        "est_gpu_h": "0.40",
+        "cap_gpu_h": "0.59"
+      },
+      {
+        "method": "adamw",
+        "B": "512",
+        "lr": "0.000740083",
+        "tag": "lr0.000740083_B512",
+        "eval_seqs": "11791",
+        "eval_precision": "bf16",
+        "eval_compile": "on",
+        "est_gpu_h": "0.40",
+        "cap_gpu_h": "0.59"
+      },
+      {
+        "method": "soap",
+        "B": "2048",
+        "lr": "0.003",
+        "tag": "lr0.003_B2048",
+        "eval_seqs": "11791",
+        "eval_precision": "bf16",
+        "eval_compile": "on",
+        "est_gpu_h": "0.57",
+        "cap_gpu_h": "0.85"
+      },
+      {
+        "method": "soap",
+        "B": "1024",
+        "lr": "0.003",
+        "tag": "lr0.003_B1024",
+        "eval_seqs": "11791",
+        "eval_precision": "bf16",
+        "eval_compile": "on",
+        "est_gpu_h": "0.40",
+        "cap_gpu_h": "0.60"
+      },
+      {
+        "method": "soap",
+        "B": "512",
+        "lr": "0.003",
+        "tag": "lr0.003_B512",
+        "eval_seqs": "11791",
+        "eval_precision": "bf16",
+        "eval_compile": "on",
+        "est_gpu_h": "0.41",
+        "cap_gpu_h": "0.61"
+      },
+      {
+        "method": "muon",
+        "B": "2048",
+        "lr": "0.0455901",
+        "tag": "lr0.0455901_B2048",
+        "eval_seqs": "11791",
+        "eval_precision": "bf16",
+        "eval_compile": "on",
+        "est_gpu_h": "0.57",
+        "cap_gpu_h": "0.85"
+      },
+      {
+        "method": "muon",
+        "B": "1024",
+        "lr": "0.034641",
+        "tag": "lr0.034641_B1024",
+        "eval_seqs": "11791",
+        "eval_precision": "bf16",
+        "eval_compile": "on",
+        "est_gpu_h": "0.40",
+        "cap_gpu_h": "0.59"
+      },
+      {
+        "method": "muon",
+        "B": "512",
+        "lr": "0.0263215",
+        "tag": "lr0.0263215_B512",
+        "eval_seqs": "11791",
+        "eval_precision": "bf16",
+        "eval_compile": "on",
+        "est_gpu_h": "0.40",
+        "cap_gpu_h": "0.60"
+      },
+      {
+        "method": "klsoap",
+        "B": "2048",
+        "lr": "0.00131607",
+        "tag": "lr0.00131607_B2048",
+        "eval_seqs": "11791",
+        "eval_precision": "bf16",
+        "eval_compile": "on",
+        "est_gpu_h": "0.57",
+        "cap_gpu_h": "0.85"
+      },
+      {
+        "method": "klsoap",
+        "B": "1024",
+        "lr": "0.00173205",
+        "tag": "lr0.00173205_B1024",
+        "eval_seqs": "11791",
+        "eval_precision": "bf16",
+        "eval_compile": "on",
+        "est_gpu_h": "0.40",
+        "cap_gpu_h": "0.60"
+      },
+      {
+        "method": "klsoap",
+        "B": "512",
+        "lr": "0.00227951",
+        "tag": "lr0.00227951_B512",
+        "eval_seqs": "11791",
+        "eval_precision": "bf16",
+        "eval_compile": "on",
+        "est_gpu_h": "0.41",
+        "cap_gpu_h": "0.61"
+      }
+    ],
+    "budget": {
+      "use_su": {
+        "jobs": [
+          {
+            "job": "49531803",
+            "name": "exp01-P4-jeval",
+            "state": "COMPLETED",
+            "elapsed": "01:25:23",
+            "su": 2.846111111111111
+          },
+          {
+            "job": "49535830",
+            "name": "exp01-P4-reeval4096",
+            "state": "COMPLETED",
+            "elapsed": "00:14:38",
+            "su": 0.48777777777777775
+          }
+        ],
+        "total": 3.3338888888888887,
+        "jobs_listed_total": 3.3338888888888887,
+        "basis": "sacct rows with JobName exp01-P4-*, elapsed x 2"
+      },
+      "planned_su": 11.0,
+      "total_su": 14.33388888888889,
+      "limit_su": 16.0,
+      "over": false,
+      "basis": "use (sacct, every exp01-P4- job) + 2 x the sum of the estimates (6a Q1)",
+      "decision": null
+    },
+    "verdict": "OK",
+    "line": "P4 stage 2: B = 4096 fails; upper-end run list written (12 rows, 11.00 SU expected)"
+  },
+  "inputs": {
+    "in_dir": "/Users/issei/Documents/soap-cbs/logs/exp01_P4",
+    "sha256": {
+      "sacct.txt": "859164f755d455f473d0ac956e6235c6c343a06665020c2ae327eb3ada5e55bd",
+      "slurm/exp01-P4-jeval-49531803.out": "8fcf05b24ed874ae57c99294f734e4a43636d537b01ed7df2bb55257c3ebdcfc",
+      "slurm/exp01-P4-reeval4096-49535830.out": "ab327587d90fdda2f01d0a467bb377d4bd955870add85d3f577ffaa77bb18d1f",
+      "jeval_49531803.jsonl": "abc51326e862db8866c3182c179b5a0fbec5717825a7a9c169dc221f80948cf6",
+      "jeval_compile_49531803.jsonl": "57c54d95f3f1d53666fbc08235b7205a9c63f5fe0cddd8797422c03c54b26a36",
+      "reeval4096_49535830.jsonl": "2e5963acac015819fa0eb17fe1d5ea14e98f04af38da5805982bc40035e6b845"
+    },
+    "p3_sha256": {
+      "ledger/exp01-pilot-P3-r1_adamw_B16_ot1_s101_j49492460_lr1e-3.json": "af654cc640242e4ec2ce15c102c809653d50b467304291bbd6619bbd9892e595",
+      "ckpt/exp01-pilot-P3-r1_adamw_B16_ot1_s101_j49492460_lr1e-3/eval_curve.jsonl": "f71becedfe16a8bdddaf435024138f2a57c164ccd3cf717204978dba981e957a",
+      "ckpt/exp01-pilot-P3-r1_adamw_B16_ot1_s101_j49492460_lr1e-3/grad_norms.npy": "3e372a0e0951cde37d6bf06c0ccf5acfd13abbc3f1498ff055e1d1cfc87a06a0",
+      "ledger/exp01-pilot-P3-r1_adamw_B16_ot1_s101_j49492460_lr1e-3_r2.json": "9128e01dde2278950f397cfb225ccb8cf936d5de51015fc930eef26d50b24186",
+      "ckpt/exp01-pilot-P3-r1_adamw_B16_ot1_s101_j49492460_lr1e-3_r2/eval_curve.jsonl": "89cbefb61fba0fbcf08f91e9955a9e352d37b4d9d9f9cec2b8f5e000860f1f3f",
+      "ckpt/exp01-pilot-P3-r1_adamw_B16_ot1_s101_j49492460_lr1e-3_r2/grad_norms.npy": "e19a591b11052804cfeffbd20cb0da5a5e49b6394c52995c9932d3f8b7e9535f",
+      "ledger/exp01-pilot-P3-r1_adamw_B16_ot1_s101_j49499450_lr1e-3_c.json": "a6a2d823b28ab46ad0c9f4ea268461e366bd390340bdf4f47af6e796df8dfe07",
+      "ckpt/exp01-pilot-P3-r1_adamw_B16_ot1_s101_j49499450_lr1e-3_c/eval_curve.jsonl": "82a8a3ec1d7a1a280ce9e3efde0db929390ea9b3fca4c19f45ebde1a782804d7",
+      "ckpt/exp01-pilot-P3-r1_adamw_B16_ot1_s101_j49499450_lr1e-3_c/grad_norms.npy": "e5ff6d68cbfc9cca1367c8edb57f290769e84774fae1cb4ac6d52aab0281ebef",
+      "ledger/exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49492463_lr1e-3.json": "7d7112025812572a017fa82ac4ce59d23efece76d1404c7936aef3e8b4205768",
+      "ckpt/exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49492463_lr1e-3/eval_curve.jsonl": "91f72f06543f3e73ccaf5443238a62e58c73e91e84e5e9cbd36254a21f239a0b",
+      "ckpt/exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49492463_lr1e-3/grad_norms.npy": "4792a4097df1bd96c12ca6d70d12781dc2feaedfa04171b4d488343ddb5d9eeb",
+      "ledger/exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49492463_lr1e-3_r2.json": "c3847c41e68d5fe4aa8db54443ae36c5617f236e45b0a57ff8e95493d4c1daba",
+      "ckpt/exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49492463_lr1e-3_r2/eval_curve.jsonl": "e02cf4229d2aa3ce87542ce623718d34af57c440e57c27d78d3e95f5f02cb0d9",
+      "ckpt/exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49492463_lr1e-3_r2/grad_norms.npy": "785aa16fee90062e3061e35ad35ac5bcd6e7743feac6273b7afd19f5c899747c",
+      "ledger/exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49499450_lr1e-3_c.json": "0a09d9771bbad25979ac9b4a753bdb736ba93e9a3ee9a09b181d3e691753b4c5",
+      "ckpt/exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49499450_lr1e-3_c/eval_curve.jsonl": "74ce69755f49abfdfdcdcc1a58457c8a90435c00ea375f4cdb342a45caa76967",
+      "ckpt/exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49499450_lr1e-3_c/grad_norms.npy": "5abb14df985e7c012ae1114901f8ca0b41c87ed3bfde19b03264e8dff4506919",
+      "ledger/exp01-pilot-P3-r1_adamw_B4096_ot1_s101_j49492464_lr3e-4.json": "8fc5b8147cfbef7f14674ecc7b849c8d27ec57567031739ff6b4c448ccf54def",
+      "ckpt/exp01-pilot-P3-r1_adamw_B4096_ot1_s101_j49492464_lr3e-4/eval_curve.jsonl": "4fec12c0ac62e5fee32e442050a4e67b0bef58d36491802269dd68c6e1066941",
+      "ckpt/exp01-pilot-P3-r1_adamw_B4096_ot1_s101_j49492464_lr3e-4/grad_norms.npy": "2cbc09cca35bcb6206bf0be6d4d5c4dd51f105160d9d8eb977d1a62d11e07b32",
+      "ledger/exp01-pilot-P3-r1_adamw_B4096_ot1_s101_j49499450_lr3e-4_c.json": "83ee9deb3bc24593b31a814ed472a53beccbbbfcb15f6c9efc37446eee4f7fc0",
+      "ckpt/exp01-pilot-P3-r1_adamw_B4096_ot1_s101_j49499450_lr3e-4_c/eval_curve.jsonl": "a94dfd65d4e533b1f6a144b50f4db137a8d034d554c441b5ca3b115facc3135a",
+      "ckpt/exp01-pilot-P3-r1_adamw_B4096_ot1_s101_j49499450_lr3e-4_c/grad_norms.npy": "386497e0a4800737b346a6d4c2dde54071073b5a9b2290a7bf753eccdae4d8d8",
+      "ledger/exp01-pilot-P3-r1_soap_B16_ot1_s101_j49492465_lr1e-3.json": "eed7fcac435155680511746ec33922f9b0d8fa0fbdd07cd9da5a1394739cd81f",
+      "ckpt/exp01-pilot-P3-r1_soap_B16_ot1_s101_j49492465_lr1e-3/eval_curve.jsonl": "6da99b19a1923279e2e91a12ba6cf121989ecd940dde94dc3fa5e88728695b04",
+      "ckpt/exp01-pilot-P3-r1_soap_B16_ot1_s101_j49492465_lr1e-3/grad_norms.npy": "b8f93f3f3b70cbf1945bd0035cd07472e4fd42cf96c69023afa5a91004045596",
+      "ledger/exp01-pilot-P3-r1_soap_B16_ot1_s101_j49499451_lr1e-3_c.json": "0886dfeacf080332100eaaa4e552fea2aa9769c3f82a8c0058b9de8067a67253",
+      "ckpt/exp01-pilot-P3-r1_soap_B16_ot1_s101_j49499451_lr1e-3_c/eval_curve.jsonl": "88a6591d818b449926bf0e766dcb8eb940cb777e41e96ef2d612ba23563ae58d",
+      "ckpt/exp01-pilot-P3-r1_soap_B16_ot1_s101_j49499451_lr1e-3_c/grad_norms.npy": "7b3f78566f860f81486f895a55c9b829bc1fc59017e92aa5d233b5c90187494e",
+      "ledger/exp01-pilot-P3-r1_soap_B256_ot1_s101_j49492466_lr3e-3.json": "892ac342ecf00607d1f1ca9bf4c89bb23569cf617c5acd94b8502742ac0c470a",
+      "ckpt/exp01-pilot-P3-r1_soap_B256_ot1_s101_j49492466_lr3e-3/eval_curve.jsonl": "50a2f92e03d651fd206a95cf2bb0bdb27363a37b54f57e6f8f1e4d910ed2dead",
+      "ckpt/exp01-pilot-P3-r1_soap_B256_ot1_s101_j49492466_lr3e-3/grad_norms.npy": "10cedfe96c43270cfd35378e9d1898493b0d1dcae2c24bdabcdef18a29044b00",
+      "ledger/exp01-pilot-P3-r1_soap_B256_ot1_s101_j49492466_lr3e-3_r2.json": "524d8b7db06c1e2a7484acb135775605dd8fc26be34b0a265f85fad7a62891ff",
+      "ckpt/exp01-pilot-P3-r1_soap_B256_ot1_s101_j49492466_lr3e-3_r2/eval_curve.jsonl": "adb18a09b73f0e9c8554f10f7b8e2513f929da181422a159c7c3291a83a66ba8",
+      "ckpt/exp01-pilot-P3-r1_soap_B256_ot1_s101_j49492466_lr3e-3_r2/grad_norms.npy": "c2135c378d579afa538aac1cb7a44064d782c937e49ae73c1141cb1d0d545aaf",
+      "ledger/exp01-pilot-P3-r1_soap_B256_ot1_s101_j49499451_lr3e-3_c.json": "70b0156d7f8cfea825f2abd867e0f507fc369eff3afc6f2e51d0d049746c3d39",
+      "ckpt/exp01-pilot-P3-r1_soap_B256_ot1_s101_j49499451_lr3e-3_c/eval_curve.jsonl": "89b342d601710e21412052212359e9edac13e9ad23d07318860b95f8e78c04f5",
+      "ckpt/exp01-pilot-P3-r1_soap_B256_ot1_s101_j49499451_lr3e-3_c/grad_norms.npy": "db6c452e01200f213a4caf50284b78336733f6af2705ba30bccbaf4cb260d180",
+      "ledger/exp01-pilot-P3-r1_soap_B4096_ot1_s101_j49492467_lr3e-3.json": "665dd4deaed00adcb9888232ad911000e931ccb4225817572f110cf5fc447329",
+      "ckpt/exp01-pilot-P3-r1_soap_B4096_ot1_s101_j49492467_lr3e-3/eval_curve.jsonl": "b87aeab610d7b1fc8068c0761356dc57a559cede140a3d0e8c1800cb881a0e10",
+      "ckpt/exp01-pilot-P3-r1_soap_B4096_ot1_s101_j49492467_lr3e-3/grad_norms.npy": "8fff934b10c234837cccb073f90dc8909fd165efb98921115d9eb073fd8155aa",
+      "ledger/exp01-pilot-P3-r1_soap_B4096_ot1_s101_j49492467_lr3e-3_r2.json": "81d0a69579441e8e32ee324426fe1c4c91d888b389762ead93f2b64d6f9c4f43",
+      "ckpt/exp01-pilot-P3-r1_soap_B4096_ot1_s101_j49492467_lr3e-3_r2/eval_curve.jsonl": "209c037ff61af6335a0a91bc8c4a6b8199126425a5c5ed1e2ba98ddd340883e9",
+      "ckpt/exp01-pilot-P3-r1_soap_B4096_ot1_s101_j49492467_lr3e-3_r2/grad_norms.npy": "969b0cd0ab7d9c3c65f7e728612173e6ce3be0180f1d979ba6ed2c20a1c2f1b1",
+      "ledger/exp01-pilot-P3-r1_soap_B4096_ot1_s101_j49499451_lr3e-3_c.json": "1cf5b3ede09657549053eaac41b55914253bb35afc3b7e9e040975ff3a588bf1",
+      "ckpt/exp01-pilot-P3-r1_soap_B4096_ot1_s101_j49499451_lr3e-3_c/eval_curve.jsonl": "57e55c5c7a83cbac0a1c1f096c5ce941f992df2363e634e7550e82547bdf5d0d",
+      "ckpt/exp01-pilot-P3-r1_soap_B4096_ot1_s101_j49499451_lr3e-3_c/grad_norms.npy": "9d6e4d28da90ffdfbca0ddded577e20375e273f51e63700dd48367557551abea",
+      "ledger/exp01-pilot-P3-r1_muon_B16_ot1_s101_j49492468_lr0.006.json": "d9757aa8b3e9fe9f2dc0ff0e0458157c560b4908611f3f1533751df8fcabdd51",
+      "ckpt/exp01-pilot-P3-r1_muon_B16_ot1_s101_j49492468_lr0.006/eval_curve.jsonl": "7b700a5c6a9112416d23de749e2e24a3530145c64a5d524be79ff7e6fe2a4f20",
+      "ckpt/exp01-pilot-P3-r1_muon_B16_ot1_s101_j49492468_lr0.006/grad_norms.npy": "de65db8921f418711335e582b358cc1cdef6f593081e6ad37a8da6d0e3d7611a",
+      "ledger/exp01-pilot-P3-r1_muon_B16_ot1_s101_j49499452_lr0.006_c.json": "85467c8f652e38d008a701d2607a8ad496472210816f0567874a0ca00c42d491",
+      "ckpt/exp01-pilot-P3-r1_muon_B16_ot1_s101_j49499452_lr0.006_c/eval_curve.jsonl": "07d2b21452e9b878e97803dd03180feb6af5ab81d81e753d77ad7a5ed9bc8491",
+      "ckpt/exp01-pilot-P3-r1_muon_B16_ot1_s101_j49499452_lr0.006_c/grad_norms.npy": "59690444d6ee28e1db83c0ee1cc02bf65a5e62c1ea06e5cdeb011f322422185d",
+      "ledger/exp01-pilot-P3-r1_muon_B256_ot1_s101_j49492469_lr0.02.json": "402f969e2102532165f7f8849c18ed6959aae509dc323f042c493a849971c642",
+      "ckpt/exp01-pilot-P3-r1_muon_B256_ot1_s101_j49492469_lr0.02/eval_curve.jsonl": "1e59f04ca0623d8afb84e0f32d1e7f549619ab3756a1bd7b47f9237e6f28a6db",
+      "ckpt/exp01-pilot-P3-r1_muon_B256_ot1_s101_j49492469_lr0.02/grad_norms.npy": "f30e5c7d22c820407b8329449335e9a7df734453f91a73cd3ec4d52d5c15c5de",
+      "ledger/exp01-pilot-P3-r1_muon_B256_ot1_s101_j49492469_lr0.02_r2.json": "585250a1eb456ef72082f9334d6a8d9a8325dcaf2a3f52cec647cbe0480ca6d8",
+      "ckpt/exp01-pilot-P3-r1_muon_B256_ot1_s101_j49492469_lr0.02_r2/eval_curve.jsonl": "894f2603f7ea40c92ce1fd17632bec778e335f510f9b3cc5a18386536b2566ec",
+      "ckpt/exp01-pilot-P3-r1_muon_B256_ot1_s101_j49492469_lr0.02_r2/grad_norms.npy": "1a92b9b9ac1e5491609e799972e3b2e797163c2b71f9d101b9db246b925c1fad",
+      "ledger/exp01-pilot-P3-r1_muon_B256_ot1_s101_j49499452_lr0.02_c.json": "97170cecfe875c2c62863d3408c2a457213efec6587947daef5d15fcd5506384",
+      "ckpt/exp01-pilot-P3-r1_muon_B256_ot1_s101_j49499452_lr0.02_c/eval_curve.jsonl": "4171dcb24310e79c45b0230cb7b0f4cfc135ae7624764b4b30808b6b8012580d",
+      "ckpt/exp01-pilot-P3-r1_muon_B256_ot1_s101_j49499452_lr0.02_c/grad_norms.npy": "a29d4fdfb7298bc8ce0810ebc0425a07fa24d222f7cee324adf4330a98eadb03",
+      "ledger/exp01-pilot-P3-r1_muon_B4096_ot1_s101_j49492470_lr0.06.json": "df8919664bc41eb782fa069a7bec639a77a2b4dff69250e654f5f90899feb1e2",
+      "ckpt/exp01-pilot-P3-r1_muon_B4096_ot1_s101_j49492470_lr0.06/eval_curve.jsonl": "9d0ed2fb8bbc24e009d633182752cf310d4b3cf958d2f0b88fc9e1466c2b7276",
+      "ckpt/exp01-pilot-P3-r1_muon_B4096_ot1_s101_j49492470_lr0.06/grad_norms.npy": "0f9f7bba55c2996f14dc2dc3471d033383d0c4d55c1f299d7fc81686e7ea974d",
+      "ledger/exp01-pilot-P3-r1_muon_B4096_ot1_s101_j49499452_lr0.06_c.json": "db9ca37dea57daf669edf65aeccb4ceadcca775a69206a5c4be542491b635d59",
+      "ckpt/exp01-pilot-P3-r1_muon_B4096_ot1_s101_j49499452_lr0.06_c/eval_curve.jsonl": "37b11eb914ed93ec075ab24f15661c775b91aa9afb81f5d5ea70b47816b14897",
+      "ckpt/exp01-pilot-P3-r1_muon_B4096_ot1_s101_j49499452_lr0.06_c/grad_norms.npy": "b6ba25f4213f3f907c6d88be79d50aea600949617f0c25d4e51becbd12de551c",
+      "ledger/exp01-pilot-P3-r1_klsoap_B16_ot1_s101_j49492471_lr1e-3.json": "7f68a79c0fc9cb771b4dea7f1c0595c9a415af53a58403cee1dcca91ccfe1c9e",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B16_ot1_s101_j49492471_lr1e-3/eval_curve.jsonl": "6a96b678ecac2b96b86c895313866a13386b2d8a0b045084a6dc8f20262614cd",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B16_ot1_s101_j49492471_lr1e-3/grad_norms.npy": "87c85336a8f2b4649c7d01ab14bd4c85a40c1108c666bfafe6973bb57ad979b1",
+      "ledger/exp01-pilot-P3-r1_klsoap_B16_ot1_s101_j49499453_lr1e-3_c.json": "e67c141d2255fc0674b0deb7f57d2eb1a76da2662218768f54d6f2b1b1acbcc4",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B16_ot1_s101_j49499453_lr1e-3_c/eval_curve.jsonl": "95a949af016ed00f85e14c4cef9f5c888771df31ce1ab247dc6d13b17d1ae666",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B16_ot1_s101_j49499453_lr1e-3_c/grad_norms.npy": "b12577c8cc9608c67ce22444c887ca8da82a20123a1fdcdd180e401bf244dceb",
+      "ledger/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49492472_lr3e-3.json": "8442407efe726bb723f6938c8f6ed588a360b17855018d9eb0438b74c0a3d2b3",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49492472_lr3e-3/eval_curve.jsonl": "5b547b677ad1c750544da828fd6e9b76bc894b70ebba768069231fd11b8d46f9",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49492472_lr3e-3/grad_norms.npy": "04c3deb94f8bf318fd0109ef7eef2a3eed67a1f1caaead120dbf137a94d163da",
+      "ledger/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49492472_lr3e-3_r2.json": "7eba41006d383d13982380ca3a4343a34ef4a8c3648e6501b040e30b928a25ca",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49492472_lr3e-3_r2/eval_curve.jsonl": "fd3e38e919d89697343e3514278c2d5fb1c2920dacb596a7d37c5a0a7b2cee8a",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49492472_lr3e-3_r2/grad_norms.npy": "1f5a1c83e004e16548adbea8ef2942350dffa4a5ce7d87b26ea1773f7bd05bc3",
+      "ledger/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49499453_lr3e-3_c.json": "9be67598a403d93a327828dae2baa7b3cb72f02dd35ad7678c4d104857ae1e10",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49499453_lr3e-3_c/eval_curve.jsonl": "1ca24d2870b8c46fc874c9aa8670ed9a82100d5870c9a59e1972ceb822316163",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49499453_lr3e-3_c/grad_norms.npy": "026323711330d410616b55f43be222b7ea4342b80038203ac0667ded89a0a746",
+      "ledger/exp01-pilot-P3-r1_klsoap_B4096_ot1_s101_j49492473_lr1e-3.json": "04887ed65cde326a7bd6c12793f18edce0cc56287bad973daee24406e5d51726",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B4096_ot1_s101_j49492473_lr1e-3/eval_curve.jsonl": "525850787e9fd15fd55adbd03c743919a1fb5ccac50bc8f9dab055e9ebc36d29",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B4096_ot1_s101_j49492473_lr1e-3/grad_norms.npy": "dd4b325a45e905a186e3d572adbf7c09889f277e9514fe5f32d58d55a23d925d",
+      "ledger/exp01-pilot-P3-r1_klsoap_B4096_ot1_s101_j49499453_lr1e-3_c.json": "cabd229bea83976f57d6fa7d6237238d5be50344c12e8f9be3ec2c3ed1e3d8a9",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B4096_ot1_s101_j49499453_lr1e-3_c/eval_curve.jsonl": "cf44a2bd31041d39054488fea5d114d5fe626f686457e849593ba7a6403dcaf0",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B4096_ot1_s101_j49499453_lr1e-3_c/grad_norms.npy": "f81cf19a08f0118e0ce17c3b8df456d2ba27ffc4ec2440c3476a2271b497373b"
+    },
+    "p3_verdict": "7c79e1184044c3c69cdde805661903b96cfb8048de2b50a73bcb07b67612b475",
+    "p2_verdict": "49b552b158b5a10bd0d35cf4f4622ae3243d09a9ceeec59b62456141cd46e034",
+    "user_decisions": {
+      "compile": {
+        "value": "on",
+        "decided_at": "2026-10-21T01:52-04:00",
+        "note": "stage 1 chose all bf16 (size >= 2048: README step 1, P4-C2). Compile on minus off at checkpoint 5 of the 8 reference runs, sizes 2048 and all: max |diff| 3.6e-5 (bf16) and 4.5e-8 (fp32), about 1% of delta 0.00319. Upper-end runs if needed: about 10.8 SU on, 23.9 SU off (Claude's estimate from the P2 speeds; no term for the evaluation compile time). The final whole-dev fp32 evaluation is compiled too; in the knee check the reference runs (compile off) and the upper-end runs (compile on) are mixed. Recommended by Claude, checked by an independent agent; decided by the user."
+      },
+      "accept_v1": {
+        "value": "yes",
+        "decided_at": "2026-10-21T01:52-04:00",
+        "note": "V1 failed for 5 of the 8 reference runs (the four B = 16 runs and SOAP B = 256; checkpoint-1 loss below target(0.15) in every setting). Targets kept as pre-registered. Limitation: AdamW, SOAP and KL-SOAP at B = 16 are below the primary target already at checkpoint 1 in the chosen setting, so under P-1 (a) their 16-256 segments get no e (undetermined) and the 1x knee check of these methods cannot detect a failure; the upper end, tau and the evaluation setting are not affected. A later change of P4 rules after the cause analysis (user, 01:50) would be recorded as a separate deviation. Recommended by Claude, checked by an independent agent; decided by the user."
+      }
+    }
+  },
+  "nonfinite_fields": []
+}
