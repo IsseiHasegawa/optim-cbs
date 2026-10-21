@@ -715,14 +715,27 @@ def test_t9_committed_tsv_differs(P, tmp_path, capsys):
 
 
 def test_t9_exit_3_as_a_script(P, tmp_path):
+    """The script as run on the Mac, from a copy in a temporary repository root: since 5b4b231 the repository holds the
+    committed run list experiments/exp01_pilot/p3_round2_runs.tsv, which would stop the script earlier (an existing
+    output) and hide the off-grid LR this test is about."""
     w = World(P, tmp_path / "in", u_shape())
     round1(w)
     edit_json(w.ledger("adamw", 256, R1_JOBS[("adamw", 256)], "lr3e-4"),
               lambda rec: rec["optimizer_config"].update(lr=2e-3))
-    res = subprocess.run([sys.executable, str(SCRIPT), "--round", "1", "--jobs", *map(str, r1_jobs()), "--commit",
-                          ANALYSIS, "--in-dir", str(tmp_path / "in"), "--out", str(tmp_path / "out.json"),
-                          "--fig-dir", str(tmp_path / "figs")], capture_output=True, text=True)
+    root = tmp_path / "repo"
+    shutil.copytree(REPO / "scripts", root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+    (root / "third_party").mkdir()
+    shutil.copy(REPO / "third_party" / "soap.py", root / "third_party")
+    pilot = root / "experiments" / "exp01_pilot"
+    (pilot / "results").mkdir(parents=True)
+    for name in ("p1_check.py", "p1_figures.py", "p3_check.py"):
+        shutil.copy(JOBS_DIR / name, pilot)
+    shutil.copy(JOBS_DIR / "results" / "p2_verdict.json", pilot / "results")
+    res = subprocess.run([sys.executable, str(pilot / "p3_check.py"), "--round", "1", "--jobs", *map(str, r1_jobs()),
+                          "--commit", ANALYSIS, "--in-dir", str(tmp_path / "in"), "--out", str(tmp_path / "out.json"),
+                          "--fig-dir", str(tmp_path / "figs")], capture_output=True, text=True, cwd=tmp_path)
     assert res.returncode == 3 and "not on the grid" in res.stderr and not (tmp_path / "out.json").exists()
+    assert not (pilot / "p3_round2_runs.tsv").exists()
 
 
 def test_t9_round1_commits_differ(P, tmp_path, capsys):
