@@ -1116,3 +1116,246 @@ They take precedence over the text above; no rule, threshold or setting of the p
 - P4-C4 (cost of the evaluation jobs): J-eval ~2.97 SU with checkpoint loads and two starts (the text above: ~2.8);
   the B = 4096 re-evaluation ~0.57-0.73 SU up to 2048 fp32 and ~1.1-1.6 SU with all, including the job start (the text
   above: "<= 0.3 SU" without the start) (Claude's computation).
+
+## P5: setup (8x long-horizon check, 8x target and 8x upper end)
+Status: pre-registration. Drafted by Claude in the chat from the plan review `claude/p5_plan_review_2026-10-21.md` (v8,
+project document; a copy marked as decided is `experiments/exp01_pilot/explore/p5_plan_2026-10-21/plan_review_v8.md`),
+which three independent reviewers checked in six rounds. Decided by the user on 2026-10-21 08:39 EDT (all items as
+Claude recommended) and by 08:59 EDT (two points found by the independent review of this text, below). Committed, with
+the notebook setup section (notebook 2026-10-21), before any P5 job (CLAUDE.md sec. 4.1). The 02:31 EDT decision "P4
+rules unchanged" covers the 1x rules used in P4; the rules fixed for 8x were put in the scope of this review at 02:39
+EDT (the user's confirmation, 08:39 EDT; notebook 2026-10-21).
+
+### Purpose
+- Protocol sec. 6 step 5: check, at a representative condition, the update counts of the second half of 8x runs, the
+  validation change and the numerical stability. The 1x LR ranking is not checked in P5 (one LR per method); it is
+  checked in the 8x tuning (README lines 723-724; revision 4).
+- Apply the rules fixed for 8x (README "P4: setup", "Rules fixed here for 8x", decisions A-I) as revised below: the 8x
+  targets and their depth condition, the 8x evaluation-setting check, the 8x upper end, one knee segment.
+- P5 tests none of H1-H3 and compares no methods. Expected 【推測】: B = 4096 fails the 8x upper-end test ("What had
+  been seen"). No expectation is stated about whether the primary target is lowered, about the gate or about U at 8x.
+
+### Revisions of earlier decisions recorded with this pre-registration 【決定 2026-10-21 08:39 EDT】
+1. **8x upper-end margin (decision H(d); "Rules fixed here for 8x", Upper end, README 1094-1097).** The loss margin
+   max_m m_m (0.252, from the SOAP B = 4096 pair at update 144) is replaced by a **time margin**: a B passes if, for
+   every method, its run has a point evaluation at or below the 8x primary target at an update u <= (S - K) / (1 + max_m
+   sigma_m), with max_m sigma_m = 0.4689655 (P4 stage 1). The last allowed updates are 12,512 / 6,256 / 3,128 / 1,564 /
+   781 at B = 256 / 512 / 1024 / 2048 / 4096 (floors; about 0.612-0.613 of the 8x horizon tokens at every B). Monotone
+   rule unchanged. The rule is used for every 8x upper-end judgement: B = 256 and 4096 in P5, the gate, U at 8x, and any
+   later check of the 8x range (step 4).
+   - Reason: in the 8x constant-LR phase the loss falls slowly, so a loss margin fixed at 1x (where the loss falls fast)
+     becomes a long time margin; with 0.252 even the B = 256 reference runs are projected to fail, so the test would say
+     nothing about B (exploratory projections, "What had been seen"). sigma_m is the time-type noise scale already used
+     by the 8x depth condition (u_c). Fixed before any 8x data.
+   - What had been seen: the P4 stage-1 values of m_m and sigma_m with their pairs (`results/p4_stage1.json`), the P3
+     curves (projections below). The revision follows the value m_m = 0.252; its reason is the shape of the curves.
+   - Departure from decision A ("the same rules applied to each horizon"): at 1x the margin is a loss margin, at 8x a
+     time margin. The 1x margins correspond to time factors 1.00-1.235 near the 1x crossings at B = 256, the 8x margin
+     to 1.469, so the 8x rule is stricter; comparisons of the upper end across horizons are limited (recorded).
+   - CLAUDE.md sec. 4.1 ("never switch between final loss, steps-to-target and wall-clock after seeing the result"):
+     this changes the form of a noise margin, not the selection criterion, and is fixed before any 8x result.
+   - Recorded only (`p5_check.py` writes them to fields separate from the upper end): the same test with the loss
+     margins 0.252 and 0.094 (the largest B = 256 pair) and with the per-method time margin (S - K) / (1 + sigma_m).
+     They are never used for the 8x upper end, for adding runs, for choosing between the fallback options of step 4, or
+     for choosing the B candidates of the 8x tuning.
+2. **U at 8x (decision I; "Rules fixed here for 8x", Upper end, README 1094-1097).** U at 8x is run only if B = 4096
+   fails and the **gate** passes: the four B = 256 reference runs pass the rule of revision 1 (last allowed update
+   12,512). If the gate fails, U at 8x is not run and is recorded as "not run: predicted to fail under the sec. 2.2
+   model" (under B S(B) = Sinf (B + Bcrit) a larger B needs more tokens; the model is an estimate and the LRs are
+   untuned, so this is not recorded as a failure). U at 8x is also not run if the budget rule (revision 3) does not
+   allow it ("not run: budget"), and its submission waits for the user's decision if the lowered primary target is at
+   or below the p = 0.5 target (step 3). U is one B for all methods, the 1x upper end of P4 stage 3; U at 8x waits until
+   U is determined. 1x U = 256: no U-at-8x runs (the reference runs are U at 8x). 1x U = 4096: none (README 1094).
+3. **Pilot budget (README lines 587-590 and 1067-1068; handoff 2026-10-11 sec. 3.2).** The bound for every pilot
+   submission from this decision on is **125 SU** of use (was 120). Use = sacct elapsed x 2 SU per H100 GPU-hour over
+   all pilot jobs (P1-P2 7.49, P3 52.94, every `exp01-P4-*`, `exp01-P5-*` and P3-C7 job). Before a submission: the use
+   of ended jobs (sacct) + the estimates of running jobs + the expected use of the jobs being submitted + the expected
+   use of the other planned pilot work (the P3-C7 check ~1 SU) + a reserve of one rerun (3.9 SU) <= 125 SU; else stop
+   and record the protocol sec. 13.3 choice. U at 8x is not counted before it is due (it is conditional). The reserve is
+   kept first (one rerun in total; released when used, or when P5 and U at 8x end without a rerun); P4-c and the 1x knee
+   experiment (candidate 2) enter only if they fit without the reserve. This is a deviation from protocol sec. 13.1
+   (pilot 60 GPUh = 120 SU) of at most 5 SU (2.5 GPUh), fixed before the data; it is bounded and pre-registered, so the
+   pilot is not continued without limit (sec. 13.3) 【Claude の判断】. The excess is charged to the LR / memory tuning row of
+   sec. 13.1 (the U-at-8x runs can be centre x 1 tuning candidates if U enters the 8x grid; P6 decides, decision I), and
+   to the failure / retry reserve row when it comes from a rerun.
+4. README "P3: setup" lines 723-724 ("The P5 ranking criterion is fixed in the P5 pre-registration"): P5 uses one LR per
+   method, so it has no ranking criterion; the ranking check of protocol sec. 6.5 is done in the 8x tuning with the
+   selection criterion of README 599-602 (steps-to-target on the primary target), read per horizon (README 901-905).
+5. README "P4: setup", Cost, line 1065 ("P5 26.1-27.9 (+12.7-13.7)"): with all bf16 and compile on, 29.06 SU (+14.2-14.6
+   for U at 8x); below.
+6. "Rules fixed here for 8x", Target (README 1081-1090): a validity check V3 is added (step 3), and the lowered target
+   at or below the p = 0.5 target holds U at 8x for the user's decision (step 3). Evaluation setting (README 1091-1093):
+   decision C's "4 runs" are the four B = 256 reference runs; delta at 8x comes from their P5 point evaluations (step
+   1); P5's own targets and reaches stay in all bf16 whatever step 1 chooses for production (user, by 08:59 EDT).
+7. "Rules fixed here for 8x", Upper end, "If U also fails, the 8x upper end is 'unconfirmed' and P6 judges" (README
+   1095-1096): P6's options are narrowed to those of step 4, "If U8 is not obtained", with the details fixed there.
+8. P4-C2 (compile, P4 jobs only): P5 point evaluations use compile on (the P4 decision of 01:52 EDT, extended to P5).
+
+### Variable changed / conditions held fixed
+- Changed against P3/P4: horizon 8x (`--horizon-ot 8`), production clipping `--clip-norm 19.785115694999902` (tau, P4
+  stage 1, passed with all digits and checked against the ledger `clip_norm`), checkpoints every 5% of the horizon,
+  point evaluations in all bf16 with compile on (`--eval-seqs 11791 --eval-precision bf16 --eval-compile`; the final
+  whole-dev fp32 evaluation then also runs through the compiled model, train.py lines 1155, 1255, 1372).
+- Fixed (P3 settings): commit with `scripts/` and `third_party/` equal to `f54abb7`, data
+  `$PROJECT/data/fineweb_edu_gpt2_7B` (7.0e9 train tokens; 8x uses ~5.354e9, no repetition, train.py line 472), model
+  (P = 33,460,992), seed 101 (development), role pilot, `--eval-divisions 200`, `--warmup-steps 20 --decay-frac 0.10
+  --final-lr-frac 0`, `--diag-every 5`, `--save-final`, micro-batch 32, bf16, compile, TF32, H100, upstream betas and
+  weight decay, Muon aux LR ratio 0.015.
+- W&B group `exp01-pilot-P5`; ledger `experiment=exp01`, `role=pilot`. `eval_compile` is in neither the ledger nor
+  `eval_curve.jsonl` (spec 4-1 sec. 6c): each job prints a `cmd` line before each run, and the analysis checks it.
+
+### Runs 【決定 2026-10-20, decision I】
+- 4 methods x B = 256 and 4096, one run each, one job per run, the 8 jobs submitted together. LR = the 1x centre:
+  AdamW 1e-3 / 3e-4, SOAP 3e-3 / 3e-3, Muon 0.02 / 0.06, KL-SOAP 3e-3 / 1e-3 (B = 256 / 4096).
+- 8x horizon (train.py `horizon_steps`, `token_points`): B = 256: S = 20,423, K = 2,042, S - K = 18,381, 200 point
+  evaluations (~102 updates apart, the first at update 103, after the warmup); B = 4096: S = 1,276, K = 128, S - K =
+  1,148, 200 point evaluations (~6.4 updates apart). `--save-every` 1,022 (B = 256) and 64 (B = 4096): 19 checkpoints
+  each plus the final one; checkpoints 3 / 5 / 10 at updates 3,066 / 5,110 / 10,220 (B = 256).
+- Cost (Claude's computation from the P2 speeds and `p4_check.py` PER_SEQ_S, cold start 644 s 【推測】): expected 1.77 /
+  1.93 / 1.83 / 1.94 GPU-h at B = 256 and 1.76-1.77 at B = 4096 (AdamW / SOAP / Muon / KL-SOAP); `--cap-gpu-hours` = 1.5
+  x the estimate of the training run, `--time` = cap + 15 min, plus the step-1 evaluation (~3 min) in the B = 256 jobs.
+  The spec computes the values with the code.
+- U at 8x (revision 2): 4 runs at B = U, one per method, one job per run, LR interpolated as in P4 step 4, checkpoints
+  every 5% (`--save-every` 511 / 256 / 128 at B = 512 / 1024 / 2048), ~14.2-14.6 SU. The submission path takes U as an
+  argument, so no code is pulled between the first P5 submission and U at 8x.
+
+### Step 1: 8x evaluation setting (decision C; README 1091-1093) 【決定】
+- Inside each B = 256 job, after training: checkpoints 3, 5, 10 evaluated with all 8 settings, compile off, by
+  `p4_eval_ckpts.py` (as J-eval). d = loss(setting) - loss(all fp32) at the 12 checkpoints; range = max d - min d per
+  setting. delta = the minimum over the four runs of (loss at the first point evaluation at >= 20% of the horizon
+  tokens - loss at the first point at >= 30%) / (number of evaluation intervals between them), on the P5 point
+  evaluations (P4 step 1 definition).
+- As README 1091-1093: all bf16 is kept for 8x production if its range < delta; if not, 8x production uses the first
+  setting in the P4 cost order with range < delta (all fp32 if no cheaper setting passes; production point evaluations
+  in all fp32 ~563 SU compile off, README line 963), its cost is reported and P6 decides under protocol sec. 13.3. In
+  either case P5's own targets, reaches and judgements stay in all bf16 (revision 6), and the failure is recorded.
+  Recorded: which settings pass at 8x.
+- Recorded only (material for the evaluation-cost question of P6; computed as fixed here): per setting, the spread
+  (largest minus smallest) of d within bins [0.2 k, 0.2 (k + 1)) of the all-fp32 loss over the 12 checkpoints; per
+  reference run and target, the loss drop over the evaluation interval that brackets the first reach (the last point
+  above and the first point at or below the target).
+
+### Step 2: clipping, stability and warmup records (decisions E, F, I)
+- Firing rates and shrink factors min(1, tau / ||g||) from `grad_norms.npy`, after and during the warmup; KL-SOAP clamp
+  fraction (ledger `klsoap_clamp_fraction_mean`); non-finite values and divergence; the update counts of the second
+  half (S minus the update of the first point evaluation at >= 50% of the horizon tokens); the loss change from the
+  first point at >= 50% to the last point at or before S - K, and from there to the last point (update S); the warmup
+  gradient-norm maximum and loss rises > 0.05 between consecutive point evaluations. Limitation: at B = 256 the first
+  point evaluation is after the warmup, so warmup loss rises are not seen there.
+
+### Step 3: 8x targets, depth condition and V3 (decisions B, H)
+- As in "Rules fixed here for 8x", Target: the targets are the highest checkpoint-3 / 5 / 10 losses of the four B = 256
+  reference runs, from the step-1 evaluations in all bf16 (compile off); reaches are first point evaluations at or
+  below a target (all bf16, compile on; at 1x the compile difference was <= 2.4e-5 in all bf16). Depth condition: u_c =
+  (1 + 0.4689655) x 2,298 = 3,375.7; every reference run's first reach of the primary target must be at update >= 3,472
+  (the first point evaluation at or after u_c); otherwise the primary target is lowered to l_min - 1e-4 (l_min = the
+  lowest point-evaluation loss of all reference runs at updates < u_c). The p = 0.15 target is expected to be marked
+  (its reference run reaches it before u_c 【推測】; recorded, value unchanged).
+- If the lowered primary target is at or below the p = 0.5 target: reported (README 1088, the user decides at P6); P5
+  computes and flags every judgement, and the submission of U at 8x waits for the user's decision (user, by 08:59 EDT).
+- **V3 (added, revision 6)**: if the primary target was lowered, every reference run has a point evaluation at or
+  before update 18,381 (S - K) at or below it. A failure stops the analysis before the target is used, and the user
+  decides (as V1 and V2; the rule is not replaced automatically). Recorded only: l_deep (the largest, over the four
+  runs, of each run's lowest point loss up to S - K) and whether l_deep < l_min - 1e-4. V2's purpose (other runs of a
+  cell) cannot be checked at 8x, where the reference runs are the only B = 256 runs (limitation).
+
+### Step 4: upper end at 8x (revisions 1-3, 7)
+- B = 256 (the four reference runs, last allowed update 12,512) and B = 4096 (781), with the rule of revision 1. The
+  B = 256 judgement is the gate of revision 2.
+- If B = 4096 fails and B = 256 passes, U is determined, the budget rule allows it and step 3 does not hold it: U at 8x
+  (4 runs), judged with the same rule (last allowed update by U). The 8x upper end U8 is the largest tested B that
+  passes with every smaller tested B passing; B between U and 4096 is not tested, so U8 is a lower bound.
+- Outcomes recorded: U8; "unconfirmed" (U also fails, README 1095-1096); "not run: predicted to fail under the sec. 2.2
+  model" (gate); "not run: budget"; "not run: incomplete" (run failures); "not run: user's decision" (held by step 3, or
+  U not determined before P6, and the user does not submit U at 8x).
+- **If U8 is not obtained** (gate, budget, U fails, or B = 256 fails), the margin is not changed. P6 chooses (1)
+  protocol sec. 13.3 item 4 (8x limited to a few pre-specified conditions) or (2) a check of the 8x range inside the 8x
+  tuning with the rule of revision 1. If (2) is chosen, these details are fixed now: a U that failed in P5 is not judged
+  again; the B judged in the tuning are all main-grid B (chosen by P6 from 1x information) not judged in P5, B < 256
+  included and B >= a failed U excluded; a pass at B = 256 is not taken to imply a pass at smaller B; the 8x range is
+  the contiguous set of passing B that contains 256, and a failure of a B < 256 is recorded and goes to the user;
+  decision G's auxiliary endpoint above the 8x upper end stays allowed as an auxiliary endpoint (README 1099-1100); the
+  run judged is, per method, the run of the LR selected by the tuning criterion (it may be faster than a confirmation
+  seed: lenient, recorded); P6 records the departures of (2) from protocol sec. 6 item 6 and sec. 14 (the grid fixed
+  before the screening) and the user approves them. If B = 256 itself fails in P5, (2) is not available.
+
+### Step 5: knee segment (decision G)
+- e on one segment, recorded only: 256 -> U if U at 8x was run, otherwise 256 -> 4096; from the reach updates of the
+  primary target, right-censored if the larger B does not reach it. The 8x knee check is the one after the tuning (P6
+  states "8x knee: unconfirmed").
+
+### Run failures 【決定 2026-10-21 08:39 EDT】
+- Classes as README "P3: setup" step 1 (lines 641-645): valid, unstable (`status == "diverged"`), incomplete (any other
+  status, or no final loss); a `failed` run with a linear-algebra error is classed by the user (README 644-645).
+- A diverged B = 4096 or U-at-8x run is a stability finding (protocol sec. 6.5, 13.3); its method fails the upper-end
+  test at that B; no automatic rerun.
+- A diverged reference run (B = 256), at any point: the analysis stops and the user decides (protocol sec. 13.3,
+  "参照の不正"). No target is built from an unstable run, and a rerun does not replace it in the target or the gate (a
+  rerun approved by the user is recorded as exploratory; building the target from non-diverged runs only would amount to
+  the "successful runs only" pattern of protocol sec. 12.2, Claude's reading).
+- An incomplete run puts its cell on hold (README 641-645): its judgements and the judgements that use it wait; a rerun
+  (`_rerun`) needs the user's approval; if the user declines, the cell is recorded "not run: incomplete" (for a
+  reference run the 8x target is not determined and goes to P6). An incomplete run does not trigger U at 8x.
+- Reruns start from scratch, never from a checkpoint (the GPU check of save/resume in the decay, track B, is not done),
+  print `cmd` lines like the first jobs, and are submitted before the P3-C7 code is pulled.
+
+### Records (decision I and the plan review)
+- Protocol sec. 6.5 items, step 2; the step-1 check; the 8x targets, depth condition, V3; the upper-end test, the gate,
+  U8 or its outcome label; e on one segment; the recorded-only tests (revision 1).
+- Recorded only, as a coarse check of decision A's premise: the loss differences at the shared updates (<= 2,298)
+  between the 8x B = 256 runs and the 1x B = 256 centre runs. Not used as noise pairs: different evaluation settings
+  (256 bf16 vs all bf16; their offset is -0.004 to +0.021 at B = 256), clipping only at 8x, different moment points
+  (train.py lines 1160-1161), coarser 8x point spacing.
+
+### Completion criteria (fixed before the run)
+1. The 8 runs complete (ledger, `throughput.steps_done` = S, finite losses, `peak_vram_reserved_gb` <= 70 GiB, commit
+   with `scripts/` and `third_party/` equal to `f54abb7`, `cmd` lines matching the run list), or their unstable or
+   incomplete runs handled as above.
+2. Step 1 done (the 8x production setting chosen by the rule, or reported to P6).
+3. Three 8x targets, the depth condition and V3 (pass, or the user's decision recorded).
+4. B = 256 and 4096 judged; U at 8x run and complete under the conditions of criterion 1, or its outcome label; the 8x
+   upper end U8 or its label.
+5. The records above.
+**P5: COMPLETE** when 1-5 hold.
+
+### Analysis
+`experiments/exp01_pilot/p5_check.py` (spec 5-1), on the Mac on SHA-256 checked copies; no W&B. Stage 1 runs after
+the 8 runs (steps 1-3, step 4 for B = 256 and 4096 with the gate, the budget check and the step-3 hold, step 2); stage
+2 runs in every case after stage 1 (after U at 8x if it is run) and writes the final verdict (U8 or the label, step 5,
+completion). Outputs that wait for a user decision are named `_decide_<commit7>` (as in P4). Tested before the results,
+on inputs that imitate the projected cases: target lowered and not lowered, V3 failing, the time margin passing and
+failing, the gate stopping, the budget stopping, the lowered target at or below the p = 0.5 target, U = 256, U not yet
+determined, a diverged reference run, a diverged B = 4096 run, an incomplete run, `cmd` lines that differ from the run
+list; the existing tests pass. Reading the P5 outputs needs the user's permission at that time.
+
+### Cost
+- First 8 runs ~29.06 SU expected (caps ~43.7 SU), the step-1 check ~0.36 SU, U at 8x ~14.2-14.6 SU, one rerun ~3.5-3.9
+  SU (Claude's computation 【推測】). P5 limit of use (sacct): **34 SU** for the jobs of the first 8 runs, the check and
+  their reruns, checked before each of these submissions; U at 8x and its reruns are outside it and are governed by the
+  pilot rule of revision 3 alone.
+- Pilot (use 63.76 SU at 08:30 EDT, sacct: P1-P3 60.43, J-eval 2.846, re-evaluation 0.488): + P4 upper-end runs ~11.0 +
+  P3-C7 check ~1 + P5 ~29.4 = ~105.2; with U at 8x ~119.8; with U at 8x and a rerun ~123.7 (<= 125).
+- Before each submission: the budget rule of revision 3, budget layer 1 (spent + running caps + planned caps + reserve
+  295 <= remaining), and the Ocean free space (P5 checkpoints ~85 GB, U at 8x ~42.5 GB more; `projects`). No pull on
+  Bridges-2 while a job runs: P5 is pulled after the P4 upper-end jobs end, the P3-C7 code after the P5 jobs (reruns and
+  U at 8x included) end; the P3-C7 code does not change `scripts/` (its spec checks this).
+
+### What P5 can and cannot show
+- Can show: at 8x, seed 101, one run per cell, the long-run stability of each method (non-finite values, divergence,
+  warmup gradient norms, clipping, KL-SOAP clamp), the update counts and loss changes of the second half, the 8x targets
+  fixed by the rule, the B = 256 and 4096 (and, if run, U) upper-end judgements.
+- Cannot show: Bcrit or any fit (sec. 12.2 needs confirmation seeds); any ranking of methods; tuned-LR results at 8x
+  (the LR is the 1x centre or interpolated, so a failed test may come from the LR); seed-to-seed spread; the effect of
+  clipping (the 1x reference values are unclipped); the 8x knee (checked after the tuning); the exact 8x upper end (B
+  between U and 4096 untested; U8 is a lower bound).
+
+### What had been seen when these rules were fixed
+- P4 stage 1 and 2 values (`results/p4_stage1.json`, `results/p4_upper4096.json`), the P3 curves, no 8x data.
+- Exploratory projections 【推測】 from the 1x B = 256 centre-LR curves (expected to follow the first 2,298 updates of
+  the 8x B = 256 runs, decision A) and the 1x B = 16 curves, with three extrapolations (constant time ratio; each
+  method's own per-doubling loss drop, 12 variants; B = 16 by horizon fraction): with the margin 0.252 even the B = 256
+  reference runs fail under all three; whether the primary target is lowered depends on the extrapolation (3 of 12
+  variants of the second); with the time margin the reference runs pass under two of the three; B = 4096 needs a large
+  Bcrit to pass; at 1x, B = 16 reaches deep loss levels only at 0.915-0.95 of the tokens (B = 256: 0.33-0.76), so 8x
+  B = 16 and 64 may not reach the 8x target before S - K (a P6 item). Scripts, the decided plan review and a summary:
+  `experiments/exp01_pilot/explore/p5_plan_2026-10-21/`.
