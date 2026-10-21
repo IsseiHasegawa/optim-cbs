@@ -221,9 +221,16 @@ class World:
         return {m: self.run(m, U, U8_JOBS[m], "u8x", (status or {}).get(m, "complete"), (curves or {}).get(m))
                 for m in METHODS}
 
-    def s1(self, m, rid, job=S1_JOB, rows=24, bump=0.0, commit=COMMIT):
-        write_jsonl(self.in_dir / f"step1_{job}.jsonl", self.step1_rows(m, rid, bump=bump)[:rows])
-        self.job(job, f"exp01-P5-s1-{m}", ["cmd step1 x", "step1 exit 0"], "00:30:00", commit=commit)
+    def s1(self, m, rid, job=S1_JOB, rows=24, bump=0.0, commit=COMMIT, state="COMPLETED", log=True):
+        """An s1 job: its rows (none if rows is 0), its log (none if log is False) and its sacct row."""
+        if rows:
+            write_jsonl(self.in_dir / f"step1_{job}.jsonl", self.step1_rows(m, rid, bump=bump)[:rows])
+        if log:
+            lines = ["cmd step1 x"] + (["step1 exit 0"] if state == "COMPLETED" else [])
+            self.job(job, f"exp01-P5-s1-{m}", lines, "00:30:00", commit=commit, state=state)
+        else:
+            self.sacct.append(f"{job}|exp01-P5-s1-{m}|{state}|0:0|00:00:00|None assigned")
+            self.write_sacct()
 
     def decide(self, **values):
         self.decisions.parent.mkdir(parents=True, exist_ok=True)
@@ -1359,3 +1366,34 @@ def test_rr3_exit_0_line_without_a_ledger_exit_3(P, tmp_path, capsys):
     (w.in_dir / "ledger" / f"{rids[('adamw', 4096)]}.json").unlink()
     with pytest.raises(P.ScriptError, match=re.escape("exit 0' but ledger/")):
         stage1(P, w, tmp_path, capsys)
+
+
+# ----------------------------------------------------------------------------- spec 5-1 sec. 11: re-review of f728960
+
+@pytest.mark.parametrize("state, rows, log", [("PENDING", 0, False), ("RUNNING", 20, True), ("RUNNING", 24, True)])
+def test_rr4_s1_job_not_ended(P, tmp_path, capsys, state, rows, log):
+    """An approved s1 job that has not ended is waited for before its commit check: a hold without a key, its rows
+    not used (even all 24), no failed check (before: 'no commit line' and the ask-the-user text for a pending job
+    without a log, and the 24 rows of a running job used)."""
+    w = World(P, tmp_path)
+    w.first(step1={("adamw", 256): "partial"})
+    rid = rid_of(w, "adamw", 256)
+    w.decide(**{f"s1_{rid}": "approved"})
+    w.s1("adamw", rid, rows=rows, state=state, log=log)
+    code, v, line, path = stage1(P, w, tmp_path, capsys, [S1_JOB])
+    assert code == 1 and path.name.startswith("p5_stage1_decide_") and line.startswith("P5 stage 1: HOLD")
+    assert f"s1 job {S1_JOB} is {state}: its rows are not final in --in-dir yet" in line
+    assert v["checks"]["failed"] == {} and v["missing"] == [] and v["step1"] is None
+    assert P.NO_RESOLUTION not in line and "no commit line" not in line
+
+
+def test_rr4_first_job_running_its_step_1(P, tmp_path, capsys):
+    """A B = 256 first job in its step-1 evaluation (training done, ledger complete, 20 rows so far, RUNNING) is held
+    without a key; no s1_ decision is asked."""
+    w = World(P, tmp_path)
+    w.first()
+    job = FIRST_JOBS[("adamw", 256)]
+    w.run("adamw", 256, job, "first", step1="partial", state="RUNNING")
+    code, v, line, path = stage1(P, w, tmp_path, capsys)
+    assert code == 1 and path.name.startswith("p5_stage1_decide_") and v["missing"] == []
+    assert f"job {job} is RUNNING: its outputs are not final in --in-dir yet" in line and "s1_" not in line

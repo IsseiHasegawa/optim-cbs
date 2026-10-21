@@ -560,3 +560,10 @@ committed when used; no file = no decision) 【提案】
   Tests: a running job with its start ledger (a first run, the rerun of an incomplete run, a U-at-8x rerun, an
   exploratory rerun); unknown and empty States, every end state; an exit-0 line without a ledger (exit 3) next to an
   exit-1 line without one (incomplete).
+- Re-review of `f728960` (2026-10-21; Claude and the independent reviewers): its three fixes are correct. The same
+  rule applied to s1 jobs in the next commit (`f728960` unchanged): an approved s1 job that has not ended (sacct
+  State) is waited for before its commit check ("s1 job X is <State>: its rows are not final in --in-dir yet"; a hold
+  without a key, its rows not used even if all 24 are there), and is not counted as a failed check. Before, a pending
+  s1 job without a log gave "no commit line" with the ask-the-user text and a failed check, and the 24 rows of a
+  running s1 job were used. Tests: an s1 job pending without a log, running with 20 rows, running with 24 rows; a
+  B = 256 first job running its step-1 evaluation (training done, ledger complete), held without a key.

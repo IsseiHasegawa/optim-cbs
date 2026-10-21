@@ -422,8 +422,9 @@ def active(job):
 
 def step1_of(c, run, jobs, decisions, code):
     """The step-1 rows of a B = 256 run (spec 5-1 sec. 5.2, Q3 (a)): its own job's 24 rows, or those of an approved s1
-    job (the partial rows of the training job recorded, never mixed); else hold (s1_<run_id>) or declined. The rows of
-    an s1 job that fails its commit check are not used (spec 5-1 sec. 11 item 5)."""
+    job (the partial rows of the training job recorded, never mixed); else hold (s1_<run_id>) or declined. An s1 job
+    that has not ended is waited for before anything else; the rows of one that fails its commit check are not used
+    (spec 5-1 sec. 11)."""
     rid = run["run_id"]
     own_job = next(j for j in jobs if j["job"] == run["job"])
     own = step1_file(c["inp"], own_job, run) or {}
@@ -433,6 +434,9 @@ def step1_of(c, run, jobs, decisions, code):
         return dict(out, state="declined", note=f"s1_{rid} = declined: {NR_INCOMPLETE}")
     if d == "approved":
         s1 = [j for j in jobs if j["kind"] == "s1" and j.get("s1_run") == rid]
+        if s1 and active(s1[0]):
+            return dict(out, state="hold", key=None, note=f"s1_{rid} = approved; s1 job {s1[0]['job']} is "
+                                                          f"{s1[0]['state']}: its rows are not final in --in-dir yet")
         if s1 and s1_problems(s1[0], code):
             return dict(out, state="hold", key=None, note=f"s1_{rid} = approved; the rows of s1 job {s1[0]['job']} are "
                                                           f"not used ({'; '.join(s1_problems(s1[0], code))}): "
@@ -546,6 +550,8 @@ def job_problems(jobs, runs, code, checked):
     out = {}
     for j in jobs:
         if j["kind"] == "s1":
+            if active(j):  # not ended: its log and rows may still be incomplete
+                continue
             p, key = s1_problems(j, code), f"s1 job {j['job']}"
         else:
             mine = [r for r in runs if r["job"] == j["job"]]
