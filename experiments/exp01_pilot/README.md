@@ -1519,3 +1519,104 @@ of "P5: setup" are unchanged, and the P5 code is unchanged.
   other seven jobs and the rerun at their estimates 【推測】). `p5_check.py` does not apply the P5 limit, so such a
   rerun is analysed like any other (Claude's reading of the code, checked by an independent reviewer). No P3 or P4
   run stopped at its cap (P3 jobs used 0.81-0.99 of their estimates, line 797).
+
+## P3-C7 GPU check, with save/resume in the decay: setup
+Status: pre-registration, drafted by Claude in the chat. The design was decided by the user on 2026-10-21 16:56 EDT
+(seven items, all as Claude recommended; marked 【決定 16:56】 below), the details of spec 3-9 sec. 8 at 17:33 EDT
+(Q1 and Q3-Q9, all as Claude recommended; marked 【決定 17:33】); notebook 2026-10-21. The decision of 2026-10-20 called
+this check "track B item 1"; the user names it "P3-C7 の確認（保存・再開を含む）" (17:33 EDT). Committed before any job
+of this check (CLAUDE.md sec. 4.1). Placed at the end of the file, so that the line numbers cited by spec 5-1 and the
+P5 code stay those of `49f107a`. `scripts/` and `third_party/` stay equal to `f54abb7`.
+
+### Purpose
+- **P3-C7** (lines 762-772; decided 2026-10-20 10:12 EDT, notebook 2026-10-20): on the GPU, do checkpoint saves (with
+  the optimizer-state reads that train.py adds at every planned save, train.py 1157-1163) and the per-step diagnostics
+  change the training trajectory? So far this is checked on the CPU only (spec 3-1 T15). The GPU evidence in
+  deterministic mode is P1b B4 (`test_small`, B = 16 without gradient accumulation, two runs of SOAP or KL-SOAP in one
+  job, weights and losses compared; lines 179-188, 278-281); the reading of the P3 repeats "is not verified for B >=
+  64 with accumulation" (lines 771-772).
+- **Save and resume in the decay**: does a run resumed in another process from a checkpoint inside the LR decay end
+  exactly like the run that wrote the checkpoint? The sec. 9C branches continue from saved checkpoints (protocol sec.
+  9: 25%, 50%, 90% of the tokens; with f = 0.10 the 90% checkpoint is at the start of the decay). The GPU resume check
+  of P1 (1-A, lines 31, 132) ran without the decay (`scripts/check_correctness.py` line 195, `--horizon-ot 0`). On the
+  CPU, the LR continuity (tests/test_lr_schedule.py T5) and the decay totals and gradient-norm file after a resume
+  (tests/test_diagnostics.py T8) are tested, not the bit identity of the weights and the optimizer state. With older
+  code, fp32, `--deterministic` and no compile, AdamW and SOAP runs resumed in another job on another node were
+  identical (notebook 2026-09-29, check 3-D; 【参考値】).
+- Inputs to: the P6 checkpoint policy; whether the sec. 9 / 10 experiments use deterministic mode (its speed is
+  recorded); the sec. 9C branch code. This check tests none of H1-H3 and compares no methods.
+
+### Setting
+- 【決定 16:56】 bf16, compile, `--deterministic` (TF32 off, deterministic algorithms with `warn_only=False`; train.py
+  1077-1082; the arguments of P1b B4). B = 64, micro-batch 32 (two accumulation steps).
+- Claude's details, decided with spec 3-9 sec. 8 at 17:33 EDT: production data `$PROJECT/data/fineweb_edu_gpt2_7B`
+  and model, seed 101 (development), role pilot, upstream betas and weight decay; LR the B = 64 interpolation of the
+  P3 centre LRs (geometric mean of the B = 16 and 256 centres, lines 658-659; 6 significant digits as in
+  `p4_check.upper_lr`): AdamW 0.001, SOAP 0.00173205, Muon 0.0109545, KL-SOAP 0.00173205; `--horizon-ot 0.04`: S =
+  408, K = 41, decay updates 368-408 (spec 3-9 sec. 2); warmup 20, `--decay-frac 0.10 --final-lr-frac 0`,
+  `--clip-norm 19.785115694999902` (as P5); `--diag-every 5` except R2. SOAP and KL-SOAP skip update 1 and refresh
+  their bases at updates 1 + 10 n, so at 371, 381, 391 and 401 in the decay.
+- Evaluation 【決定 17:33, spec 3-9 Q3】: point evaluations of 256 sequences in bf16, compile off, `--eval-divisions
+  20` (the same in every run; this differs from P5's whole-dev compiled evaluations); the final full-dev fp32
+  evaluation of every run.
+- W&B group `exp01-pilot-P3C7`; ledgers in the standard `$PROJECT/ledger/runs/`; checkpoints in
+  `$PROJECT/exp01/P3C7/ckpt/` (`--ckpt-dir`).
+
+### Jobs and runs
+- Job 0 (short job) 【決定 16:56】: one run per method, 40 updates (`--max-steps 40`), to see that deterministic mode
+  runs with the production model and data, and to record its speed.
+- Job 1 (one job, one GPU), per method:
+  - R0: the reference run, S updates, `--save-final`.
+  - R1: R0 with `--save-every 25` (16 saves at 25-400; the 8 at 50, 75, 150, 175, 250, 275, 350 and 375 are not token
+    points, so they add optimizer-state reads; 375 and 400 are in the decay and are not refresh updates).
+  - R2: R0 with `--diag-every 0`.
+  - R3: resumes R1's `step_0000375.pt` in a new process of the same job and runs updates 376-408.
+  - No resume in the constant phase in this mode 【決定 17:33, Q4】.
+- Job 2 (another job), per method, recorded only 【決定 16:56】: R4 resumes the same checkpoint of R1 as R3; R5 is R0
+  again. Submitted only if job 1 passes (else the user decides) 【決定 17:33, Q8】.
+
+### Criteria (fixed before the run)
+- Bit identity means: the same keys, shapes and dtypes and a maximum absolute difference 0 for every tensor of the
+  model and of the full optimizer state (bases and moments included) in `final.pt`; the same `step`, `cursor` and
+  `tokens_seen`; the same torch and CUDA RNG states; exactly the same values of every point evaluation the two runs
+  share, of `final_val_loss_full_fp32`, and of the pre-clip gradient norms of the updates they share (aligned by update
+  number; a resumed run's `grad_norms.npy` starts at update 376). The Python and numpy global RNG states are recorded
+  only (they depend on the process).
+- Per method: saves: R1 = R0; diagnostics: R2 = R0; resume: R3 = R1 【決定 17:33, Q7】 (R3 = R0 is recorded; it follows
+  when R1 = R0). **P3-C7 check: PASS** when the three hold for all four methods.
+- The comparison is valid only if its self-test passes (a copy of R0's `final.pt` changed by one unit in the last place
+  in one tensor is found as different; the lesson of 2026-09-24, notebook 2026-09-25), and only for the pairs whose
+  saved arguments (run tag, `save_every`, `diag_every`, `resume`) match the run list.
+- 【決定 16:56】 A difference is a train.py finding: the analysis reports the first differing tensor and the size of the
+  difference; no workaround; P6 and the sec. 9C branches wait until the cause is investigated. The P6 checkpoint
+  policy and the mode of the sec. 9 / 10 experiments are decided in their own pre-registrations with this result.
+- Recorded only: R4 against R1 and R0, R5 against R0 (another job: if R5 differs from R0, a difference of R4 is not
+  attributed to the resume); the tokens/s of every run against the P2 production speed at B = 64 (lines 499-504).
+
+### Run failures
+- A run that does not end with `status` complete, or a job cut by Slurm, is incomplete: its comparisons are "not
+  determined"; no automatic rerun; the user decides. A determinism error (an operation without a deterministic
+  implementation) is a finding, recorded with the operation; no workaround. A file missing from a copy is a copy error
+  (no verdict), not an incomplete run.
+
+### When it runs, cost and budget
+- The code of this check is pulled on Bridges-2 only after P5 has ended: the final P5 verdict
+  `results/p5_verdict.json` committed (no `_decide_` file waiting), so that no P5 rerun, s1 job or U at 8x can still be
+  needed (lines 1219-1221, 1299-1301, 1339-1341) 【決定 17:33, Q9】; `p3c7_submit.sh` refuses without that file and with
+  any `exp01-` job in the queue. Results before P6 (10/24); if P5 or this check is late, P6 waits.
+- Expected use (spec 3-9 sec. 2; Claude's computation 【推測】): 2.7-4.3 SU in total (job 0 ~0.4, job 1 1.5-2.6, job 2
+  0.9-1.3), the range being the unknown slowdown of deterministic mode with bf16 and compile (2x-7x; 7x was measured
+  with fp32 and no compile, notebook 2026-09-29). The estimates, caps and `--time` use 7x 【決定 17:33, Q6】. Ocean:
+  ~50 GB of checkpoints (cleanup: the user's decision).
+- Budget: before each job, the pilot rule of "P5: setup", revision 3 (125 SU), with this check's expected use in
+  place of "the P3-C7 check ~1 SU". The P5 rules are unchanged: the U-at-8x check counts this check as 1.0 SU
+  (`p5_runs.py`), so U at 8x keeps its place 【決定 17:33, Q1】.
+
+### What this check can and cannot show
+- Can show: in deterministic mode (bf16, compile, TF32 off), at B = 64 with accumulation, S = 408, on one H100 in one
+  job, whether planned saves with their reads, the per-step diagnostics and a resume inside the decay change the
+  computation at the bit level; whether the same holds in another job (recorded); the speed of deterministic mode.
+- Cannot show: the effect of saves or a resume in the production setting (non-deterministic; not measured, decision
+  item 4); the cause of the P3 spread s_c (lines 845-878); a branch that changes B (train.py refuses a resume with
+  another B, train.py 80-83 and 1084-1089; checked with the sec. 9C branch code, item 6); other B, longer horizons, or
+  resumes in the constant phase in this mode.
