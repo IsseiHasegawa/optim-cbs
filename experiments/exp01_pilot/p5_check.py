@@ -84,6 +84,11 @@ TARGET_STATUS = {"ok": "determined", "user": ND_USER, "incomplete": "not determi
 HOLD_FLAG = ("flagged: the lowered primary target is at or below target(0.5), reported; the user decides at P6 "
              "(README 1088, 1254-1255)")
 UNDEFINED = "spec 5-1 does not define this case"
+# sacct states of a job that has not ended (its output may still come); any other state has ended.
+ACTIVE_STATES = {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "REQUEUED", "RESIZING", "SUSPENDED", "SIGNALING",
+                 "STAGE_OUT", "STOPPED", "REQUEUE_HOLD", "REQUEUE_FED"}
+NO_RESOLUTION = ("check the copy of the job log; if that does not resolve it, spec 5-1 has no way to resolve this "
+                 "case: ask the user")
 # Spec 5-1 sec. 5.5: decision keys and their values.
 DECISION_VALUES = {"accept_v1": ("yes", "no"), "accept_v3": ("yes", "no"), "u8x_hold": ("submit", "not_submit"),
                    "u8x": ("not_submit",), "u8x_budget": ("refused",)}
@@ -395,10 +400,15 @@ def s1_problems(job, code):
     """Criterion 1 for an s1 job (as p4_check.code_check_jobs): a commit line in its log, and scripts/ and
     third_party/ at that commit equal to f54abb7."""
     if job["log_commit"] is None:
-        return [f"s1 job {job['job']}: no commit line in the job log"]
+        return ["no commit line in the job log"]
     if code.get(job["log_commit"]) is False:
-        return [f"s1 job {job['job']}: scripts/ or third_party/ at {job['log_commit']} differ from f54abb7"]
+        return [f"scripts/ or third_party/ at {job['log_commit']} differ from f54abb7"]
     return []
+
+
+def active(job):
+    """True if the job has not ended (sacct State; 'CANCELLED by <uid>' counts as CANCELLED)."""
+    return (job.get("state") or "").split(" ")[0] in ACTIVE_STATES
 
 
 def step1_of(c, run, jobs, decisions, code):
@@ -415,8 +425,9 @@ def step1_of(c, run, jobs, decisions, code):
     if d == "approved":
         s1 = [j for j in jobs if j["kind"] == "s1" and j.get("s1_run") == rid]
         if s1 and s1_problems(s1[0], code):
-            return dict(out, state="hold", key=None, note=f"s1_{rid} = approved; the s1 job's rows are not used: "
-                                                          + "; ".join(s1_problems(s1[0], code)))
+            return dict(out, state="hold", key=None, note=f"s1_{rid} = approved; the rows of s1 job {s1[0]['job']} are "
+                                                          f"not used ({'; '.join(s1_problems(s1[0], code))}): "
+                                                          + NO_RESOLUTION)
         rows = step1_file(c["inp"], s1[0], run) if s1 else None
         if not s1 or rows is None or len(rows) < 24 or s1[0]["step1_skipped"]:
             return dict(out, state="hold", key=None, note=f"s1_{rid} = approved; the s1 job's 24 rows are not in "
@@ -444,10 +455,10 @@ def resolve(run, decisions):
     """The state of a cell from its run (spec 5-1 sec. 5.2): use, hold, stop, stopped, fail or not_determined, with the
     run used, the decision key that is missing and a note. A rerun replaces only an incomplete run."""
     rid, cls = run["run_id"], run["class"]
-    if run["rerun_of"] and run["ledger"] is None:
+    if run["rerun_of"] and run["ledger"] is None and active(run["job_info"]):
         run["role"] = "pending"
-        return dict(state="hold", key=None, note=f"rerun_{run['rerun_of']} = approved; the rerun's output is not in "
-                                                 "--in-dir")
+        return dict(state="hold", key=None, note=f"rerun_{run['rerun_of']} = approved; rerun job {run['job']} is "
+                                                 f"{run['job_info']['state']}: its output is not in --in-dir yet")
     if cls == "valid":
         run["role"] = "used"
         return dict(state="use", run=run, note="valid")
@@ -466,7 +477,10 @@ def resolve(run, decisions):
     d = decision(decisions, f"rerun_{rid}")
     if d is None:
         run["role"] = "pending"
-        return dict(state="hold", key=f"rerun_{rid}", note=f"incomplete ({run['class_note']})")
+        ended = f", job {run['job']} {run['job_info']['state']}" if run["rerun_of"] else ""
+        return dict(state="hold", key=f"rerun_{rid}", note=f"incomplete ({run['class_note']}{ended})")
+    if d == "approved" and run["rerun_of"]:  # a second rerun of the cell (spec 5-1 sec. 10 Q3)
+        raise ScriptError(f"rerun_{rid} = approved asks for a second rerun of {run['rerun_of']} ({UNDEFINED})")
     if d == "declined":
         run["role"] = "incomplete"
         return dict(state="not_determined", note=f"incomplete, rerun_{rid} = declined: {NR_INCOMPLETE}")
@@ -518,21 +532,21 @@ def code_check(repo, jobs, runs):
 
 def job_problems(jobs, runs, code, checked):
     """Criterion 1 for the jobs whose runs run_checks does not cover (an incomplete or undecided run with a ledger) and
-    for the s1 jobs: a commit line, and the code at that commit."""
+    for the s1 jobs: a commit line, and the code at that commit. Keyed 'job <id>' or 's1 job <id>'."""
     out = {}
     for j in jobs:
         if j["kind"] == "s1":
-            p = s1_problems(j, code)
+            p, key = s1_problems(j, code), f"s1 job {j['job']}"
         else:
             mine = [r for r in runs if r["job"] == j["job"]]
             if not any(r["ledger"] is not None for r in mine) or any(r["run_id"] in checked for r in mine) \
                     or any(r["role"] == "exploratory" for r in mine):
                 continue
-            p = ([f"job {j['job']}: no commit line in the job log"] if j["log_commit"] is None else
-                 [f"job {j['job']}: scripts/ or third_party/ at {j['log_commit']} differ from f54abb7"]
-                 if code.get(j["log_commit"]) is False else [])
+            p, key = (["no commit line in the job log"] if j["log_commit"] is None else
+                      [f"scripts/ or third_party/ at {j['log_commit']} differ from f54abb7"]
+                      if code.get(j["log_commit"]) is False else []), f"job {j['job']}"
         if p:
-            out[f"job {j['job']}"] = p
+            out[key] = p
     return out
 
 
@@ -896,7 +910,8 @@ def stage1_values(c, a, p4u, decisions):
     elif verdict == "FAIL":
         line = f"P5 stage 1: FAIL ({'; '.join(failed)})"
     else:
-        line = f"P5 stage 1: {verdict} ({'; '.join(pending + ['decisions needed: ' + ', '.join(missing)] + failed)})"
+        needed = ["decisions needed: " + ", ".join(missing)] if missing else []
+        line = f"P5 stage 1: {verdict} ({'; '.join(pending + needed + failed)})"
     if flag:
         line += f" [{flag}]"
     due = out["kind"] == "due" and verdict == "FINAL"
@@ -964,7 +979,7 @@ def stage2_values(c, args, p4u, decisions):
     cells = a["cells"]
     u8_jobs = [j for j in a["jobs"] if j["kind"] == "u8x"]
     v = dict(stage1=dict(path=str(path), verdict=s1v["verdict"], line=s1v["line"], u_at_8x=out1))
-    U, u8x_state, missing = None, None, []
+    U, u8x_state, missing, waiting = None, None, [], []
     if out1.get("due"):
         U = out1["U"]
         bad = [j["job"] for j in u8_jobs if j["batch"] != U]
@@ -990,6 +1005,7 @@ def stage2_values(c, args, p4u, decisions):
             tu["flag"] = flag
         v["recorded_only_tests"] = recorded_only(cells, U, target, c["sigma_m"])
         missing += sorted({cells[(m, U)].get("key") for m in METHODS if cells[(m, U)]["state"] == "hold"} - {None})
+        waiting = [f"{m} B{U}: {cells[(m, U)]['note']}" for m in METHODS if cells[(m, U)]["state"] == "hold"]
         u8x_state = tu["state"]
     v["u8x_test"] = tu
     gate = (s1v["step4"] or {}).get("256", {}).get("state") if s1v["step4"] else None
@@ -1028,6 +1044,11 @@ def stage2_values(c, args, p4u, decisions):
             x["flag"] = flag
     later = [r for r in a["runs"] if r["kind"] == "u8x" or r["role"] == "exploratory"
              or (r["kind"] == "re" and r["batch"] in B_U8)]
+    # An exploratory rerun is recorded only: one whose job has not ended is waited for; one that ended without a
+    # ledger is recorded, not held (spec 5-1 sec. 11, re-review item 2).
+    waiting += [f"{r['run_id']}: exploratory rerun job {r['job']} is {r['job_info']['state']}: its output is not in "
+                "--in-dir yet" for r in later if r["role"] == "exploratory" and r["ledger"] is None
+                and active(r["job_info"])]
     v["runs"] = [run_summary(r) for r in later]
     v["step2"] = {r["run_id"]: step2_record(r, c["tau"]) for r in later if r["ledger"] is not None}
     v["records"] = dict(last_point_minus_final=last_minus_final([r for r in later if r["ledger"]]))
@@ -1043,7 +1064,7 @@ def stage2_values(c, args, p4u, decisions):
         1: ["stage 1 FAIL"] if s1v["verdict"] == "FAIL" else [],
         2: [] if s1v["step1"] or by_user else ["step 1 not done"],
         3: [] if (st3 and st3["target_state"] in ("ok", "user")) or by_user else ["targets, depth or V3 not done"],
-        4: ([f"{rid}: {'; '.join(p)}" for rid, p in fails.items()] + missing
+        4: ([f"{rid}: {'; '.join(p)}" for rid, p in fails.items()] + waiting + missing
             + ([] if u8 is not None or reason not in (None, "pending") else ["U8 or its label not obtained"])),
         5: [] if v["step5"] is not None or by_user else ["step 5 not recorded"]}
     if s1v["verdict"] == "FAIL":
@@ -1058,14 +1079,14 @@ def stage2_values(c, args, p4u, decisions):
                          dict(U8=u8, not_obtained=v["u8"]["not_obtained"]), "stages 1 and 2",
                          "; ".join(notes[4]) or None),
             PC.criterion("5 records", not notes[5], None, "stages 1 and 2", "; ".join(notes[5]) or None)]
-    # Spec 5-1 sec. 11 item 7: a missing decision gives the decide name (with every criterion not PASS); a criterion
-    # not PASS without one gives FAIL under the final name.
+    # Spec 5-1 sec. 11 item 7: anything waiting (a decision or an output) gives the decide name, with every criterion
+    # not PASS; a criterion not PASS with nothing waiting gives FAIL under the final name.
     complete = all(x["verdict"] == PASS for x in crit)
-    verdict = "COMPLETE" if complete else "DECIDE" if missing else "FAIL"
+    verdict = "COMPLETE" if complete else "DECIDE" if missing or waiting else "FAIL"
     reasons = [f"criterion {x['id']}: {x.get('note')}" for x in crit if x["verdict"] != PASS]
     line = {"COMPLETE": "P5: COMPLETE", "DECIDE": "P5: USER DECISION NEEDED", "FAIL": "P5: FAIL"}[verdict] + \
         (f" ({'; '.join(reasons)})" if reasons else "") + (f" [{flag}]" if flag else "")
-    v.update(criteria=crit, missing=missing, verdict=verdict, line=line, jobs_stage1=ids1,
+    v.update(criteria=crit, missing=missing, waiting=waiting, verdict=verdict, line=line, jobs_stage1=ids1,
              targets_used=(st3 or {}).get("targets_used"), lowered=(st3 or {}).get("lowered"))
     return v, a
 

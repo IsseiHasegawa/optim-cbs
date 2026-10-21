@@ -453,7 +453,8 @@ def test_t3_other_queue_jobs_do_not_block(tmp_path):
     ["re", "adamw", "256", "--u8x-due", "1024", "--p4-stage1", "x.json"], ["re", "adamw", "256", "--u8x-due", "x"],
     ["re", "adamw", "256", "--u8x-due"], ["re", "--u8x-not-due", "256", "--u8x-not-due"],
     ["s1", "exp01-pilot-P5_adamw_B256_ot8_s101_j1_lr1e-3", "--u8x-not-due", "--p2-verdict=x.json"],
-    ["s1", "--p2-verdict=x.json", "--u8x-not-due"], ["u8x", "--p2-verdict=x.json"], ["first", "--p2-verdict=x.json"]])
+    ["s1", "--p2-verdict=x.json", "--u8x-not-due"], ["u8x", "--p2-verdict=x.json"], ["first", "--p2-verdict=x.json"],
+    ["u8x", "01024"], ["re", "adamw", "0256", "--u8x-not-due"], ["re", "adamw", "256", "--u8x-due", "01024"]])
 def test_t3_only_the_flags_reach_p5_runs(tmp_path, args):
     """Sec. 11 item 11: re and s1 take exactly --u8x-not-due or --u8x-due <number>; nothing else is passed on (an
     option of p5_runs.py would change the rows and --time)."""

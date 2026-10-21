@@ -29,12 +29,13 @@ usage() {
 DIR=experiments/exp01_pilot
 PY=$PROJECT/envs/soap/bin/python
 flag_ok() {  # flag_ok <arguments after the run>: exactly --u8x-not-due, or --u8x-due <number>
-    { [ $# -eq 1 ] && [ "$1" = --u8x-not-due ]; } || { [ $# -eq 2 ] && [ "$1" = --u8x-due ] && [[ $2 =~ ^[0-9]+$ ]]; }
+    { [ $# -eq 1 ] && [ "$1" = --u8x-not-due ]; } ||
+        { [ $# -eq 2 ] && [ "$1" = --u8x-due ] && [[ $2 =~ ^[1-9][0-9]*$ ]]; }
 }
 case $1 in  # nothing else reaches p5_runs.py (an option there would change the rows and --time)
     first) [ $# -eq 1 ] || usage ;;
-    u8x) { [ $# -eq 2 ] && [[ $2 =~ ^[0-9]+$ ]]; } || usage ;;
-    re) { [ $# -ge 4 ] && [[ $2 =~ ^[a-z]+$ ]] && [[ $3 =~ ^[0-9]+$ ]] && flag_ok "${@:4}"; } || usage ;;
+    u8x) { [ $# -eq 2 ] && [[ $2 =~ ^[1-9][0-9]*$ ]]; } || usage ;;  # no leading zero ("U = 01024")
+    re) { [ $# -ge 4 ] && [[ $2 =~ ^[a-z]+$ ]] && [[ $3 =~ ^[1-9][0-9]*$ ]] && flag_ok "${@:4}"; } || usage ;;
     s1) { [ $# -ge 3 ] && [[ $2 =~ ^exp01-pilot-P5_[A-Za-z0-9._-]+$ ]] && flag_ok "${@:3}"; } || usage ;;
     *) usage ;;
 esac

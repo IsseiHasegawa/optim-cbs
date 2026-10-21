@@ -523,3 +523,23 @@ committed when used; no file = no decision) 【提案】
       step-3 hold with the gate failing or B = 4096 passing, B = 4096 not determined with the gate failing, a declined
       rerun with `stop_`); the code check with git (not a stand-in), `protocol_revision` against the log, a job that
       never started; the recorded-only tests' values and that no decision reads them; one test per item 1-10.
+- Re-review of `11bbb9b` (2026-10-21; Claude and the independent reviewers): the Bridges-2 files need no change.
+  `p5_check.py` fixed in the next commit (`11bbb9b` unchanged), with the decisions of this review:
+  1. Stage 2 waits (DECIDE, the `_decide_` name, the reasons in the line) while a U-at-8x cell is on hold, also
+     without a decision key (an approved rerun whose output has not come); before, it wrote FAIL under the final
+     name (item 7).
+  2. A rerun whose job left no ledger is told apart by its sacct State. A job that has not ended (pending, running,
+     configuring, ...) is waited for (hold; stage 2 DECIDE). A job that ended without a ledger (cancelled, failed
+     before training, ...) makes the rerun incomplete ("no ledger", as `p4_check.classify`): its cell waits for
+     `rerun_<the rerun's run_id>`; declined gives "not run: incomplete"; approved would be a second rerun of the cell,
+     exit 3 (sec. 10 Q3). An exploratory rerun whose job has not ended makes stage 2 wait; one that ended without a
+     ledger is recorded only (it enters no judgement, so it holds nothing).
+  3. Unused s1 rows (no commit line, or code different from `f54abb7`): the hold line gives the cause and "check the
+     copy of the job log; if that does not resolve it, spec 5-1 has no way to resolve this case: ask the user".
+  4. Display: no "job X: job X:" (the job is the key, `job <id>` or `s1 job <id>`); no empty "decisions needed: "
+     when only holds without a key wait.
+  5. `p5_submit.sh`: U of `u8x` must match `^[1-9][0-9]*$` (`01024` passed and printed "U = 01024"); the B of `re` and
+     the number after `--u8x-due` are checked the same way (Claude Code's addition, the same fault).
+  Tests: the stage-2 wait for an approved U-at-8x rerun (and U8 = U once its output arrives); a rerun job pending,
+  running or configuring; a rerun job cancelled without a ledger, undecided, declined and approved (exit 3); an
+  exploratory rerun running, cancelled without a ledger, complete; the s1 hold line; leading zeros refused.
