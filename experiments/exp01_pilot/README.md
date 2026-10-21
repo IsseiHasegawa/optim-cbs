@@ -1099,3 +1099,20 @@ target and S - K marked) with title, axis meanings and units, and a source line 
   fails (pre-registered, decision G): all linear-scaling at 8x -> an auxiliary endpoint above the 8x upper end; all
   saturation -> an auxiliary endpoint below 16 considered; both added before the confirmation runs with the user's
   decision on cost.
+
+### Clarifications before any P4 job (2026-10-20; decided by the user after the independent review of spec 4-1)
+They take precedence over the text above; no rule, threshold or setting of the pre-registration in `1146424` changes.
+- P4-C1 (point evaluations): step 4 says "199 point evaluations each (the 200th point falls after S; the last value
+  is the final subset evaluation ...)". This is wrong: the evaluation points use `horizon_tokens = S x B x L`
+  (`train.py` line 451), so point 200 is at update S and every run has 200 point evaluations (160 distinct steps at
+  B = 4096) and no separate final subset evaluation. Claude computed with 20P instead of S x B x L; the first review
+  did not catch it; the review of spec 4-1 did.
+- P4-C2 (compile): the rule of step 1 "if the chosen size is >= 2048 ... the user decides compile" is applied as a
+  stop of the stage-1 analysis (exit 1, spec 4-1 sec. 4.2); the decided compile setting is passed to every later P4 job.
+- P4-C3 (cost of the upper-end runs): the maxima of "Cost" (P4 up to 15.1 SU) hold for a chosen setting up to
+  2048 bf16. The 12 upper-end runs cost ~6.35 SU with 256 bf16, ~9.08 with 2048 bf16, ~11.83 with 2048 fp32,
+  ~23.89 with all bf16 and ~39.76 with all fp32 (compile off; Claude's computation from the P2 speeds 【推測】). The P4
+  limit of 16 SU of use (P-4) is enforced by a stop before the submission (spec 4-1 sec. 4.3); the user decides.
+- P4-C4 (cost of the evaluation jobs): J-eval ~2.97 SU with checkpoint loads and two starts (the text above: ~2.8);
+  the B = 4096 re-evaluation ~0.57-0.73 SU up to 2048 fp32 and ~1.1-1.6 SU with all, including the job start (the text
+  above: "<= 0.3 SU" without the start) (Claude's computation).
