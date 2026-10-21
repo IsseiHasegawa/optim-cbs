@@ -1,0 +1,2 @@
+key	value	decided_at	note
+accept_v1	yes	2026-10-21T15:35-04:00	decided before any P5 data (README "P5: clarifications before any P5 job", P5-C2): if V1 fails at 8x, the analysis continues. At 8x, checkpoint 1 is at update 1,022 (40% of the 1x horizon at B = 256), so V1's purpose (after the warmup and the initial drop, README 985) holds by construction; at 8x V1 fails only if a reference run is at or below target(0.15) already at update 1,022. V1 is still computed and reported; the depth condition, V3 and the hold of step 3 are unchanged.

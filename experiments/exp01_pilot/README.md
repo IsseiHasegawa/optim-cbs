@@ -1472,3 +1472,50 @@ starts `9245810b191a`, csv `efbbb631d69c`).
 - Limits of the knee values: the upper-end runs are runs that reached, so e may lean to linear (README "P4: setup",
   step 5); the reaches at B = 16 and 256 come from compile-off evaluations (J-eval), those at 512-2048 from compile-on
   point evaluations (compile on minus off at most 3.6e-5 in bf16 at checkpoint 5, notebook 2026-10-21, stage 1).
+
+## P5: clarifications before any P5 job (P5-C1 to P5-C3)
+Status: clarifications of "P5: setup", found by the independent review before the P5 submission (2026-10-21
+13:22-14:58 EDT; Claude and two independent reviewers) and decided by the user on 2026-10-21 (P5-C1 and P5-C2 at
+15:35 EDT, P5-C3 at 15:44 EDT, all as Claude recommended), before any P5 job (CLAUDE.md sec. 4.1). Placed at the end
+of the file, so that the README line numbers cited by spec 5-1 and the P5 code stay those of `49f107a`. The other rules
+of "P5: setup" are unchanged, and the P5 code is unchanged.
+
+- **P5-C1** (step 4, "If U8 is not obtained", lines 1271-1280). The last sentence, "If B = 256 itself fails in P5, (2)
+  is not available.", left P6 only option (1). The decision of 2026-10-21 08:39 EDT (plan review v8, sec. 4.0 and
+  P6-13; the copy `experiments/exp01_pilot/explore/p5_plan_2026-10-21/plan_review_v8.md`, lines 225 and 345) reads:
+  if B = 256 itself fails in P5 (the gate of revision 2, that is, the B = 256 judgement of step 4), (2) is not
+  available (judging B = 256 again with tuning runs would be a second chance, as for a failed U), and P6 chooses (1) or
+  decides the handling of the 8x target and range under protocol sec. 13.3, the margin unchanged. That decision
+  applies; the README sentence had dropped its second part. When B = 256 fails, `p5_check.py` records "option (2) of
+  README 1271-1280 is not available", which stays correct.
+- **P5-C2** (step 3, V1 at 8x; spec 5-1 sec. 8, Q1 (a)). If V1 fails at 8x, the user's answer is `accept_v1` = yes,
+  decided now and committed in `experiments/exp01_pilot/p5_user_decisions.tsv`. Reason: V1 checks that the targets
+  lie "after the warmup and the initial drop" (line 985). At 8x, checkpoint 1 is at update 1,022, 40% of the 1x
+  horizon at B = 256 (1x S = 2,553), so the targets (checkpoints 3, 5 and 10, at updates 3,066 or later) lie after the
+  warmup and the initial drop by construction. At 8x, V1 fails only if a reference run is at or below the highest
+  checkpoint-3 loss already at update 1,022, that is, roughly, if the slowest and the fastest reference runs differ by
+  a factor of 3 or more in the updates they need for the same loss (Claude's reading; both reviewers found the same).
+  V1 is still computed and reported. The depth condition, V3 and the hold of step 3 are unchanged; they remain the 8x
+  checks of the target depth.
+- **P5-C3** (Cost, the P5 limit of 34 SU, lines 1332-1335; `p5_runs.py budget`). One rerun is kept out of the P5
+  limit. If the user approves the rerun of a B = 256 or B = 4096 run (`rerun_<run_id>` = approved), and
+  `p5_submit.sh re` refuses it because of the P5 limit alone while the pilot rule of revision 3 passes, the user
+  submits it by hand from `~/soap-cbs` with the `sbatch` line that `p5_submit.sh re` would run: `sbatch --job-name
+  exp01-P5-re-<method>-B<B> --time <the time of that row in p5_runs.py rows first>
+  experiments/exp01_pilot/p5_train.sbatch re <method> <B>`. Before that, the user makes by hand the checks of
+  `p5_submit.sh` (no `exp01-` job in the queue, a clean tree, the HEAD of the first P5 submission), and checks that
+  `DRY_RUN` is not set in the shell (sbatch passes the environment to the job) and that `logs/` exists. The hand
+  submission is recorded in the notebook and in "P5: results". This applies to one rerun only (the reserve of
+  revision 3 covers one rerun); any other submission that the P5 limit refuses is not made.
+  Reason: a run that stops at its cap (`stopped_cap`, incomplete) or is cut at its `--time` (a `failed` run, which
+  the user classes with `class_<run_id>` before any rerun; spec 5-1 sec. 5.2, lines 1288-1289) uses 5.3-6.5 SU
+  instead of the expected 3.5-4.0 (Claude's computation from the DRY_RUN rows 【推測】). Unless the other seven jobs
+  used about 1-2 SU less than expected, its rerun then exceeds 34 SU by 0.8-2.0 SU while the pilot rule passes
+  (about 110-111 of 125 SU). Without the rerun, an incomplete reference run (B = 256) leaves the 8x target
+  undetermined (Run failures); at B = 4096 an incomplete run matters only if no other method fails there (a B fails
+  if any method fails; spec 5-1 sec. 5.3, item 3). After such a rerun, U at 8x may still be refused by the pilot
+  rule: for the KL-SOAP B = 256 job, 124.92 SU after a cap stop (passes) and 125.50 SU after a cut at its `--time`
+  ("not run: budget") (an independent reviewer's computation with `p5_runs.py budget` on synthetic sacct rows, the
+  other seven jobs and the rerun at their estimates 【推測】). `p5_check.py` does not apply the P5 limit, so such a
+  rerun is analysed like any other (Claude's reading of the code, checked by an independent reviewer). No P3 or P4
+  run stopped at its cap (P3 jobs used 0.81-0.99 of their estimates, line 797).
