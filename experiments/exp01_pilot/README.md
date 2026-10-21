@@ -877,3 +877,225 @@ the warmup), `p3_fig4_memory_verdict.png` (peak reserved memory; the P2 markers 
   methods (one seed, final-loss criterion, not the steps-to-target criterion of the tuning); the cause of the
   run-to-run differences (GPU non-determinism, node, position in the job or the saves are not separated; P3-C7);
   whether B = 4096 stays in the grid (P4).
+
+## P4: setup (target, evaluation setting, clipping threshold, upper end and knee at 1x)
+Status: pre-registration (drafted by Claude in the chat; decisions A-I by the user on 2026-10-20, 11:27-20:20 EDT,
+recorded in notebook 2026-10-20 "P4 plan review and decisions A-I", `fe8d4d0`; each decision checked by an independent
+reviewer before it was shown; this text reviewed twice by an independent reviewer; P-1 to P-4 below proposed by Claude
+and decided by the user on 2026-10-20 21:00 EDT, all as recommended). Committed, with the notebook setup section, before
+any P4 job (CLAUDE.md sec. 4.1).
+
+### Purpose
+- Protocol sec. 6 step 4 at 1x: choose the primary target and the two sensitivity targets from the development curves
+  (after the warmup and the initial drop, evaluable by every main method) and check that the curves at small, middle
+  and large B are not linear-scaling everywhere or saturated everywhere.
+- Apply the upper-end rule fixed in P3 (sec. 6.3), as revised below.
+- Fix the items to be recorded before P4 (handoff 2026-10-15 sec. 5): (i) cells that reach the target in the decay
+  (decision G); (ii) W (E); (iii) the clipping threshold and the bias criteria (F); (iv) the evaluation subset and
+  precision (C); (v) s and s_c (H).
+- Fix the rules for 8x; they are applied in P5 to the 8x curves (decision A; list at the end of this section).
+- P4 tests none of H1-H3 and compares no methods. Expected 【推測】: B = 4096 fails the upper-end test (P3 centre
+  scores 5.05-5.99 at B = 4096 against 3.58-3.72 at B = 256); no expectation about the knee.
+
+### Revisions of earlier decisions recorded with this pre-registration
+- README "P3: setup", "Selection criterion of the main tuning ... steps-to-target on the primary target (fixed in
+  P4)": the target is chosen per horizon with the same rule; the 1x primary target is fixed in P4, the 8x primary
+  target after P5 and before P6 (decision A). Protocol sec. 6.4 "one target" is read as one primary target per
+  horizon. Claims across horizons are limited to differences at the per-horizon targets (target depth and horizon are
+  not separable).
+- README "P3: setup", "W stays a starting value, judged in P4": W = 20 is fixed (decision E, rule in step 5).
+- README "Upper end of the batch range": the untested fallback "if that fails too, the upper end is 1024" is replaced
+  by step 4 (decision D: B = 2048, 1024 and 512 tested together, monotone rule) with the noise margin of decision H,
+  which makes the test stricter than in P3's text. S - K at B = 2048 is 287 (P3-C1).
+- README "P3: setup", Cost, "P5 ... one LR per method at one representative condition (~12 SU)": P5 grows to 8 runs
+  (~26 SU), 12 if B = 4096 fails at 8x (decision I).
+- P-1 【決定 2026-10-20 21:00】 README "Upper end", "otherwise the centre-LR curves are measured again in P4 with the chosen
+  setting", and decision C's note that the knee and W curves then need it. Since step 1 chooses the cheapest passing
+  setting and the P3 setting (256, bf16) is the cheapest, a different setting is chosen only if the P3 setting fails the
+  criterion. In that case: the targets come from checkpoints in the chosen setting (decision B, no change); B = 4096 is
+  judged on its round-2 centre run's checkpoints (decision D, no change); the upper-end runs use the chosen setting (no
+  change); W needs no curve (decision E). Only the reference reach steps of the knee check remain. Options: (a) (chosen)
+  J-eval also evaluates checkpoints 1 and 2 of the 8 reference runs (+~0.44 SU) and, if the P3 setting fails, the
+  reference reach steps come from checkpoints 1-10 in the chosen setting (bracket = 5% of the horizon, wider than the
+  point evaluations); not chosen: (b) the 8 reference runs are trained again with the chosen setting (~8 SU; the
+  worst-case pilot total would exceed 120 SU); (c) mixed settings recorded and the knee check decided at P6. sigma_m and
+  m_m stay in the P3 setting in every case (a failed P3 setting may inflate them, i.e. make the tests more conservative
+  【推測】; recorded).
+- P-2 【決定 2026-10-20 21:00】 the validity conditions of step 3 (V1, V2), which decision B left to this
+  pre-registration.
+- P-4 【決定 2026-10-20 21:00】 a P4 limit of 16 SU of use (sacct; the maximum over the branches of the cost section is 15.1
+  SU).
+- P-3 【決定 2026-10-20 21:00】 decision C says `eval_checkpoint.py` is changed to evaluate several checkpoints per
+  start. Instead: a new script `experiments/exp01_pilot/p4_eval_ckpts.py` that calls the same `evaluate` of `train.py`
+  (line 906), so that `scripts/` stays equal to `f54abb7` for every scored P4 and P5 run (the code check carried to
+  the P4 and P5 specs, notebook 2026-10-19). Same numbers, no change to the training code.
+
+### Variable changed / conditions held fixed
+- P4 trains new runs only for the upper-end test (B = 2048, 1024, 512, only if B = 4096 fails). Changed: B; the LR
+  follows from B (interpolated). Fixed: the P3 settings (README "P3: setup", "Variable changed / conditions held
+  fixed": commit with `scripts/` and `third_party/` equal to `f54abb7`, data, model, seed 101, role pilot,
+  `--horizon-ot 1`, `--eval-divisions 200`, `--warmup-steps 20 --decay-frac 0.10 --final-lr-frac 0`,
+  `--diag-every 5`, `--clip-norm inf`, `--save-final`, micro-batch min(B, 32), bf16, compile, TF32, H100, upstream
+  betas and weight decay, Muon aux LR ratio 0.015), except the point evaluation, which uses the setting chosen in
+  step 1 (`--eval-seqs`, `--eval-precision`; evaluation compile off unless the user decides otherwise, step 1).
+- The evaluation comparison trains nothing; it reads P3 checkpoints.
+- Metrics: the loss differences of step 1; tau; the three targets; sigma_m, m_m; the reach updates; e per segment.
+
+### Inputs from P3 (Mac copies in `logs/exp01_P3/`, `logs/exp01_P3_r2/`; checkpoints on Bridges-2)
+- Reference runs (decision B): the round-2 centre run of each method at B = 16 and 256 (8 runs); checkpoint k is at
+  update k x N (N = 2043 at B = 16, 128 at B = 256): checkpoints 3, 5, 10 at 15.01 / 25.01 / 50.02% (B = 16) and
+  15.04 / 25.07 / 50.14% (B = 256) of the horizon (Claude's computation).
+- Point-evaluation curves (`eval_curve.jsonl`, 256 sequences, bf16; 200 points at B = 16 and 256, 160 at 4096) and
+  pre-clip gradient norms (`grad_norms.npy`) of every valid centre-LR run (README "P3: results": 2-3 per cell).
+- The round-2 centre runs at B = 4096 (checkpoints every 8 updates; checkpoint 18 at update 144 = S - K).
+
+### Step 1: evaluation setting (decision C) 【決定 2026-10-20】
+- Job J-eval (W&B group `exp01-pilot-P4`, job type eval): the 8 reference runs, checkpoints 1-10 (80 checkpoints;
+  1 and 2 for P-1 (a)), each evaluated with sizes {256, 1024, 2048, all} x {bf16, fp32}, compile off (all = the
+  11,791 sequences of `dev.bin`; size n = its first n sequences); sizes 2048 and all also with compile on at
+  checkpoint 5. Reference: all, fp32, compile off (the final evaluation).
+- For each setting s: d = loss_s - loss_reference at checkpoints 3-10 of the 8 runs (64 values); range_s = max d -
+  min d. delta (Claude's addition, computable form of decision C) = min over the 8 runs of (loss at the first point
+  evaluation at >= 20% of the horizon tokens - loss at the first point at >= 30%) / (number of evaluation intervals
+  between the two points), on the P3 point-evaluation curves. Chosen setting: the first setting with range_s < delta
+  in the order of production cost (200 runs x 200 point evaluations, compile off; Claude's computation from the P2
+  speeds): 256 bf16 6.5 SU < 256 fp32 12.2 < 1024 bf16 25.9 < 1024 fp32 48.9 < 2048 bf16 51.9 < 2048 fp32 97.8 <
+  all bf16 298.7 < all fp32 563.3 (the reference itself, d = 0). Recorded: whether checkpoints 3 and 10 alone pass.
+- Compile: off if the chosen size is < 2048 (P3 decision). If it is >= 2048, the user decides compile from the
+  compile-on values, the cost (2048 bf16: 51.9 -> 14.8 SU) and the change of the final-evaluation path (`train.py`
+  lines 1155, 1255, 1372: the same `eval_model` for the point and the final evaluation).
+- Evaluation interval: 200 divisions kept; per reference cell, one interval (updates) is recorded next to the
+  cross-job reach-step differences of step 3 (no floor); P6 decides whether to shorten it.
+- Recorded for every P4 run and later run: the difference between the last point evaluation and the final whole-dev
+  fp32 evaluation (large-B check, no extra cost).
+
+### Step 2: clipping threshold (decision F) 【決定 2026-10-20】
+- tau = max over the 12 P3 cells (method x B = 16, 256, 4096) of the 0.999 quantile (`numpy.quantile`, linear) of the
+  pooled post-warmup (update >= 21, decay included) pre-clip norms of the valid centre-LR runs. Reported: the cell and
+  update that set tau; the firing rates at tau, tau x 0.5 and tau x 2, after and during the warmup, and the shrink
+  factor min(1, tau / ||g||), for the P3 runs and for the P4 upper-end runs (unclipped: would-be values). At
+  B = 4096 a cell has 280-420 values, so its 0.999 quantile is close to its maximum.
+- Bias criteria for the tuning and confirmation runs and the clipping-off slices (F3a): as recorded in notebook
+  2026-10-20 (decision F); repeated in the tuning pre-registration.
+
+### Step 3: targets and noise scales (decisions B, H) 【決定 2026-10-20】
+- For every setting of step 1: target(p) = the highest loss of the 8 reference runs at checkpoint 3, 5, 10 for
+  p = 0.15, 0.25 (primary), 0.5. The P4 targets are the values in the chosen setting; the P3-setting values are used
+  with the P3 curves (V2, sigma_m, m_m, the reference reach steps unless P-1 (a) applies).
+- Validity (P-2): (V1, "after the warmup and the initial drop") every reference run's loss at checkpoint 1 (5% of
+  the horizon) is above target(0.15) in the chosen setting; (V2) every other valid centre-LR run at B = 16 and 256
+  (round 1) has a point evaluation at or before S - K at or below the P3-setting primary target. A failure is reported
+  and the user decides before the targets are used; the rule is not replaced automatically.
+- sigma_m (per method; knee check) = the largest |S_a - S_b| / min(S_a, S_b) of the reach updates to the P3-setting
+  primary target over the cross-job centre-LR pairs (round-1 run vs round-2 centre run) at B = 16 and 256; reach update
+  = the first point evaluation at or below the target; no floor. Same-job (s-type) pairs: recorded only.
+- m_m (per method; upper-end margin) = the largest absolute difference of the point losses at the last evaluation
+  point at or before S - K over the method's cross-job centre-LR pairs at B = 256 and 4096 (P3 setting).
+- Limitations (decision H): the pairs of a cell share the round-2 run; all pairs share seed 101, so the scales may be
+  smaller than the spread between confirmation seeds; the noisiest methods tend to set the upper end.
+
+### Step 4: upper end (decisions D, H) 【決定 2026-10-20】
+- Test at a B: every valid run of each method at that B has a point evaluation at or before update S - K (included)
+  with loss <= target(0.25) - m_m, in the chosen setting.
+- B = 4096 (P3 runs): if the chosen setting is the P3 setting, on the P3 curves of all valid centre-LR runs; otherwise
+  the round-2 centre run's checkpoints up to update 144 (every 8 updates) are evaluated with the chosen setting (small
+  job, <= 0.3 SU): its failure fails B = 4096; if it passes, the other valid runs are measured again (~3 SU).
+- If B = 4096 fails, B = 2048, 1024 and 512 are trained together (one job per method, 3 runs in the order 2048,
+  1024, 512): LR (interpolated, README rule) AdamW 0.000405 / 0.000548 / 0.00074, SOAP 0.003 / 0.003 / 0.003, Muon
+  0.0456 / 0.0346 / 0.0263, KL-SOAP 0.00132 / 0.00173 / 0.00228 for B = 2048 / 1024 / 512; S = 319 / 638 / 1,276,
+  S - K = 287 / 574 / 1,148; 199 point evaluations each (the 200th point falls after S; the last value is the final
+  subset evaluation, `train.py` lines 488-499, 1360-1363). Tag `lr<value>_B<b>`, W&B group `exp01-pilot-P4`, ledger
+  `experiment=exp01`, `role=pilot`.
+- Upper end U = the largest B in {512, 1024, 2048, 4096} that passes and for which every smaller tested B passes
+  (monotone rule, Claude's addition); U = 256 if no B satisfies this. With U = 256, the observability of the range (sec.
+  6.6, the 5-point grid bracketing the knee, sec. 6 end) and sec. 13.3 are judged at P6, as is the position of the 5
+  grid points.
+- Run classes, incomplete and diverged runs: as in README "P3: setup", "Selection rule", step 1; reported; a rerun
+  needs the user's decision. Limitations: the LR at 512-2048 is interpolated, not tuned (a failure may come from the
+  LR); the runs are unclipped (production clipping may change early large-B trajectories).
+
+### Step 5: knee check, W and decay-region reaches (decisions G, E) 【決定 2026-10-20】
+- Per method, S(B) = the reach update to target(0.25) at both ends of the reach bracket (the last point above and the
+  first point at or below the target): reference runs from the P3-setting curves at the P3-setting target (P-1 (a):
+  from checkpoints in the chosen setting if the P3 setting failed), upper-end runs from their chosen-setting curves,
+  U = 4096 as in step 4. Segments 16 -> 256 and 256 -> U (one segment if U = 256; the segments through the other
+  tested B recorded). e = ln(S(B1)/S(B2)) / ln(B2/B1) from the bracket ends gives [e_min, e_max];
+  delta_e = 2 ln(1 + sigma_m) / ln(B2/B1); the interval [e_min - delta_e, e_max + delta_e].
+- Outcomes per method (the interval form and the one-segment judgement with U = 256 are Claude's additions): "all
+  linear-scaling" if e_min - delta_e >= 0.8 on every segment; "all saturation" if e_max + delta_e <= 0.2 on every
+  segment; "undetermined" if neither holds but values inside the intervals could make one of them hold (every segment
+  has e_max + delta_e >= 0.8, or every segment has e_min - delta_e <= 0.2); "passes" otherwise; e < 0 and e > 1 reported
+  separately. Under the sec. 2.2 model, e >= 0.8 on 16 -> 256 iff Bcrit >= 308 and e <= 0.2 iff Bcrit <= 13; on 256 ->
+  512 / 1024 / 2048 / 4096: >= 1,466 / 2,148 / 3,219 / 4,926 and <= 89 / 122 / 163 / 213 (Claude's computation).
+- Remedies (p = 0.25 is not changed): all saturation -> an auxiliary endpoint below 16 considered at P6; all
+  linear-scaling -> "out of range (above)" at 1x; P6 judges sec. 6.6 and 13.3. Sensitivity targets checked the same
+  way, record only; a run that does not reach a sensitivity target is recorded as not reached (censored), never given
+  its last step. The check is repeated on the selected development runs after the tuning, before the confirmation
+  runs. Bias recorded: the upper-end runs are runs that reached, so e may lean to linear.
+- W = 20 (E1): W / (S - K) at U recorded (sec. 6.3, record only); the production fits (sec. 12.2) use S(B) (main) and
+  S(B) - W (sensitivity), and a conclusion whose direction differs (order of Bcrit between methods, direction of the
+  1x -> 8x change) is reported as "warmup-dependent"; the upper-end runs record the warmup gradient-norm maximum and
+  loss rises, and a divergence in or right after the warmup is put to the user before the tuning. Limitations: KL-SOAP
+  beta2 = 0.98 (memory ~50 updates) and no bias correction; SOAP and KL-SOAP leave the parameters unchanged in update 1.
+- Item (i) (G2a): reaches in the decay count (right-censored only at the end of the run, sec. 12.2) and are flagged;
+  sensitivity fits censor at S - K, and a conclusion whose direction changes is reported as "decay-dependent";
+  censored runs enter the fits as censored observations (method pre-registered before the confirmation runs).
+
+### Completion criteria (fixed before the run)
+1. J-eval complete: every (checkpoint, setting) line finite; a setting chosen by step 1 (or the user's decision).
+2. tau and its reports computed (step 2).
+3. Three 1x targets in every setting; V1 and V2 checked (pass, or the user's decision recorded); sigma_m and m_m.
+4. B = 4096 tested; if it fails, the 12 upper-end runs complete (ledger record, `throughput.steps_done` = S, finite
+   losses, `peak_vram_reserved_gb` <= 70 GiB, commit with `scripts/` and `third_party/` equal to `f54abb7`) or their
+   failures decided by the user; U determined.
+5. Knee outcome per method; W / (S - K) and the warmup records.
+**P4: COMPLETE** when 1-5 hold.
+
+### Analysis
+`experiments/exp01_pilot/p4_check.py` (spec 4-1, written and tested on synthetic inputs before the results), on the
+Mac on copies of the J-eval output, the P3 inputs above, the upper-end ledgers, curves, `grad_norms.npy`, job logs and
+sacct (no W&B). Outputs: `results/p4_eval.json` (step 1), `results/p4_verdict.json` (steps 2-5), figures by code
+(evaluation offsets d per setting; gradient-norm quantiles with tau; reach update against B per method with the
+target and S - K marked) with title, axis meanings and units, and a source line (job id, commit).
+
+### Cost (Claude's computation from the P2 speeds 【推測】)
+- J-eval ~2.8 SU (2.32 + 0.44 for checkpoints 1-2); B = 4096 checkpoint re-evaluation <= 0.3 SU and, if needed, ~3 SU;
+  upper-end runs ~6.4-9.1 SU (12 runs). Caps: 1.5 x the estimate per run, `--time` = caps + 15 min (as in P3). P4 limit
+  16 SU of use (P-4).
+- Pilot use: 60.43 used + P4 + P3-C7 check ~1 + P5 26.1-27.9 (+12.7-13.7 if B = 4096 fails at 8x): 90.3 (B = 4096
+  passes at 1x), ~96.6 (expected: B = 4096 fails at 1x, P3 setting kept, B = 4096 passes at 8x), up to 118.2 (every
+  branch) of 120. Before each submission: used + expected planned pilot use <= 120 SU and budget layer 1 (spent +
+  running caps + planned caps + reserve 295 <= remaining).
+
+### What P4 can and cannot show
+- Can show: at 1x, development seed 101, the targets fixed by a rule before any target value was computed; the
+  evaluation setting meeting the step-1 criterion; tau; the 1x upper end (one run per method at 512-2048, with an
+  interpolated LR); the knee-check outcome per method at 1x.
+- Cannot show: Bcrit values or any fit (sec. 12.2 needs confirmation seeds); any ranking of methods; 8x targets, upper
+  end or knee (P5, tuning); seed-to-seed spread; the effect of clipping on the curves (the P3 and upper-end runs are
+  unclipped).
+- What had been seen when p was fixed: P3 figures 1-4 (centre-LR curves at every B), `p3_verdict.json`, the B = 4096
+  pair curves; no target value.
+
+### Rules fixed here for 8x (applied in P5; decisions A, B, C, G, H, I)
+- Target: the rule of step 3 on the P5 B = 256 runs (one per method, production settings with clipping, checkpoints
+  every 5%). Depth condition (decision H) on the primary target: every reference run first reaches it (first point
+  evaluation at or below it) at or after update u_c = (1 + max_m sigma_m) x 2,298 (2,298 = the first 8x B = 256
+  update with >= 90% of the 1x tokens). If it fails, the primary target is lowered to l_min - 1e-4, l_min = the
+  lowest point-evaluation loss of all reference runs at updates < u_c, so that no run reaches it before u_c (this
+  computable form of decision B's "lowest loss at 0.9 x the 1x tokens minus the margin" is Claude's addition). The
+  sensitivity targets keep their rule values and are marked if they fail the same condition (Claude's addition); if
+  the lowered primary target is at or below the p = 0.5 target, this is reported and the user decides at P6. Cells
+  outside the reference set (e.g. 8x B = 16) may reach a target before u_c and are recorded.
+  Limitation: the 8x targets come from clipped runs, the 1x targets from unclipped runs.
+- Evaluation setting: P5 checkpoints 3, 5, 10 evaluated with all settings; the step-1 criterion; if the 1x setting
+  fails at 8x, 8x production uses the first passing setting in the cost order (only 12 checkpoints: a coarser
+  judgement).
+- Upper end: B = 4096 first (8x: S - K = 1,148); if it fails, the 1x upper end U is added at 8x (none if U = 4096);
+  test with margin max_m m_m; monotone rule; no run added at a borderline result. If U also fails, the 8x upper end
+  is "unconfirmed" and P6 judges (sec. 6.6, 13.3); B between U and 4096 is not tested, so the 8x upper end is
+  reported as a lower bound.
+- Knee: one segment recorded; the 8x check is the post-tuning one (P6 states "8x knee: unconfirmed"); remedies if it
+  fails (pre-registered, decision G): all linear-scaling at 8x -> an auxiliary endpoint above the 8x upper end; all
+  saturation -> an auxiliary endpoint below 16 considered; both added before the confirmation runs with the user's
+  decision on cost.
