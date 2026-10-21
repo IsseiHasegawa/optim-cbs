@@ -1359,3 +1359,116 @@ list; the existing tests pass. Reading the P5 outputs needs the user's permissio
   Bcrit to pass; at 1x, B = 16 reaches deep loss levels only at 0.915-0.95 of the tokens (B = 256: 0.33-0.76), so 8x
   B = 16 and 64 may not reach the 8x target before S - K (a P6 item). Scripts, the decided plan review and a summary:
   `experiments/exp01_pilot/explore/p5_plan_2026-10-21/`.
+
+## P4: results
+(Placed after "P5: setup", so that the README line numbers cited by spec 5-1 and the P5 code stay those of `49f107a`.)
+J-eval ran 2026-10-20/21 at main `3ecd1b1` (job 49531803, submitted 23:36 EDT); the B = 4096 re-evaluation at `27689a7`
+(job 49535830, submitted 2026-10-21 02:33 EDT); the upper-end runs at `cbbb33a` (jobs 49543542, 49543546-49543548,
+submitted 08:31 EDT with `p4_submit.sh upper`; run list `p4_upper_runs.tsv`, written by stage 2 and committed before
+the submission). Analysis: `p4_check.py` (spec 4-1) on the Mac; stage 1 at `3ecd1b1` (exit 1, two user decisions;
+outputs `69ac634`), stage 2 at `27689a7` (exit 0; outputs `2ce236f`), stage 3 at `49f107a` (exit 0; outputs `9e23d2e`,
+merge `a2cb4dc`), on copies of the P4 inputs in `logs/exp01_P4/` (46 files, each with its SHA-256 in
+`results/p4_verdict.json`; the upper-end copy `MANIFEST_upper.sha256` `234598a35aae…`, 41 of 41 files equal on
+Bridges-2 and the Mac) and of the P3 inputs (90 files); `results/p4_verdict.json` (sha256 starts `2fa9a9c5b8b4`). No
+W&B access.
+
+| Jobs | sacct | SU (elapsed x 2) |
+|---|---|---|
+| 49531803 J-eval | COMPLETED 0:0, 01:25:23 | 2.85 (estimate 2.97) |
+| 49535830 B = 4096 re-evaluation | COMPLETED 0:0, 00:14:38 | 0.49 (estimate 0.70) |
+| 49543542 AdamW (w005), 49543546 SOAP (w009), 49543547 Muon (w006), 49543548 KL-SOAP (w006); 3 runs each | all COMPLETED 0:0; 01:18:29, 01:17:10, 01:18:25, 01:19:12 | 10.44 (estimate 11.00, caps 16.38) |
+
+- P4 total **13.78 SU** of the 16 SU P4 limit. Pilot use 60.43 (P1-P3) + 13.78 = 74.21 SU (bound 125 SU, README "P5:
+  setup", revision 3).
+
+**Verdict: P4: COMPLETE** (completion criteria 1-5 as fixed before the run, with P4-C1 to P4-C4 and the user's
+decisions of 2026-10-21 01:52 EDT).
+
+| Criterion | Result |
+|---|---|
+| 1. J-eval complete, evaluation setting chosen | PASS: all bf16 (only the whole dev set meets range < delta); compile on (user, `p4_user_decisions.tsv`) |
+| 2. tau | PASS: 19.785115694999902 (cell SOAP B = 4096) |
+| 3. targets, V1, V2, sigma_m, m_m | PASS: V1 failed for 5 of the 8 reference runs and was accepted by the user (`accept_v1` = yes); V2 passed |
+| 4. B = 4096 tested; upper-end runs complete or decided; U | PASS: U = 1024; 12 of 12 upper-end runs valid, no failed check; the code check of the three P4 commits against `f54abb7` passed |
+| 5. knee outcome per method; W / (S - K); warmup records | PASS: outcomes below; W / (S - K) at U = 20 / 574 = 0.0348 |
+
+Steps 1-3 (stage 1; notebook 2026-10-21): evaluation setting all bf16 (range of d 0.000518 against delta 0.00319); tau
+19.785; targets in all bf16 for p = 0.15 / 0.25 (primary) / 0.5: 5.704 / 5.118 / 4.242 nats/token (all three set by
+AdamW B = 256); sigma_m AdamW 0.469, SOAP 0.078, Muon 0, KL-SOAP 0.468; m_m AdamW 0.094, SOAP 0.252, Muon 0.012,
+KL-SOAP 0.069 nats/token.
+
+**Upper end** (step 4): the first update at or before S - K whose point loss is at or below target - m_m (all bf16,
+compile on); B = 4096 from the re-evaluated round-2 centre checkpoints (stage 2). Thresholds in the header, nats/token.
+
+| B (S - K) | AdamW (5.024) | SOAP (4.866) | Muon (5.106) | KL-SOAP (5.050) | Test |
+|---|---|---|---|---|---|
+| 512 (1,148) | 326 | 179 | 256 | 434 | pass |
+| 1024 (574) | 316 | 157 | 198 | 259 | pass |
+| 2048 (287) | not reached (lowest 5.435) | 155 | 168 | 182 | fail |
+| 4096 (144) | not reached (lowest 6.070) | not reached (5.301) | not reached (5.185) | not reached (5.440) | fail |
+
+- Monotone rule: **U = 1024**. B = 2048 fails only through the AdamW run (LR 0.00040536, interpolated); the other three
+  methods pass at 2048.
+
+**Knee check** (step 5): reach brackets of the primary target 5.118 (all bf16) in updates, from the last point above to
+the first point at or below. B = 16 and 256 from the J-eval checkpoints (every 2,043 and 128 updates), B = 512-2048 from
+the upper-end point evaluations, B = 4096 from the re-evaluated checkpoints. e as [e_min, e_max]; in parentheses the
+interval of step 5, [e_min - delta_e, e_max + delta_e] (delta_e on 256 -> 1024: AdamW 0.55, SOAP 0.11, Muon 0, KL-SOAP
+0.55).
+
+| Method | 16 | 256 | 512 | 1024 | 2048 | 4096 | e 16 -> 256 | e 256 -> 1024 | Outcome |
+|---|---|---|---|---|---|---|---|---|---|
+| AdamW | first point (2,043) | 512-640 | 294-300 | 288-291 | not reached by 319 | not reached by 144 | not determined | [0.41, 0.58] ([-0.15, 1.13]) | undetermined |
+| SOAP | first point (2,043) | 128-256 | 147-154 | 134-138 | 134-136 | not reached by 144 | not determined | [-0.05, 0.47] ([-0.16, 0.58]) | undetermined |
+| Muon | 2,043-4,086 | 256-384 | 249-256 | 195-198 | 165-166 | not reached by 144 | [0.60, 1.00] ([0.60, 1.00]) | [0.19, 0.49] ([0.19, 0.49]) | passes |
+| KL-SOAP | first point (2,043) | 128-256 | 422-428 | 249-253 | 174-176 | not reached by 144 | not determined | [-0.49, 0.02] ([-1.05, 0.57]) | undetermined |
+
+- "not determined": the B = 16 reference run reaches the primary target at its first point evaluation (update 2,043);
+  recorded together with the V1 failure (both come from early crossings; V1 failed for the four B = 16 runs and SOAP B =
+  256; the 1x knee gap, notebook 2026-10-21 P6-4). A segment that is not determined counts as (-inf, inf)
+  (`p4_check.py`, outcome), so a method is undetermined when its 256 -> 1024 interval reaches 0.2 or below, or 0.8 or
+  above (README "P4: setup", step 5): SOAP and KL-SOAP reach below 0.2, AdamW both.
+- Muon passes with delta_e = 0, because its sigma_m is 0 (no floor; README "P4: setup", step 3). With sigma_m of about
+  0.241 or more, its 256 -> 1024 interval would reach 0.8 and the outcome would be undetermined (Claude's computation).
+- Sensitivity targets (recorded only): p = 0.15 undetermined for all four methods; p = 0.5 passes for SOAP, Muon and
+  KL-SOAP and is undetermined for AdamW (B = 1024 does not reach 4.242).
+
+Records (recorded only):
+- Warmup (updates 1-20; the runs are unclipped): the largest pre-clip gradient norm is 116.4 in AdamW B = 2048 and 36.9
+  in KL-SOAP B = 512, against 4.9-7.8 in the other ten upper-end runs. At tau, AdamW B = 2048 would fire once during the
+  warmup (shrink factor 0.17), KL-SOAP B = 512 twice during the warmup and once after it, KL-SOAP B = 1024 once after
+  it; no other upper-end run would fire. Each KL-SOAP upper-end run has one loss rise > 0.05 between consecutive point
+  evaluations (B = 2048: +0.126 from update 20 to 21, the first point after the warmup, flagged; B = 1024: +0.479 from
+  23 to 26; B = 512: +0.082 from 45 to 52); the other nine have none.
+- Last point evaluation minus `final_val_loss_full_fp32`: 0.00007-0.00020 nats/token in the 12 upper-end runs (all bf16
+  on the whole dev set, compile on, against fp32); -0.022 to +0.024 over the 42 runs in the record (the P3 runs
+  evaluate 256 sequences in bf16).
+
+Figures (`p4_check.py`, layout check without text problems; each with its CSV): stage 1
+`figures/p4_fig_a_eval_offsets.png`, `figures/p4_fig_b_grad_norms_tau.png` (`69ac634`); stage 3
+`figures/p4_fig_c_reach_vs_b.png` (reach update of the primary target against B, per method, with S - K; png sha256
+starts `9245810b191a`, csv `efbbb631d69c`).
+
+## P4: what the results show and do not show
+(The pre-run version of this section is "What P4 can and cannot show" above; this is the version after the results.)
+- Show: under the pre-registered rules (1x, development seed 101, one run per cell, LR interpolated at B = 512-2048,
+  unclipped runs), the 1x upper end U = 1024. B = 512 and 1024 pass for all four methods. B = 2048 fails because the
+  AdamW run does not reach target - m_m before S - K, nor the primary target within its 319 updates. B = 4096 fails for
+  all four methods, as expected before the run.
+- Show: the evaluation setting all bf16, tau, the three 1x targets, sigma_m and m_m (stage 1). V1 fails for 5 of the 8
+  reference runs (accepted by the user).
+- Show: the knee check passes for Muon, with delta_e = 0 because its sigma_m is 0; a sigma_m of about 0.241 or more
+  would make it undetermined. For AdamW, SOAP and KL-SOAP it is undetermined: their 16 -> 256 segment is not determined
+  (B = 16 reaches the primary target at the first point evaluation) and their 256 -> 1024 interval reaches 0.2 or below.
+  So for these three methods the 1x check cannot detect a knee outside the range (P6-4). The check is repeated after the
+  tuning (README "P4: setup", step 5).
+- Show (an observation, not a criterion): the two upper-end runs whose reach bracket lies entirely above that of the
+  next smaller B (AdamW B = 2048 against 1024; KL-SOAP B = 512 against 256) are the two runs with the largest warmup
+  gradient-norm peaks (116.4 and 36.9, against 4.9-7.8 in the other ten). Two runs: a co-occurrence, not a cause.
+- Do not show: whether the AdamW failure at 2048 comes from B, from the interpolated LR, from the absence of clipping
+  (clipping at tau would have scaled the gradient of that warmup update by 0.17) or from the seed; the upper end
+  between 1024 and 2048; the effect of clipping on the curves (the P3 and upper-end runs are unclipped); Bcrit or any
+  fit (protocol sec. 12.2 needs confirmation seeds); any ranking of methods; seed-to-seed spread; anything at 8x (P5).
+- Limits of the knee values: the upper-end runs are runs that reached, so e may lean to linear (README "P4: setup",
+  step 5); the reaches at B = 16 and 256 come from compile-off evaluations (J-eval), those at 512-2048 from compile-on
+  point evaluations (compile on minus off at most 3.6e-5 in bf16 at checkpoint 5, notebook 2026-10-21, stage 1).
