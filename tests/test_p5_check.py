@@ -161,7 +161,8 @@ class World:
     def run(self, m, b, job, kind, status="complete", curve=None, step1="full", rerun=False, end=None, commit=COMMIT,
             norms_at=None, state="COMPLETED"):
         """One training job: ledger, curve, gradient norms, step-1 rows (B = 256) and job log. status: complete,
-        diverged, stopped_cap, failed or none (the job stopped before the run, no commit line). commit: of the ledger
+        diverged, stopped_cap, failed, running (the ledger train.py writes at its start, a partial curve, no run line;
+        a job copied while it runs) or none (the job stopped before the run, no commit line). commit: of the ledger
         and the job log (None: no commit line); norms_at: {update index: norm}."""
         row = self.row(m, b)
         tag = row["tag"] + ("_rerun" if rerun else "")
@@ -192,9 +193,14 @@ class World:
                        final_val_loss_full_fp32=loss(S) - 0.01 if status == "complete" else None,
                        throughput=dict(steps_done=end, first_train_loss=10.9, final_train_loss=loss(end),
                                        peak_vram_reserved_gb=30.0))
+            if status == "running":  # train.py lines 1166-1209: no end fields yet
+                for k in ("throughput", "clip_count", "clip_rate", "failure_reason", "final_val_loss_full_fp32"):
+                    rec.pop(k)
             write_json(self.in_dir / "ledger" / f"{rid}.json", rec)
-            lines += [self.cmd_line(m, b, tag, row), f"run 1 {tag} {m} exit {1 if status == 'failed' else 0}"]
-        if b == 256 and kind in ("first", "re") and status != "none":
+            lines.append(self.cmd_line(m, b, tag, row))
+            if status != "running":
+                lines.append(f"run 1 {tag} {m} exit {1 if status == 'failed' else 0}")
+        if b == 256 and kind in ("first", "re") and status not in ("none", "running"):
             rows = self.step1_rows(m, rid)
             if step1 == "full":
                 write_jsonl(self.in_dir / f"step1_{job}.jsonl", rows)
@@ -1005,7 +1011,7 @@ def test_fix8_approved_rerun_without_output(P, tmp_path, capsys):
     w.run("muon", 4096, RE_JOB, "re", status="none", rerun=True, state="PENDING")
     code, v, line, path = stage1(P, w, tmp_path, capsys, [RE_JOB])
     assert code == 1 and path.name.startswith("p5_stage1_decide_") and line.startswith("P5 stage 1: HOLD")
-    assert f"rerun job {RE_JOB} is PENDING: its output is not in --in-dir yet" in line
+    assert f"rerun job {RE_JOB} is PENDING: its outputs are not final in --in-dir yet" in line
     assert "rerun_exp01-pilot-P5_muon_B4096_ot8_s101_j51000021" not in line  # no decision asked for the rerun
     assert "decisions needed" not in line  # re-review item 4: no empty list
 
@@ -1204,7 +1210,7 @@ def test_rr1_stage2_waits_for_an_approved_u8x_rerun(P, tmp_path, capsys):
     code, v, line, path = stage2(P, w, tmp_path, capsys, [*U8_JOBS.values(), RE_JOB])
     assert code == 1 and path.name.startswith("p5_verdict_decide_") and line.startswith("P5: USER DECISION NEEDED")
     assert f"klsoap B1024: rerun of {rids['klsoap']}: rerun_{rids['klsoap']} = approved; rerun job {RE_JOB} is " \
-           "PENDING: its output is not in --in-dir yet" in line
+           "PENDING: its outputs are not final in --in-dir yet" in line
     assert v["waiting"] and v["missing"] == [] and v["u8"]["not_obtained"] == "pending"
     w.run("klsoap", 1024, RE_JOB, "re", rerun=True)  # the rerun's output arrives: U8 = 1024
     code, v, line, path = run_stage(P, w, tmp_path / "b", capsys, 2, FIRST + [*U8_JOBS.values(), RE_JOB],
@@ -1221,7 +1227,7 @@ def test_rr2_rerun_job_not_ended(P, tmp_path, capsys, state):
     w.run("muon", 4096, RE_JOB, "re", status="none", rerun=True, state=state)
     code, v, line, path = stage1(P, w, tmp_path, capsys, [RE_JOB])
     assert code == 1 and path.name.startswith("p5_stage1_decide_") and v["missing"] == []
-    assert f"rerun job {RE_JOB} is {state}: its output is not in --in-dir yet" in line
+    assert f"rerun job {RE_JOB} is {state}: its outputs are not final in --in-dir yet" in line
 
 
 @pytest.mark.parametrize("decided, expected", [(None, (1, "P5 stage 1: HOLD")),
@@ -1265,3 +1271,91 @@ def test_rr2_exploratory_rerun_in_stage_2(P, tmp_path, capsys, state, has_ledger
         assert f"exploratory rerun job {RE_JOB} is RUNNING" in line
     else:
         assert code == 0 and line == "P5: COMPLETE" and (rr in v["step2"]) == has_ledger
+
+
+# ----------------------------------------------------------------------------- spec 5-1 sec. 11: re-review of 91051fd
+
+def test_rr3_running_first_job_with_its_start_ledger(P, tmp_path, capsys):
+    """Item 1 (b): a first job copied while it runs (RUNNING, the ledger with status running) is waited for (hold,
+    no key, decide name), not classed incomplete with a rerun_ question."""
+    w = World(P, tmp_path)
+    w.first()
+    rid = w.run("muon", 4096, FIRST_JOBS[("muon", 4096)], "first", status="running", state="RUNNING")
+    code, v, line, path = stage1(P, w, tmp_path, capsys)
+    assert code == 1 and path.name.startswith("p5_stage1_decide_") and line.startswith("P5 stage 1: HOLD")
+    assert f"job {FIRST_JOBS[('muon', 4096)]} is RUNNING: its outputs are not final in --in-dir yet" in line
+    assert v["missing"] == [] and f"rerun_{rid}" not in line and "decisions needed" not in line
+
+
+def test_rr3_running_rerun_of_an_incomplete_run(P, tmp_path, capsys):
+    w = World(P, tmp_path)
+    w.first(status={("muon", 4096): "stopped_cap"})
+    w.decide(**{f"rerun_{rid_of(w, 'muon', 4096)}": "approved"})
+    rr = w.run("muon", 4096, RE_JOB, "re", status="running", rerun=True, state="RUNNING")
+    code, v, line, path = stage1(P, w, tmp_path, capsys, [RE_JOB])
+    assert code == 1 and path.name.startswith("p5_stage1_decide_") and v["missing"] == []
+    assert f"rerun job {RE_JOB} is RUNNING: its outputs are not final in --in-dir yet" in line
+    assert f"rerun_{rr}" not in line
+
+
+def test_rr3_running_u8x_rerun(P, tmp_path, capsys):
+    w = World(P, tmp_path)
+    w.first()
+    stage1(P, w, tmp_path, capsys)
+    rids = w.u8(1024, status={"klsoap": "stopped_cap"})
+    w.decide(**{f"rerun_{rids['klsoap']}": "approved"})
+    w.run("klsoap", 1024, RE_JOB, "re", status="running", rerun=True, state="RUNNING")
+    code, v, line, path = stage2(P, w, tmp_path, capsys, [*U8_JOBS.values(), RE_JOB])
+    assert code == 1 and path.name.startswith("p5_verdict_decide_") and line.startswith("P5: USER DECISION NEEDED")
+    assert f"rerun job {RE_JOB} is RUNNING" in line and v["missing"] == []
+
+
+def test_rr3_running_exploratory_rerun(P, tmp_path, capsys):
+    """Item 1 (a): an exploratory rerun copied while it runs (its ledger says running) makes stage 2 wait; before, stage
+    2 wrote COMPLETE under the final name."""
+    w = World(P, tmp_path)
+    w.first(status={("soap", 4096): "diverged"})
+    w.decide(**{f"rerun_{rid_of(w, 'soap', 4096)}": "approved"})
+    stage1(P, w, tmp_path, capsys)
+    w.u8(1024)
+    w.run("soap", 4096, RE_JOB, "re", status="running", rerun=True, state="RUNNING")
+    code, v, line, path = stage2(P, w, tmp_path, capsys, [*U8_JOBS.values(), RE_JOB])
+    assert code == 1 and path.name.startswith("p5_verdict_decide_")
+    assert f"exploratory rerun job {RE_JOB} is RUNNING: its outputs are not final in --in-dir yet" in line
+
+
+@pytest.mark.parametrize("state", ["WEIRD", "", "STAGE_OUT"])
+def test_rr3_unknown_or_empty_state_exit_3(P, tmp_path, capsys, state):
+    """Item 2: only the end states and the states of a job that has not ended are read; anything else is exit 3."""
+    w = World(P, tmp_path)
+    w.first()
+    job = FIRST_JOBS[("soap", 256)]
+    w.sacct = [x if not x.startswith(f"{job}|") else f"{job}|exp01-P5-soap-B256|{state}|0:0|01:50:00|w001"
+               for x in w.sacct]
+    w.write_sacct()
+    with pytest.raises(P.ScriptError, match=re.escape(f"sacct State {state!r} is neither an end state")):
+        stage1(P, w, tmp_path, capsys)
+
+
+@pytest.mark.parametrize("state", ["BOOT_FAIL", "DEADLINE", "NODE_FAIL", "OUT_OF_MEMORY", "PREEMPTED", "REVOKED",
+                                   "TIMEOUT", "FAILED", "CANCELLED by 4242"])
+def test_rr3_end_states(P, tmp_path, capsys, state):
+    """Item 2: a cut first run (stopped_cap) of a job in any end state is incomplete and waits for rerun_."""
+    w = World(P, tmp_path)
+    w.first()
+    rid = w.run("muon", 4096, FIRST_JOBS[("muon", 4096)], "first", status="stopped_cap", state=state)
+    code, v, line, _ = stage1(P, w, tmp_path, capsys)
+    assert code == 1 and v["missing"] == [f"rerun_{rid}"]
+
+
+def test_rr3_exit_0_line_without_a_ledger_exit_3(P, tmp_path, capsys):
+    """Item 3: the log says the training ended with exit 0 but the ledger is not in the copy: exit 3. A run that never
+    started, or ended with another code, stays incomplete (the tests above)."""
+    w = World(P, tmp_path)
+    rids = w.first(status={("klsoap", 4096): "failed"})
+    (w.in_dir / "ledger" / f"{rids[('klsoap', 4096)]}.json").unlink()  # 'run 1 ... exit 1' and no ledger: incomplete
+    code, v, line, _ = stage1(P, w, tmp_path / "a", capsys, out=tmp_path / "a_out")
+    assert code == 1 and v["missing"] == [f"rerun_{rids[('klsoap', 4096)]}"]
+    (w.in_dir / "ledger" / f"{rids[('adamw', 4096)]}.json").unlink()
+    with pytest.raises(P.ScriptError, match=re.escape("exit 0' but ledger/")):
+        stage1(P, w, tmp_path, capsys)

@@ -84,9 +84,11 @@ TARGET_STATUS = {"ok": "determined", "user": ND_USER, "incomplete": "not determi
 HOLD_FLAG = ("flagged: the lowered primary target is at or below target(0.5), reported; the user decides at P6 "
              "(README 1088, 1254-1255)")
 UNDEFINED = "spec 5-1 does not define this case"
-# sacct states of a job that has not ended (its output may still come); any other state has ended.
-ACTIVE_STATES = {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "REQUEUED", "RESIZING", "SUSPENDED", "SIGNALING",
-                 "STAGE_OUT", "STOPPED", "REQUEUE_HOLD", "REQUEUE_FED"}
+# sacct State (first word; "CANCELLED by <uid>" is CANCELLED): the end states, and the states of a job that has not
+# ended (its outputs may still change). Any other value, or none, is no verdict (spec 5-1 sec. 11).
+ENDED_STATES = {"BOOT_FAIL", "CANCELLED", "COMPLETED", "DEADLINE", "FAILED", "NODE_FAIL", "OUT_OF_MEMORY", "PREEMPTED",
+                "REVOKED", "TIMEOUT"}
+ACTIVE_STATES = {"PENDING", "RUNNING", "REQUEUED", "RESIZING", "SUSPENDED", "CONFIGURING", "COMPLETING"}
 NO_RESOLUTION = ("check the copy of the job log; if that does not resolve it, spec 5-1 has no way to resolve this "
                  "case: ask the user")
 # Spec 5-1 sec. 5.5: decision keys and their values.
@@ -228,12 +230,16 @@ def read_jobs(inp, ids, sacct):
                 break
         else:
             raise ScriptError(f"job {job}: {name!r} is not a P5 job name")
+        state = (row.get("State") or "").strip()
+        if state.split(" ")[0] not in ENDED_STATES | ACTIVE_STATES:
+            raise ScriptError(f"job {job}: sacct State {state!r} is neither an end state nor the state of a job that "
+                              "has not ended")
         rel = f"slurm/{name}-{job}.out"
         text = inp.text(rel)
         lines = [x.strip() for x in (text or "").splitlines()]
         commit = next((m[3] for m in (P3.COMMIT_LINE.fullmatch(x) for x in lines) if m), None)
         jobs.append(dict(job=job, name=name, kind=kind, method=mt[1], batch=int(mt[2]) if kind != "s1" else 256,
-                         log=rel, log_found=text is not None, log_commit=commit, state=row.get("State"),
+                         log=rel, log_found=text is not None, log_commit=commit, state=state,
                          exits=PC.read_j2_log(inp, rel), cmds=P4.cmd_lines(text, rel),
                          step1_exits=[int(m[1]) for m in map(STEP1_EXIT.fullmatch, lines) if m],
                          step1_skipped=[m[1] for m in map(STEP1_SKIPPED.fullmatch, lines) if m]))
@@ -354,6 +360,9 @@ def load_run(c, run, jobs, decisions):
     job = next(j for j in jobs if j["job"] == run["job"])
     run["class"], run["class_note"] = P4.classify(run)
     led = run["ledger"]
+    if led is None and 0 in job["exits"].get((1, run["tag"], run["method"]), []):
+        raise ScriptError(f"{run['run_id']}: the job log says 'run 1 {run['tag']} {run['method']} exit 0' but "
+                          f"ledger/{run['run_id']}.json is not in --in-dir (a copy that lacks a file)")
     if led is not None and led.get("status") == "failed":
         d = decision(decisions, f"class_{run['run_id']}")
         run["class"], run["class_note"] = (d, f"failed ({led.get('failure_reason')}), classed {d} by the user") if d \
@@ -407,8 +416,8 @@ def s1_problems(job, code):
 
 
 def active(job):
-    """True if the job has not ended (sacct State; 'CANCELLED by <uid>' counts as CANCELLED)."""
-    return (job.get("state") or "").split(" ")[0] in ACTIVE_STATES
+    """True if the job has not ended (sacct State, checked in read_jobs)."""
+    return job["state"].split(" ")[0] in ACTIVE_STATES
 
 
 def step1_of(c, run, jobs, decisions, code):
@@ -455,10 +464,11 @@ def resolve(run, decisions):
     """The state of a cell from its run (spec 5-1 sec. 5.2): use, hold, stop, stopped, fail or not_determined, with the
     run used, the decision key that is missing and a note. A rerun replaces only an incomplete run."""
     rid, cls = run["run_id"], run["class"]
-    if run["rerun_of"] and run["ledger"] is None and active(run["job_info"]):
+    if active(run["job_info"]):  # train.py writes a ledger with status running at its start (lines 1166, 1209)
         run["role"] = "pending"
-        return dict(state="hold", key=None, note=f"rerun_{run['rerun_of']} = approved; rerun job {run['job']} is "
-                                                 f"{run['job_info']['state']}: its output is not in --in-dir yet")
+        why = f"rerun_{run['rerun_of']} = approved; rerun job" if run["rerun_of"] else "job"
+        return dict(state="hold", key=None, note=f"{why} {run['job']} is {run['job_info']['state']}: its outputs are "
+                                                 "not final in --in-dir yet")
     if cls == "valid":
         run["role"] = "used"
         return dict(state="use", run=run, note="valid")
@@ -1046,9 +1056,8 @@ def stage2_values(c, args, p4u, decisions):
              or (r["kind"] == "re" and r["batch"] in B_U8)]
     # An exploratory rerun is recorded only: one whose job has not ended is waited for; one that ended without a
     # ledger is recorded, not held (spec 5-1 sec. 11, re-review item 2).
-    waiting += [f"{r['run_id']}: exploratory rerun job {r['job']} is {r['job_info']['state']}: its output is not in "
-                "--in-dir yet" for r in later if r["role"] == "exploratory" and r["ledger"] is None
-                and active(r["job_info"])]
+    waiting += [f"{r['run_id']}: exploratory rerun job {r['job']} is {r['job_info']['state']}: its outputs are not "
+                "final in --in-dir yet" for r in later if r["role"] == "exploratory" and active(r["job_info"])]
     v["runs"] = [run_summary(r) for r in later]
     v["step2"] = {r["run_id"]: step2_record(r, c["tau"]) for r in later if r["ledger"] is not None}
     v["records"] = dict(last_point_minus_final=last_minus_final([r for r in later if r["ledger"]]))

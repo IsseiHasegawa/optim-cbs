@@ -543,3 +543,20 @@ committed when used; no file = no decision) 【提案】
   Tests: the stage-2 wait for an approved U-at-8x rerun (and U8 = U once its output arrives); a rerun job pending,
   running or configuring; a rerun job cancelled without a ledger, undecided, declined and approved (exit 3); an
   exploratory rerun running, cancelled without a ledger, complete; the s1 hold line; leading zeros refused.
+- Re-review of `91051fd` (2026-10-21; Claude and the independent reviewers): the Bridges-2 files need no change (42
+  end-to-end checks passed, the number forms included). `p5_check.py` fixed in the next commit (`91051fd` unchanged):
+  1. A job that has not ended is waited for whatever its outputs: `train.py` writes a ledger with status running at
+     its start (lines 1166, 1209), so a copy taken while a job runs has a ledger. Before any other branch of the cell
+     rule, a run whose job has not ended (sacct State) is on hold without a key ("its outputs are not final in
+     --in-dir yet"; the `_decide_` name), for every kind of run (first, U at 8x, rerun); an exploratory rerun whose
+     job has not ended makes stage 2 wait. Before, such runs were classed incomplete (status running) and a `rerun_`
+     decision was asked, and stage 2 wrote COMPLETE while an exploratory rerun still ran.
+  2. sacct State: the end states are BOOT_FAIL, CANCELLED (also "CANCELLED by <uid>"), COMPLETED, DEADLINE, FAILED,
+     NODE_FAIL, OUT_OF_MEMORY, PREEMPTED, REVOKED, TIMEOUT; PENDING, RUNNING, REQUEUED, RESIZING, SUSPENDED,
+     CONFIGURING and COMPLETING are a job that has not ended; any other value, or none, is exit 3 (before, an
+     unknown state counted as ended).
+  3. A job log with "run 1 <tag> <method> exit 0" and no ledger in the copy is exit 3 (a copy that lacks a file). A
+     job whose training never started, or ended with another code, stays an incomplete run.
+  Tests: a running job with its start ledger (a first run, the rerun of an incomplete run, a U-at-8x rerun, an
+  exploratory rerun); unknown and empty States, every end state; an exit-0 line without a ledger (exit 3) next to an
+  exit-1 line without one (incomplete).
