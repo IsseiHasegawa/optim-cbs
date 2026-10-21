@@ -1,0 +1,159 @@
+# spec 3-9 — P3-C7 GPU check, with save/resume in the decay
+
+Status: decided (2026-10-21). The design was decided by the user at 16:56 EDT (sec. 0), the questions of sec. 8 at
+17:33 EDT (all (a), as Claude recommended). Two independent reviewers checked draft v1 and one of them the changes of
+v2 (findings applied; notebook 2026-10-21). The pre-registration is README "P3-C7 GPU check, with save/resume in the
+decay: setup" (appended at the end of the README with this spec; "the README section"). Where both give a setting,
+the README section rules (checklist of handoff 2026-10-15 sec. 4b, item 7; as spec 5-1 lines 7-8). The decision of
+2026-10-20 called this check "track B item 1"; the user's name is "P3-C7 の確認（保存・再開を含む）". Drafted in the
+chat as spec 3-2; numbered 3-9 because work item 3-2 is the P3 round-1 submission (`feat/3-2-p3-submission`; CLAUDE.md
+sec. 3). Setup on `feat/3-9-p3c7-setup`, code on `feat/3-10-p3c7-code`. `scripts/` and `third_party/` are not changed
+(equal to `f54abb7`).
+
+## 0. Decisions (user, 2026-10-21 16:56 EDT, all as Claude recommended)
+1. bf16, compile, `--deterministic` (the arguments of P1b B4).
+2. B = 64 (micro-batch 32, two accumulation steps).
+3. Job 2 (resume and repeat in another job), recorded only.
+4. No measurement in the production (non-deterministic) setting.
+5. A run without diagnostics (R2).
+6. Branches that change B (protocol sec. 9C) are checked with the branch code, not here.
+7. A difference in R1, R2 or R3 is a train.py finding: stop, report, investigate before P6 and sec. 9C. The P6
+   checkpoint policy and whether sec. 9 / 10 use deterministic mode are decided in their own pre-registrations.
+- Also in the approved explanation: a short job first (job 0); a self-test of the comparison (one ulp).
+
+## 1. Facts (read in `1cce7ea`; the implementation plan checks each against the files)
+| F | Fact | Source |
+|---|---|---|
+| F1 | `--deterministic` sets `CUBLAS_WORKSPACE_CONFIG=:4096:8`, `use_deterministic_algorithms(True, warn_only=False)`, `cudnn.benchmark = False`, and TF32 off | `scripts/train.py` 1077-1082 |
+| F2 | compile defaults to on with CUDA, before the resume argument check | train.py 1075-1076, 1084-1089 |
+| F3 | `--resume`: every saved argument outside `RESUME_MAY_DIFFER` must be equal (run_id, run_tag, max_steps, resume, ckpt_dir, save_every, save_final, ledger_dir, est_gpu_hours, cap_gpu_hours, no_wandb, log_every, measure_skip, data_in_memory may differ); model, optimizer, step, tokens_seen, cursor and RNG are restored | train.py 80-83, 667-678, 1084-1089, 1136-1140 |
+| F4 | a checkpoint holds model, optimizer, step, cursor, tokens_seen, rng (python, numpy, torch, cuda) and args | train.py 881-894, 896-903 |
+| F5 | S = round(OT 20 P / (B L)), K = round(f S), exact, half to even; `check_schedule`: W + K <= S, `--max-steps < S` for roles pilot and test only | train.py 429-435, 453-464 |
+| F6 | LR multiplier u / W in the warmup, 1, then m + (1 - m)(S - u) / K for u > S - K | train.py 438-445 |
+| F7 | moment points: the token points (200), every planned save `range(save_every, max_steps, save_every)`, and `max_steps` with `--save-final` | train.py 1157-1163 |
+| F8 | evaluation points: the token points with D = `--eval-divisions` | train.py 1149-1151 |
+| F9 | `step_{step:07d}.pt` when `step % save_every == 0 and step < max_steps`; `final.pt` with `--save-final`; `grad_norms.npy` holds this process's updates only (ledger `grad_norms_first_step`); `eval_curve.jsonl` | train.py 1264-1277, 1349-1350, 660-664, 1147-1148 |
+| F10 | SOAP and KL-SOAP skip update 1 (`SKIPPED_UPDATES`); a basis refresh when the state step (u - 1) is a multiple of 10 | train.py 113, 680-687; tests/test_klsoap.py 218-233 |
+| F11 | `--diag-every 0` only for roles pilot and test; the moment reads stay | train.py 1033-1036, 572-581, 1297 |
+| F12 | role pilot runs committed code only (a dirty tree stops the run) | train.py 713-740 |
+| F13 | `--wandb-group` must start with `exp01-`; run name `{group}_{method}_B{B}_ot{OT:g}_s{seed}` | train.py 1016-1017, 1047-1049 |
+| F14 | P2 production speed at B = 64 (tokens/s): AdamW 1.075e6, SOAP 0.709e6, Muon 0.891e6, KL-SOAP 0.685e6; startup 506-511 s (first run of a job), 12.5-28.1 s (others); final full-dev fp32 evaluation 25.0-27.1 s; point evaluation of 256 sequences 0.29-0.32 s; save 0.32-0.82 s | README 499-504, 518-523 |
+| F15 | fp32 + `--deterministic` + no compile ran at 1.66-1.68 s per update at B = 256, ~7x slower than the production setting (old code, 【参考値】); runs resumed in another job on another node were identical (AdamW, SOAP) | notebook 2026-09-29 185-190, 219-231 |
+| F16 | P1b B4 (`test_small`, B = 16, micro-batch 16, 100 updates, bf16, compile, `--deterministic`): the two runs of a pair in one job (SOAP and KL-SOAP) are bit-identical (weights and losses) | README 179-188, 278-281 |
+| F17 | P1 1-A: resume difference 0 for all four methods (fp32, deterministic, no compile, `--horizon-ot 0`) | README 31, 132; scripts/check_correctness.py 146, 195 |
+| F18 | the B = 64 LR rule: geometric mean of the B = 16 and 256 centre LRs; 6 significant digits as `p4_check.upper_lr` | README 658-659, 815-823; p4_check.py 536-538 |
+| F19 | P5 reruns and s1 jobs are submitted before the P3-C7 code is pulled; no pull from the first P5 submission until P5 ends | README 1219-1221, 1299-1301, 1339-1341 |
+| F20 | the pilot rule (125 SU) and its reserve (released when used, or when P5 and U at 8x end without a rerun); P4-c and candidate 2 only without the reserve | README 1169-1180 |
+
+## 2. Values
+Computed with the functions `horizon_steps`, `lr_multiplier` and `token_points` of train.py, taken from the source
+with `ast` and run unchanged (torch is not installed in the review container); test T1 checks them by importing
+train.py on the Mac.
+- B = 64, L = 1024, P = 33,460,992, `--horizon-ot 0.04`: S = 408, K = 41; decay updates 368-408; multiplier 0.05 at
+  u = 1, 1.0 at 20-367, 0.97561 at 368, 0.0 at 408. 26,738,688 tokens per full run.
+- SOAP / KL-SOAP refreshes in the decay: 371, 381, 391, 401.
+- Token points: 200 distinct updates; 208 updates are not token points.
+- R1 `--save-every 25`: saves at 25, 50, ..., 400 (16); not token points: 50, 75, 150, 175, 250, 275, 350, 375; in the
+  decay: 375 and 400, neither a refresh. R3 and R4 resume `step_0000375.pt` (between the refreshes 371 and 381) and run
+  376-408.
+- `--eval-divisions 20` (Q3 (a)): point evaluations at 21, 41, 62, 82, 102, 123, 143, 164, 184, 204, 225, 245, 266,
+  286, 306, 327, 347, 368, 388, 408; R3 and R4 share 388 and 408 with R0 and R1.
+- LR strings (F18): AdamW `0.001`, SOAP `0.00173205`, Muon `0.0109545`, KL-SOAP `0.00173205`.
+- Cost (【推測】; F14, a deterministic slowdown of 2x-7x, 300 s for each comparison step): job 0 0.41-0.44 SU; job 1
+  1.46-2.58 SU (0.73-1.29 h); job 2 0.86-1.25 SU; total 2.72-4.28 SU.
+- Storage on Ocean: R1's 16 saves x 4 methods ~36 GB + the `final.pt` files ~13 GB (F14 sizes x runs; 【推測】).
+
+## 3. Files (new; nothing else changes)
+1. `experiments/exp01_pilot/p3c7_runs.py` (standard library; constants of sec. 2 checked against train.py's functions
+   when train.py can be imported, as `p5_runs.py`): the run list (job, method, tag, kind, arguments, resume source),
+   `rows <job>`, `budget <job>` (sec. 4); est per run = startup + 7x the production training time (F14) + evaluations
+   + saves (Q6); cap = 1.5 x est; `--time` per job = the sum of the caps + 10 min for the comparison + 15 min.
+2. `experiments/exp01_pilot/p3c7.sbatch <job> [<job 1 id>]` (job 0, 1 or 2; job 2 needs job 1's id for its paths):
+   the checks of `p5_train.sbatch` (header, `set -euo pipefail`, repository root, job name `exp01-P3C7-j<job>`,
+   `WANDB_DIR`, commit printed, `nvidia-smi`, clean tree, `kl_opt.py` present, `scripts/` and `third_party/` equal to
+   `f54abb7`), then the runs in order; before each run `cmd <n> <tag> <command>`, after it `run <n> <tag> <method> exit
+   <code>`; a failed run does not stop the job; a run whose resume source is missing prints `run <n> <tag> <method>
+   skipped: no <path>`. Jobs 1 and 2 end with `p3c7_compare.py` on the compute node and `compare exit <code>`. DRY_RUN
+   prints and creates nothing (for job 2 with a placeholder id when job 1 does not exist).
+3. `experiments/exp01_pilot/p3c7_submit.sh <job>`: HEAD printed; clean tree; code check; refuses if
+   `experiments/exp01_pilot/results/p5_verdict.json` is missing or not committed (P5 ended, F19; Q9), and if any
+   `exp01-` job is in the queue in any state; job 2: job 1's id from sacct (refused unless job 1 has ended; DRY_RUN
+   goes on with a placeholder); budget (sec. 4); `sbatch --job-name exp01-P3C7-j<job> --time <time>`. DRY_RUN as
+   `p5_submit.sh`.
+4. `experiments/exp01_pilot/p3c7_compare.py` (compute node; torch on the CPU): for each pair of the run list (job 1:
+   R1-R0, R2-R0, R3-R1, R3-R0; job 2: R4-R1, R4-R0, R5-R0 with job 1's files), first checks that each file's saved
+   arguments (run tag, `save_every`, `diag_every`, `resume`) match the run list (else exit 3); then compares every
+   tensor of `model` and `optimizer` (nested, by name and index: keys, shape, dtype, max abs difference), `step`,
+   `cursor`, `tokens_seen`, the torch and CUDA RNG states (the Python and numpy states recorded only); per pair: equal
+   or not, the first differing item and its difference. The self-test (one tensor of a copy of R0 changed with
+   `torch.nextafter`) must report a difference. Writes `$PROJECT/exp01/P3C7/compare_<jobid>.json` (never
+   overwrites).
+5. `experiments/exp01_pilot/p3c7_check.py` (Mac, on SHA-256 checked copies; no W&B): inputs per job, from an expected
+   file list (ledgers, `eval_curve.jsonl`, `grad_norms.npy`, the compare JSON, the job log, `sacct.txt`); a missing
+   file is a copy error (exit 3), not an incomplete run. Checks the cmd lines against the run list; compares the
+   shared point evaluations, `final_val_loss_full_fp32` and the shared gradient norms (aligned by update with
+   `grad_norms_first_step`) exactly; reads the compare JSON. Writes `results/p3c7_verdict.json`: per method the three
+   criteria (pass / difference with its evidence / not determined), the records (R3-R0, R4, R5, tokens/s against F14,
+   elapsed, SU). Exit 0 PASS; 1 a difference or not determined (the user decides); 3 no verdict (input or copy error,
+   run-list mismatch, self-test failed, an existing output).
+6. Tests `tests/test_p3c7_runs.py`, `tests/test_p3c7_jobs.py`, `tests/test_p3c7_check.py` (sec. 6).
+
+## 4. Budget
+- Before each submission (`p3c7_runs.py budget <job>`), from sacct: the use of every pilot job (60.43 for P1-P3 + 2 x
+  the elapsed hours of every `exp01-P4-*`, `exp01-P5-*` and `exp01-P3C7-*` row, any state) + the expected use of this
+  job and of this check's later jobs (7x, Q6) + the reserve of one rerun (3.9 SU) unless a P5 rerun is in sacct or P5
+  has ended (F19, F20: the committed final `p5_verdict.json`) <= 125 SU. Printed with each term; refused if it fails.
+  P4-c and the 1x knee candidate 2 are not planned work here (F20).
+- If it fails (Q1 (a)): job 2 is not submitted; if job 1 does not fit, stop and the user decides (protocol sec. 13.3).
+  The P5 rules are unchanged: the U-at-8x check counts this check as 1.0 SU (`p5_runs.py`).
+- Budget layer 1 (spent + caps of the job + reserve 295 <= remaining) is printed for the user, as P5.
+
+## 5. Order of work and acceptance
+1. This spec, the README section and the notebook setup: independent review; the user's answers to sec. 8; committed
+   on `feat/3-9-p3c7-setup` and merged into `main` before any job of this check (the commit date is the evidence).
+2. Claude Code: implementation plan (checked against sec. 1-4) -> code and tests -> report -> review -> merge into
+   `main`. Bridges-2 does not pull it before P5 has ended.
+3. After P5 has ended (the final `p5_verdict.json` committed): Bridges-2 pull with no `exp01-` job in the queue, `git
+   fsck`, code check, DRY_RUN of the three jobs -> the user's "P3-C7 に入る" -> job 0 -> its outputs read (the user's
+   permission) -> job 1 -> copy (expected file list, SHA-256 manifest staged outside the repository or under `logs/`)
+   -> permission -> `p3c7_check.py` -> if PASS, job 2 (Q8) -> copy -> permission -> `p3c7_check.py` with both jobs ->
+   README "results" and notebook.
+- Acceptance: pytest on the Mac (existing tests unchanged); `git diff --quiet f54abb7 -- scripts third_party`;
+  DRY_RUN outputs of the three jobs reviewed.
+
+## 6. Tests
+| T | What |
+|---|---|
+| T1 | `p3c7_runs.py`: S, K, the decay updates, the refreshes, the token points, the saves off the token points and the evaluation points of sec. 2, from train.py imported in the test; the LR strings from the P3 centres with the F18 formula; est, cap and `--time` with 7x |
+| T2 | `p3c7.sbatch` DRY_RUN for jobs 0, 1 and 2: the printed train.py commands equal a table written independently from the README section (order, method, tag, LR, `--save-every`, `--diag-every`, `--resume` path with job 1's id, `--max-steps`, `--ckpt-dir`, evaluation arguments, `--clip-norm` with all digits, `--deterministic`) |
+| T3 | `p3c7_submit.sh` with stub Slurm and git: refusal without the committed `p5_verdict.json`, with an `exp01-` job in the queue (any state), a dirty tree, a code difference, a failed budget; job 2 before job 1 has ended; DRY_RUN of job 2 with a placeholder |
+| T4 | `p3c7_compare.py` on synthetic state dicts: equal -> equal; a one-ulp change in one tensor of a nested optimizer state -> that tensor and its difference; a dtype, shape or key change -> different; the self-test; a file whose saved arguments do not match the run list -> exit 3 |
+| T5 | `p3c7_check.py` on synthetic copies: all equal -> PASS; R1 differs -> exit 1 with the evidence; R3 differs from R0 but equals R1 -> resume passes, saves differ; a missing run -> not determined; a missing file -> exit 3; R5 differs -> recorded only; a cmd line that differs from the run list -> exit 3 |
+| T6 | CPU, train.py unchanged: R0-R3 of the README section on the tiny model and the generator data of `tests/test_diagnostics.py` (fp32, `--deterministic`, `--no-compile`, a horizon with a decay, a resume inside the decay between two refreshes) are bit-identical for all four methods; a failure is a train.py finding: stop and report |
+
+## 7. Where it runs
+- `p3c7.sbatch` and `p3c7_compare.py` on a compute node (`$PROJECT/envs/soap`: torch, numpy; no new package);
+  `p3c7_submit.sh` and `p3c7_runs.py` on a login node (no computation); `p3c7_check.py` on the Mac (`.venv`).
+
+## 8. Questions for the user — decided 2026-10-21 17:33 EDT: Q1, Q3-Q9 all (a), as Claude recommended
+- Q1 Budget, if a job does not fit the 125 SU rule: (a) 【推薦】 job 2 is not submitted; if job 1 does not fit, stop and
+  the user decides (protocol sec. 13.3); the P5 rules stay as pre-registered, so U at 8x is judged with 1.0 SU for
+  this check and keeps its place. (b) charge the resume parts (R3, job 2) to the "checkpoint and state intervention"
+  row of protocol sec. 13.1.
+- Q3 Point evaluations (not decided at 16:56): (a) 【推薦】 256 sequences, bf16, compile off, `--eval-divisions 20`
+  (~6 s per run); (b) as P5: the whole dev set, bf16, compile on, 200 per run (~12 min per full run; ~+3.6 h, ~+7 SU
+  in total, which does not fit the 125 SU rule after P5); (c) P5's whole-dev compiled evaluation with
+  `--eval-divisions 20` (~+73 s per run, ~+0.6-1.1 SU). The evaluation does not change the training and is the same in
+  every run (【推測】 for the costs).
+- Q4 A resume in the constant phase too (R3c from R1's `step_0000200.pt`, about half a run per method, +0.2-0.4 SU):
+  (a) 【推薦】 not added; (b) added.
+- Q5 Where the checkpoints are compared: (a) 【推薦】 in the job (`p3c7_compare.py`; only the JSON is copied); (b) on
+  the Mac (~13 GB of `final.pt` copied).
+- Q6 Estimates, caps and `--time`: (a) 【推薦】 7x the production speed for est and the budget, cap = 1.5 x est (so a
+  run is stopped only beyond ~10x); (b) 2x (cheaper requests, but a run may stop at its cap and be "not determined").
+- Q7 The resume criterion: (a) 【推薦】 R3 = R1 (R3 continues R1, so the resume is judged apart from the saves; R3 = R0
+  recorded); (b) R3 = R0 as in the explanation (a difference in R1 would then hide the resume result).
+- Q8 Job 2: (a) 【推薦】 submitted only if job 1 passes; otherwise the user decides; (b) always.
+- Q9 When the code is pulled: (a) 【推薦】 after the final P5 verdict `p5_verdict.json` is committed (no P5 job can
+  still be needed; `p3c7_submit.sh` checks the file); (b) when the queue is empty after the last P5 job (a stage-2 rerun
+  would then be impossible, F19).
