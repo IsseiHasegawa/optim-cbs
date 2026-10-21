@@ -1,0 +1,25 @@
+method,B,source,target,reached,above,reach,censored_at,S_minus_K
+adamw,16,"J-eval checkpoints 1-10 (all bf16, P-1 (a))",5.118305660772239,True,,2043,,36761
+adamw,256,"J-eval checkpoints 1-10 (all bf16, P-1 (a))",5.118305660772239,True,512,640,,2298
+adamw,512,upper-end run (all bf16),5.118305660772239,True,294,300,,1148
+adamw,1024,upper-end run (all bf16),5.118305660772239,True,288,291,,574
+adamw,2048,"upper-end run (all bf16), above U",5.118305660772239,False,319,,319,287
+adamw,4096,"re-evaluated checkpoints 1-18 (all bf16), above U",5.118305660772239,False,144,,144,144
+soap,16,"J-eval checkpoints 1-10 (all bf16, P-1 (a))",5.118305660772239,True,,2043,,36761
+soap,256,"J-eval checkpoints 1-10 (all bf16, P-1 (a))",5.118305660772239,True,128,256,,2298
+soap,512,upper-end run (all bf16),5.118305660772239,True,147,154,,1148
+soap,1024,upper-end run (all bf16),5.118305660772239,True,134,138,,574
+soap,2048,"upper-end run (all bf16), above U",5.118305660772239,True,134,136,,287
+soap,4096,"re-evaluated checkpoints 1-18 (all bf16), above U",5.118305660772239,False,144,,144,144
+muon,16,"J-eval checkpoints 1-10 (all bf16, P-1 (a))",5.118305660772239,True,2043,4086,,36761
+muon,256,"J-eval checkpoints 1-10 (all bf16, P-1 (a))",5.118305660772239,True,256,384,,2298
+muon,512,upper-end run (all bf16),5.118305660772239,True,249,256,,1148
+muon,1024,upper-end run (all bf16),5.118305660772239,True,195,198,,574
+muon,2048,"upper-end run (all bf16), above U",5.118305660772239,True,165,166,,287
+muon,4096,"re-evaluated checkpoints 1-18 (all bf16), above U",5.118305660772239,False,144,,144,144
+klsoap,16,"J-eval checkpoints 1-10 (all bf16, P-1 (a))",5.118305660772239,True,,2043,,36761
+klsoap,256,"J-eval checkpoints 1-10 (all bf16, P-1 (a))",5.118305660772239,True,128,256,,2298
+klsoap,512,upper-end run (all bf16),5.118305660772239,True,422,428,,1148
+klsoap,1024,upper-end run (all bf16),5.118305660772239,True,249,253,,574
+klsoap,2048,"upper-end run (all bf16), above U",5.118305660772239,True,174,176,,287
+klsoap,4096,"re-evaluated checkpoints 1-18 (all bf16), above U",5.118305660772239,False,144,,144,144
