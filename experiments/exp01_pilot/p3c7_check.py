@@ -19,7 +19,10 @@ ledger/<run_id>.json, ckpt/<run_id>/eval_curve.jsonl, ckpt/<run_id>/grad_norms.n
 
 Rules (README "Criteria", "Run failures"; sec. 9 items 1-3, Q7, Q9 (d), (e)):
 - The cmd lines are compared with the commands p3c7_runs.train_argv builds from PROJECT (CLAUDE.md sec. 10), never
-  with the logged line; the ledgers with the run list; the compare JSON with the job.
+  with the logged line; the ledgers with the run list; the compare JSON with the job (job, job ids, PROJECT, the
+  commit of the job log, $SLURM_JOB_ID, one 'compare exit 0' in the log unless the job was cut, the run_ids).
+- Recorded, not judged: final_eval_error (a failed final evaluation keeps the status complete), a non-zero exit line
+  of a run whose status is complete, determinism errors, the Python and numpy RNG states, speed and cold starts.
 - A run is complete when its ledger status is complete, its job was not cut by Slurm and none of its files is absent.
   A pair with a run that is not complete, a final.pt missing, saved arguments that differ from the run list, no compare
   JSON, or no self-test for its method is "not determined", whatever the comparison says.
@@ -236,7 +239,22 @@ def read_run(copy, info, r, job1_id):
     job_id = copy.job_id
     rid = R.run_id(r, job_id)
     rels = (f"ledger/{rid}.json", f"ckpt/{rid}/eval_curve.jsonl", f"ckpt/{rid}/grad_norms.npy")
-    led, curve, norms = copy.json(rels[0]), copy.jsonl(rels[1]), copy.npy(rels[2])
+    led = copy.json(rels[0])
+    # A run cut by Slurm may leave a truncated curve or gradient-norm file: for a run that is not complete anyway this
+    # is a reason more for "not determined" (Q9 (d)), not a missing verdict.
+    unfinished = info["cut"] or led is None or led.get("status") != "complete"
+    unreadable = []
+
+    def soft(read, rel):
+        try:
+            return read(rel)
+        except ScriptError as e:
+            if not unfinished:
+                raise
+            unreadable.append(f"{rel} not readable ({e})")
+            return None
+
+    curve, norms = soft(copy.jsonl, rels[1]), soft(copy.npy, rels[2])
     first, last = R.updates(r["tag"])
     out = dict(run_id=rid, job=r["job"], job_id=job_id, n=r["n"], method=r["method"], tag=r["tag"],
                exits=info["exits"].get((r["n"], r["tag"], r["method"]), []),
@@ -256,10 +274,16 @@ def read_run(copy, info, r, job1_id):
         reasons.append("no ledger" + (f" (skipped: no {out['skipped']})" if out["skipped"] else ""))
     elif led.get("status") != "complete":
         reasons.append(f"status {led.get('status')}: {led.get('failure_reason')}")
+    reasons += unreadable
     out["state"] = "incomplete" if reasons else "complete"
     out["reasons"] = reasons
     reason = str(out["failure_reason"] or "")
     out["determinism_error"] = reason if "deterministic" in reason else None
+    # Recorded, not judged: the README judges a run by its ledger status (a failed final evaluation keeps it
+    # complete with a null final loss, train.py 1366-1384; an exit after the ledger write keeps it too).
+    out["final_eval_error"] = (led or {}).get("final_eval_error")
+    out["exit_note"] = None if out["state"] != "complete" or out["exits"] == [0] else (
+        f"status complete, job-log exit lines {out['exits']} (recorded; the README judges by the ledger status)")
     points = {}
     for e in curve or []:
         if e.get("kind") == "point":
@@ -288,7 +312,8 @@ def read_run(copy, info, r, job1_id):
                          checkpoint_time_total_s=tp.get("checkpoint_time_total_s"),
                          actual_gpu_hours=(led or {}).get("actual_gpu_hours"), est_gpu_h=R.est_cap(r)[0],
                          cap_gpu_h=R.est_cap(r)[1], gpu_model=(led or {}).get("gpu_model"),
-                         host=(led or {}).get("host"), determinism_error=out["determinism_error"])
+                         host=(led or {}).get("host"), determinism_error=out["determinism_error"],
+                         final_eval_error=out["final_eval_error"], exit_note=out["exit_note"])
     return out
 
 
@@ -301,7 +326,12 @@ def read_compare(copy, info, job1_id):
         return None
     if not info["compare_cmd"]:
         raise ScriptError(f"{rel} exists but the job log has no cmd compare line")
-    head = dict(job=job, job_id=job_id, job1_id=job1_id, project=R.PROJECT)
+    exits = info["compare_exits"]
+    if len(exits) > 1 or (exits and exits[0] != 0) or (not exits and not info["cut"]):
+        raise ScriptError(f"{rel}: the job log says 'compare exit' {exits}; one 'compare exit 0' is expected (none only "
+                          "in a job cut by Slurm)")
+    head = dict(job=job, job_id=job_id, job1_id=job1_id, project=R.PROJECT, commit=info["commit"],
+                slurm_job_id=job_id)
     diff = [f"{k} {doc.get(k)!r} (expected {v!r})" for k, v in head.items() if doc.get(k) != v]
     if diff or set(doc.get("methods") or {}) != set(R.METHODS):
         raise ScriptError(f"{rel}: not the comparison of this job: {', '.join(diff) or 'methods differ'}")
@@ -371,7 +401,8 @@ def compare_points(x, y):
 
 def compare_final(x, y):
     return dict(run=x["final"], reference=y["final"], equal=same_value(x["final"], y["final"]),
-                both_null=missing_value(x["final"]) and missing_value(y["final"]))
+                both_null=missing_value(x["final"]) and missing_value(y["final"]),
+                final_eval_error=dict(run=x["final_eval_error"], reference=y["final_eval_error"]))
 
 
 def compare_norms(x, y):
@@ -613,6 +644,10 @@ def main(argv=None):
                     str(c["first_difference"]) if c["state"] == "difference" else "; ".join(c["not_determined"])))
     for e in v.get("determinism_errors") or []:
         print(f"determinism error (a finding): {e}")
+    for row in v.get("runs") or []:
+        for key in ("final_eval_error", "exit_note"):
+            if row.get(key):
+                print(f"{row['run_id']}: {key} (recorded): {row[key]}")
     print(v["line"])
     return code
 

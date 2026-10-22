@@ -67,7 +67,7 @@ EXTRA=()
 if [ "$JOB" = 2 ]; then
     if J1=$(printf '%s\n' "$SACCT" | "$PY" "$DIR/p3c7_runs.py" job1 ${GIVEN:+"$GIVEN"}); then
         echo "job 1: $J1"
-    elif [ -n "${DRY_RUN:-}" ] && [ -z "$GIVEN" ] && ! printf '%s\n' "$SACCT" | grep -q '|exp01-P3C7-j1|'; then
+    elif [ -n "${DRY_RUN:-}" ] && [ -z "$GIVEN" ] && ! grep -q '|exp01-P3C7-j1|' <<< "$SACCT"; then
         J1="<job1id>"
         echo "DRY_RUN: no exp01-P3C7-j1 job in sacct; job 1's id is shown as $J1"
     else

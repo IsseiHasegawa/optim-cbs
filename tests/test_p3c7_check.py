@@ -162,6 +162,19 @@ def test_t4_nan_zero_and_infinity_rules(C):
     assert s["n_both_nan"] == 1
 
 
+def test_t4_non_tensor_float_bits(C):
+    a = synth("adamw")
+    a["optimizer"]["param_groups"][0]["eps"] = 0.0
+    b = copy.deepcopy(a)
+    b["optimizer"]["param_groups"][0]["eps"] = -0.0
+    s = C.compare_checkpoints(a, b)
+    assert s["equal"] and not s["bit_identical"] and s["n_bits_differ_value_equal"] == 1
+    b["optimizer"]["param_groups"][0]["eps"] = math.nan
+    a["optimizer"]["param_groups"][0]["eps"] = math.nan
+    s = C.compare_checkpoints(a, b)
+    assert s["equal"] and s["n_both_nan"] == 1
+
+
 def test_t4_integer_tensors_and_rng(C):
     a = synth("muon")
     a["rng"]["torch"][3] = 255
@@ -252,6 +265,7 @@ def test_t4_cli_job1(C, R, tmp_path, capsys):
     assert C.main(["1", J1, "--project", str(tmp_path), "--out", str(out)]) == 0
     doc = json.loads(out.read_text())
     assert doc["valid"] and doc["errors"] == [] and doc["job"] == 1 and doc["job_id"] == J1 and doc["job1_id"] is None
+    assert len(doc["commit"]) == 40 and "slurm_job_id" in doc
     states = {m: [q["state"] for q in doc["methods"][m]["pairs"]] for m in METHODS}
     assert states == dict(adamw=["equal"] * 4, soap=["equal", "different", "equal", "equal"],
                           muon=["equal", "equal", "missing", "missing"],
@@ -312,7 +326,8 @@ class Copy:
     by p3c7_compare.compare_job on synthetic checkpoints."""
 
     def __init__(self, R, C, tmp, job, job_id, job1_id=None, state="COMPLETED", ck=None, skip_ck=(), led=None,
-                 points=None, norms=None, absent=(), cmd=None, compare=None, tps=None):
+                 points=None, norms=None, absent=(), cmd=None, compare=None, tps=None, exits=None,
+                 compare_exit="compare exit 0"):
         self.R, self.job, self.job_id, self.job1_id = R, job, job_id, job1_id
         self.root = tmp / "in" / f"j{job_id}"
         self.files = {}
@@ -325,7 +340,8 @@ class Copy:
             argv = R.train_argv(r, job_id, job1_id, R.PROJECT)
             if cmd and (m, tag) in cmd:
                 argv = cmd[(m, tag)](argv)
-            lines += ([f"cmd {r['n']} {tag} {shlex.join(argv)}"] if argv else []) + [f"run {r['n']} {tag} {m} exit 0"]
+            code = (exits or {}).get((m, tag), 0)
+            lines += ([f"cmd {r['n']} {tag} {shlex.join(argv)}"] if argv else []) + [f"run {r['n']} {tag} {m} exit {code}"]
             est, cap = R.est_cap(r)
             ledger = dict(run_id=rid, experiment="exp01", role="pilot", method=m, wandb_group=R.GROUP,
                           global_sequences=64, seed=101, seed_role="development", horizon_ot=0.04, horizon_steps=408,
@@ -359,11 +375,12 @@ class Copy:
                 p.write(1, job1_id)
             p.write(job, job_id, job1_id, mod=ck, skip=skip_ck)
             res = C.compare_job(job, job_id, job1_id, str(project))
-            doc = dict(job=job, job_id=job_id, job1_id=job1_id, project=R.PROJECT, **res)
+            doc = dict(commit=COMMIT, slurm_job_id=job_id, job=job, job_id=job_id, job1_id=job1_id, project=R.PROJECT,
+                       **res)
             if compare:
                 compare(doc)
             argv = R.compare_argv(job, job_id, job1_id, R.PROJECT)
-            lines += [f"cmd compare {shlex.join(argv)}", "compare exit 0"]
+            lines += [f"cmd compare {shlex.join(argv)}"] + ([compare_exit] if compare_exit else [])
             self.files[f"compare_{job_id}.json"] = json.dumps(doc).encode()
         self.files[f"slurm/exp01-P3C7-j{job}-{job_id}.out"] = ("\n".join(lines) + "\n").encode()
         self.files["sacct.txt"] = (f"JobID|JobName|State|ExitCode|Elapsed|NodeList\n"
@@ -568,6 +585,10 @@ def test_t5_copy_errors(K, R, C, tmp_path, stand_ins, damage, message):
     (dict(compare=lambda d: d["methods"]["soap"]["self_test"].__setitem__("passed", False)), "self-test failed"),
     (dict(compare=lambda d: d.__setitem__("project", "/other")), "not the comparison of this job"),
     (dict(compare=lambda d: d.__setitem__("valid", False)), "gave no verdict"),
+    (dict(compare=lambda d: d.__setitem__("commit", "e" * 40)), "not the comparison of this job"),
+    (dict(compare=lambda d: d.__setitem__("slurm_job_id", "49799999")), "not the comparison of this job"),
+    (dict(compare_exit="compare exit 3"), "one 'compare exit 0' is expected"),
+    (dict(compare_exit=None), "one 'compare exit 0' is expected"),
     (dict(led={("muon", "R2"): dict(throughput=dict(steps_done=407))}), "steps_done"),
     (dict(points={("muon", "R2"): {500: 1.0}}), "point evaluations at"),
     (dict(state="RUNNING"), "has not ended")])
@@ -640,3 +661,44 @@ def test_t5_arguments(K, tmp_path, args):
         K.main(args + (["--commit", ANALYSIS] if "--commit" not in args else []) + ["--in-dir", str(tmp_path / "in"),
                                                                                     "--out-dir", str(tmp_path)])
     assert e.value.code == 3
+
+
+def test_t5_cut_job_without_compare_exit_or_with_a_truncated_file(K, R, C, tmp_path, stand_ins):
+    """Q9 (d): a job cut by Slurm leaves its comparisons not determined; its truncated files or a missing 'compare
+    exit' line give no exit 3 (review of 4c56b3c)."""
+    c = Copy(R, C, tmp_path, 1, J1, state="TIMEOUT", compare_exit=None,
+             led={("klsoap", "R3"): dict(status="running", throughput=None)})
+    rid = R.run_id(R.find_run(1, "klsoap", "R3"), J1)
+    c.files[f"ckpt/{rid}/eval_curve.jsonl"] = b'{"kind": "point", "step": 388, "val/lo'
+    c.files[f"ckpt/{rid}/grad_norms.npy"] = b"\x93NUMPY trunc"
+    c.write()
+    code, line, doc = check(K, tmp_path, 1, J1)
+    assert code == 1 and line.startswith("P3-C7 check: NOT DETERMINED")
+    reasons = doc["values"]["methods"]["klsoap"]["criteria"]["resume"]["not_determined"]
+    assert any("eval_curve.jsonl not readable" in x for x in reasons)
+    assert any("grad_norms.npy not readable" in x for x in reasons)
+
+
+def test_t5_truncated_file_of_a_complete_run_is_no_verdict(K, R, C, tmp_path, stand_ins):
+    c = Copy(R, C, tmp_path, 1, J1)
+    rid = R.run_id(R.find_run(1, "klsoap", "R3"), J1)
+    c.files[f"ckpt/{rid}/eval_curve.jsonl"] = b'{"kind": "point", "step": 388, "val/lo'
+    c.write()
+    code, err, _ = check(K, tmp_path, 1, J1)
+    assert code == 3 and "not JSON lines" in err
+
+
+def test_t5_final_eval_error_and_exit_code_recorded(K, R, C, tmp_path, stand_ins):
+    """Recorded, not judged (README: the ledger status): a failed final evaluation (status complete, null loss) and a
+    non-zero exit after the ledger write."""
+    err = "RuntimeError('CUDA error: an illegal memory access was encountered')"
+    Copy(R, C, tmp_path, 1, J1, led={("adamw", "R2"): dict(final_eval_error=err, final_val_loss_full_fp32=None)},
+         exits={("soap", "R1"): 1})
+    code, _, doc = check(K, tmp_path, 1, J1)
+    v = doc["values"]
+    c = v["methods"]["adamw"]["criteria"]["diagnostics"]
+    assert code == 1 and c["state"] == "difference" and c["first_difference"]["where"] == "final"
+    assert c["evidence"]["final"]["final_eval_error"] == dict(run=err, reference=None)
+    assert states(doc)["soap"] == dict(saves="pass", diagnostics="pass", resume="pass")
+    row = next(x for x in v["runs"] if x["method"] == "soap" and x["tag"] == "R1")
+    assert row["exit_note"].startswith("status complete, job-log exit lines [1]")

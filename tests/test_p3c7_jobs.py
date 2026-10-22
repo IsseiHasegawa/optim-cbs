@@ -386,6 +386,15 @@ def test_t3_job2_before_job1_ended(tmp_path):
     assert t.sbatch_calls() == []
 
 
+def test_t3_job2_dry_run_with_a_long_sacct_output(tmp_path):
+    """A job-1 row early in a long sacct output (over 64 KB) is found in a DRY_RUN too: no placeholder (review of
+    4c56b3c: no pipe into grep -q under pipefail)."""
+    t = Tree(tmp_path)
+    rows = [("exp01-P3C7-j1", "RUNNING", "00:10:00")] + [("interactive", "COMPLETED", "00:00:01")] * 3000
+    res = t.run(["experiments/exp01_pilot/p3c7_submit.sh", "2"], FAKE_SACCT=sacct(*USE, *rows))
+    assert res.returncode == 1 and "job 1 has not ended" in res.stderr and "<job1id>" not in res.stdout
+
+
 def test_t3_job2_dry_run_placeholder(tmp_path):
     t = Tree(tmp_path)
     res = t.run(["experiments/exp01_pilot/p3c7_submit.sh", "2"], FAKE_SACCT=sacct(*USE))

@@ -1,6 +1,7 @@
 """P3-C7 checkpoint comparison (spec 3-9 sec. 3.4, with the implementation-plan review of sec. 9, items 1-3 and Q7;
 README "P3-C7 GPU check, with save/resume in the decay: setup", "Criteria"). Runs at the end of jobs 1 and 2 on the
-compute node (torch on the CPU) and writes $PROJECT/exp01/P3C7/compare_<job id>.json, never overwritten.
+compute node (torch on the CPU) and writes $PROJECT/exp01/P3C7/compare_<job id>.json, never overwritten, with the
+commit of this code and $SLURM_JOB_ID (p3c7_check.py ties both to the job log).
 
   python p3c7_compare.py 1 <job 1 id>
   python p3c7_compare.py 2 <job 2 id> <job 1 id>
@@ -36,6 +37,8 @@ import json
 import math
 import os
 import socket
+import struct
+import subprocess
 import sys
 import time
 import traceback
@@ -134,6 +137,10 @@ def array_diff(a, b, stats):
         na, nb = np.isnan(a), np.isnan(b)
         stats["n_both_nan"] += int((na & nb).sum())
         bad = ~((a == b) | (na & nb))
+        bits = int((~bad & (a.view(f"u{a.itemsize}") != b.view(f"u{b.itemsize}"))).sum())
+        if bits:
+            stats["n_bits_differ_value_equal"] += bits
+            stats["bit_identical"] = False
     elif a.dtype.kind in "biu":
         bad = a != b
     else:
@@ -152,9 +159,15 @@ def leaf_diff(a, b, stats):
     if isinstance(a, np.ndarray):
         return array_diff(a, b, stats)
     if isinstance(a, (float, np.floating)):
-        if math.isnan(a) and math.isnan(b):
+        fa, fb = float(a), float(b)
+        if math.isnan(fa) and math.isnan(fb):
             stats["n_both_nan"] += 1
-        return None if float_rule(float(a), float(b)) else dict(kind="value", a_value=repr(a), b_value=repr(b))
+        if not float_rule(fa, fb):
+            return dict(kind="value", a_value=repr(a), b_value=repr(b))
+        if struct.pack("<d", fa) != struct.pack("<d", fb):  # +0 / -0 or another NaN payload
+            stats["n_bits_differ_value_equal"] += 1
+            stats["bit_identical"] = False
+        return None
     if isinstance(a, SCALARS + (np.integer, np.bool_)):
         return None if a == b else dict(kind="value", a_value=repr(a)[:200], b_value=repr(b)[:200])
     raise CompareError(f"type {type(a).__name__} is not covered by the comparison rules")
@@ -486,6 +499,13 @@ def strict(obj, path, found):
     return obj
 
 
+def head_commit():
+    """The commit of this code, so that p3c7_check.py can tie the JSON to the job log's commit line."""
+    res = subprocess.run(["git", "-C", str(R.REPO), "--no-optional-locks", "rev-parse", "HEAD"], capture_output=True,
+                         text=True)
+    return res.stdout.strip() if res.returncode == 0 and not res.stderr else None
+
+
 def write_new(path, obj):
     found = []
     clean = strict(obj, "", found)
@@ -524,8 +544,9 @@ def main(argv=None):
     res = compare_job(args.job, args.job_id, args.job1_id, args.project)
     doc = dict(script="experiments/exp01_pilot/p3c7_compare.py", spec="specs/exp01/3-9_p3c7_gpu_check.md",
                written_at=time.strftime("%Y-%m-%dT%H:%M:%S%z"), host=socket.gethostname().split(".")[0],
-               torch=torch.__version__, job=args.job, job_id=args.job_id, job1_id=args.job1_id, project=args.project,
-               seconds=time.time() - t0, **res)
+               torch=torch.__version__, commit=head_commit(), slurm_job_id=os.environ.get("SLURM_JOB_ID"),
+               job=args.job, job_id=args.job_id, job1_id=args.job1_id, project=args.project, seconds=time.time() - t0,
+               **res)
     out.parent.mkdir(parents=True, exist_ok=True)
     write_new(out, doc)
     for m, e in res["methods"].items():
