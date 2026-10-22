@@ -229,3 +229,61 @@ train.py on the Mac.
 - Recorded only (added): Python and numpy RNG equality for R3 against R1 and R1 against R0 (the evidence that the
   restore ran); the cold start of each job; the job-2 attribution rule of the README section (if R5 differs from R0, a
   difference of R4 is not attributed to the resume); the limit that job 1 has no same-configuration repeat.
+
+## 10. Implementation review (2026-10-21 23:18 EDT to 2026-10-22 00:04 EDT)
+- Report: Claude Code, pasted by the user at 23:18 EDT (commits `17866ac`, `4c56b3c`, `2d771f1`; 951 passed and 1
+  skipped on the Mac, the skip being `test_v3_klsoap_side_compiled`). Reviewed by Claude (chat) on a `git archive` of
+  `2d771f1` and by an independent reviewer (a new agent that had seen neither the code being written nor Claude's
+  review), against sec. 0-9, the README section and the request given to Claude Code (project document
+  `claude/p3c7_claude_code_request_2026-10-21.md`). The budget, run with the sacct elapsed times of the 6 P4 and 12 P5
+  jobs: 117.02 + 4.29 = 121.31 SU <= 125 SU (the reserve is released: P5 has ended, sec. 4).
+- Findings: no change is needed in the four files that run on Bridges-2 (`p3c7_runs.py`, `p3c7.sbatch`,
+  `p3c7_submit.sh`, `p3c7_compare.py`): the train.py arguments equal the README "Setting", and the resume paths, the
+  run order and `--time` (00:47:00, 02:18:00, 01:17:00) follow sec. 2-3. In `p3c7_check.py`:
+  - Must-fix (M1): a failed final evaluation leaves the run complete, with `final_val_loss_full_fp32` null and
+    `final_eval_error` set (train.py 1367-1383). Under Q9 (e) (null at both counts as equal), a pair whose two final
+    evaluations failed passes although no final loss was compared, and a pair with one failure is a difference
+    although the training may be identical. A determinism error raised there is not reported (only `failure_reason` is
+    read), and job 0 does not stop on it.
+  - Should-fix (S1): job 0's projection of the job-1 runs keeps the F14 startup constants. The GPU-hour cap counts
+    from before the imports (train.py 119) and is checked in the training loop only (train.py 1351), so a slow startup
+    at a later method's first run, or one-time costs in the updates before `--measure-skip` (20), can stop a run at
+    its cap without job 0 showing it.
+  - Note (N1): when the comparison ends before it writes its JSON, the pairs say "no compare JSON" without the
+    `compare exit` code of the log.
+- Decided by the user (2026-10-22 00:04 EDT, all as Claude recommended after the independent check):
+  - Q-A (c): a final loss that is null while `final_eval_error` is set (in either run of a pair) was not measured: it
+    is not compared. The pair is a difference if the checkpoints, the shared point evaluations or the shared gradient
+    norms differ, and otherwise not determined, also when both runs failed. A null without `final_eval_error` (a
+    non-finite value written as null) keeps the rule of Q9 (e). A determinism error in `final_eval_error` is reported
+    as a finding (README "Run failures") in jobs 0, 1 and 2. Job 0 exits 1 when a J0 run has a `final_eval_error`, so
+    that the user decides before job 1. Not chosen: (a) the rule unchanged; (b) any `final_eval_error` makes the pair
+    not determined (a checkpoint difference, a train.py finding under sec. 0 item 7, would then be hidden).
+  - Q-B (a): a run whose ledger status is complete is complete, whatever its exit line; the exit line is recorded and
+    printed. train.py writes the ledger after `final.pt`, `grad_norms.npy` and the curve, so a later non-zero exit
+    comes from W&B or the end of the process. Not chosen: (b) not determined (a failed W&B upload would then need a
+    rerun).
+  - Claude Code's eight decisions (report sec. 6 B) are approved: (1) without R0's `final.pt` the self-test cannot run
+    and the method's pairs are not determined; (2) an unknown type in an element present on one side only gives no
+    verdict; (3) exit 3 for a ledger without a cmd line, and for a job log or `sacct.txt` listed as absent; (4) a job
+    is cut by Slurm when its sacct State is neither COMPLETED nor FAILED; (5) job 0 exits 1 if a run is not complete
+    or a job-1 run is projected beyond its cap, and job 2 exits 1 if a recorded pair is not equal (extended by Q-A and
+    S1); (6) `import_s` >= 10 s marks a cold start in the records (read together with `startup_s`); (7) T6 uses
+    `--clip-norm 1.0`, so that clipping fires on the tiny model (test only); (8) job 2's DRY_RUN uses `<job1id>` only
+    when sacct has no job-1 row.
+  - S1 and N1 are fixed as below. The caps are not changed (Q4 (a)).
+- Changes, in `p3c7_check.py` and its tests only (the four files that run on Bridges-2 stay as in `2d771f1`):
+  1. Q-A (c) as decided, with tests: both final evaluations failed gives not determined; one failed and the
+     checkpoints differ gives a difference; one failed and all else equal gives not determined; null at both without
+     `final_eval_error` passes (unchanged); a determinism error in `final_eval_error` is listed in jobs 0, 1 and 2;
+     job 0 with a `final_eval_error` exits 1.
+  2. S1: job 0 projects, for each job-1 run, the time from the process start to its last cap check (the startup, the
+     training updates, and the point evaluations and saves inside the loop; not the final evaluations and `final.pt`),
+     from job 0's ledgers and curves of the same method: the startup is that method's J0 `startup_s` for the first run
+     of a method, the largest J0 `startup_s` of positions 2-4 for the other runs, and for adamw R0 the larger of 511.1
+     s and J0's; the updates at the measured speed, plus J0's one-time extra time in the updates before the measured
+     ones; the point evaluations and saves at the times measured in job 0, or the F14 values where job 0 measures
+     none; an allowance of 10 s for the checkpoint load of R3 (【推測】). Margin = cap / projected time; job 0 exits 1 if
+     a margin is below 1.1 (the user decides before job 1; the caps are not changed).
+  3. N1: when the compare JSON is absent, the reason of each pair names the `compare exit` code of the log, or says
+     that the log has none.
