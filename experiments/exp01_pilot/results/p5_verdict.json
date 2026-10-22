@@ -1,0 +1,1003 @@
+{
+  "script": "experiments/exp01_pilot/p5_check.py",
+  "spec": "specs/exp01/5-1_p5_jobs_and_check.md",
+  "checked_at": "2026-10-21T22:46:26-04:00",
+  "stage": 2,
+  "commit": "474fba7b7a337efe24d82c5aa473ac220bd85f5d",
+  "jobs": [
+    {
+      "job": "49564985",
+      "name": "exp01-P5-adamw-B256",
+      "kind": "first",
+      "method": "adamw",
+      "batch": 256,
+      "log": "slurm/exp01-P5-adamw-B256-49564985.out",
+      "log_found": true,
+      "log_commit": "d91600fc16f967aabbef3aa678839221349007a9",
+      "state": "COMPLETED",
+      "step1_exits": [
+        0
+      ],
+      "step1_skipped": []
+    },
+    {
+      "job": "49564988",
+      "name": "exp01-P5-adamw-B4096",
+      "kind": "first",
+      "method": "adamw",
+      "batch": 4096,
+      "log": "slurm/exp01-P5-adamw-B4096-49564988.out",
+      "log_found": true,
+      "log_commit": "d91600fc16f967aabbef3aa678839221349007a9",
+      "state": "COMPLETED",
+      "step1_exits": [],
+      "step1_skipped": []
+    },
+    {
+      "job": "49564989",
+      "name": "exp01-P5-soap-B256",
+      "kind": "first",
+      "method": "soap",
+      "batch": 256,
+      "log": "slurm/exp01-P5-soap-B256-49564989.out",
+      "log_found": true,
+      "log_commit": "d91600fc16f967aabbef3aa678839221349007a9",
+      "state": "COMPLETED",
+      "step1_exits": [
+        0
+      ],
+      "step1_skipped": []
+    },
+    {
+      "job": "49564991",
+      "name": "exp01-P5-soap-B4096",
+      "kind": "first",
+      "method": "soap",
+      "batch": 4096,
+      "log": "slurm/exp01-P5-soap-B4096-49564991.out",
+      "log_found": true,
+      "log_commit": "d91600fc16f967aabbef3aa678839221349007a9",
+      "state": "COMPLETED",
+      "step1_exits": [],
+      "step1_skipped": []
+    },
+    {
+      "job": "49564998",
+      "name": "exp01-P5-muon-B256",
+      "kind": "first",
+      "method": "muon",
+      "batch": 256,
+      "log": "slurm/exp01-P5-muon-B256-49564998.out",
+      "log_found": true,
+      "log_commit": "d91600fc16f967aabbef3aa678839221349007a9",
+      "state": "COMPLETED",
+      "step1_exits": [
+        0
+      ],
+      "step1_skipped": []
+    },
+    {
+      "job": "49565003",
+      "name": "exp01-P5-muon-B4096",
+      "kind": "first",
+      "method": "muon",
+      "batch": 4096,
+      "log": "slurm/exp01-P5-muon-B4096-49565003.out",
+      "log_found": true,
+      "log_commit": "d91600fc16f967aabbef3aa678839221349007a9",
+      "state": "COMPLETED",
+      "step1_exits": [],
+      "step1_skipped": []
+    },
+    {
+      "job": "49565006",
+      "name": "exp01-P5-klsoap-B256",
+      "kind": "first",
+      "method": "klsoap",
+      "batch": 256,
+      "log": "slurm/exp01-P5-klsoap-B256-49565006.out",
+      "log_found": true,
+      "log_commit": "d91600fc16f967aabbef3aa678839221349007a9",
+      "state": "COMPLETED",
+      "step1_exits": [
+        0
+      ],
+      "step1_skipped": []
+    },
+    {
+      "job": "49565011",
+      "name": "exp01-P5-klsoap-B4096",
+      "kind": "first",
+      "method": "klsoap",
+      "batch": 4096,
+      "log": "slurm/exp01-P5-klsoap-B4096-49565011.out",
+      "log_found": true,
+      "log_commit": "d91600fc16f967aabbef3aa678839221349007a9",
+      "state": "COMPLETED",
+      "step1_exits": [],
+      "step1_skipped": []
+    },
+    {
+      "job": "49570936",
+      "name": "exp01-P5-U8-adamw-B1024",
+      "kind": "u8x",
+      "method": "adamw",
+      "batch": 1024,
+      "log": "slurm/exp01-P5-U8-adamw-B1024-49570936.out",
+      "log_found": true,
+      "log_commit": "d91600fc16f967aabbef3aa678839221349007a9",
+      "state": "COMPLETED",
+      "step1_exits": [],
+      "step1_skipped": []
+    },
+    {
+      "job": "49570938",
+      "name": "exp01-P5-U8-soap-B1024",
+      "kind": "u8x",
+      "method": "soap",
+      "batch": 1024,
+      "log": "slurm/exp01-P5-U8-soap-B1024-49570938.out",
+      "log_found": true,
+      "log_commit": "d91600fc16f967aabbef3aa678839221349007a9",
+      "state": "COMPLETED",
+      "step1_exits": [],
+      "step1_skipped": []
+    },
+    {
+      "job": "49570940",
+      "name": "exp01-P5-U8-muon-B1024",
+      "kind": "u8x",
+      "method": "muon",
+      "batch": 1024,
+      "log": "slurm/exp01-P5-U8-muon-B1024-49570940.out",
+      "log_found": true,
+      "log_commit": "d91600fc16f967aabbef3aa678839221349007a9",
+      "state": "COMPLETED",
+      "step1_exits": [],
+      "step1_skipped": []
+    },
+    {
+      "job": "49570953",
+      "name": "exp01-P5-U8-klsoap-B1024",
+      "kind": "u8x",
+      "method": "klsoap",
+      "batch": 1024,
+      "log": "slurm/exp01-P5-U8-klsoap-B1024-49570953.out",
+      "log_found": true,
+      "log_commit": "d91600fc16f967aabbef3aa678839221349007a9",
+      "state": "COMPLETED",
+      "step1_exits": [],
+      "step1_skipped": []
+    }
+  ],
+  "values": {
+    "stage1": {
+      "path": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/results/p5_stage1.json",
+      "verdict": "FINAL",
+      "line": "P5 stage 1: U at 8x: due, U = 1024",
+      "u_at_8x": {
+        "U": 1024,
+        "p4_verdict": {
+          "path": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/results/p4_verdict.json",
+          "found": true,
+          "verdict": "COMPLETE",
+          "upper_end": 1024,
+          "U": 1024,
+          "sha256": "2fa9a9c5b8b4026730664b9a32ed83040d17b596c0663ebae796d01113daf9e7"
+        },
+        "kind": "due",
+        "label": null,
+        "extra": [],
+        "budget": {
+          "use": {
+            "constant_p1_p3": 60.43,
+            "sacct_gpu_hours": 21.395555555555557,
+            "sacct_rows": 14,
+            "total": 103.22111111111111
+          },
+          "submitting": {
+            "jobs": 4,
+            "gpu_hours": 7.1326070967694655,
+            "su": 14.265214193538931
+          },
+          "p3c7": 1.0,
+          "u8x": {
+            "due": null,
+            "in_sacct": false,
+            "su": 0.0
+          },
+          "reserve": {
+            "su": 3.9,
+            "rerun_in_sacct": false
+          },
+          "pilot": {
+            "total": 122.38632530465006,
+            "limit": 125.0,
+            "passes": true
+          },
+          "p5": null,
+          "passes": true
+        },
+        "gate": "pass",
+        "b4096": "fail",
+        "target_state": "ok",
+        "flag": null,
+        "rows": [
+          {
+            "method": "adamw",
+            "B": "1024",
+            "lr": "0.000547723",
+            "tag": "lr0.000547723",
+            "S": "5106",
+            "K": "511",
+            "save_every": "256",
+            "last_allowed": "3128",
+            "eval_seqs": "11791",
+            "eval_precision": "bf16",
+            "eval_compile": "on",
+            "clip_norm": "19.785115694999902",
+            "est_gpu_h": "1.77",
+            "cap_gpu_h": "2.65",
+            "step1_est_gpu_h": "0.00",
+            "time": "02:54:00"
+          },
+          {
+            "method": "soap",
+            "B": "1024",
+            "lr": "0.003",
+            "tag": "lr0.003",
+            "S": "5106",
+            "K": "511",
+            "save_every": "256",
+            "last_allowed": "3128",
+            "eval_seqs": "11791",
+            "eval_precision": "bf16",
+            "eval_compile": "on",
+            "clip_norm": "19.785115694999902",
+            "est_gpu_h": "1.81",
+            "cap_gpu_h": "2.71",
+            "step1_est_gpu_h": "0.00",
+            "time": "02:58:00"
+          },
+          {
+            "method": "muon",
+            "B": "1024",
+            "lr": "0.034641",
+            "tag": "lr0.034641",
+            "S": "5106",
+            "K": "511",
+            "save_every": "256",
+            "last_allowed": "3128",
+            "eval_seqs": "11791",
+            "eval_precision": "bf16",
+            "eval_compile": "on",
+            "clip_norm": "19.785115694999902",
+            "est_gpu_h": "1.78",
+            "cap_gpu_h": "2.67",
+            "step1_est_gpu_h": "0.00",
+            "time": "02:56:00"
+          },
+          {
+            "method": "klsoap",
+            "B": "1024",
+            "lr": "0.00173205",
+            "tag": "lr0.00173205",
+            "S": "5106",
+            "K": "511",
+            "save_every": "256",
+            "last_allowed": "3128",
+            "eval_seqs": "11791",
+            "eval_precision": "bf16",
+            "eval_compile": "on",
+            "clip_norm": "19.785115694999902",
+            "est_gpu_h": "1.79",
+            "cap_gpu_h": "2.69",
+            "step1_est_gpu_h": "0.00",
+            "time": "02:57:00"
+          }
+        ],
+        "due": true
+      }
+    },
+    "recorded_only_tests": {
+      "B": 1024,
+      "S_minus_K": 4595,
+      "target": 3.6326768524086774,
+      "methods": {
+        "adamw": {
+          "run_id": "exp01-pilot-P5_adamw_B1024_ot8_s101_j49570936_lr0.000547723",
+          "loss_margins": {
+            "0.25224095582962036": {
+              "margin": 0.25224095582962036,
+              "passes": false
+            },
+            "0.09424605965614319": {
+              "margin": 0.09424605965614319,
+              "passes": false
+            }
+          },
+          "time_margin": {
+            "sigma_m": 0.4689655172413793,
+            "end": 3128,
+            "passes": true
+          }
+        },
+        "soap": {
+          "run_id": "exp01-pilot-P5_soap_B1024_ot8_s101_j49570938_lr0.003",
+          "loss_margins": {
+            "0.25224095582962036": {
+              "margin": 0.25224095582962036,
+              "passes": false
+            },
+            "0.09424605965614319": {
+              "margin": 0.09424605965614319,
+              "passes": true
+            }
+          },
+          "time_margin": {
+            "sigma_m": 0.0783132530120482,
+            "end": 4261,
+            "passes": true
+          }
+        },
+        "muon": {
+          "run_id": "exp01-pilot-P5_muon_B1024_ot8_s101_j49570940_lr0.034641",
+          "loss_margins": {
+            "0.25224095582962036": {
+              "margin": 0.25224095582962036,
+              "passes": false
+            },
+            "0.09424605965614319": {
+              "margin": 0.09424605965614319,
+              "passes": true
+            }
+          },
+          "time_margin": {
+            "sigma_m": 0.0,
+            "end": 4595,
+            "passes": true
+          }
+        },
+        "klsoap": {
+          "run_id": "exp01-pilot-P5_klsoap_B1024_ot8_s101_j49570953_lr0.00173205",
+          "loss_margins": {
+            "0.25224095582962036": {
+              "margin": 0.25224095582962036,
+              "passes": false
+            },
+            "0.09424605965614319": {
+              "margin": 0.09424605965614319,
+              "passes": true
+            }
+          },
+          "time_margin": {
+            "sigma_m": 0.46788990825688076,
+            "end": 3130,
+            "passes": true
+          }
+        }
+      },
+      "note": "recorded only; read by no decision"
+    },
+    "u8x_test": {
+      "B": 1024,
+      "last_allowed": 3128,
+      "target": 3.6326768524086774,
+      "methods": {
+        "adamw": {
+          "state": "pass",
+          "run_id": "exp01-pilot-P5_adamw_B1024_ot8_s101_j49570936_lr0.000547723",
+          "reach": {
+            "reached": true,
+            "step": 2860,
+            "above": 2834,
+            "first_point": false
+          }
+        },
+        "soap": {
+          "state": "pass",
+          "run_id": "exp01-pilot-P5_soap_B1024_ot8_s101_j49570938_lr0.003",
+          "reach": {
+            "reached": true,
+            "step": 1022,
+            "above": 996,
+            "first_point": false
+          }
+        },
+        "muon": {
+          "state": "pass",
+          "run_id": "exp01-pilot-P5_muon_B1024_ot8_s101_j49570940_lr0.034641",
+          "reach": {
+            "reached": true,
+            "step": 1966,
+            "above": 1941,
+            "first_point": false
+          }
+        },
+        "klsoap": {
+          "state": "pass",
+          "run_id": "exp01-pilot-P5_klsoap_B1024_ot8_s101_j49570953_lr0.00173205",
+          "reach": {
+            "reached": true,
+            "step": 1251,
+            "above": 1226,
+            "first_point": false
+          }
+        }
+      },
+      "state": "pass"
+    },
+    "u8": {
+      "value": 1024,
+      "lower_bound": true,
+      "not_obtained": null,
+      "option_2_unavailable": false
+    },
+    "step5": {
+      "segment": "256 -> 1024",
+      "target": 3.6326768524086774,
+      "methods": {
+        "adamw": {
+          "B1": 256,
+          "B2": 1024,
+          "reach1": {
+            "reached": true,
+            "step": 5821,
+            "above": 5719,
+            "first_point": false,
+            "in_decay": false
+          },
+          "reach2": {
+            "reached": true,
+            "step": 2860,
+            "above": 2834,
+            "first_point": false,
+            "in_decay": false
+          },
+          "e_min": 0.4998738792687679,
+          "e_max": 0.5192136296649489,
+          "right_censored": false,
+          "notes": []
+        },
+        "soap": {
+          "B1": 256,
+          "B2": 1024,
+          "reach1": {
+            "reached": true,
+            "step": 3472,
+            "above": 3370,
+            "first_point": false,
+            "in_decay": false
+          },
+          "reach2": {
+            "reached": true,
+            "step": 1022,
+            "above": 996,
+            "first_point": false,
+            "in_decay": false
+          },
+          "e_min": 0.8606766975657998,
+          "e_max": 0.9007746501881991,
+          "right_censored": false,
+          "notes": []
+        },
+        "muon": {
+          "B1": 256,
+          "B2": 1024,
+          "reach1": {
+            "reached": true,
+            "step": 6127,
+            "above": 6025,
+            "first_point": false,
+            "in_decay": false
+          },
+          "reach2": {
+            "reached": true,
+            "step": 1966,
+            "above": 1941,
+            "first_point": false,
+            "in_decay": false
+          },
+          "e_min": 0.807848959832053,
+          "e_max": 0.8291903666318327,
+          "right_censored": false,
+          "notes": []
+        },
+        "klsoap": {
+          "B1": 256,
+          "B2": 1024,
+          "reach1": {
+            "reached": true,
+            "step": 3472,
+            "above": 3370,
+            "first_point": false,
+            "in_decay": false
+          },
+          "reach2": {
+            "reached": true,
+            "step": 1251,
+            "above": 1226,
+            "first_point": false,
+            "in_decay": false
+          },
+          "e_min": 0.7148334009517006,
+          "e_max": 0.7509039843768489,
+          "right_censored": false,
+          "notes": []
+        }
+      },
+      "note": "recorded only (README 1282-1285)"
+    },
+    "runs": [
+      {
+        "run_id": "exp01-pilot-P5_adamw_B1024_ot8_s101_j49570936_lr0.000547723",
+        "job": "49570936",
+        "kind": "u8x",
+        "method": "adamw",
+        "batch": 1024,
+        "tag": "lr0.000547723",
+        "status": "complete",
+        "class": "valid",
+        "class_note": "complete",
+        "role": "used",
+        "rerun_of": null,
+        "protocol_revision": "d91600fc16f967aabbef3aa678839221349007a9",
+        "cmd": {
+          "--optimizer": "adamw",
+          "--lr": "0.000547723",
+          "--run-tag": "lr0.000547723",
+          "--global-batch": "1024",
+          "--micro-batch": "32",
+          "--horizon-ot": "8",
+          "--clip-norm": "19.785115694999902",
+          "--save-every": "256",
+          "--eval-seqs": "11791",
+          "--eval-precision": "bf16",
+          "--eval-compile": 1,
+          "--no-eval-compile": 0
+        }
+      },
+      {
+        "run_id": "exp01-pilot-P5_soap_B1024_ot8_s101_j49570938_lr0.003",
+        "job": "49570938",
+        "kind": "u8x",
+        "method": "soap",
+        "batch": 1024,
+        "tag": "lr0.003",
+        "status": "complete",
+        "class": "valid",
+        "class_note": "complete",
+        "role": "used",
+        "rerun_of": null,
+        "protocol_revision": "d91600fc16f967aabbef3aa678839221349007a9",
+        "cmd": {
+          "--optimizer": "soap",
+          "--lr": "0.003",
+          "--run-tag": "lr0.003",
+          "--global-batch": "1024",
+          "--micro-batch": "32",
+          "--horizon-ot": "8",
+          "--clip-norm": "19.785115694999902",
+          "--save-every": "256",
+          "--eval-seqs": "11791",
+          "--eval-precision": "bf16",
+          "--eval-compile": 1,
+          "--no-eval-compile": 0
+        }
+      },
+      {
+        "run_id": "exp01-pilot-P5_muon_B1024_ot8_s101_j49570940_lr0.034641",
+        "job": "49570940",
+        "kind": "u8x",
+        "method": "muon",
+        "batch": 1024,
+        "tag": "lr0.034641",
+        "status": "complete",
+        "class": "valid",
+        "class_note": "complete",
+        "role": "used",
+        "rerun_of": null,
+        "protocol_revision": "d91600fc16f967aabbef3aa678839221349007a9",
+        "cmd": {
+          "--optimizer": "muon",
+          "--lr": "0.034641",
+          "--run-tag": "lr0.034641",
+          "--global-batch": "1024",
+          "--micro-batch": "32",
+          "--horizon-ot": "8",
+          "--clip-norm": "19.785115694999902",
+          "--save-every": "256",
+          "--eval-seqs": "11791",
+          "--eval-precision": "bf16",
+          "--eval-compile": 1,
+          "--no-eval-compile": 0
+        }
+      },
+      {
+        "run_id": "exp01-pilot-P5_klsoap_B1024_ot8_s101_j49570953_lr0.00173205",
+        "job": "49570953",
+        "kind": "u8x",
+        "method": "klsoap",
+        "batch": 1024,
+        "tag": "lr0.00173205",
+        "status": "complete",
+        "class": "valid",
+        "class_note": "complete",
+        "role": "used",
+        "rerun_of": null,
+        "protocol_revision": "d91600fc16f967aabbef3aa678839221349007a9",
+        "cmd": {
+          "--optimizer": "klsoap",
+          "--lr": "0.00173205",
+          "--run-tag": "lr0.00173205",
+          "--global-batch": "1024",
+          "--micro-batch": "32",
+          "--horizon-ot": "8",
+          "--clip-norm": "19.785115694999902",
+          "--save-every": "256",
+          "--eval-seqs": "11791",
+          "--eval-precision": "bf16",
+          "--eval-compile": 1,
+          "--no-eval-compile": 0
+        }
+      }
+    ],
+    "step2": {
+      "exp01-pilot-P5_adamw_B1024_ot8_s101_j49570936_lr0.000547723": {
+        "run_id": "exp01-pilot-P5_adamw_B1024_ot8_s101_j49570936_lr0.000547723",
+        "method": "adamw",
+        "batch": 1024,
+        "class": "valid",
+        "status": "complete",
+        "failure_reason": null,
+        "klsoap_clamp_fraction_mean": null,
+        "nonfinite_fields": [],
+        "nonfinite_points": 0,
+        "clip_count": 0,
+        "clip_count_ledger": 0,
+        "firing": {
+          "after_warmup": {
+            "n": 5086,
+            "fired": 0,
+            "rate": 0.0,
+            "shrink_min": 1.0,
+            "shrink_mean": null
+          },
+          "during_warmup": {
+            "n": 20,
+            "fired": 0,
+            "rate": 0.0,
+            "shrink_min": 1.0,
+            "shrink_mean": null
+          }
+        },
+        "warmup_grad_norm_max": 4.859621524810791,
+        "u50": 2553,
+        "second_half_updates": 2553,
+        "loss_u50": 3.659967396583036,
+        "last_before_decay": 4570,
+        "change_u50_to_decay": -0.11846691358383632,
+        "change_decay_to_end": -0.06414407351657792,
+        "loss_rises": []
+      },
+      "exp01-pilot-P5_soap_B1024_ot8_s101_j49570938_lr0.003": {
+        "run_id": "exp01-pilot-P5_soap_B1024_ot8_s101_j49570938_lr0.003",
+        "method": "soap",
+        "batch": 1024,
+        "class": "valid",
+        "status": "complete",
+        "failure_reason": null,
+        "klsoap_clamp_fraction_mean": null,
+        "nonfinite_fields": [],
+        "nonfinite_points": 0,
+        "clip_count": 0,
+        "clip_count_ledger": 0,
+        "firing": {
+          "after_warmup": {
+            "n": 5086,
+            "fired": 0,
+            "rate": 0.0,
+            "shrink_min": 1.0,
+            "shrink_mean": null
+          },
+          "during_warmup": {
+            "n": 20,
+            "fired": 0,
+            "rate": 0.0,
+            "shrink_min": 1.0,
+            "shrink_mean": null
+          }
+        },
+        "warmup_grad_norm_max": 5.284754753112793,
+        "u50": 2553,
+        "second_half_updates": 2553,
+        "loss_u50": 3.5013107369848107,
+        "last_before_decay": 4570,
+        "change_u50_to_decay": -0.05126208664958254,
+        "change_decay_to_end": -0.08682283306938698,
+        "loss_rises": []
+      },
+      "exp01-pilot-P5_muon_B1024_ot8_s101_j49570940_lr0.034641": {
+        "run_id": "exp01-pilot-P5_muon_B1024_ot8_s101_j49570940_lr0.034641",
+        "method": "muon",
+        "batch": 1024,
+        "class": "valid",
+        "status": "complete",
+        "failure_reason": null,
+        "klsoap_clamp_fraction_mean": null,
+        "nonfinite_fields": [],
+        "nonfinite_points": 0,
+        "clip_count": 0,
+        "clip_count_ledger": 0,
+        "firing": {
+          "after_warmup": {
+            "n": 5086,
+            "fired": 0,
+            "rate": 0.0,
+            "shrink_min": 1.0,
+            "shrink_mean": null
+          },
+          "during_warmup": {
+            "n": 20,
+            "fired": 0,
+            "rate": 0.0,
+            "shrink_min": 1.0,
+            "shrink_mean": null
+          }
+        },
+        "warmup_grad_norm_max": 6.520262241363525,
+        "u50": 2553,
+        "second_half_updates": 2553,
+        "loss_u50": 3.5894993773631776,
+        "last_before_decay": 4570,
+        "change_u50_to_decay": -0.0719243407643746,
+        "change_decay_to_end": -0.09573507527340164,
+        "loss_rises": []
+      },
+      "exp01-pilot-P5_klsoap_B1024_ot8_s101_j49570953_lr0.00173205": {
+        "run_id": "exp01-pilot-P5_klsoap_B1024_ot8_s101_j49570953_lr0.00173205",
+        "method": "klsoap",
+        "batch": 1024,
+        "class": "valid",
+        "status": "complete",
+        "failure_reason": null,
+        "klsoap_clamp_fraction_mean": 0.08484749188607857,
+        "nonfinite_fields": [],
+        "nonfinite_points": 0,
+        "clip_count": 0,
+        "clip_count_ledger": 0,
+        "firing": {
+          "after_warmup": {
+            "n": 5086,
+            "fired": 0,
+            "rate": 0.0,
+            "shrink_min": 1.0,
+            "shrink_mean": null
+          },
+          "during_warmup": {
+            "n": 20,
+            "fired": 0,
+            "rate": 0.0,
+            "shrink_min": 1.0,
+            "shrink_mean": null
+          }
+        },
+        "warmup_grad_norm_max": 12.101381301879883,
+        "u50": 2553,
+        "second_half_updates": 2553,
+        "loss_u50": 3.519654815286567,
+        "last_before_decay": 4570,
+        "change_u50_to_decay": -0.06370063665592385,
+        "change_decay_to_end": -0.07685831500802287,
+        "loss_rises": []
+      }
+    },
+    "records": {
+      "last_point_minus_final": [
+        {
+          "run_id": "exp01-pilot-P5_adamw_B1024_ot8_s101_j49570936_lr0.000547723",
+          "batch": 1024,
+          "last_point": 3.477356409482622,
+          "final": 3.477193348200082,
+          "diff": 0.0001630612825400668
+        },
+        {
+          "run_id": "exp01-pilot-P5_soap_B1024_ot8_s101_j49570938_lr0.003",
+          "batch": 1024,
+          "last_point": 3.363225817265841,
+          "final": 3.3629913547245076,
+          "diff": 0.0002344625413335244
+        },
+        {
+          "run_id": "exp01-pilot-P5_muon_B1024_ot8_s101_j49570940_lr0.034641",
+          "batch": 1024,
+          "last_point": 3.4218399613254014,
+          "final": 3.421657009693353,
+          "diff": 0.00018295163204840037
+        },
+        {
+          "run_id": "exp01-pilot-P5_klsoap_B1024_ot8_s101_j49570953_lr0.00173205",
+          "batch": 1024,
+          "last_point": 3.3790958636226205,
+          "final": 3.3788191875057887,
+          "diff": 0.0002766761168317977
+        }
+      ]
+    },
+    "checks": {
+      "runs": {
+        "exp01-pilot-P5_adamw_B1024_ot8_s101_j49570936_lr0.000547723": [],
+        "exp01-pilot-P5_soap_B1024_ot8_s101_j49570938_lr0.003": [],
+        "exp01-pilot-P5_muon_B1024_ot8_s101_j49570940_lr0.034641": [],
+        "exp01-pilot-P5_klsoap_B1024_ot8_s101_j49570953_lr0.00173205": []
+      },
+      "jobs": {},
+      "failed": {},
+      "code_check": {
+        "commits": {
+          "d91600fc16f967aabbef3aa678839221349007a9": true
+        },
+        "jobs_never_started_without_commit": []
+      }
+    },
+    "criteria": [
+      {
+        "id": "1 the 8 runs complete or handled",
+        "verdict": "PASS",
+        "value": "FINAL",
+        "source": "stage 1"
+      },
+      {
+        "id": "2 step 1 done",
+        "verdict": "PASS",
+        "value": "all bf16",
+        "source": "stage 1"
+      },
+      {
+        "id": "3 targets, depth condition, V3",
+        "verdict": "PASS",
+        "value": {
+          "0.15": 3.7756193807011655,
+          "0.25": 3.6326768524086774,
+          "0.5": 3.5691891601396857
+        },
+        "source": "stage 1"
+      },
+      {
+        "id": "4 B = 256 and 4096 judged; U at 8x; U8 or its label",
+        "verdict": "PASS",
+        "value": {
+          "U8": 1024,
+          "not_obtained": null
+        },
+        "source": "stages 1 and 2"
+      },
+      {
+        "id": "5 records",
+        "verdict": "PASS",
+        "value": null,
+        "source": "stages 1 and 2"
+      }
+    ],
+    "missing": [],
+    "waiting": [],
+    "verdict": "COMPLETE",
+    "line": "P5: COMPLETE",
+    "jobs_stage1": [
+      "49564985",
+      "49564988",
+      "49564989",
+      "49564991",
+      "49564998",
+      "49565003",
+      "49565006",
+      "49565011"
+    ],
+    "targets_used": {
+      "0.15": 3.7756193807011655,
+      "0.25": 3.6326768524086774,
+      "0.5": 3.5691891601396857
+    },
+    "lowered": 3.6326768524086774,
+    "figures": [
+      {
+        "figure": "p5_fig_a_curves_stage2",
+        "png": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/figures/p5_fig_a_curves_stage2.png",
+        "rows": 2400,
+        "text_problems": []
+      }
+    ]
+  },
+  "inputs": {
+    "in_dir": "/Users/issei/Documents/soap-cbs/logs/exp01_P5",
+    "sha256": {
+      "sacct.txt": "a0255c9985eb66a6f3cac54b74116ba8e5dffdbe63e4e054c9c2931df135c901",
+      "slurm/exp01-P5-adamw-B256-49564985.out": "e39ec749bfbc57d4963056717f75a420170e329481ba78a16f91c5830c46b369",
+      "slurm/exp01-P5-adamw-B4096-49564988.out": "3fe9a8085f65d798e7e2772c2a62b3ed66034dd1ea3e8db09528b485048d37ba",
+      "slurm/exp01-P5-soap-B256-49564989.out": "453c15bcd69f7f6efa2b61e636e58bdfe5b1c705b3ff569db548ee41ad1d9842",
+      "slurm/exp01-P5-soap-B4096-49564991.out": "b978a32ac0e9564c8ecc8ff66c219249d52e49cddf257f6ba87d2e59f9a6e07b",
+      "slurm/exp01-P5-muon-B256-49564998.out": "9928e2150f766b071632210c2966b8e9db522f9ad41abff33c609c5dcbec2f7d",
+      "slurm/exp01-P5-muon-B4096-49565003.out": "9fd350f63fe264e297fa4ed2a7bea443c04da9af64f01f19131905301ec48a32",
+      "slurm/exp01-P5-klsoap-B256-49565006.out": "164b4988de0bb8355b61c98c7ea02cb4cdd2c2f649428d2bc1014a175beb206d",
+      "slurm/exp01-P5-klsoap-B4096-49565011.out": "4bf5f6a5c5c443c97cb6c18f72e0fe3d22b8316378864da47479e6dbb4a30cc5",
+      "ledger/exp01-pilot-P5_adamw_B1024_ot8_s101_j49570936_lr0.000547723.json": "3df481007acd9cd5a7c0b98412b2d9e803b1a12bac29202414e99234d57635fb",
+      "ledger/exp01-pilot-P5_adamw_B256_ot8_s101_j49564985_lr1e-3.json": "a7667a3049dde0e27366c1892e752ca3e4f81f3065fecfc5a18871bc221be60b",
+      "ledger/exp01-pilot-P5_adamw_B4096_ot8_s101_j49564988_lr3e-4.json": "6db5f2152a11de8a45bb534267aa13f4fcfe3a3ef95a7dcdfeeccffce86f9c4e",
+      "ledger/exp01-pilot-P5_klsoap_B1024_ot8_s101_j49570953_lr0.00173205.json": "ce303bb49f329772c107d5573d053d658da53d580fdf57c4eabadc85ce8d5c0f",
+      "ledger/exp01-pilot-P5_klsoap_B256_ot8_s101_j49565006_lr3e-3.json": "afa1bbfa101bf3d06b3fc8bfca697330b73a5766253cc8fc06d6ea85e15f37f3",
+      "ledger/exp01-pilot-P5_klsoap_B4096_ot8_s101_j49565011_lr1e-3.json": "b51451fff9083d72e2b1f67b478e605208fef98a5541025e8aa5991c5b17e647",
+      "ledger/exp01-pilot-P5_muon_B1024_ot8_s101_j49570940_lr0.034641.json": "3a621062a4cc63be5de91efcd80cc287d541815b9bffea8f71747cdb9e8b07cd",
+      "ledger/exp01-pilot-P5_muon_B256_ot8_s101_j49564998_lr0.02.json": "70b9ffc8f5b283d8b1d2a5e097562414f99eda253bd0bc937400b0ec8ebbecfe",
+      "ledger/exp01-pilot-P5_muon_B4096_ot8_s101_j49565003_lr0.06.json": "100f9cbef0ea6968b4014818488ebd7e59c6f63d5bb1bb55efd6509924a9d9d3",
+      "ledger/exp01-pilot-P5_soap_B1024_ot8_s101_j49570938_lr0.003.json": "6f0632a52b8fadd9ef7d6407a6882b8399d836603c5a396fc6e403de50b3736a",
+      "ledger/exp01-pilot-P5_soap_B256_ot8_s101_j49564989_lr3e-3.json": "40ffba5f6ae557047b74e2664fc4743e7db53b3dc0df88e418c2ed5c49a2e9bb",
+      "ledger/exp01-pilot-P5_soap_B4096_ot8_s101_j49564991_lr3e-3.json": "2668172bbe1af8779238f08f6785af48adb0a5d967295781a593bfa9fc32e033",
+      "ckpt/exp01-pilot-P5_adamw_B256_ot8_s101_j49564985_lr1e-3/eval_curve.jsonl": "766c07a60db227467547285dfe34078bb33153497a87cb04a2521355e4ec946e",
+      "ckpt/exp01-pilot-P5_adamw_B256_ot8_s101_j49564985_lr1e-3/grad_norms.npy": "0089667f86f501c1cad5bb4d405a3c6b5c115a51c492fedd7239d74bb821e73f",
+      "ckpt/exp01-pilot-P5_adamw_B4096_ot8_s101_j49564988_lr3e-4/eval_curve.jsonl": "e9b7c0c1f80c3e3a4efe7d9f926d1d7976687c4de48fd6624ade555e94e0843f",
+      "ckpt/exp01-pilot-P5_adamw_B4096_ot8_s101_j49564988_lr3e-4/grad_norms.npy": "c2bf259453fb564153a581b528e388d9638a2b397573f7f98db69df56cdf101e",
+      "ckpt/exp01-pilot-P5_soap_B256_ot8_s101_j49564989_lr3e-3/eval_curve.jsonl": "8a6dc8352fb31b287fcf858edb06a64b25dfd442b06d76c35baa01a9c9a6066e",
+      "ckpt/exp01-pilot-P5_soap_B256_ot8_s101_j49564989_lr3e-3/grad_norms.npy": "c4a444e1908b11fadcb652c80168630ddd34e567c1c81b2d894e8aba02e33875",
+      "ckpt/exp01-pilot-P5_soap_B4096_ot8_s101_j49564991_lr3e-3/eval_curve.jsonl": "48b6d552269bdb0e4cae7e8c3e41ce15f94e053095f7d98cbb74c098be9d5847",
+      "ckpt/exp01-pilot-P5_soap_B4096_ot8_s101_j49564991_lr3e-3/grad_norms.npy": "f157756d6394d5384ac983ce85430d052db3f0761d063766138471474404feeb",
+      "ckpt/exp01-pilot-P5_muon_B256_ot8_s101_j49564998_lr0.02/eval_curve.jsonl": "d42566b30e0d192dee3eeefb51a6ea5bfc5fe60c2c705717256790c71826664f",
+      "ckpt/exp01-pilot-P5_muon_B256_ot8_s101_j49564998_lr0.02/grad_norms.npy": "c940c47eabd4c2c326985f0620b8b638ab6515bca1f9fb9a7d27a2be7a3a08d0",
+      "ckpt/exp01-pilot-P5_muon_B4096_ot8_s101_j49565003_lr0.06/eval_curve.jsonl": "6bbe9b4dac5e1633a4ff22a8652020161e04f1cfb21f49088285ce8b6467203e",
+      "ckpt/exp01-pilot-P5_muon_B4096_ot8_s101_j49565003_lr0.06/grad_norms.npy": "cd2da8b217ba9088400949b587dbac3c1e9867a0a3cab8d5916db9eea8390c2e",
+      "ckpt/exp01-pilot-P5_klsoap_B256_ot8_s101_j49565006_lr3e-3/eval_curve.jsonl": "eb6160f9694ec1dbd3968d984f89b2b1939ef8ef57648956ceb3769c1cec4653",
+      "ckpt/exp01-pilot-P5_klsoap_B256_ot8_s101_j49565006_lr3e-3/grad_norms.npy": "3e2992815652260586b18ad757b50e66293e088ce7f2ed3be3ae374c133448f5",
+      "ckpt/exp01-pilot-P5_klsoap_B4096_ot8_s101_j49565011_lr1e-3/eval_curve.jsonl": "eeb180654130153f10a9720f9e99a919ab544222105293fb1389ab3242555cc5",
+      "ckpt/exp01-pilot-P5_klsoap_B4096_ot8_s101_j49565011_lr1e-3/grad_norms.npy": "bd6f883078f35487e9065a7dccfac0e887b8c275f277fc22f8ead7a301c5dc9a",
+      "step1_49564985.jsonl": "1a7498cfb8b4022a604551643662e306f8436b56a6e3709b868dd081795ba199",
+      "step1_49564989.jsonl": "149751a5e3dbecfa93316544a9d2bebe641679214b67909dc7908b4814b2a76b",
+      "step1_49564998.jsonl": "a2803dc5ad754e71a611c26688e633005645b7a86b1dcc725416264137daf783",
+      "step1_49565006.jsonl": "f7f8e8d58b4082c115818b0c55f1c8b4cfee288a85b3b8c8aa040947c58858ce",
+      "slurm/exp01-P5-U8-adamw-B1024-49570936.out": "8a4a0551dd2fd05e5c21b222abe6851af5a8c97bbd3b671ec5a9dd1fade88187",
+      "slurm/exp01-P5-U8-soap-B1024-49570938.out": "bf2d6a4de5e401a5da336597de1347f22eb0d48b2dec4bd8f5b96cfd6e3db196",
+      "slurm/exp01-P5-U8-muon-B1024-49570940.out": "42518af934b9b85ad39dadf42a3a400f3a84f0e6c904d379087e0d0273479113",
+      "slurm/exp01-P5-U8-klsoap-B1024-49570953.out": "dbec4036a1551716080c2871d7aa1c2085bf9c4e3abbfbdbffd92e73852809b9",
+      "ckpt/exp01-pilot-P5_adamw_B1024_ot8_s101_j49570936_lr0.000547723/eval_curve.jsonl": "7595dadb7069c27651bba22748c2ef38e64411c0bb622b3a85fa59f426349a70",
+      "ckpt/exp01-pilot-P5_adamw_B1024_ot8_s101_j49570936_lr0.000547723/grad_norms.npy": "6ac259e7e89ee84850ae0aee99bb54b5f3236a4b132169d5cf07ea29d62f0e66",
+      "ckpt/exp01-pilot-P5_soap_B1024_ot8_s101_j49570938_lr0.003/eval_curve.jsonl": "bdde4d88a47d97e8ec54285cb1a86c9b4d71940485a7fcb7da8fbe6849d10795",
+      "ckpt/exp01-pilot-P5_soap_B1024_ot8_s101_j49570938_lr0.003/grad_norms.npy": "da9c2f9d177fa6fc79fcf2b9473d57b5b9143c1fac8b39efad68c53356032e56",
+      "ckpt/exp01-pilot-P5_muon_B1024_ot8_s101_j49570940_lr0.034641/eval_curve.jsonl": "5b509ca62af8a49e291209da2886fd4a5f899634077c9fbdc9e7406aa2d86831",
+      "ckpt/exp01-pilot-P5_muon_B1024_ot8_s101_j49570940_lr0.034641/grad_norms.npy": "b1891bc690d7061a9ebb7c14b2737159bb20e70c1339d0c80efdc3af330b6f12",
+      "ckpt/exp01-pilot-P5_klsoap_B1024_ot8_s101_j49570953_lr0.00173205/eval_curve.jsonl": "1ac9bebdca398679ccb91b32195fbbaeb034118c74ae20115cbc2cbc375a5794",
+      "ckpt/exp01-pilot-P5_klsoap_B1024_ot8_s101_j49570953_lr0.00173205/grad_norms.npy": "372ceec95d6e4ff4db43b25d039abf67fff332991f03adf4acf978a040f72c16"
+    },
+    "p3_sha256": {
+      "ckpt/exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49492463_lr1e-3/eval_curve.jsonl": "91f72f06543f3e73ccaf5443238a62e58c73e91e84e5e9cbd36254a21f239a0b",
+      "ckpt/exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49492463_lr1e-3_r2/eval_curve.jsonl": "e02cf4229d2aa3ce87542ce623718d34af57c440e57c27d78d3e95f5f02cb0d9",
+      "ckpt/exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49499450_lr1e-3_c/eval_curve.jsonl": "74ce69755f49abfdfdcdcc1a58457c8a90435c00ea375f4cdb342a45caa76967",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49492472_lr3e-3/eval_curve.jsonl": "5b547b677ad1c750544da828fd6e9b76bc894b70ebba768069231fd11b8d46f9",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49492472_lr3e-3_r2/eval_curve.jsonl": "fd3e38e919d89697343e3514278c2d5fb1c2920dacb596a7d37c5a0a7b2cee8a",
+      "ckpt/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49499453_lr3e-3_c/eval_curve.jsonl": "1ca24d2870b8c46fc874c9aa8670ed9a82100d5870c9a59e1972ceb822316163",
+      "ckpt/exp01-pilot-P3-r1_muon_B256_ot1_s101_j49492469_lr0.02/eval_curve.jsonl": "1e59f04ca0623d8afb84e0f32d1e7f549619ab3756a1bd7b47f9237e6f28a6db",
+      "ckpt/exp01-pilot-P3-r1_muon_B256_ot1_s101_j49492469_lr0.02_r2/eval_curve.jsonl": "894f2603f7ea40c92ce1fd17632bec778e335f510f9b3cc5a18386536b2566ec",
+      "ckpt/exp01-pilot-P3-r1_muon_B256_ot1_s101_j49499452_lr0.02_c/eval_curve.jsonl": "4171dcb24310e79c45b0230cb7b0f4cfc135ae7624764b4b30808b6b8012580d",
+      "ckpt/exp01-pilot-P3-r1_soap_B256_ot1_s101_j49492466_lr3e-3/eval_curve.jsonl": "50a2f92e03d651fd206a95cf2bb0bdb27363a37b54f57e6f8f1e4d910ed2dead",
+      "ckpt/exp01-pilot-P3-r1_soap_B256_ot1_s101_j49492466_lr3e-3_r2/eval_curve.jsonl": "adb18a09b73f0e9c8554f10f7b8e2513f929da181422a159c7c3291a83a66ba8",
+      "ckpt/exp01-pilot-P3-r1_soap_B256_ot1_s101_j49499451_lr3e-3_c/eval_curve.jsonl": "89b342d601710e21412052212359e9edac13e9ad23d07318860b95f8e78c04f5"
+    },
+    "committed": {
+      "p4_stage1": "fe7259b308e7c6b84833383fc4c00fe9c787b63536c4cdada01fb395494bbf17",
+      "p2_verdict": "49b552b158b5a10bd0d35cf4f4622ae3243d09a9ceeec59b62456141cd46e034"
+    },
+    "p4_verdict": {
+      "path": "/Users/issei/Documents/soap-cbs/experiments/exp01_pilot/results/p4_verdict.json",
+      "found": true,
+      "verdict": "COMPLETE",
+      "upper_end": 1024,
+      "U": 1024,
+      "sha256": "2fa9a9c5b8b4026730664b9a32ed83040d17b596c0663ebae796d01113daf9e7"
+    },
+    "user_decisions": {
+      "accept_v1": {
+        "value": "yes",
+        "decided_at": "2026-10-21T15:35-04:00",
+        "note": "decided before any P5 data (README \"P5: clarifications before any P5 job\", P5-C2): if V1 fails at 8x, the analysis continues. At 8x, checkpoint 1 is at update 1,022 (40% of the 1x horizon at B = 256), so V1's purpose (after the warmup and the initial drop, README 985) holds by construction; at 8x V1 fails only if a reference run is at or below target(0.15) already at update 1,022. V1 is still computed and reported; the depth condition, V3 and the hold of step 3 are unchanged."
+      }
+    }
+  },
+  "nonfinite_fields": []
+}
