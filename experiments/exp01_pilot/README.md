@@ -2148,3 +2148,114 @@ recorded only.
 - No change to train.py, kl_opt.py, the model or the code of jobs 0-2.
 - No fix and no workaround.
 - Neither (α) nor an intervention that needs a code change.
+
+## P3-C7 job 3 (P3C7-C2): results
+(The pre-run version is "P3-C7 job 3 (P3C7-C2): where the KL-SOAP resume difference arises: setup". The comparisons
+C0-C8 are those of spec 3-18 sec. 2: C0 the self-test, C1 the control, C2 Z, C3 and C4 the checks of Y1's starting
+state, C5 and C6 Y at 376 and 381, C7 S, C8 the S1-R1 record. Records: notebook 2026-10-22.)
+- **Job**: 49609040 at commit `843fd31`, which holds the job-3 code `3dd2658` and its review fixes `70d939c`, merged
+  after the setup `7fcc492`. It ran on w004, 18:05:03-18:21:05 EDT, 00:16:02, 0.53 SU (sacct).
+  - The log has the line `checks passed: …`; `env default: automatic_dynamic_shapes True` and `env S:
+    automatic_dynamic_shapes False`; `run 1 Z klsoap exit 0` to `run 6 S3 klsoap exit 0`; and `compare exit 0`.
+  - The copy holds 21 files and none is absent (`MANIFEST.sha256`
+    `006a6c5f7983ecf992ab82c9b208e7de0ab386e1e7d558613a8f59efd0bb88be`).
+  - Analysis: `p3c7_j3_check.py 49578771 49609040 --commit 843fd31…` -> exit 0, `results/p3c7_job3.json` (SHA-256
+    `eb29dcf1…8e6c`).
+- **Validity**: every condition of the setup holds, so all three parts are read.
+  - All six runs are complete, with no determinism error.
+  - The C0 self-test passed. C1 reproduced job 1's KL-SOAP R3-R1 comparison (different, 416 items, the same first
+    difference). Every file's saved arguments match the run list.
+  - Every cmd line equals the run list (a difference would have given no verdict), so both S command lines carry the
+    variable.
+  - The printed environment has no TORCH* or TRITON* variable. No run's log has a `torch._dynamo hit config.` line.
+  - Y's checks:
+    - C3: Y0's `step_0000375.pt` equals job 1's R1 `step_0000375.pt`;
+    - C4: Y0's `final.pt` (376) equals Y1's `step_0000376.pt`;
+    - Y1 equals job 1's R1 on the gradient norms of 1-375 and on the 18 point evaluations 21-368;
+    - Y3 equals Y1 on the gradient norms of 376-381.
+- **Z** (C2): Z's `final.pt` equals job 1's R1 `step_0000375.pt` in every judged item (n_different 0). The layout of
+  every tensor is the same (shape, stride, storage offset), and no tensor shares storage in either file. The KL-SOAP
+  Q tensors are column-major in both (e.g. `optimizer.state.0.Q.0`, 1152 x 1152, stride (1, 1152)).
+  - Reading, values equal and layout equal: "the state train.py loads from this checkpoint equals the saved state, in
+    values (…) and in layout. Then the KL-SOAP resume difference is not a state-restore mismatch of this checkpoint;
+    by elimination it comes from the computation in the resumed process (the code, the state and the data cursor are
+    the same)".
+- **Y**: P-Y1 and P-Y2 both hold. Reading: "consistent with ii-1: the difference first arises in update 376, in the
+  preconditioner statistics of the first block's matrices, and reaches the basis at the refresh of 381 while the
+  weights are still equal".
+  - At 376 (C5), 5 items differ. All are `eigen_sqrt_inv` tensors of KL-SOAP optimizer-state indices 0-3
+    (`blocks.0.qkv`, `proj`, `w1`, `w3`): `0.0` (2 elements), and `1.1`, `2.0`, `2.1`, `3.1` (1 element each). The
+    other three `eigen_sqrt_inv` tensors of indices 0-3 and every GG are equal; nothing else differs.
+  - Size of the difference at 376:
+    - The first differing element of each of the five tensors differs by one fp32 ulp (Claude's computation from the
+      recorded values; e.g. `0.0`: 67.006187 in Y3 against 67.006180 in Y1).
+    - The second differing element of `0.0` is not recorded. Its difference is at most 7.6e-6; its number of ulps is
+      【未確認】.
+    - The maximum absolute differences are 7.6e-6 and 1.5e-5 (2^-17, 2^-16). The recorded scale (that difference
+      over the maximum absolute value of Y1's tensor) is 5.5e-8 to 1.1e-7.
+  - At 381 (C6), 20 items differ, all in indices 0-3: exp_avg (4), GG (6), Q (6: `0.0`, `0.1`, `1.0`, `2.0`, `2.1`,
+    `3.0`) and eigen_sqrt_inv (4). Scales: 1e-9 to 5e-8 for GG, 1.7e-7 to 2.3e-7 for exp_avg, 6e-7 to 1.2e-5 for Q.
+  - Every model tensor and every exp_avg_sq is equal at 381. So, for this pair, the weights after update 381 are
+    observed to be equal.
+- **S** (C7): S3 equals S1 by every job-1 criterion. Reading: "equal: at S1's checkpoint, with automatic dynamic shapes
+  off, the resume is exact (one repeat). This is consistent with ii-1. S1's checkpoint is not R1's file: S1's history
+  differs from R1's".
+  - `final.pt`: every judged item is equal (58 model, 358 optimizer, 255 non-tensor items, 2 RNG states). The recorded
+    Python and numpy RNG states are equal too.
+  - The point evaluations at 388 and 408, `final_val_loss_full_fp32` (4.686211 in both) and the gradient norms of
+    376-408 are equal.
+- **Combined**: the line of `values.combined.line` in `p3c7_job3.json` (case `s_equal`, `investigated` True), from
+  README "Criteria and readings" 4: "Z values equal and S equal: the restore is correct in value; with automatic
+  dynamic shapes off, the resume was exact at S1's checkpoint. P6 chooses between KL-SOAP with automatic dynamic shapes
+  off (its speed from S1) and comparisons only against runs resumed from the same checkpoint (R4 = R3); Y: consistent
+  with ii-1".
+- **Recorded**:
+  - C8, S1 against job 1's R1: different (416 items).
+    - The gradient norms are equal up to update 142 and differ from 143 (0.4206592 against 0.4206729).
+    - The point evaluations are equal up to 123 and differ from 143 on. `final_val_loss_full_fp32` is 4.686211
+      against 4.685929.
+    - Whether the states were equal before 143 is not observed (the same point as the correction in "jobs 0-2").
+  - Speed (ledger tokens/s): S1 445,830 against job 1's R1 441,916 (ratio 1.009; one run each, in different jobs and
+    on different nodes); Y0 441,001, Y1 441,195.
+  - Cold start: import_s is 1.2-1.4 s in every run, so none was cold by the reading rule (import_s >= 10 s).
+  - Startup and wall time: Z ran no update (wall 268 s, startup_s null by design). Y0's startup was 93.6 s and the
+    other runs' 13.8-15.5 s. That Y0 paid the first compilation of the job is 【推測】: Z compiled nothing.
+
+## P3-C7 job 3 (P3C7-C2): what the results show and do not show
+- **Show**, with one repeat, in deterministic mode (bf16, compile, B = 64), with this code and torch 2.14.0. Z and Y
+  use job 1's KL-SOAP R1 checkpoint at 375; S uses S1's checkpoint at 375 (another history):
+  - train.py restores the saved state exactly, in values and in layout. The KL-SOAP resume difference is not a
+    state-restore mismatch of that checkpoint (protocol sec. 13.3).
+  - The difference first appears in update 376, the first update of the resumed process, in the `eigen_sqrt_inv` of
+    KL-SOAP indices 0-3 (`blocks.0.qkv`, `proj`, `w1`, `w3`): 6 elements in 5 tensors. Five of them differ by one fp32
+    ulp; the sixth is not recorded.
+  - At the refresh of 381 it reaches Q and exp_avg, while the weights and exp_avg_sq are still equal. This is the
+    pattern that mechanism ii-1 predicted (P-Y1, P-Y2).
+  - With `TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES=0` the resume at S1's checkpoint is bit-identical. This is consistent
+    with ii-1.
+  - With it off, S1 ran at 1.009 times R1's tokens/s (one run each).
+- **Status, not a result**: by the rule decided at 15:07 (setup, "Purpose"), the cause counts as investigated for P6,
+  because Z, Y and S were all read. So P6 and the sec. 9C branches no longer wait for it. This does not establish the
+  mechanism.
+- **Do not show**:
+  - that ii-1 is the mechanism. The results are consistent with it, and S is an intervention at one checkpoint with
+    one repeat;
+  - other checkpoints, steps, B or horizons, or that automatic dynamic shapes off makes every KL-SOAP resume exact;
+  - the production (non-deterministic) setting;
+  - which kernel differs, and whether the static and the partly dynamic entries both differ from the dynamic one. The
+    cache order is the reviewers' reading of the torch source 【未確認】;
+  - that the difference is a rounding difference and not a wrong result. Its size (one ulp in five recorded elements)
+    points to rounding, but no eager reference was run 【推測】;
+  - whether eager mode resumes exactly ((α) was not run);
+  - what the C8 record means (S1 equal to R1 in the gradient norms up to update 142). It is not a test of ii-1
+    (setup, reading 3);
+  - the effect on the conclusions of sec. 9 experiments, any property of AdamW, SOAP or Muon beyond jobs 0-2, or any
+    of H1-H3.
+- **For P6** (P6 decides, in its own pre-registration):
+  - The KL-SOAP checkpoint policy and the mode of sec. 9 / 10. Option (a): KL-SOAP with automatic dynamic shapes off.
+    Its resume was bit-identical once, at S1's checkpoint, at R1's speed (one run each, deterministic mode only).
+    Option (b): compile as now, with KL-SOAP compared only against runs resumed from the same checkpoint (R4 = R3).
+  - Whether (a) needs its own check at another checkpoint before the main runs.
+  - That (a) changes KL-SOAP's computation: S1 differs from R1 from update 143 (C8). So runs under (a) are not
+    bit-comparable with KL-SOAP runs made with the default setting 【推測 for the production setting】.
+  - The other inputs of P3-C7, as in "P3-C7: what the results show and do not show (jobs 0-2)".
