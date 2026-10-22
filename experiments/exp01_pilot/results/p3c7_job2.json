@@ -1,0 +1,1535 @@
+{
+  "script": "experiments/exp01_pilot/p3c7_check.py",
+  "spec": "specs/exp01/3-9_p3c7_gpu_check.md",
+  "checked_at": "2026-10-22T10:17:28-04:00",
+  "job": 2,
+  "jobs": [
+    "49578771",
+    "49579993"
+  ],
+  "commit": "c9dbd2296f47ebef670033a7aa8db9b89049a6e8",
+  "values": {
+    "ok": false,
+    "line": "P3-C7 job 2 (recorded only): klsoap R4-R1 difference, klsoap R4-R0 difference",
+    "methods": {
+      "adamw": {
+        "recorded": {
+          "R4-R1": {
+            "name": null,
+            "pair": "R4-R1",
+            "run": "exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49579993_R4",
+            "reference": "exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R1",
+            "state": "pass",
+            "not_determined": [],
+            "evidence": {
+              "checkpoint": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null,
+                "bit_identical": true,
+                "n_both_nan": 0,
+                "n_bits_differ_value_equal": 0,
+                "items": {
+                  "model": 58,
+                  "optimizer": 174,
+                  "non_tensor": 85,
+                  "other_tensor": 0,
+                  "rng": 2,
+                  "rng_recorded": 632
+                }
+              },
+              "points": {
+                "shared": [
+                  388,
+                  408
+                ],
+                "equal": true,
+                "differences": [],
+                "n_both_null": 0
+              },
+              "final": {
+                "run": 5.692517331291343,
+                "reference": 5.692517331291343,
+                "equal": true,
+                "compared": true,
+                "both_null": false,
+                "final_eval_error": {
+                  "run": null,
+                  "reference": null
+                }
+              },
+              "grad_norms": {
+                "shared": [
+                  376,
+                  408
+                ],
+                "n_shared": 33,
+                "equal": true,
+                "n_different": 0,
+                "n_both_nan": 0,
+                "first_difference": null
+              }
+            },
+            "rng_recorded": {
+              "rng_python": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null
+              },
+              "rng_numpy": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null
+              }
+            }
+          },
+          "R4-R0": {
+            "name": null,
+            "pair": "R4-R0",
+            "run": "exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49579993_R4",
+            "reference": "exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R0",
+            "state": "pass",
+            "not_determined": [],
+            "evidence": {
+              "checkpoint": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null,
+                "bit_identical": true,
+                "n_both_nan": 0,
+                "n_bits_differ_value_equal": 0,
+                "items": {
+                  "model": 58,
+                  "optimizer": 174,
+                  "non_tensor": 85,
+                  "other_tensor": 0,
+                  "rng": 2,
+                  "rng_recorded": 632
+                }
+              },
+              "points": {
+                "shared": [
+                  388,
+                  408
+                ],
+                "equal": true,
+                "differences": [],
+                "n_both_null": 0
+              },
+              "final": {
+                "run": 5.692517331291343,
+                "reference": 5.692517331291343,
+                "equal": true,
+                "compared": true,
+                "both_null": false,
+                "final_eval_error": {
+                  "run": null,
+                  "reference": null
+                }
+              },
+              "grad_norms": {
+                "shared": [
+                  376,
+                  408
+                ],
+                "n_shared": 33,
+                "equal": true,
+                "n_different": 0,
+                "n_both_nan": 0,
+                "first_difference": null
+              }
+            },
+            "rng_recorded": {
+              "rng_python": {
+                "equal": false,
+                "n_different": 623,
+                "first_difference": {
+                  "path": "rng.python.1.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "a_value": "3908784659",
+                  "b_value": "925641060"
+                }
+              },
+              "rng_numpy": {
+                "equal": false,
+                "n_different": 1,
+                "first_difference": {
+                  "path": "rng.numpy.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "n_elements": 623,
+                  "first_index": 1,
+                  "a_value": "3735214855",
+                  "b_value": "927966302"
+                }
+              }
+            }
+          },
+          "R5-R0": {
+            "name": null,
+            "pair": "R5-R0",
+            "run": "exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49579993_R5",
+            "reference": "exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R0",
+            "state": "pass",
+            "not_determined": [],
+            "evidence": {
+              "checkpoint": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null,
+                "bit_identical": true,
+                "n_both_nan": 0,
+                "n_bits_differ_value_equal": 0,
+                "items": {
+                  "model": 58,
+                  "optimizer": 174,
+                  "non_tensor": 85,
+                  "other_tensor": 0,
+                  "rng": 2,
+                  "rng_recorded": 632
+                }
+              },
+              "points": {
+                "shared": [
+                  21,
+                  41,
+                  62,
+                  82,
+                  102,
+                  123,
+                  143,
+                  164,
+                  184,
+                  204,
+                  225,
+                  245,
+                  266,
+                  286,
+                  306,
+                  327,
+                  347,
+                  368,
+                  388,
+                  408
+                ],
+                "equal": true,
+                "differences": [],
+                "n_both_null": 0
+              },
+              "final": {
+                "run": 5.692517331291343,
+                "reference": 5.692517331291343,
+                "equal": true,
+                "compared": true,
+                "both_null": false,
+                "final_eval_error": {
+                  "run": null,
+                  "reference": null
+                }
+              },
+              "grad_norms": {
+                "shared": [
+                  1,
+                  408
+                ],
+                "n_shared": 408,
+                "equal": true,
+                "n_different": 0,
+                "n_both_nan": 0,
+                "first_difference": null
+              }
+            },
+            "rng_recorded": {
+              "rng_python": {
+                "equal": false,
+                "n_different": 623,
+                "first_difference": {
+                  "path": "rng.python.1.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "a_value": "40104700",
+                  "b_value": "925641060"
+                }
+              },
+              "rng_numpy": {
+                "equal": false,
+                "n_different": 1,
+                "first_difference": {
+                  "path": "rng.numpy.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "n_elements": 623,
+                  "first_index": 1,
+                  "a_value": "3362990394",
+                  "b_value": "927966302"
+                }
+              }
+            }
+          }
+        },
+        "attribution": null,
+        "self_test": {
+          "state": "run",
+          "passed": true
+        }
+      },
+      "soap": {
+        "recorded": {
+          "R4-R1": {
+            "name": null,
+            "pair": "R4-R1",
+            "run": "exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49579993_R4",
+            "reference": "exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R1",
+            "state": "pass",
+            "not_determined": [],
+            "evidence": {
+              "checkpoint": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null,
+                "bit_identical": true,
+                "n_both_nan": 0,
+                "n_bits_differ_value_equal": 0,
+                "items": {
+                  "model": 58,
+                  "optimizer": 278,
+                  "non_tensor": 247,
+                  "other_tensor": 0,
+                  "rng": 2,
+                  "rng_recorded": 632
+                }
+              },
+              "points": {
+                "shared": [
+                  388,
+                  408
+                ],
+                "equal": true,
+                "differences": [],
+                "n_both_null": 0
+              },
+              "final": {
+                "run": 4.767965971791666,
+                "reference": 4.767965971791666,
+                "equal": true,
+                "compared": true,
+                "both_null": false,
+                "final_eval_error": {
+                  "run": null,
+                  "reference": null
+                }
+              },
+              "grad_norms": {
+                "shared": [
+                  376,
+                  408
+                ],
+                "n_shared": 33,
+                "equal": true,
+                "n_different": 0,
+                "n_both_nan": 0,
+                "first_difference": null
+              }
+            },
+            "rng_recorded": {
+              "rng_python": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null
+              },
+              "rng_numpy": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null
+              }
+            }
+          },
+          "R4-R0": {
+            "name": null,
+            "pair": "R4-R0",
+            "run": "exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49579993_R4",
+            "reference": "exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R0",
+            "state": "pass",
+            "not_determined": [],
+            "evidence": {
+              "checkpoint": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null,
+                "bit_identical": true,
+                "n_both_nan": 0,
+                "n_bits_differ_value_equal": 0,
+                "items": {
+                  "model": 58,
+                  "optimizer": 278,
+                  "non_tensor": 247,
+                  "other_tensor": 0,
+                  "rng": 2,
+                  "rng_recorded": 632
+                }
+              },
+              "points": {
+                "shared": [
+                  388,
+                  408
+                ],
+                "equal": true,
+                "differences": [],
+                "n_both_null": 0
+              },
+              "final": {
+                "run": 4.767965971791666,
+                "reference": 4.767965971791666,
+                "equal": true,
+                "compared": true,
+                "both_null": false,
+                "final_eval_error": {
+                  "run": null,
+                  "reference": null
+                }
+              },
+              "grad_norms": {
+                "shared": [
+                  376,
+                  408
+                ],
+                "n_shared": 33,
+                "equal": true,
+                "n_different": 0,
+                "n_both_nan": 0,
+                "first_difference": null
+              }
+            },
+            "rng_recorded": {
+              "rng_python": {
+                "equal": false,
+                "n_different": 623,
+                "first_difference": {
+                  "path": "rng.python.1.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "a_value": "456427936",
+                  "b_value": "3055396392"
+                }
+              },
+              "rng_numpy": {
+                "equal": false,
+                "n_different": 1,
+                "first_difference": {
+                  "path": "rng.numpy.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "n_elements": 623,
+                  "first_index": 1,
+                  "a_value": "966453613",
+                  "b_value": "4134484999"
+                }
+              }
+            }
+          },
+          "R5-R0": {
+            "name": null,
+            "pair": "R5-R0",
+            "run": "exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49579993_R5",
+            "reference": "exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R0",
+            "state": "pass",
+            "not_determined": [],
+            "evidence": {
+              "checkpoint": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null,
+                "bit_identical": true,
+                "n_both_nan": 0,
+                "n_bits_differ_value_equal": 0,
+                "items": {
+                  "model": 58,
+                  "optimizer": 278,
+                  "non_tensor": 247,
+                  "other_tensor": 0,
+                  "rng": 2,
+                  "rng_recorded": 632
+                }
+              },
+              "points": {
+                "shared": [
+                  21,
+                  41,
+                  62,
+                  82,
+                  102,
+                  123,
+                  143,
+                  164,
+                  184,
+                  204,
+                  225,
+                  245,
+                  266,
+                  286,
+                  306,
+                  327,
+                  347,
+                  368,
+                  388,
+                  408
+                ],
+                "equal": true,
+                "differences": [],
+                "n_both_null": 0
+              },
+              "final": {
+                "run": 4.767965971791666,
+                "reference": 4.767965971791666,
+                "equal": true,
+                "compared": true,
+                "both_null": false,
+                "final_eval_error": {
+                  "run": null,
+                  "reference": null
+                }
+              },
+              "grad_norms": {
+                "shared": [
+                  1,
+                  408
+                ],
+                "n_shared": 408,
+                "equal": true,
+                "n_different": 0,
+                "n_both_nan": 0,
+                "first_difference": null
+              }
+            },
+            "rng_recorded": {
+              "rng_python": {
+                "equal": false,
+                "n_different": 623,
+                "first_difference": {
+                  "path": "rng.python.1.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "a_value": "2911468885",
+                  "b_value": "3055396392"
+                }
+              },
+              "rng_numpy": {
+                "equal": false,
+                "n_different": 1,
+                "first_difference": {
+                  "path": "rng.numpy.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "n_elements": 623,
+                  "first_index": 1,
+                  "a_value": "1973672686",
+                  "b_value": "4134484999"
+                }
+              }
+            }
+          }
+        },
+        "attribution": null,
+        "self_test": {
+          "state": "run",
+          "passed": true
+        }
+      },
+      "muon": {
+        "recorded": {
+          "R4-R1": {
+            "name": null,
+            "pair": "R4-R1",
+            "run": "exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49579993_R4",
+            "reference": "exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R1",
+            "state": "pass",
+            "not_determined": [],
+            "evidence": {
+              "checkpoint": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null,
+                "bit_identical": true,
+                "n_both_nan": 0,
+                "n_bits_differ_value_equal": 0,
+                "items": {
+                  "model": 58,
+                  "optimizer": 76,
+                  "non_tensor": 89,
+                  "other_tensor": 0,
+                  "rng": 2,
+                  "rng_recorded": 632
+                }
+              },
+              "points": {
+                "shared": [
+                  388,
+                  408
+                ],
+                "equal": true,
+                "differences": [],
+                "n_both_null": 0
+              },
+              "final": {
+                "run": 5.634444846116944,
+                "reference": 5.634444846116944,
+                "equal": true,
+                "compared": true,
+                "both_null": false,
+                "final_eval_error": {
+                  "run": null,
+                  "reference": null
+                }
+              },
+              "grad_norms": {
+                "shared": [
+                  376,
+                  408
+                ],
+                "n_shared": 33,
+                "equal": true,
+                "n_different": 0,
+                "n_both_nan": 0,
+                "first_difference": null
+              }
+            },
+            "rng_recorded": {
+              "rng_python": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null
+              },
+              "rng_numpy": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null
+              }
+            }
+          },
+          "R4-R0": {
+            "name": null,
+            "pair": "R4-R0",
+            "run": "exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49579993_R4",
+            "reference": "exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R0",
+            "state": "pass",
+            "not_determined": [],
+            "evidence": {
+              "checkpoint": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null,
+                "bit_identical": true,
+                "n_both_nan": 0,
+                "n_bits_differ_value_equal": 0,
+                "items": {
+                  "model": 58,
+                  "optimizer": 76,
+                  "non_tensor": 89,
+                  "other_tensor": 0,
+                  "rng": 2,
+                  "rng_recorded": 632
+                }
+              },
+              "points": {
+                "shared": [
+                  388,
+                  408
+                ],
+                "equal": true,
+                "differences": [],
+                "n_both_null": 0
+              },
+              "final": {
+                "run": 5.634444846116944,
+                "reference": 5.634444846116944,
+                "equal": true,
+                "compared": true,
+                "both_null": false,
+                "final_eval_error": {
+                  "run": null,
+                  "reference": null
+                }
+              },
+              "grad_norms": {
+                "shared": [
+                  376,
+                  408
+                ],
+                "n_shared": 33,
+                "equal": true,
+                "n_different": 0,
+                "n_both_nan": 0,
+                "first_difference": null
+              }
+            },
+            "rng_recorded": {
+              "rng_python": {
+                "equal": false,
+                "n_different": 623,
+                "first_difference": {
+                  "path": "rng.python.1.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "a_value": "4021181818",
+                  "b_value": "197246651"
+                }
+              },
+              "rng_numpy": {
+                "equal": false,
+                "n_different": 1,
+                "first_difference": {
+                  "path": "rng.numpy.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "n_elements": 623,
+                  "first_index": 1,
+                  "a_value": "3485113399",
+                  "b_value": "1725820038"
+                }
+              }
+            }
+          },
+          "R5-R0": {
+            "name": null,
+            "pair": "R5-R0",
+            "run": "exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49579993_R5",
+            "reference": "exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R0",
+            "state": "pass",
+            "not_determined": [],
+            "evidence": {
+              "checkpoint": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null,
+                "bit_identical": true,
+                "n_both_nan": 0,
+                "n_bits_differ_value_equal": 0,
+                "items": {
+                  "model": 58,
+                  "optimizer": 76,
+                  "non_tensor": 89,
+                  "other_tensor": 0,
+                  "rng": 2,
+                  "rng_recorded": 632
+                }
+              },
+              "points": {
+                "shared": [
+                  21,
+                  41,
+                  62,
+                  82,
+                  102,
+                  123,
+                  143,
+                  164,
+                  184,
+                  204,
+                  225,
+                  245,
+                  266,
+                  286,
+                  306,
+                  327,
+                  347,
+                  368,
+                  388,
+                  408
+                ],
+                "equal": true,
+                "differences": [],
+                "n_both_null": 0
+              },
+              "final": {
+                "run": 5.634444846116944,
+                "reference": 5.634444846116944,
+                "equal": true,
+                "compared": true,
+                "both_null": false,
+                "final_eval_error": {
+                  "run": null,
+                  "reference": null
+                }
+              },
+              "grad_norms": {
+                "shared": [
+                  1,
+                  408
+                ],
+                "n_shared": 408,
+                "equal": true,
+                "n_different": 0,
+                "n_both_nan": 0,
+                "first_difference": null
+              }
+            },
+            "rng_recorded": {
+              "rng_python": {
+                "equal": false,
+                "n_different": 623,
+                "first_difference": {
+                  "path": "rng.python.1.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "a_value": "2568501072",
+                  "b_value": "197246651"
+                }
+              },
+              "rng_numpy": {
+                "equal": false,
+                "n_different": 1,
+                "first_difference": {
+                  "path": "rng.numpy.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "n_elements": 623,
+                  "first_index": 1,
+                  "a_value": "758622083",
+                  "b_value": "1725820038"
+                }
+              }
+            }
+          }
+        },
+        "attribution": null,
+        "self_test": {
+          "state": "run",
+          "passed": true
+        }
+      },
+      "klsoap": {
+        "recorded": {
+          "R4-R1": {
+            "name": null,
+            "pair": "R4-R1",
+            "run": "exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49579993_R4",
+            "reference": "exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R1",
+            "state": "difference",
+            "not_determined": [],
+            "evidence": {
+              "checkpoint": {
+                "equal": false,
+                "n_different": 416,
+                "first_difference": {
+                  "path": "model.embed.weight",
+                  "part": "model",
+                  "kind": "value",
+                  "n_elements": 19294041,
+                  "n_nan_mismatch": 0,
+                  "max_abs_diff": 0.006952802650630474,
+                  "max_abs_diff_repr": "0.006952802650630474",
+                  "first_index": 0,
+                  "a_value": "-0.003607996040955186",
+                  "b_value": "-0.003610695945098996"
+                },
+                "bit_identical": false,
+                "n_both_nan": 0,
+                "n_bits_differ_value_equal": 0,
+                "items": {
+                  "model": 58,
+                  "optimizer": 358,
+                  "non_tensor": 255,
+                  "other_tensor": 0,
+                  "rng": 2,
+                  "rng_recorded": 632
+                }
+              },
+              "points": {
+                "shared": [
+                  388,
+                  408
+                ],
+                "equal": false,
+                "differences": [
+                  {
+                    "update": 388,
+                    "run": 4.741050958633423,
+                    "reference": 4.74109160900116
+                  },
+                  {
+                    "update": 408,
+                    "run": 4.688718616962433,
+                    "reference": 4.688734471797943
+                  }
+                ],
+                "n_both_null": 0
+              },
+              "final": {
+                "run": 4.685926380194676,
+                "reference": 4.6859292444124465,
+                "equal": false,
+                "compared": true,
+                "both_null": false,
+                "final_eval_error": {
+                  "run": null,
+                  "reference": null
+                }
+              },
+              "grad_norms": {
+                "shared": [
+                  376,
+                  408
+                ],
+                "n_shared": 33,
+                "equal": false,
+                "n_different": 26,
+                "n_both_nan": 0,
+                "first_difference": {
+                  "update": 383,
+                  "run": "0.4833820164203644",
+                  "reference": "0.48340940475463867"
+                }
+              }
+            },
+            "rng_recorded": {
+              "rng_python": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null
+              },
+              "rng_numpy": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null
+              }
+            },
+            "first_difference": {
+              "where": "checkpoint",
+              "path": "model.embed.weight",
+              "part": "model",
+              "kind": "value",
+              "n_elements": 19294041,
+              "n_nan_mismatch": 0,
+              "max_abs_diff": 0.006952802650630474,
+              "max_abs_diff_repr": "0.006952802650630474",
+              "first_index": 0,
+              "a_value": "-0.003607996040955186",
+              "b_value": "-0.003610695945098996"
+            }
+          },
+          "R4-R0": {
+            "name": null,
+            "pair": "R4-R0",
+            "run": "exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49579993_R4",
+            "reference": "exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R0",
+            "state": "difference",
+            "not_determined": [],
+            "evidence": {
+              "checkpoint": {
+                "equal": false,
+                "n_different": 416,
+                "first_difference": {
+                  "path": "model.embed.weight",
+                  "part": "model",
+                  "kind": "value",
+                  "n_elements": 19294041,
+                  "n_nan_mismatch": 0,
+                  "max_abs_diff": 0.006952802650630474,
+                  "max_abs_diff_repr": "0.006952802650630474",
+                  "first_index": 0,
+                  "a_value": "-0.003607996040955186",
+                  "b_value": "-0.003610695945098996"
+                },
+                "bit_identical": false,
+                "n_both_nan": 0,
+                "n_bits_differ_value_equal": 0,
+                "items": {
+                  "model": 58,
+                  "optimizer": 358,
+                  "non_tensor": 255,
+                  "other_tensor": 0,
+                  "rng": 2,
+                  "rng_recorded": 632
+                }
+              },
+              "points": {
+                "shared": [
+                  388,
+                  408
+                ],
+                "equal": false,
+                "differences": [
+                  {
+                    "update": 388,
+                    "run": 4.741050958633423,
+                    "reference": 4.74109160900116
+                  },
+                  {
+                    "update": 408,
+                    "run": 4.688718616962433,
+                    "reference": 4.688734471797943
+                  }
+                ],
+                "n_both_null": 0
+              },
+              "final": {
+                "run": 4.685926380194676,
+                "reference": 4.6859292444124465,
+                "equal": false,
+                "compared": true,
+                "both_null": false,
+                "final_eval_error": {
+                  "run": null,
+                  "reference": null
+                }
+              },
+              "grad_norms": {
+                "shared": [
+                  376,
+                  408
+                ],
+                "n_shared": 33,
+                "equal": false,
+                "n_different": 26,
+                "n_both_nan": 0,
+                "first_difference": {
+                  "update": 383,
+                  "run": "0.4833820164203644",
+                  "reference": "0.48340940475463867"
+                }
+              }
+            },
+            "rng_recorded": {
+              "rng_python": {
+                "equal": false,
+                "n_different": 623,
+                "first_difference": {
+                  "path": "rng.python.1.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "a_value": "3948012242",
+                  "b_value": "1361236767"
+                }
+              },
+              "rng_numpy": {
+                "equal": false,
+                "n_different": 1,
+                "first_difference": {
+                  "path": "rng.numpy.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "n_elements": 623,
+                  "first_index": 1,
+                  "a_value": "2593212883",
+                  "b_value": "3742530374"
+                }
+              }
+            },
+            "first_difference": {
+              "where": "checkpoint",
+              "path": "model.embed.weight",
+              "part": "model",
+              "kind": "value",
+              "n_elements": 19294041,
+              "n_nan_mismatch": 0,
+              "max_abs_diff": 0.006952802650630474,
+              "max_abs_diff_repr": "0.006952802650630474",
+              "first_index": 0,
+              "a_value": "-0.003607996040955186",
+              "b_value": "-0.003610695945098996"
+            }
+          },
+          "R5-R0": {
+            "name": null,
+            "pair": "R5-R0",
+            "run": "exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49579993_R5",
+            "reference": "exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R0",
+            "state": "pass",
+            "not_determined": [],
+            "evidence": {
+              "checkpoint": {
+                "equal": true,
+                "n_different": 0,
+                "first_difference": null,
+                "bit_identical": true,
+                "n_both_nan": 0,
+                "n_bits_differ_value_equal": 0,
+                "items": {
+                  "model": 58,
+                  "optimizer": 358,
+                  "non_tensor": 255,
+                  "other_tensor": 0,
+                  "rng": 2,
+                  "rng_recorded": 632
+                }
+              },
+              "points": {
+                "shared": [
+                  21,
+                  41,
+                  62,
+                  82,
+                  102,
+                  123,
+                  143,
+                  164,
+                  184,
+                  204,
+                  225,
+                  245,
+                  266,
+                  286,
+                  306,
+                  327,
+                  347,
+                  368,
+                  388,
+                  408
+                ],
+                "equal": true,
+                "differences": [],
+                "n_both_null": 0
+              },
+              "final": {
+                "run": 4.6859292444124465,
+                "reference": 4.6859292444124465,
+                "equal": true,
+                "compared": true,
+                "both_null": false,
+                "final_eval_error": {
+                  "run": null,
+                  "reference": null
+                }
+              },
+              "grad_norms": {
+                "shared": [
+                  1,
+                  408
+                ],
+                "n_shared": 408,
+                "equal": true,
+                "n_different": 0,
+                "n_both_nan": 0,
+                "first_difference": null
+              }
+            },
+            "rng_recorded": {
+              "rng_python": {
+                "equal": false,
+                "n_different": 623,
+                "first_difference": {
+                  "path": "rng.python.1.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "a_value": "2347009810",
+                  "b_value": "1361236767"
+                }
+              },
+              "rng_numpy": {
+                "equal": false,
+                "n_different": 1,
+                "first_difference": {
+                  "path": "rng.numpy.1",
+                  "part": "rng_recorded",
+                  "kind": "value",
+                  "n_elements": 623,
+                  "first_index": 1,
+                  "a_value": "800916160",
+                  "b_value": "3742530374"
+                }
+              }
+            }
+          }
+        },
+        "attribution": null,
+        "self_test": {
+          "state": "run",
+          "passed": true
+        }
+      }
+    },
+    "rule": "if R5 differs from R0, a difference of R4 is not attributed to the resume (README 'Criteria')",
+    "job": {
+      "job": 2,
+      "job_id": "49579993",
+      "name": "exp01-P3C7-j2",
+      "state": "COMPLETED",
+      "cut_by_slurm": false,
+      "elapsed": "00:20:39",
+      "su": 0.6883333333333334,
+      "node": "w006",
+      "commit": "5aa80585960576ee96d4a7f0529a114d874edf44",
+      "host": "w006.ib.bridges2.psc.edu",
+      "compare_exits": [
+        0
+      ],
+      "cold_start": {
+        "runs": [
+          {
+            "n": 1,
+            "method": "adamw",
+            "tag": "R4",
+            "import_s": 91.40993595123291,
+            "startup_s": 488.24253010749817
+          },
+          {
+            "n": 2,
+            "method": "adamw",
+            "tag": "R5",
+            "import_s": 1.4771223068237305,
+            "startup_s": 16.33133602142334
+          },
+          {
+            "n": 3,
+            "method": "soap",
+            "tag": "R4",
+            "import_s": 1.36171293258667,
+            "startup_s": 23.568973064422607
+          },
+          {
+            "n": 4,
+            "method": "soap",
+            "tag": "R5",
+            "import_s": 1.4819729328155518,
+            "startup_s": 19.498122692108154
+          },
+          {
+            "n": 5,
+            "method": "muon",
+            "tag": "R4",
+            "import_s": 1.4282960891723633,
+            "startup_s": 18.11579132080078
+          },
+          {
+            "n": 6,
+            "method": "muon",
+            "tag": "R5",
+            "import_s": 1.2853326797485352,
+            "startup_s": 13.694014549255371
+          },
+          {
+            "n": 7,
+            "method": "klsoap",
+            "tag": "R4",
+            "import_s": 1.3515198230743408,
+            "startup_s": 32.874685525894165
+          },
+          {
+            "n": 8,
+            "method": "klsoap",
+            "tag": "R5",
+            "import_s": 1.3399033546447754,
+            "startup_s": 18.199896812438965
+          }
+        ],
+        "cold": [
+          "1 adamw R4"
+        ],
+        "rule": "import_s >= 10.0 s marks a cold start (reading aid; P2 cold 117.5 s, warm 1.0-1.4 s)"
+      }
+    },
+    "runs": [
+      {
+        "run_id": "exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49579993_R4",
+        "n": 1,
+        "method": "adamw",
+        "tag": "R4",
+        "state": "complete",
+        "reasons": [],
+        "status": "complete",
+        "exits": [
+          0
+        ],
+        "tokens_per_s": 598847.187305571,
+        "slowdown_vs_f14": 1.7951157203172512,
+        "startup_s": 488.24253010749817,
+        "import_s": 91.40993595123291,
+        "wall_time_s": 526.8750622272491,
+        "eval_time_total_s": 31.06355381011963,
+        "checkpoint_time_total_s": 0.924102783203125,
+        "actual_gpu_hours": 0.14635418560769822,
+        "est_gpu_h": "0.16",
+        "cap_gpu_h": "0.24",
+        "gpu_model": "NVIDIA H100 80GB HBM3",
+        "host": "w006",
+        "determinism_errors": [],
+        "final_eval_error": null,
+        "exit_note": null
+      },
+      {
+        "run_id": "exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49579993_R5",
+        "n": 2,
+        "method": "adamw",
+        "tag": "R5",
+        "state": "complete",
+        "reasons": [],
+        "status": "complete",
+        "exits": [
+          0
+        ],
+        "tokens_per_s": 598609.4916037588,
+        "slowdown_vs_f14": 1.7958285244023182,
+        "startup_s": 16.33133602142334,
+        "import_s": 1.4771223068237305,
+        "wall_time_s": 93.53209519386292,
+        "eval_time_total_s": 31.730811834335327,
+        "checkpoint_time_total_s": 0.38924145698547363,
+        "actual_gpu_hours": 0.025981138944625854,
+        "est_gpu_h": "0.07",
+        "cap_gpu_h": "0.10",
+        "gpu_model": "NVIDIA H100 80GB HBM3",
+        "host": "w006",
+        "determinism_errors": [],
+        "final_eval_error": null,
+        "exit_note": null
+      },
+      {
+        "run_id": "exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49579993_R4",
+        "n": 3,
+        "method": "soap",
+        "tag": "R4",
+        "state": "complete",
+        "reasons": [],
+        "status": "complete",
+        "exits": [
+          0
+        ],
+        "tokens_per_s": 467417.0623846635,
+        "slowdown_vs_f14": 1.5168466388086717,
+        "startup_s": 23.568973064422607,
+        "import_s": 1.36171293258667,
+        "wall_time_s": 57.67982244491577,
+        "eval_time_total_s": 25.984124898910522,
+        "checkpoint_time_total_s": 1.392843246459961,
+        "actual_gpu_hours": 0.016022175947825113,
+        "est_gpu_h": "0.03",
+        "cap_gpu_h": "0.04",
+        "gpu_model": "NVIDIA H100 80GB HBM3",
+        "host": "w006",
+        "determinism_errors": [],
+        "final_eval_error": null,
+        "exit_note": null
+      },
+      {
+        "run_id": "exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49579993_R5",
+        "n": 4,
+        "method": "soap",
+        "tag": "R5",
+        "state": "complete",
+        "reasons": [],
+        "status": "complete",
+        "exits": [
+          0
+        ],
+        "tokens_per_s": 452453.9461987521,
+        "slowdown_vs_f14": 1.5670103133293336,
+        "startup_s": 19.498122692108154,
+        "import_s": 1.4819729328155518,
+        "wall_time_s": 111.237863779068,
+        "eval_time_total_s": 31.693021535873413,
+        "checkpoint_time_total_s": 0.6979398727416992,
+        "actual_gpu_hours": 0.030899407929844327,
+        "est_gpu_h": "0.10",
+        "cap_gpu_h": "0.14",
+        "gpu_model": "NVIDIA H100 80GB HBM3",
+        "host": "w006",
+        "determinism_errors": [],
+        "final_eval_error": null,
+        "exit_note": null
+      },
+      {
+        "run_id": "exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49579993_R4",
+        "n": 5,
+        "method": "muon",
+        "tag": "R4",
+        "state": "complete",
+        "reasons": [],
+        "status": "complete",
+        "exits": [
+          0
+        ],
+        "tokens_per_s": 529328.6154422264,
+        "slowdown_vs_f14": 1.6832643730315167,
+        "startup_s": 18.11579132080078,
+        "import_s": 1.4282960891723633,
+        "wall_time_s": 48.90715551376343,
+        "eval_time_total_s": 26.0164897441864,
+        "checkpoint_time_total_s": 0.7254979610443115,
+        "actual_gpu_hours": 0.013585321969456143,
+        "est_gpu_h": "0.03",
+        "cap_gpu_h": "0.04",
+        "gpu_model": "NVIDIA H100 80GB HBM3",
+        "host": "w006",
+        "determinism_errors": [],
+        "final_eval_error": null,
+        "exit_note": null
+      },
+      {
+        "run_id": "exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49579993_R5",
+        "n": 6,
+        "method": "muon",
+        "tag": "R5",
+        "state": "complete",
+        "reasons": [],
+        "status": "complete",
+        "exits": [
+          0
+        ],
+        "tokens_per_s": 536679.4152233172,
+        "slowdown_vs_f14": 1.660209008816272,
+        "startup_s": 13.694014549255371,
+        "import_s": 1.2853326797485352,
+        "wall_time_s": 95.82925772666931,
+        "eval_time_total_s": 31.642695665359497,
+        "checkpoint_time_total_s": 0.3568849563598633,
+        "actual_gpu_hours": 0.026619240045547485,
+        "est_gpu_h": "0.08",
+        "cap_gpu_h": "0.12",
+        "gpu_model": "NVIDIA H100 80GB HBM3",
+        "host": "w006",
+        "determinism_errors": [],
+        "final_eval_error": null,
+        "exit_note": null
+      },
+      {
+        "run_id": "exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49579993_R4",
+        "n": 7,
+        "method": "klsoap",
+        "tag": "R4",
+        "state": "complete",
+        "reasons": [],
+        "status": "complete",
+        "exits": [
+          0
+        ],
+        "tokens_per_s": 458674.43258874415,
+        "slowdown_vs_f14": 1.4934340162234059,
+        "startup_s": 32.874685525894165,
+        "import_s": 1.3515198230743408,
+        "wall_time_s": 65.22250723838806,
+        "eval_time_total_s": 25.920145273208618,
+        "checkpoint_time_total_s": 1.387943983078003,
+        "actual_gpu_hours": 0.01811736411518521,
+        "est_gpu_h": "0.03",
+        "cap_gpu_h": "0.04",
+        "gpu_model": "NVIDIA H100 80GB HBM3",
+        "host": "w006",
+        "determinism_errors": [],
+        "final_eval_error": null,
+        "exit_note": null
+      },
+      {
+        "run_id": "exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49579993_R5",
+        "n": 8,
+        "method": "klsoap",
+        "tag": "R5",
+        "state": "complete",
+        "reasons": [],
+        "status": "complete",
+        "exits": [
+          0
+        ],
+        "tokens_per_s": 442398.1110670563,
+        "slowdown_vs_f14": 1.5483791247385579,
+        "startup_s": 18.199896812438965,
+        "import_s": 1.3399033546447754,
+        "wall_time_s": 111.79026293754578,
+        "eval_time_total_s": 31.636221885681152,
+        "checkpoint_time_total_s": 0.7859570980072021,
+        "actual_gpu_hours": 0.0310528525378969,
+        "est_gpu_h": "0.10",
+        "cap_gpu_h": "0.14",
+        "gpu_model": "NVIDIA H100 80GB HBM3",
+        "host": "w006",
+        "determinism_errors": [],
+        "final_eval_error": null,
+        "exit_note": null
+      }
+    ],
+    "determinism_errors": []
+  },
+  "inputs": {
+    "j49578771": {
+      "dir": "/Users/issei/Documents/soap-cbs/logs/exp01_P3C7/j49578771",
+      "sha256": {
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R0/eval_curve.jsonl": "c6cec4ff4450ea200d2a07e6221b830329db63e72415e2e83dcc93ddb8158437",
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R0/grad_norms.npy": "78043b3bfc3590eab5f8f09295d56618f61782ddc7ee2205302d2b9f63b15f4a",
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R1/eval_curve.jsonl": "3f5dd653ca4d78cb35acc7b5d914a0fe87f9b5839dc67d31f7528382e6db0412",
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R1/grad_norms.npy": "78043b3bfc3590eab5f8f09295d56618f61782ddc7ee2205302d2b9f63b15f4a",
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R2/eval_curve.jsonl": "7eb3f9bb88ac7f9a0211382f4034857ce4d7e50a49844b7dffaf039016943374",
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R2/grad_norms.npy": "78043b3bfc3590eab5f8f09295d56618f61782ddc7ee2205302d2b9f63b15f4a",
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R3/eval_curve.jsonl": "a5ded726d395bca3a288d7392d33804b660b1b2afd571a852a556f1aca35c5fd",
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R3/grad_norms.npy": "4913a3ef15fe40f794bf18ba4ecf7b06d33eb0dbd8cb62408cc2d95258defaab",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R0/eval_curve.jsonl": "a70c1326e995eabdf1d90b9ff606a743b1c31adc47547418df6520bde1850440",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R0/grad_norms.npy": "09009bd94c9c2af19ebd4a718cdc8ee86d296219142375ac546e0d1e5a924961",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R1/eval_curve.jsonl": "f89963913f796045eba0b7982dba22bd15b996493df42dd47b8c118288bb7e5d",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R1/grad_norms.npy": "09009bd94c9c2af19ebd4a718cdc8ee86d296219142375ac546e0d1e5a924961",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R2/eval_curve.jsonl": "5c04a7f67976db110a8afc24f77e1e25aa9a861631c6172ff0f904c344b56a3e",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R2/grad_norms.npy": "09009bd94c9c2af19ebd4a718cdc8ee86d296219142375ac546e0d1e5a924961",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R3/eval_curve.jsonl": "8114cee507b187cda18a03cad6062a2431ca68b985530eb357aaa864082652f9",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R3/grad_norms.npy": "3560f1f77bd05d9bce59b4c3bb81580589b5e13f51b1ba645efac1a847d254af",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R0/eval_curve.jsonl": "cc05dc619a7f8478f340b84452e145a7d4d53c8fe60b076e1384e3c10b36e333",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R0/grad_norms.npy": "c444c4afa8f694794aa3bcfc053c95edd1e10279802b9434c7b2d15909b49c93",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R1/eval_curve.jsonl": "e4d6c5790736647e45d4438fd2d92054cba6eb22e34ffce995119704c12ac339",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R1/grad_norms.npy": "c444c4afa8f694794aa3bcfc053c95edd1e10279802b9434c7b2d15909b49c93",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R2/eval_curve.jsonl": "19714f26938bea3aa39387b06bed3a6b98b642031aacac471bc77e43a58723d2",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R2/grad_norms.npy": "c444c4afa8f694794aa3bcfc053c95edd1e10279802b9434c7b2d15909b49c93",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R3/eval_curve.jsonl": "dc96a6b5ac4e733576a80ed9df11d8d527f8487b1cf53f24636ed5abfb95e387",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R3/grad_norms.npy": "2d198ae1b3d9b7000f11614b82fa20cbaf6d7f4a574e9d6be0ca7c3564db3aa5",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R0/eval_curve.jsonl": "43ccefc91b51a71974366f67ecb1df1641fecf115a02978f8540b0970fbb92fa",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R0/grad_norms.npy": "c5f839c15af0652933ce66f7b33fbc58d29a0cd279d0a7bab3873ddecdb8a5f1",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R1/eval_curve.jsonl": "3d6c887fc8a510ae96c3494292324ffaf3f7d0b4b31b96c151972baa2afabcf7",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R1/grad_norms.npy": "c5f839c15af0652933ce66f7b33fbc58d29a0cd279d0a7bab3873ddecdb8a5f1",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R2/eval_curve.jsonl": "295654ad9c564f4fe9cbbe754b89ca2f3308e2ef8adfc877ab8694121a553fd6",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R2/grad_norms.npy": "c5f839c15af0652933ce66f7b33fbc58d29a0cd279d0a7bab3873ddecdb8a5f1",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R3/eval_curve.jsonl": "e5af3bbfa13a9169a7ec657c8699b13ed74112cd962bb620bb3b23550c33156e",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R3/grad_norms.npy": "a883a6a1eda8ab1d5d225edb577fd6613e4c9c9cf3a87fa36d69d44e3275c061",
+        "compare_49578771.json": "edc526de9cdb7a2cd033a0720bf6613931854f3f1076e6a4353bccd0594228d2",
+        "ledger/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R0.json": "5be8e399ec8f8d92a520cfbb5952eeb68873faf6f9af63ce2247162fbbd6a5ed",
+        "ledger/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R1.json": "2bde7d6fcbdd7d69fdee98ac51f0303310e5e308f6625e24953f60251349d6d3",
+        "ledger/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R2.json": "48d78d610fc872a00f631f613c9b45b4cea9b8aad69971d7ee79f58f3ddbf447",
+        "ledger/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578771_R3.json": "7bea16966efccf48525b4b6c244d763c876da01c483e35b60601670499a90e02",
+        "ledger/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R0.json": "2b59a45b9b0f3e37ea24405dcc6dfe7fe33bf0349865338a6df5542e12417021",
+        "ledger/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R1.json": "29390da48071f3309596f964b13992cc844afd050aab1615fde59deecb047d66",
+        "ledger/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R2.json": "1630edbcf852e29454fef625fa9e01057af9e9d3e0a536c752f814f7f13dcc30",
+        "ledger/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R3.json": "e910f628a3d5dcd7223799f016fdc1b77b191c01832ee6a9405666b7305fc087",
+        "ledger/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R0.json": "b1400b3ed284f55f5e8579c8d38198613a252215d16f489de248cd248f2bdcd1",
+        "ledger/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R1.json": "d830a7ae6a05e19663c3000779c7126cb4f78db19244391d7345cbe0ea2fdfed",
+        "ledger/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R2.json": "ca38b6a8370d1936cfaeff52522e4fbe0321d7848d4f5ddca74df9a9899fcff8",
+        "ledger/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578771_R3.json": "38d91ef73d2c271d596050e5095fe37495e62afe44b72a7180f8670789f46688",
+        "ledger/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R0.json": "5114440d5801ddc51ddff0675c39d2df7cfa34fe524609d6d289835980e26f76",
+        "ledger/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R1.json": "95dc01412cebc1db791e857fc29f3f741ee37a44255bbbce5cbd406fc7ed9a9b",
+        "ledger/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R2.json": "39784b6be29f11eb3efdf518e4ed2cb22b4915fead8cd759beba0698e860c491",
+        "ledger/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578771_R3.json": "6993a16bf57b5cbd32f0e0a3510932f58343b25a5c2aced21d5d50f8f3fe2dee",
+        "sacct.txt": "b8f7bd3d244f0c3f7b1d6fb9e76f3e8773a8fd7ad476783bede8c706bce561df",
+        "slurm/exp01-P3C7-j1-49578771.out": "b272faf007dc756bc18d68978acc0e9e4532d7f852b16706542239f5e3ead736"
+      },
+      "absent": []
+    },
+    "j49579993": {
+      "dir": "/Users/issei/Documents/soap-cbs/logs/exp01_P3C7/j49579993",
+      "sha256": {
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49579993_R4/eval_curve.jsonl": "6b3e0a2e2f38d705c562897fdf626276d516274910d6cc61de6677f901fb9549",
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49579993_R4/grad_norms.npy": "4913a3ef15fe40f794bf18ba4ecf7b06d33eb0dbd8cb62408cc2d95258defaab",
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49579993_R5/eval_curve.jsonl": "433d277c7f17f0f4688150e575044c6c2b0ce889ad1672ab0f640e29834b130f",
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49579993_R5/grad_norms.npy": "78043b3bfc3590eab5f8f09295d56618f61782ddc7ee2205302d2b9f63b15f4a",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49579993_R4/eval_curve.jsonl": "c4c42c6d325025dedf7037a9ece422fa2ffd9ee6b57e98884c97309a1d16aec8",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49579993_R4/grad_norms.npy": "3560f1f77bd05d9bce59b4c3bb81580589b5e13f51b1ba645efac1a847d254af",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49579993_R5/eval_curve.jsonl": "fda5227b31703c24b7349088ec86522fdd5859bdacca64037d3eda51ba5402f6",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49579993_R5/grad_norms.npy": "09009bd94c9c2af19ebd4a718cdc8ee86d296219142375ac546e0d1e5a924961",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49579993_R4/eval_curve.jsonl": "8d6478b135cf75d49ca9652331a457a62af915870d46916b842c1ec98f92b703",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49579993_R4/grad_norms.npy": "2d198ae1b3d9b7000f11614b82fa20cbaf6d7f4a574e9d6be0ca7c3564db3aa5",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49579993_R5/eval_curve.jsonl": "53d4121a16c1bea970fc5e633a7ffee69dcbc0636ecd145fbf50cc5c7ee755b4",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49579993_R5/grad_norms.npy": "c444c4afa8f694794aa3bcfc053c95edd1e10279802b9434c7b2d15909b49c93",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49579993_R4/eval_curve.jsonl": "d946f4133f1d8b5d3826a63b30eee7fac8bb9f933405773b1cd19db23b8c12a0",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49579993_R4/grad_norms.npy": "a883a6a1eda8ab1d5d225edb577fd6613e4c9c9cf3a87fa36d69d44e3275c061",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49579993_R5/eval_curve.jsonl": "77e3375a4aa24cc3b89424ea44fdc073506877084046693bc14942f23b108791",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49579993_R5/grad_norms.npy": "c5f839c15af0652933ce66f7b33fbc58d29a0cd279d0a7bab3873ddecdb8a5f1",
+        "compare_49579993.json": "36d2938c4e08db4eb3301e8879cea84041ccb89fb0e7702e526217759c27d109",
+        "ledger/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49579993_R4.json": "e442ed571794c038cfa38ca5061768358b2789a7268401601805062a55f06e25",
+        "ledger/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49579993_R5.json": "c91e3a5ed81dc8c7e4a211f205479ecc2394a06e2c779c15354b966aeb6d498e",
+        "ledger/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49579993_R4.json": "2986f82014b552705a4221eb4810907f5f630accb5daabc3fe224d650bdaf80e",
+        "ledger/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49579993_R5.json": "ae56007ef8e59518a8414776eb8dc3bd3be8074625a3f3decdc6bac0d9484707",
+        "ledger/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49579993_R4.json": "211b11fffaa109d98e7b7177f5c8f3d6240bc7a4d00b4d1b781639bced7a45d8",
+        "ledger/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49579993_R5.json": "6cdcfebdda4e91492776f98a6ef8dbb5805f34012087cb8769779c24f8ada8bd",
+        "ledger/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49579993_R4.json": "28cb50921dea45da8d7bb66b8750b407415cb35120c0614b29b70c417e9148ab",
+        "ledger/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49579993_R5.json": "5a19b9c65b005b0b5416c23fa2f738cf8d8150ab8f8eb4e86ab6c2cc32ecf5ff",
+        "sacct.txt": "67653cc8109062c4743dae45582808f7e41daa3ed20f4cac5b04086fe9cda2f7",
+        "slurm/exp01-P3C7-j2-49579993.out": "31fdb21533226fe4fac702e8f4aa88b6eb6ff0b157e629acb68a26c4cd209f51"
+      },
+      "absent": []
+    }
+  },
+  "nonfinite_fields": []
+}

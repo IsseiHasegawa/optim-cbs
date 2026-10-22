@@ -1854,3 +1854,77 @@ kept (a figure for the paper would add line styles).
   The R4-R3 comparison runs on a login node and uses no SU.
 - Not done here: no fix and no workaround ("Criteria"). Bridges-2 is not pulled for job 2 (this section changes no
   code), so all three jobs run at `5aa8058`.
+
+## P3-C7: results (jobs 0-2)
+(The pre-run version is "What this check can and cannot show" in "P3-C7 GPU check, with save/resume in the decay:
+setup"; the reading of job 2 was fixed in "P3-C7: clarification before job 2 (P3C7-C1)". Records: notebook
+2026-10-22.)
+- Jobs (sacct; all at commit `5aa8058`, one H100 each): job 0 49578301 (w008, 00:12:41, 0.42 SU), job 1 49578771
+  (w002, 00:33:42, 1.12 SU), job 2 49579993 (w006, 00:20:39, 0.69 SU). Every run complete; no determinism error; no
+  `final_eval_error`. The P3C7-C1 checkpoint comparison ran as `srun` job 49590837 at `c9dbd22` (w009, 00:02:15,
+  0.075 SU; see the deviation below).
+- **P3-C7 check: DIFFERENCE** (`results/p3c7_verdict.json`, SHA-256 `85d19e88…2c2a`, commit `d3842b5`; self-tests
+  passed for all four methods):
+  - AdamW, SOAP, Muon: saves R1 = R0, diagnostics R2 = R0 and resume R3 = R1 all pass. They are bit-identical in every
+    judged item of `final.pt` (all but `args`; the Python and numpy RNG states are recorded only, and they differ
+    between processes), every shared point evaluation, `final_val_loss_full_fp32` and every shared pre-clip gradient
+    norm.
+  - KL-SOAP: saves and diagnostics pass; the resume does not (R3 != R1; R3 != R0 recorded):
+    - pre-clip gradient norms equal at updates 376-382, different at 383-408 (26 of 33; first 0.4833820 / 0.4834094);
+    - point evaluations 4.741051 / 4.741092 at 388 and 4.688719 / 4.688734 at 408;
+    - `final_val_loss_full_fp32` 4.685926 / 4.685929;
+    - `final.pt`: all 58 model and all 358 optimizer tensors differ; the 255 non-tensor items and the torch and CUDA RNG
+      states are equal; first difference in key order `model.embed.weight`, maximum absolute difference 0.00695.
+- Job 2 (recorded only; `results/p3c7_job2.json`, SHA-256 `77ba3a08…588e`):
+  - R5 = R0 for all four methods (another job, node and GPU).
+  - R4 = R1 = R0 for AdamW, SOAP and Muon.
+  - KL-SOAP R4 != R1 and R4 != R0, with the same numbers as R3 != R1.
+- P3C7-C1, R4 (job 2) against R3 (job 1), all four methods (`logs/exp01_P3C7/diag_R4_R3_49579993.json`, SHA-256
+  `93a51d44…79d3`; `results/p3c7_diag_r4_r3.json`, SHA-256 `13ae38fd…8ac6`):
+  - the validity checks (i)-(iii) passed;
+  - R4 = R3 bit-identical: every judged item of `final.pt` (all but `args`; the recorded Python and numpy RNG states
+    are equal too), the point evaluations at 388 and 408, the final loss and the gradient norms of 376-408.
+  - For KL-SOAP this is reading 1 of P3C7-C1: "a resume in another job reproduces the difference. This is consistent
+    with a deterministic cause in the resumed process; B is made less likely but not excluded (one repeat); A is not
+    separated from other deterministic differences of the resume path."
+  - Recorded: R3 ran on w002 as the 16th run of its job (startup 16.5 s), R4 on w006 as the 7th (32.9 s), on
+    different GPUs (`gpu_uuid`); the other environment fields of the ledgers are equal.
+- Speed (job 0, recorded): deterministic mode with bf16 and compile ran 1.55-1.80x slower than F14 at B = 64 (20
+  updates per method).
+- **Deviation from P3C7-C1**: P3C7-C1 placed the `final.pt` comparison on a login node (no SU). On login012 it was
+  stopped with Ctrl-C after more than 15 minutes on AdamW alone, with nothing written; job 1's in-job comparison of the
+  same kind took 12.6 s for the four methods. It then ran once on a compute node (`srun`, GPU-shared, `--time 00:30:00`).
+  The script, the checks and the reading were not changed. A second `srun` (49591168), the same command pasted by
+  mistake without its guards, exited 3 with "exists; never overwritten" and wrote nothing; the JSON's SHA-256 is
+  unchanged. Both `srun` jobs are named `exp01-P3C7-diag` and count in the budget.
+
+## P3-C7: what the results show and do not show (jobs 0-2)
+- **Show**: the setting is deterministic mode (bf16, compile, TF32 off), B = 64 with accumulation, S = 408, one H100.
+  In that setting:
+  - for all four methods, planned saves (with their optimizer-state reads) and the per-step diagnostics do not change
+    the computation at the bit level;
+  - a resume at 375, inside the decay, reproduces the uninterrupted run bit for bit for AdamW, SOAP and Muon;
+  - for KL-SOAP a resume at 375 does not. The resumed KL-SOAP run is reproduced bit for bit by a second resumed run,
+    in another job, on another node and GPU (one repeat);
+  - for all four methods, a run repeated in another job is bit-identical (one repeat).
+- **Show** (timing, from the gradient norms and the code): the KL-SOAP difference first appears in the gradient norm of
+  update 383. That is consistent with a difference that reaches the weights through the basis refresh of update 381:
+  `kl_opt.py` builds the weight update from Q and the moments only, before the preconditioner update and the refresh
+  (lines 287-299, 240-244, 325-337).
+- **Correction (2026-10-22)**: P3C7-C1 states "the weights are equal after update 381". That is an inference from the
+  gradient norms of 376-382, not an observation: under bf16 autocast, a difference in the fp32 weights below bf16
+  resolution need not change the gradients 【推測】. Job 3 (P3C7-C2) checks it directly.
+- **Do not show**:
+  - where the KL-SOAP difference comes from: a state-restore mismatch, or a different computation in the resumed
+    process on the same state (job 3, P3C7-C2);
+  - its mechanism;
+  - whether it is a rounding difference or a wrong result;
+  - the effect of saves or resumes in the production (non-deterministic) setting;
+  - other B or horizons, other checkpoints, or resumes in the constant phase;
+  - the cause of the P3 spread s_c. Saves do not change the computation in deterministic mode, but the P3 runs were
+    not deterministic.
+- **For P6** (P6 decides, README "Criteria"):
+  - in deterministic mode at B = 64, saves changed the computation for no method; the production setting was not
+    tested;
+  - P6 and the sec. 9C branches still wait for job 3 (P3C7-C2) before they use KL-SOAP checkpoints;
+  - the deterministic-mode cost (job 0, 1.55-1.80x) is an input to whether sec. 9 / 10 use deterministic mode.
