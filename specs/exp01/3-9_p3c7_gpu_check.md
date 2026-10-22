@@ -157,3 +157,75 @@ train.py on the Mac.
 - Q9 When the code is pulled: (a) 【推薦】 after the final P5 verdict `p5_verdict.json` is committed (no P5 job can
   still be needed; `p3c7_submit.sh` checks the file); (b) when the queue is empty after the last P5 job (a stage-2 rerun
   would then be impossible, F19).
+
+## 9. Implementation-plan review (2026-10-21)
+- Plan: Claude Code, received 20:08 EDT. F1-F20 and the sec. 2 values were reproduced on the Mac with train.py
+  imported (the B4 row of F16 is README line 277, not 278). Reviewed by Claude (chat) and an independent reviewer (T);
+  the timing check below used the P5 ledgers (read with the user's permission).
+- Decided by the user (21:41 EDT, all as Claude recommended):
+  - Q1 (a): the code is written in a git worktree `../soap-cbs-p3c7` on `feat/3-10-p3c7-code`, so that the P5 analysis
+    in the main folder is not touched. Before any code: `third_party/kl_opt.py` (gitignored) copied and its SHA-256
+    checked (442d743e...9c1a, the value train.py checks); the whole test suite run in the worktree with
+    `-rs -p no:cacheprovider` (780 passed, 1 skipped expected, no skip naming kl_opt.py); `train.__file__` checked to
+    be in the worktree. Files are committed by name; the merge is done in the main folder.
+  - Q2 (a): R3 and R4 use `--save-every 25`, as R1, so that R3 differs from R1 only by the resume (both write
+    `step_0000400.pt`; the moment read at 400 happens in both, 400 being a token point). +8 files, ~4.5 GB.
+  - Q3 (a): job 0 runs R0's arguments with `--max-steps 40` (with `--save-final`); tags J0 and R0-R5; runs in method
+    order. The cold start of each job is recorded from `import_s`, not assumed from the position (in P5 a first run on
+    a node used by an earlier job of the user started warm: 30.9 s, `import_s` 1.9 s).
+  - Q4 (a): outputs `results/p3c7_job0.json` (speed and the job-1 cap margin; it never changes the caps),
+    `results/p3c7_verdict.json` (after job 1; the verdict) and `results/p3c7_job2.json` (after job 2; the records; job
+    1 recomputed and compared with the committed verdict). This resolves the conflict of sec. 3.5 (one output, never
+    overwritten) with sec. 5.3 (two analyses).
+  - Q5 (a): the expected file list of a job comes from `p3c7_runs.py files`. On Bridges-2 the copy lists the present
+    files in the manifest and the absent ones in `absent.txt`; on the Mac manifest and `absent.txt` together must
+    equal the list exactly. An absent file makes its pairs not determined; a file missing from the copy is a copy
+    error (exit 3).
+  - Q6 (a): a submission that fits the 125 SU rule only without job 2 is made, and job 2 is printed as out of plan
+    (sec. 8 Q1 (a)); the totals with and without job 2 are printed.
+  - Q7 (D1): a pair whose saved arguments (run_id with the job id, run tag, `save_every`, `diag_every`, `resume`) do
+    not match the run list is not determined (README section, "Criteria"); sec. 3.4's exit 3 for the whole job is
+    replaced. Exit 3 stays for a failed self-test, a cmd line that differs from the run list, and a copy error.
+  - Q8 (a): `p3c7_submit.sh` requires `results/p5_verdict.json` tracked and unchanged against HEAD, with `stage` 2 and
+    `values.verdict` COMPLETE or FAIL (`p5_check.py` writes the final name only then), and prints its `line` and
+    `commit`. Jobs 1 and 2 print reminders (job 0's outputs read; job 1 PASS) instead of refusing; the queue check
+    already keeps the jobs apart.
+  - Q9: (a) `p3c7_runs.py` is standard-library only and T1 checks it against train.py; (b) `--time` follows the sec.
+    3.1 formula also for job 0 (00:47:00); (c) method order; (d) a job cut by Slurm leaves its comparisons not
+    determined; (e) identity is the README's maximum absolute difference 0, with NaN at the same positions in both
+    counted as 0 (the count recorded), NaN against a number a difference, +0 / -0 and equal infinities 0, and bit
+    identity recorded separately; the same rules for JSON nulls; (f) default arguments are given explicitly; (g) the
+    F14 constants are in the code and `results/` is not read; (h) the budget includes the 300 s comparison.
+  - Cost model: F14 as in sec. 2 (startup + 7x the training time + evaluations + saves). In the 8 P5 runs, the run
+    time equals startup + all steps at the measured rate + evaluations (the final one included) + saves within -0.4 to
+    +17 s, so P2's residual (README 524-526) overlaps the startup and is not added; the 644 s cold start of P4 / P5
+    counted the first step's compile twice (P5 estimates 2-3% high).
+- Required by the review and applied in the implementation:
+  1. Run status first: a pair with a run whose ledger status is not complete, whose job was cut, or whose files are in
+     `absent.txt` is not determined, whatever the comparison says; a missing `final.pt` makes only its pairs missing.
+     (train.py writes `final.pt` also after a divergence, a cap stop or a SIGTERM in the final evaluation: lines
+     1318-1320, 1351-1354, 1365-1366, 1378-1386.)
+  2. Comparison rules: floating tensors as Q9 (e); integer and bool tensors (the RNG states included) by exact
+     equality, never by subtraction; non-tensor values by type and exact value; containers by keys and lengths; any
+     other type gives no verdict; nothing is skipped. Checkpoints are loaded with
+     `torch.load(map_location="cpu", weights_only=False)` (as train.py line 1086); a GPU checkpoint without a CUDA RNG
+     state gives no verdict.
+  3. Self-test, per method: R0's `final.pt` loaded twice; one copy changed by 1 ulp in a model tensor, one in a nested
+     optimizer-state tensor (`Q` / `GG` for SOAP and KL-SOAP, `exp_avg_sq` for AdamW, `momentum_buffer` for Muon), one
+     by +1 in one byte of the CUDA RNG state (finite elements only); each must show exactly one differing item at the
+     expected path and the unchanged copy none; the number of items compared per part is reported and checked against
+     an independent count.
+  4. The worktree preparation of Q1.
+  5. Before any Bridges-2 pull, P5 must have ended (the final `p5_verdict.json` on origin/main, the queue empty);
+     Claude (chat) gives the Bridges-2 procedure then. The plan's sec. (7) is not used.
+  6. Terminal 1 is the Mac (`~/Documents/soap-cbs`), Terminal 2 Bridges-2 (`~/soap-cbs`).
+- Also applied: the budget counts the sacct rows `exp01-P4-`, `exp01-P5-` and exactly `exp01-P3C7-` (P3 rows
+  `exp01-P3-r1-` / `-r2-` fall in the window and are in the 60.43 constant), with `sacct -X -P -n -S 2026-10-20`, and
+  prints budget layer 1, the Ocean need (~56 GB) and "check projects"; `p3c7_submit.sh 2` takes job 1's id from sacct,
+  or an explicit id when sacct has more than one job-1 row (checked: name and end state); `p3c7.sbatch` has
+  `--no-requeue`; the expected cmd lines are built from constants (`$PROJECT` and the Python path of CLAUDE.md sec.
+  10), never from the logged line; T6 uses enough generated data (no repetition), `TORCH_COMPILE_DISABLE=1` for
+  KL-SOAP on the Mac, no `SLURM_*` variables, and a stated save interval for R1.
+- Recorded only (added): Python and numpy RNG equality for R3 against R1 and R1 against R0 (the evidence that the
+  restore ran); the cold start of each job; the job-2 attribution rule of the README section (if R5 differs from R0, a
+  difference of R4 is not attributed to the resume); the limit that job 1 has no same-configuration repeat.
