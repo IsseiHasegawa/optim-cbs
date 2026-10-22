@@ -18,7 +18,7 @@ p3c7_compare.py and p3c7_check.py equal to 5aa8058).
 Read from the log, before the first cmd line: the line 'checks passed: ...'; the printed environment ('environ begin',
 'environ NAME=VALUE', 'environ end'); the lines 'env default: automatic_dynamic_shapes True' and 'env S:
 automatic_dynamic_shapes False'. Between each run's cmd line and its run line: the lines containing 'torch._dynamo hit
-config.', each with its 'function:' line.
+config.', each with the function named after 'function:' on the next line (torch's log prefix stands before it).
 
 Validity (README "Validity"; a part whose condition fails is not read, and the failure is reported):
 - All parts: every run of the part complete (ledger status complete, the job not cut by Slurm, no file absent) and
@@ -36,7 +36,9 @@ Readings (README "Criteria and readings"):
 - Y: P-Y1 on C5's full list, P-Y2 on C6's full list (spec 3-18 sec. 2 path rules; every differing item of kind value).
 - S: S3 against S1 by job 1's criteria (p3c7_check.judge_pair on C7, the points 388 and 408, final_val_loss_full_fp32,
   the gradient norms 376-408, with sec. 10 Q-A (c) of spec 3-9 for a failed final evaluation).
-- Combined line for P6.
+- Combined line for P6, and `investigated`: true only when Z, Y and S have all been read (README "Purpose", decided
+  15:07). Z values different stop whatever Y and S give; any other part not determined gives the not-determined line,
+  which names every such part, and the user decides how P6 proceeds.
 Records: C8 (S1 against job 1's R1) with the first differing gradient norm and the points; tokens/s of S1 and of R1;
 elapsed and SU from sacct; cold start (import_s); the layout record of C2; the dynamo lines of every run.
 
@@ -116,7 +118,8 @@ COMBINED = {
     "s_different": "Z values equal and S different: the restore is correct in value, and the difference is another "
                    "computation difference of the resumed process. P6 chooses between resumed controls and eager mode "
                    "(after (α))",
-    "not_determined": "not determined ({parts}): the user decides how P6 proceeds (README 'Purpose')"}
+    "not_determined": "not determined ({parts}): the cause does not count as investigated; the user decides how P6 "
+                      "proceeds (README 'Purpose')"}
 LAYOUT_NOTE = "; the Z layout differs (a resume-path difference, named in P6's input)"
 
 
@@ -190,8 +193,12 @@ def parse_log(text, rel):
         found = []
         for i in range(start + 1, stop):
             if HIT in lines[i]:
+                # torch's TorchLogsFormatter puts its prefix ("W1022 10:00:00.123456 12345 torch/_dynamo/
+                # convert_frame.py:2008] [0/8]") before every line of the message (torch 2.14.0 _logging/_internal.py
+                # 1032-1046), so the function is what follows "function:" on the next line.
                 nxt = lines[i + 1] if i + 1 < len(lines) else ""
-                found.append(dict(line=lines[i], function=nxt if nxt.startswith("function:") else None))
+                found.append(dict(line=lines[i], function=nxt.split("function:", 1)[1].strip() if "function:" in nxt
+                                  else None))
                 inside.add(i)
         hits[key] = found
     commit = next((m for m in map(P3.COMMIT_LINE.fullmatch, lines) if m), None)
@@ -644,19 +651,22 @@ def s_part(d3, common, environ):
     return dict(out, state="read", not_determined=[], equal=pair["state"] == "pass", reading=S_READING[pair["state"]])
 
 
-def combined(z, s, y):
+def combined(z, y, s):
+    """README "Purpose" (decided 15:07) and "Criteria and readings" 4: the cause counts as investigated only when Z, Y
+    and S have all been read; a restore mismatch (Z values different) stops whatever Y and S give."""
+    investigated = all(p["state"] == "read" for p in (z, y, s))
     if z["state"] == "read" and not z["values_equal"]:
         key = "z_different"
-    elif z["state"] == "read" and s["state"] == "read":
+    elif investigated:
         key = "s_equal" if s["equal"] else "s_different"
     else:
         key = "not_determined"
-    parts = ", ".join(p["part"] for p in (z, s) if p["state"] != "read")
+    parts = ", ".join(p["part"] for p in (z, y, s) if p["state"] != "read")
     line = "P3-C7 job 3: " + COMBINED[key].format(parts=parts)
     if z["state"] == "read" and z["values_equal"] and not z["layout_equal"]:
         line += LAYOUT_NOTE
     y_text = {Y_BOTH: "consistent with ii-1", Y_REJECTED: "ii-1 as stated rejected"}.get(y["reading"], y["state"])
-    return dict(case=key, line=f"{line}; Y: {y_text}")
+    return dict(case=key, investigated=investigated, line=f"{line}; Y: {y_text}")
 
 
 def records(d3, d1):
@@ -686,8 +696,8 @@ def values(d1, d3):
     common = common_reasons(d3, d1)
     environ = environ_state(d3["info"]["log"])
     z, y, s = z_part(d3, common), y_part(d3, d1, common, environ), s_part(d3, common, environ)
-    comb = combined(z, s, y)
-    return dict(line=comb["line"], combined=comb, z=z, y=y, s=s,
+    comb = combined(z, y, s)
+    return dict(line=comb["line"], investigated=comb["investigated"], combined=comb, z=z, y=y, s=s,
                 validity=dict(all_parts=common, environment=environ),
                 determinism_errors=K.determinism_errors(d3["runs"]), records=records(d3, d1),
                 runs=K.run_rows(d3), job1=dict(job_id=d1["info"]["job_id"], commit=d1["info"]["commit"]))
@@ -725,6 +735,7 @@ def main(argv=None):
                                                        else "; ".join(part["not_determined"])))
     for e in v["determinism_errors"]:
         print(f"determinism error (a finding): {e}")
+    print(f"cause investigated for P6 (Z, Y and S all read): {v['investigated']}")
     for row in v["runs"]:
         for key in ("final_eval_error", "exit_note"):
             if row.get(key):

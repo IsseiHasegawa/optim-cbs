@@ -14,6 +14,7 @@ T6: train.py unchanged, in separate processes on the CPU (tiny model, generator 
 and report (train.py is not changed).
 T7: the installed torch and the one-line check of the job script.
 """
+import ast
 import copy
 import hashlib
 import importlib.util
@@ -261,13 +262,18 @@ esac
 exit 0
 """.replace("COMMIT", COMMIT)
 FAKE_PYTHON = """#!/bin/sh
+# Every call is logged with "-" if TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES is not set, else "set=<value>": the run-list
+# calls in list_calls.txt, every other call in calls.txt.
+if [ -n "${TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES+x}" ]; then m="set=$TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES"; else m=-; fi
 case "$1" in
-    *p3c7_runs.py) exec REALPY "$@" ;;
-    *p3c7_j3_runs.py) [ "$2" = sums ] || exec REALPY "$@" ;;
+    *p3c7_runs.py) echo "$m $*" >> "$PROJECT/list_calls.txt"; exec REALPY "$@" ;;
+    *p3c7_j3_runs.py)
+        if [ "$2" != sums ]; then echo "$m $*" >> "$PROJECT/list_calls.txt"; exec REALPY "$@"; fi ;;
 esac
-echo "${TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES:--} $*" >> "$PROJECT/calls.txt"
+echo "$m $*" >> "$PROJECT/calls.txt"
 case "$1" in
     *p3c7_j3_runs.py)
+        [ -n "$FAKE_REAL_SUMS" ] && exec REALPY "$@"
         [ -n "$FAKE_SUMS_FAIL" ] && { echo "ERROR: the checksum file has SHA-256 x" >&2; exit 1; }
         grep -F _klsoap_ "$4"; exit 0 ;;
     -c) if [ "$TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES" = 0 ]; then v=False; else v=True; fi
@@ -454,6 +460,19 @@ def test_t2_kl_opt_missing(tmp_path):
     assert res.returncode == 1 and "kl_opt.py missing" in res.stderr and t.text("calls.txt") == []
 
 
+def call_kind(line):
+    """(what, mark) of a line of the fake python's calls.txt."""
+    mark, rest = line.split(" ", 1)
+    if rest.startswith("-c "):
+        return "check " + " ".join(rest.split(" ")[-2:]), mark
+    if rest.startswith("scripts/train.py"):
+        return "train " + rest.split("--run-tag ")[1].split(" ")[0], mark
+    for what in ("sums", "compare"):
+        if f"p3c7_j3_{'runs.py sums' if what == 'sums' else 'compare.py'}" in rest:
+            return what, mark
+    return rest, mark
+
+
 def run_job(t, **env):
     t.checkpoint("R1", J1)
     t.checkpoint("S1", JOB_ID)
@@ -483,8 +502,13 @@ def test_t2_job_log(tmp_path):
         ["cmd", str(n), tag], ["run", str(n), tag])] + [["cmd", "compare", PY.replace("<PROJECT>", str(t.project))]]
     assert [x for x in out if x.startswith("run ")] == [f"run {n} {tag} klsoap exit 0" for n, tag in enumerate(TAGS, 1)]
     assert out[-1] == "compare exit 0"
-    trains = [x for x in t.text("calls.txt") if " scripts/train.py " in x]
-    assert [x.split(" ")[0] for x in trains] == ["-"] * 4 + ["0"] * 2  # the variable reaches S1 and S3 only
+    # The variable is set for S1, S3 and the "env S" check only: not for Z, Y0, Y1, Y3, the comparison, the "env
+    # default" check, the checksum lines or the run list.
+    calls = t.text("calls.txt")
+    assert len(calls) == 10 and dict(map(call_kind, calls)) == {
+        "sums": "-", "check env default": "-", "check env S": "set=0", "compare": "-", "train Z": "-", "train Y0": "-",
+        "train Y1": "-", "train Y3": "-", "train S1": "set=0", "train S3": "set=0"}
+    assert t.text("list_calls.txt") and all(x.startswith("- ") for x in t.text("list_calls.txt"))
     log = X.parse_log(res.stdout, "log")
     assert log["cmds"] == {(n, tag): [J.train_argv(J.find(tag), JOB_ID, J1, str(t.project))]
                            for n, tag in enumerate(TAGS, 1)}
@@ -493,6 +517,55 @@ def test_t2_job_log(tmp_path):
     assert log["environ"] == {"TORCH_HOME": "/x/torch"} and len(log["checks"]) == 1
     assert log["compare_cmds"] == [J.compare_argv(JOB_ID, J1, str(t.project))] and log["compare_exits"] == [0]
     assert log["commit"][1] == JOB_ID and log["commit"][3] == COMMIT
+
+
+def test_t2_checksum_with_the_real_sha256sum(tmp_path):
+    """The checksum block with the system's sha256sum and the real `p3c7_j3_runs.py sums`: a checksum file of G13's
+    form (16 lines relative to $OUT/ckpt; implementation-plan review Q2) whose SHA-256 replaces SUMS_SHA256 in the
+    copy under test. One byte changed in a KL-SOAP checkpoint stops the job (exit 2); a change in another method's
+    checkpoint does not, since only the four KL-SOAP lines are checked."""
+    t = Tree(tmp_path)
+    real = shutil.which("sha256sum", path=os.pathsep.join([os.environ["PATH"], "/sbin", "/usr/sbin", "/usr/bin"]))
+    assert real, "no sha256sum on this machine"
+    (t.bin / "sha256sum").unlink()
+    (t.bin / "sha256sum").symlink_to(real)
+    lines = []
+    for m in ("adamw", "soap", "muon", "klsoap"):
+        for tag, name in (("R0", "final.pt"), ("R1", "final.pt"), ("R3", "final.pt"), ("R1", "step_0000375.pt")):
+            rel = f"exp01-pilot-P3C7_{m}_B64_ot0.04_s101_j{J1}_{tag}/{name}"
+            path = t.out / "ckpt" / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(f"{m} {tag} {name}".encode())
+            lines.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {rel}")
+    data = ("\n".join(lines) + "\n").encode()
+    (t.out / J.SUMS_FILE).write_bytes(data)
+    runs = t.repo / "experiments" / "exp01_pilot" / "p3c7_j3_runs.py"
+    assert runs.read_text().count(J.SUMS_SHA256) == 1
+    runs.write_text(runs.read_text().replace(J.SUMS_SHA256, hashlib.sha256(data).hexdigest()))
+    t.checkpoint("S1", JOB_ID)
+
+    def job():
+        return t.run([SBATCH, J1], dry=False, SLURM_JOB_NAME="exp01-P3C7-j3", FAKE_REAL_SUMS="1")
+
+    res = job()
+    assert res.returncode == 0, res.stderr
+    out = res.stdout.splitlines()
+    assert [x for x in out if x.endswith(": OK")] == [f"{rid(tag, J1)}/{n}: OK" for tag, n in (
+        ("R0", "final.pt"), ("R1", "final.pt"), ("R3", "final.pt"), ("R1", "step_0000375.pt"))]
+    assert any(x.startswith("checks passed: ") for x in out)
+    other = t.out / "ckpt" / f"exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j{J1}_R0" / "final.pt"
+    other.write_bytes(b"X" + other.read_bytes()[1:])
+    assert job().returncode == 0
+    step = t.out / "ckpt" / rid("R1", J1) / "step_0000375.pt"
+    step.write_bytes(b"X" + step.read_bytes()[1:])
+    n_train = len([x for x in t.text("calls.txt") if " scripts/train.py " in x])
+    res = job()
+    assert res.returncode == 2 and "job 1's KL-SOAP checkpoints differ" in res.stderr
+    assert f"{rid('R1', J1)}/step_0000375.pt: FAILED" in res.stdout and "checks passed" not in res.stdout
+    assert len([x for x in t.text("calls.txt") if " scripts/train.py " in x]) == n_train  # nothing more ran
+    (t.out / J.SUMS_FILE).write_bytes(data + b"\n")  # the checksum file itself changed
+    res = job()
+    assert res.returncode == 2 and "SHA-256" in res.stderr and "cannot be taken" in res.stderr
 
 
 @pytest.mark.parametrize("env, line, missing", [
@@ -851,9 +924,40 @@ def test_t4_project_needed(monkeypatch):
 # (both predictions hold); everything else is equal.
 DEFAULT_MODS = {"Y3.376": bump_state(1, "GG", 0),
                 "Y3.final": chain(bump_state(1, "Q", 0), bump_state(1, "GG", 1), bump_state(1, "exp_avg"))}
-HIT_LINES = ["W1022 17:10:00.000000 4242 torch/_dynamo/convert_frame.py:2008] torch._dynamo hit config.recompile_limit "
-             "(8)", "   function: 'update_2d_preconditioner' (/x/third_party/kl_opt.py:167)",
+FUNCTION = "'update_2d_preconditioner' (/x/third_party/kl_opt.py:167)"
+HIT_LINES = ["torch._dynamo hit config.recompile_limit (8)", f"   function: {FUNCTION}",
              "   last reason: 0/7: tensor 'grad' size mismatch at index 0. expected 384, actual 1024"]
+# torch 2.14.0's default TorchLogsFormatter puts its prefix before every line of a message (_logging/_internal.py
+# 1032-1046); with a compile trace id it ends in " [0/8]".
+PREFIX = "W1022 10:00:00.123456 12345 torch/_dynamo/convert_frame.py:2009] [0/8]"
+HIT_PREFIXED = [f"{PREFIX} {x}" for x in HIT_LINES]
+# The warning of torch 2.14.0 _dynamo/convert_frame.py 2008-2019 (its format, pieces checked in T7).
+HIT_FORMAT = ("torch._dynamo hit config.%s (%s)\n   function: %s\n   last reason: %s\n"
+              'To log all recompilation reasons, use TORCH_LOGS="recompiles".\nTo diagnose recompilation issues, see %s')
+
+
+def torch_formatted_hit():
+    """The warning as torch's own default formatter writes it."""
+    import logging
+    from torch._logging._internal import TorchLogsFormatter
+    record = logging.LogRecord("torch._dynamo.convert_frame", logging.WARNING,
+                               str(Path(torch.__file__).parent / "_dynamo" / "convert_frame.py"), 2008, HIT_FORMAT,
+                               ("recompile_limit", 8, FUNCTION, HIT_LINES[2].split(": ", 1)[1],
+                                "https://pytorch.org/docs/main/torch.compiler_troubleshooting.html"), None)
+    return TorchLogsFormatter().format(record).splitlines()
+
+
+def test_t5_torch_log_prefix():
+    """Every line of the formatted warning carries the prefix, so the function line does not begin with
+    'function:'; parse_log takes what follows it."""
+    lines = torch_formatted_hit()
+    assert len(lines) == 5 and lines[0].startswith("W") and "torch/_dynamo/convert_frame.py:2008] " in lines[0]
+    assert lines[0].endswith("] torch._dynamo hit config.recompile_limit (8)")
+    assert not lines[1].strip().startswith("function:") and lines[1].endswith(f"]    function: {FUNCTION}")
+    for hit in (HIT_LINES, HIT_PREFIXED, lines):
+        text = "\n".join([f"cmd 5 S1 {shlex.join(J.train_argv(J.find('S1'), J3, J1, R.PROJECT))}", *hit,
+                          "run 5 S1 klsoap exit 0"])
+        assert X.parse_log(text, "log")["hits"] == {(5, "S1"): [dict(line=hit[0].strip(), function=FUNCTION)]}
 
 
 class Job3:
@@ -988,6 +1092,11 @@ def parts(v):
     return {k: v[k]["state"] for k in ("z", "y", "s")}
 
 
+def not_read(v):
+    """The parts the not-determined line must name, in the order Z, Y, S."""
+    return ", ".join(k.upper() for k in ("z", "y", "s") if v[k]["state"] != "read")
+
+
 def test_t5_all_read(tmp_path, stand_ins, capsys):
     """Z: values and layout equal; Y: both predictions hold; S: equal. Z's ledger has the form of a run with no update."""
     Job3(tmp_path)
@@ -996,6 +1105,7 @@ def test_t5_all_read(tmp_path, stand_ins, capsys):
     assert v["z"]["reading"] == X.Z_READING[(True, True)] and v["y"]["reading"] == X.Y_BOTH
     assert v["s"]["reading"] == X.S_READING["pass"] and v["combined"]["case"] == "s_equal"
     assert line == "P3-C7 job 3: " + X.COMBINED["s_equal"] + "; Y: consistent with ii-1"
+    assert v["investigated"] is True and v["combined"]["investigated"] is True
     assert v["y"]["p_y1"]["holds"] and v["y"]["p_y1"]["n_different"] == 1
     assert v["y"]["p_y2"]["q_paths"] == ["optimizer.state.1.Q.0"] and v["y"]["p_y2"]["n_different"] == 3
     assert [d["path"] for d in v["y"]["differences"]["C5"]] == ["optimizer.state.1.GG.0"]
@@ -1024,7 +1134,7 @@ def test_t5_z(tmp_path, stand_ins, mods, key, case):
     Job3(tmp_path, mods=mods)
     code, line, v = check(tmp_path)
     assert code == 0 and v["z"]["state"] == "read" and v["z"]["reading"] == X.Z_READING[key]
-    assert v["combined"]["case"] == case
+    assert v["combined"]["case"] == case and v["investigated"] is True  # Z, Y and S all read
     if key == (True, False):
         assert [(d["path"], d["field"]) for d in v["z"]["layout_differences"]] == [("optimizer.state.1.Q.0", "stride")]
         assert line.endswith(X.LAYOUT_NOTE + "; Y: consistent with ii-1")
@@ -1045,7 +1155,8 @@ def test_t5_y_rejected(tmp_path, stand_ins, mods, p1, p2, reason):
     assert (v["y"]["p_y1"]["holds"], v["y"]["p_y2"]["holds"]) == (p1, p2)
     failed = v["y"]["p_y1"] if not p1 else v["y"]["p_y2"]
     assert reason in failed["reason"] and line.endswith("; Y: ii-1 as stated rejected")
-    assert v["z"]["state"] == v["s"]["state"] == "read"
+    assert v["z"]["state"] == v["s"]["state"] == "read" and v["investigated"] is True
+    assert v["combined"]["case"] == "s_equal"
 
 
 def y1_norm_differs(gn):
@@ -1076,8 +1187,28 @@ def test_t5_y_not_determined(tmp_path, stand_ins, kw, reason):
     code, line, v = check(tmp_path)
     assert code == 0 and v["y"]["state"] == "not determined" and v["y"]["p_y1"] is None
     assert any(reason in x for x in v["y"]["not_determined"]), v["y"]["not_determined"]
-    assert v["z"]["state"] == "read"
+    assert v["z"]["state"] == "read" and v["investigated"] is False and v["combined"]["case"] == "not_determined"
+    assert "Y" in not_read(v) and line.startswith(f"P3-C7 job 3: not determined ({not_read(v)}): ")
     assert line.endswith("; Y: not determined")
+
+
+@pytest.mark.parametrize("mods, case, read", [
+    ({"Y0.375": bump_model()}, "not_determined", "Z, S"),  # Z and S read, Y not determined
+    ({"Y0.375": bump_model(), "Z.final": bump_model()}, "z_different", "Z, S"),  # Z values different, Y not read
+    ({}, "s_equal", "Z, Y, S"), ({"S3.final": bump_model()}, "s_different", "Z, Y, S")])
+def test_t5_investigated_only_when_all_parts_are_read(tmp_path, stand_ins, mods, case, read):
+    """README "Purpose" (decided 15:07): the cause counts as investigated only when Z, Y and S are all read; Z values
+    different stop whatever the rest gives; otherwise a part not determined gives the not-determined line naming it."""
+    Job3(tmp_path, mods=mods)
+    code, line, v = check(tmp_path)
+    assert code == 0 and v["combined"]["case"] == case
+    assert ", ".join(k.upper() for k in ("z", "y", "s") if v[k]["state"] == "read") == read
+    assert v["investigated"] is (read == "Z, Y, S")
+    if case == "not_determined":
+        assert line.startswith("P3-C7 job 3: not determined (Y): the cause does not count as investigated; the user "
+                               "decides how P6 proceeds")
+    else:
+        assert line.startswith("P3-C7 job 3: " + X.COMBINED[case])
 
 
 def test_t5_y1_points_must_all_be_there():
@@ -1092,7 +1223,9 @@ def test_t5_y1_points_must_all_be_there():
 
 @pytest.mark.parametrize("kw, state, reason", [
     (dict(mods={"S3.final": bump_model()}), "read", None),
-    (dict(hits={"S1": HIT_LINES}), "not determined", "function: [\"function: 'update_2d_preconditioner' "),
+    (dict(hits={"S1": HIT_LINES}), "not determined", f'function: ["{FUNCTION}"]'),
+    (dict(hits={"S3": HIT_PREFIXED}), "not determined", f"'torch._dynamo hit config.' in the log of S3 (1 line(s); "
+                                                        f'function: ["{FUNCTION}"])'),
     (dict(env_lines=["env default: automatic_dynamic_shapes True"]), "not determined", "for 'env S'"),
     (dict(env_lines=["env default: automatic_dynamic_shapes True", "env S: automatic_dynamic_shapes True"]),
      "not determined", "'env S: automatic_dynamic_shapes False' expected once"),
@@ -1105,23 +1238,28 @@ def test_t5_s(tmp_path, stand_ins, kw, state, reason):
     Job3(tmp_path, **kw)
     code, line, v = check(tmp_path)
     assert code == 0 and v["s"]["state"] == state
-    if state == "read":
+    if state == "read":  # Z, Y and S all read
         assert v["s"]["reading"] == X.S_READING["difference"] and v["combined"]["case"] == "s_different"
         assert v["s"]["pair"]["first_difference"]["path"] == "model.blocks.0.w1.weight"
+        assert v["investigated"] is True and line.startswith("P3-C7 job 3: " + X.COMBINED["s_different"])
     else:
         assert any(reason in x for x in v["s"]["not_determined"]), v["s"]["not_determined"]
-        assert v["combined"]["case"] == "not_determined" and "not determined (S)" in line
+        assert v["combined"]["case"] == "not_determined" and v["investigated"] is False
+        assert line.startswith(f"P3-C7 job 3: not determined ({not_read(v)}): the cause does not count as investigated")
     assert v["z"]["state"] == "read"
 
 
-def test_t5_dynamo_lines_recorded(tmp_path, stand_ins):
-    Job3(tmp_path, hits={"Y1": HIT_LINES, "S1": HIT_LINES[:1]})
+@pytest.mark.parametrize("form", ["plain", "prefixed", "torch"])
+def test_t5_dynamo_lines_recorded(tmp_path, stand_ins, form):
+    hit = dict(plain=HIT_LINES, prefixed=HIT_PREFIXED, torch=None)[form] or torch_formatted_hit()
+    Job3(tmp_path, hits={"Y1": hit, "S1": hit[:1]})
     code, line, v = check(tmp_path)
     assert code == 0 and v["y"]["state"] == "read" and v["s"]["state"] == "not determined"
     dyn = v["records"]["dynamo"]["runs"]
-    assert dyn["3 Y1"] == [dict(line=HIT_LINES[0], function=HIT_LINES[1].strip())]
-    assert dyn["5 S1"] == [dict(line=HIT_LINES[0], function=None)] and dyn["1 Z"] == []
+    assert dyn["3 Y1"] == [dict(line=hit[0].strip(), function=FUNCTION)]
+    assert dyn["5 S1"] == [dict(line=hit[0].strip(), function=None)] and dyn["1 Z"] == []
     assert v["s"]["dynamo"]["S1"] == dyn["5 S1"]
+    assert any("function: [None]" in x for x in v["s"]["not_determined"])
 
 
 @pytest.mark.parametrize("kw, part", [
@@ -1148,11 +1286,12 @@ def test_t5_all_parts_not_determined(tmp_path, stand_ins, kw, reason):
     code, line, v = check(tmp_path)
     assert code == 0 and parts(v) == dict(z="not determined", y="not determined", s="not determined")
     assert any(reason in x for x in v["validity"]["all_parts"]), v["validity"]["all_parts"]
-    assert line.startswith("P3-C7 job 3: not determined (Z, S)")
+    assert line.startswith("P3-C7 job 3: not determined (Z, Y, S)") and v["investigated"] is False
 
 
 @pytest.mark.parametrize("kw, message", [
     (dict(compare_exit="compare exit 1"), "'compare exit' [1]"),
+    (dict(compare_exit="compare exit 3"), "'compare exit 3' in the log, but valid True and errors []"),
     (dict(doc=lambda d: d.__setitem__("valid", False)), "valid False"),
     (dict(doc=lambda d: d.__setitem__("slurm_job_id", "1")), "not the comparison of this job"),
     (dict(doc=lambda d: d["comparisons"]["C5"]["comparison"]["differences"].clear()), "full list"),
@@ -1319,6 +1458,13 @@ def test_t7_torch_and_the_dynamo_line():
     assert torch.__version__.split("+")[0] == "2.14.0"
     source = (Path(torch.__file__).parent / "_dynamo" / "convert_frame.py").read_text()
     assert X.HIT in source and "torch._dynamo hit config.%s (%s)" in source
+    # The format of T5's warning is the source's, piece by piece (convert_frame.py 2009-2013).
+    pieces = [r'"torch._dynamo hit config.%s (%s)\n"', r'"   function: %s\n"', r'"   last reason: %s\n"',
+              r"""'To log all recompilation reasons, use TORCH_LOGS="recompiles".\n'""",
+              r'"To diagnose recompilation issues, see %s"']
+    assert all(p in source for p in pieces) and "".join(map(ast.literal_eval, pieces)) == HIT_FORMAT
+    internal = (Path(torch.__file__).parent / "_logging" / "_internal.py").read_text()
+    assert 'return "\\n".join(f"{prefix} {l}" for l in lines)' in internal  # the prefix on every line
     line = next(x for x in (JOBS_DIR / "p3c7_j3.sbatch").read_text().splitlines() if x.startswith("ENV_CHECK="))
     code = shlex.split(line[len("ENV_CHECK="):])[0]
     env = {k: v for k, v in os.environ.items() if k != "TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES"}

@@ -273,6 +273,7 @@ def compare_job3(job_id, job1_id, project, require_cuda=True, loader=C.load):
         except C.CompareError as e:
             entry.update(state="error", error=str(e))
             errors.append(f"{name}: {e}")
+        a = b = None  # so that a file dropped from the cache is freed (each is about 746 MB)
         entry["seconds"] = time.time() - t0
         comparisons[name] = entry
     cache.clear()
