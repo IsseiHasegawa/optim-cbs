@@ -1790,3 +1790,67 @@ kept (a figure for the paper would add line styles).
   8x curves near the targets (P6-7, the bracket drops above); "8x knee: unconfirmed" until the check after the tuning
   (step 5); P6-8 (V3 failing), P6-10 (a lowered target at or below target(0.5)) and P6-13 (B = 256 failing the rule)
   did not arise; pilot use 117.02 of 125 SU with the reserve released (P6-6).
+
+## P3-C7: clarification before job 2 (P3C7-C1; decided 2026-10-22 03:02 EDT)
+- Job 1 (49578771, commit `5aa8058`; `results/p3c7_verdict.json`, analysis commit `ed9f44c`, committed in `d3842b5`):
+  **P3-C7 check: DIFFERENCE**. The one failing criterion is the KL-SOAP resume (R3 != R1; the recorded R3-R0 differs
+  too); every other criterion passes (AdamW, SOAP, Muon: saves, diagnostics, resume; KL-SOAP: saves, diagnostics). By
+  "Criteria" this is a train.py finding: P6 and the sec. 9C branches wait until the cause is investigated. The verdict
+  stands whatever job 2 shows; no criterion, run or analysis of this section's setup is changed.
+- First visible effect (verdict and copy): the pre-clip gradient norms of R3 and R1 are equal at updates 376-382 and
+  differ from 383 on (26 of 33; train.py takes the norm of update u before that update's optimizer step). So the
+  weights are equal after update 381 and differ after 382: the difference arises in `GG` or `eigen_sqrt_inv` in updates
+  376-381, in the basis refresh at 381, or in update 382's own computation.
+- KL-SOAP here is train.py's composite (lines 321-332): kl_opt.py for the 2-D block weights, nikhilvyas SOAP for the
+  embedding and the norm gains; both sides refresh at the same updates (train.py 680-683; kl_opt.py: `state['step']` is
+  u - 1 at update u >= 2, lines 285-287, refresh when it is a multiple of 10, lines 240-244, so at 381). On the
+  kl_opt.py side the weight update uses only the basis `Q` and the moments (lines 289-299, 325-337); `GG` and
+  `eigen_sqrt_inv` are updated every update but reach the weights only through a refresh (lines 168-192, 233,
+  426-457). The SOAP side runs the code that resumes exactly in the SOAP runs (other parameters 【推測】).
+  `model.embed.weight` (SOAP side) is the first difference in key order only.
+- Candidate causes left after reading the code (notebook 2026-10-22): **A**, the code that `@torch.compile` produces
+  for kl_opt.py's preconditioner methods (lines 101, 107, 124, 167; `soap.py` has none) depends on the history of the
+  process, so a process that starts at update 376 runs different kernels from one that started at update 1 【推測】
+  (the model is compiled for all four methods, train.py 1141, and the other three resume exactly, which argues against
+  the model compile); **B**, a non-deterministic operation that appears only in the resumed process. Excluded by the
+  code: kl_opt.py state outside the optimizer state (all of it is in `self.state[p]`, saved by `state_dict`), and a
+  dtype change on loading (the KL-SOAP state is fp32, train.py 68, and the parameters are fp32, train.py 1112; bf16 is
+  used only under autocast, 1292; torch's `load_state_dict` casts optimizer state to the parameter dtype).
+- Decision (user, 03:02 EDT, Claude's recommendation): submit job 2 as written ("Jobs and runs": "Submitted only if
+  job 1 passes (else the user decides)"), with no change to its runs, pairs, comparison or analysis, and add one
+  comparison not planned before: **R4 (job 2) against R3 (job 1)**, by the bit-identity rule of "Criteria", all four
+  methods. Before job 2 is submitted, the SHA-256 of job 1's `final.pt` of R0, R1 and R3 and R1's `step_0000375.pt`
+  (all methods) is recorded (`$PROJECT/exp01/P3C7/sha256_job1_ckpt_before_job2.txt`); these files are kept.
+  - `final.pt` (one Python run on a Bridges-2 login node after job 2 has ended; functions of `p3c7_compare.py` at
+    `5aa8058` and `p3c7_runs.py`; paths `$PROJECT/exp01/P3C7/ckpt/<run_id>/final.pt`, loaded with `p3c7_compare.load`):
+    valid only if (i) `self_test(R3, R3 loaded again, method, True)` passes, (ii) `check_saved_args` finds no mismatch
+    for R3 against `saved_args(R3, job 1)` and for R4 against `saved_args(R4, job 2, job 1)` (both name job 1's R1
+    `step_0000375.pt` as `resume`), and (iii) as a control of the login-node environment, `compare_checkpoints(R3, R1,
+    True)` gives the same state, `n_different` and first difference as job 1's `compare_49578771.json` for every
+    method. Then `compare_checkpoints(R4, R3, True)`. Output (with the three checks, host and torch version;
+    non-finite values as null with `p3c7_compare.strict`): `$PROJECT/exp01/P3C7/diag_R4_R3_<job 2 id>.json`, never
+    overwritten, copied to the Mac with job 2's copy.
+  - The shared point evaluations (388, 408), `final_val_loss_full_fp32` and the pre-clip gradient norms of updates
+    376-408 of R4 against R3 (and the first differing update of R4 against R1 and against R3), with
+    `p3c7_check.compare_points`, `compare_final` and `compare_norms` (the rules of "Criteria", null and NaN included)
+    on the runs `p3c7_check.read_jobdata` reads from the copies of jobs 1 and 2, on the Mac. Output
+    `results/p3c7_diag_r4_r3.json`, never overwritten, committed with job 2's record. Recorded for R3 and R4: host,
+    position in the job, the ledger's environment fields (torch, CUDA, cuDNN, GPU, compile cache directories),
+    `import_s` and `startup_s`.
+- How R4 against R3 is read for KL-SOAP, fixed before job 2. No reading if a KL-SOAP run of job 2 is not complete, a
+  KL-SOAP pair of job 2 is "not determined", or a validity check (i)-(iii) fails; that is reported.
+  1. R5 = R0 and R4 = R3: a resume in another job reproduces the difference. This is consistent with a deterministic
+     cause in the resumed process; B is made less likely but not excluded (one repeat); A is not separated from other
+     deterministic differences of the resume path. Separating A needs its own pre-registration (for example the
+     compile logs of R1 and R3, or kl_opt.py's methods run eagerly, one change).
+  2. R5 = R0 and R4 != R3 (whether or not R4 = R1): R3 is not reproduced by R4; B or a job-specific factor (node,
+     position in the job, compile caches) is favoured, and the two are not separated.
+  3. R5 != R0: KL-SOAP runs differ across jobs, and R4 against R3 does not separate A from B ("Criteria": a difference
+     of R4 is not attributed to the resume).
+  For AdamW, SOAP and Muon, R4 = R3 = R1 and R5 = R0 are expected (recorded). A difference there is reported as a
+  finding; it does not change rules 1-3, which use KL-SOAP's own R5 = R0.
+- Cost: job 2 is expected at 1.25 SU with the 7x slowdown of the caps (about 0.55-0.6 SU at the ratio of job 1,
+  1.12 / 2.59 【推測】); pilot rule 118.57 SU after job 1 + 1.25 = 119.83 <= 125 SU (unrounded terms); Ocean ~6.7 GB.
+  The R4-R3 comparison runs on a login node and uses no SU.
+- Not done here: no fix and no workaround ("Criteria"). Bridges-2 is not pulled for job 2 (this section changes no
+  code), so all three jobs run at `5aa8058`.
