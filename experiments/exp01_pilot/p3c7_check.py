@@ -1,6 +1,7 @@
-"""P3-C7 analysis (spec 3-9 sec. 3.5, with the implementation-plan review of sec. 9; README "P3-C7 GPU check, with
-save/resume in the decay: setup"): applies the README's criteria, run failures and records to SHA-256 checked copies
-of the job outputs. It adds, drops or loosens no rule. Run on the Mac; it does not read W&B.
+"""P3-C7 analysis (spec 3-9 sec. 3.5, with the implementation-plan review of sec. 9 and the implementation review of
+sec. 10; README "P3-C7 GPU check, with save/resume in the decay: setup"): applies the README's criteria, run failures
+and records to SHA-256 checked copies of the job outputs. It adds, drops or loosens no rule. Run on the Mac; it does
+not read W&B.
 
   python p3c7_check.py 0 <job 0 id> --commit <hash>             results/p3c7_job0.json: speed, job-1 cap margin
   python p3c7_check.py 1 <job 1 id> --commit <hash>             results/p3c7_verdict.json: the verdict
@@ -17,27 +18,35 @@ must be in the copy with its SHA-256; otherwise it is a copy error (sec. 9 Q5 (a
 <path>', 'cmd compare <command>', 'compare exit <code>'), compare_<job id>.json (jobs 1 and 2), and per run
 ledger/<run_id>.json, ckpt/<run_id>/eval_curve.jsonl, ckpt/<run_id>/grad_norms.npy.
 
-Rules (README "Criteria", "Run failures"; sec. 9 items 1-3, Q7, Q9 (d), (e)):
+Rules (README "Criteria", "Run failures"; sec. 9 items 1-3, Q7, Q9 (d), (e); sec. 10 Q-A (c), Q-B (a)):
 - The cmd lines are compared with the commands p3c7_runs.train_argv builds from PROJECT (CLAUDE.md sec. 10), never
   with the logged line; the ledgers with the run list; the compare JSON with the job (job, job ids, PROJECT, the
   commit of the job log, $SLURM_JOB_ID, one 'compare exit 0' in the log unless the job was cut, the run_ids).
-- Recorded, not judged: final_eval_error (a failed final evaluation keeps the status complete), a non-zero exit line
-  of a run whose status is complete, determinism errors, the Python and numpy RNG states, speed and cold starts.
+- Recorded, not judged: a non-zero exit line of a run whose status is complete (Q-B (a)), the Python and numpy RNG
+  states, speed and cold starts. A determinism error, in failure_reason or in final_eval_error, is listed as a finding
+  in every job.
 - A run is complete when its ledger status is complete, its job was not cut by Slurm and none of its files is absent.
   A pair with a run that is not complete, a final.pt missing, saved arguments that differ from the run list, no compare
-  JSON, or no self-test for its method is "not determined", whatever the comparison says.
+  JSON (the reason names the log's 'compare exit' code), or no self-test for its method is "not determined", whatever
+  the comparison says.
 - Otherwise a pair passes when the checkpoints are equal (p3c7_compare.py) and the shared point evaluations,
   final_val_loss_full_fp32 and the shared gradient norms (aligned by update with grad_norms_first_step) are exactly
   equal (null and NaN at both: equal, counted; null or NaN against a number: different).
+- A final evaluation that failed (final_eval_error in either ledger; the run stays complete with a null final loss)
+  measured no final loss, which is then not compared (Q-A (c)): the pair is a difference if the checkpoints, the shared
+  point evaluations or the shared gradient norms differ, and otherwise not determined, also when both failed.
 - Per method: saves R1 = R0, diagnostics R2 = R0, resume R3 = R1. P3-C7 check: PASS when all twelve pass. R3 = R0 and
   job 2 (R4 = R1, R4 = R0, R5 = R0) are recorded only.
+- Job 0 projects, for each job-1 run, the time from the process start to its last GPU-hour cap check from job 0's
+  ledgers and curves (job0_measured, project; sec. 10 S1); margin = cap / projected time.
 
-Exit codes: 0 = PASS (job 1), the records written with every run complete and no projected job-1 run beyond its cap
-(job 0), every recorded pair equal (job 2). 1 = a difference (a train.py finding) or not determined (job 1; the user
-decides), a run not complete or a projected run beyond its cap (job 0), a recorded pair not equal (job 2): the file
-is written. 3 = no verdict: an argument error, a copy error, an input that cannot be read, a job that has not ended,
-an existing output, a cmd line, ledger setting or compare JSON that differs from the run list, a failed self-test,
-job 1's committed verdict missing or different (job 2), an unexpected exception.
+Exit codes: 0 = PASS (job 1), the records written with every run complete, no final evaluation failed and every
+job-1 margin >= 1.1 (job 0), every recorded pair equal (job 2). 1 = a difference (a train.py finding) or not
+determined (job 1; the user decides), a run not complete, a failed final evaluation, or a job-1 margin below 1.1 or
+not projected (job 0; the user decides before job 1), a recorded pair not equal (job 2): the file is written. 3 = no
+verdict: an argument error, a copy error, an input that cannot be read, a job that has not ended, an existing output,
+a cmd line, ledger setting or compare JSON that differs from the run list, a failed self-test, job 1's committed
+verdict missing or different (job 2), an unexpected exception.
 """
 import argparse
 import json
@@ -70,6 +79,9 @@ SKIPPED_LINE = re.compile(r"run (\d+) (\S+) (\S+) skipped: no (.+)")
 COMPARE_CMD, COMPARE_EXIT = re.compile(r"cmd compare (.+)"), re.compile(r"compare exit (-?\d+)")
 CUT_OK = ("COMPLETED", "FAILED")  # a job that ended by itself (the job script exits 1 after a failed run)
 COLD_IMPORT_S = 10.0  # reading aid for the records: P2 cold start import_s 117.5 s, warm 1.0-1.4 s (README 518-519)
+MIN_MARGIN = 1.1  # job 0 exits 1 if a job-1 cap is below 1.1 x its projected time (sec. 10 S1)
+LOAD_S = 10.0  # checkpoint load of R3 in the projection, a guess (sec. 10 S1)
+LOAD_LABEL = "【推測】 R3 checkpoint load allowance, not measured (spec 3-9 sec. 10 S1)"
 TOKENS = R.B * R.L
 LIMIT = ("job 1 has no repeat of the same configuration; job 2 (R5 = R0, recorded only) is the repeat (README "
          "'Jobs and runs', 'What this check can and cannot show')")
@@ -277,20 +289,24 @@ def read_run(copy, info, r, job1_id):
     reasons += unreadable
     out["state"] = "incomplete" if reasons else "complete"
     out["reasons"] = reasons
-    reason = str(out["failure_reason"] or "")
-    out["determinism_error"] = reason if "deterministic" in reason else None
-    # Recorded, not judged: the README judges a run by its ledger status (a failed final evaluation keeps it
-    # complete with a null final loss, train.py 1366-1384; an exit after the ledger write keeps it too).
+    # The README judges a run by its ledger status (sec. 10 Q-B (a)): a failed final evaluation keeps it complete with
+    # a null final loss (train.py 1367-1383), which judge_pair does not compare (Q-A (c)); an exit after the ledger
+    # write keeps it complete too and is recorded.
     out["final_eval_error"] = (led or {}).get("final_eval_error")
+    out["determinism_errors"] = [f"{k}: {v}" for k, v in (("failure_reason", out["failure_reason"]),
+                                                           ("final_eval_error", out["final_eval_error"]))
+                                 if "deterministic" in str(v or "")]
     out["exit_note"] = None if out["state"] != "complete" or out["exits"] == [0] else (
         f"status complete, job-log exit lines {out['exits']} (recorded; the README judges by the ledger status)")
-    points = {}
+    points, point_seconds = {}, {}
     for e in curve or []:
         if e.get("kind") == "point":
             if e.get("step") in points:
                 raise ScriptError(f"{rid}: two point evaluations at update {e.get('step')}")
             points[e.get("step")] = e.get("val/loss")
-    out.update(points=points, norms=norms, final=(led or {}).get("final_val_loss_full_fp32"),
+            point_seconds[e.get("step")] = e.get("eval_seconds")
+    out.update(points=points, point_seconds=point_seconds, norms=norms,
+               final=(led or {}).get("final_val_loss_full_fp32"),
                norms_first=(led or {}).get("grad_norms_first_step", first))
     if out["state"] == "complete":
         tp = led.get("throughput") or {}
@@ -312,7 +328,7 @@ def read_run(copy, info, r, job1_id):
                          checkpoint_time_total_s=tp.get("checkpoint_time_total_s"),
                          actual_gpu_hours=(led or {}).get("actual_gpu_hours"), est_gpu_h=R.est_cap(r)[0],
                          cap_gpu_h=R.est_cap(r)[1], gpu_model=(led or {}).get("gpu_model"),
-                         host=(led or {}).get("host"), determinism_error=out["determinism_error"],
+                         host=(led or {}).get("host"), determinism_errors=out["determinism_errors"],
                          final_eval_error=out["final_eval_error"], exit_note=out["exit_note"])
     return out
 
@@ -400,9 +416,13 @@ def compare_points(x, y):
 
 
 def compare_final(x, y):
-    return dict(run=x["final"], reference=y["final"], equal=same_value(x["final"], y["final"]),
-                both_null=missing_value(x["final"]) and missing_value(y["final"]),
-                final_eval_error=dict(run=x["final_eval_error"], reference=y["final_eval_error"]))
+    errors = dict(run=x["final_eval_error"], reference=y["final_eval_error"])
+    if errors["run"] or errors["reference"]:
+        # Sec. 10 Q-A (c): the final loss of a failed final evaluation was not measured, so it is not compared (the run
+        # list passes no --eval-test-at-end, so the error comes from the dev evaluation and the loss is null).
+        return dict(run=x["final"], reference=y["final"], equal=None, compared=False, final_eval_error=errors)
+    return dict(run=x["final"], reference=y["final"], equal=same_value(x["final"], y["final"]), compared=True,
+                both_null=missing_value(x["final"]) and missing_value(y["final"]), final_eval_error=errors)
 
 
 def compare_norms(x, y):
@@ -425,12 +445,15 @@ def compare_norms(x, y):
                                                                  reference=repr(float(xb[first]))))
 
 
-def judge_pair(x, y, compare, method, name=None):
-    """A pair (run x against reference y): pass / difference / not determined, with the evidence."""
+def judge_pair(x, y, compare, method, name=None, compare_exits=()):
+    """A pair (run x against reference y): pass / difference / not determined, with the evidence. compare_exits: the
+    'compare exit' codes of the job log, named when the compare JSON is absent (sec. 10 N1)."""
     nd = [f"{r['tag']} ({r['run_id']}): {reason}" for r in (x, y) for reason in r["reasons"]]
     entry, st = None, None
     if compare is None:
-        nd.append("no compare JSON (absent on Bridges-2)")
+        log = ("the job log says " + ", ".join(f"'compare exit {c}'" for c in compare_exits) if compare_exits
+               else "the job log has no 'compare exit' line")
+        nd.append(f"no compare JSON (absent on Bridges-2; {log})")
     else:
         m = compare["methods"][method]
         st = m["self_test"]
@@ -447,11 +470,18 @@ def judge_pair(x, y, compare, method, name=None):
         n_both_nan=entry["comparison"]["n_both_nan"],
         n_bits_differ_value_equal=entry["comparison"]["n_bits_differ_value_equal"], items=entry["comparison"]["items"])
     ev = dict(checkpoint=ck, points=compare_points(x, y), final=compare_final(x, y), grad_norms=compare_norms(x, y))
-    parts = [ev["checkpoint"] and ev["checkpoint"]["equal"], ev["points"]["equal"], ev["final"]["equal"],
-             ev["grad_norms"]["equal"]]
+    parts = [ev["checkpoint"] and ev["checkpoint"]["equal"], ev["points"]["equal"], ev["grad_norms"]["equal"]]
+    failed_final = [f"{r['tag']} ({r['run_id']}): the final evaluation failed, the final loss was not measured "
+                    f"(final_eval_error {r['final_eval_error']})" for r in (x, y) if r["final_eval_error"]]
     if nd:
         state = "not determined"
-    elif all(p is True for p in parts):
+    elif failed_final:
+        # Sec. 10 Q-A (c): without the final loss a pair cannot pass, but a difference in what was compared stays a
+        # difference (a train.py finding).
+        state = "difference" if any(p is False for p in parts) else "not determined"
+        if state == "not determined":
+            nd = failed_final
+    elif all(p is True for p in parts + [ev["final"]["equal"]]):
         state = "pass"
     else:
         state = "difference"
@@ -487,6 +517,11 @@ def cold_starts(runs):
                 rule=f"import_s >= {COLD_IMPORT_S} s marks a cold start (reading aid; P2 cold 117.5 s, warm 1.0-1.4 s)")
 
 
+def determinism_errors(runs):
+    """README "Run failures": a determinism error is a finding, in failure_reason or in final_eval_error (sec. 10)."""
+    return [f"{r['run_id']}: {e}" for r in sorted(runs.values(), key=lambda r: r["n"]) for e in r["determinism_errors"]]
+
+
 def job_record(d):
     i = d["info"]
     return dict(job=i["job"], job_id=i["job_id"], name=i["name"], state=i["state"], cut_by_slurm=i["cut"],
@@ -501,11 +536,11 @@ def run_rows(d):
 
 def job1_values(d):
     """The verdict of job 1 (README "Criteria")."""
-    runs, compare = d["runs"], d["compare"]
+    runs, compare, exits = d["runs"], d["compare"], d["info"]["compare_exits"]
     methods, crit = {}, []
     for m in R.METHODS:
-        res = {name: judge_pair(runs[(m, x)], runs[(m, y)], compare, m, name) for name, x, y in R.CRITERIA}
-        rec = {f"{x}-{y}": judge_pair(runs[(m, x)], runs[(m, y)], compare, m) for x, y in R.RECORDED[1]}
+        res = {name: judge_pair(runs[(m, x)], runs[(m, y)], compare, m, name, exits) for name, x, y in R.CRITERIA}
+        rec = {f"{x}-{y}": judge_pair(runs[(m, x)], runs[(m, y)], compare, m, None, exits) for x, y in R.RECORDED[1]}
         crit += [v["state"] for v in res.values()]
         methods[m] = dict(criteria=res, recorded=rec, self_test=None if compare is None else dict(
             state=compare["methods"][m]["self_test"]["state"], passed=compare["methods"][m]["self_test"].get("passed")),
@@ -520,47 +555,100 @@ def job1_values(d):
             "DIFFERENCE": "P3-C7 check: DIFFERENCE (a train.py finding: stop, report, investigate before P6 and sec. "
                           "9C; README 'Criteria', spec 3-9 sec. 0 item 7)",
             "NOT DETERMINED": "P3-C7 check: NOT DETERMINED (no automatic rerun; the user decides)"}[verdict]
-    determinism = [f"{r['run_id']}: {r['determinism_error']}" for r in runs.values() if r["determinism_error"]]
     return dict(verdict=verdict, line=line, differences=found, not_determined=nd, methods=methods,
-                determinism_errors=determinism, job=job_record(d), runs=run_rows(d), limit=LIMIT)
+                determinism_errors=determinism_errors(runs), job=job_record(d), runs=run_rows(d), limit=LIMIT)
+
+
+def job0_measured(r):
+    """What a complete J0 run measured for the projection of sec. 10 S1, seconds; None if it is not complete or a
+    ledger value is missing. Ledger throughput (train.py 1388-1407): startup_s runs from the process start to the end of
+    update 1 (1316-1317, 1395); tokens_per_s is the speed of the updates after --measure-skip (default 20, 999),
+    timed without the evaluations, saves and logging after each update (1283-1312, 1388, 1398); wall_time_s ends after
+    the final evaluations (1407); eval_time_total_s and checkpoint_time_total_s hold every evaluation and save,
+    final ones included (1257, 1277, 1406). So, over updates 2-40,
+      one_time_s = wall_time_s - startup_s - eval_time_total_s - checkpoint_time_total_s - 39 x TOKENS / tokens_per_s
+    is the time of updates 2-20 beyond the measured speed, together with the work after each update outside the timed
+    step (logging, diagnostics) of the 40 updates, which cannot be separated in the ledger."""
+    rec = r["record"]
+    need = ("tokens_per_s", "startup_s", "wall_time_s", "eval_time_total_s", "checkpoint_time_total_s")
+    if r["state"] != "complete" or any(rec[k] is None for k in need) or not rec["tokens_per_s"]:
+        return None
+    rest = rec["wall_time_s"] - rec["startup_s"] - rec["eval_time_total_s"] - rec["checkpoint_time_total_s"] - (
+        r["last"] - r["first"]) * TOKENS / rec["tokens_per_s"]
+    seconds = [s for s in r["point_seconds"].values() if s is not None]
+    return dict(tokens_per_s=rec["tokens_per_s"], startup_s=rec["startup_s"], one_time_s=max(rest, 0.0),
+                one_time_raw_s=rest, point_s=max(seconds) if seconds else R.POINT_S,
+                point_source="eval_curve.jsonl eval_seconds (largest)" if seconds else "F14",
+                # J0 saves only final.pt (--save-final), with the same checkpoint() as a step save (train.py 1264-1278)
+                save_s=rec["checkpoint_time_total_s"] / (len(R.saves("J0")) + 1),
+                save_source="ledger checkpoint_time_total_s (final.pt)")
+
+
+def project(r, measured):
+    """Sec. 10 S1: the time of job-1 run r from the process start to its last GPU-hour cap check (train.py 119, 1351):
+    the startup, the updates, and the point evaluations and saves inside the loop; not the final evaluations and
+    final.pt. None if a job-0 value it needs is missing."""
+    m = measured[r["method"]]
+    warm = [measured[x["method"]] for x in R.runs_of(0) if x["n"] in (2, 3, 4)]
+    first_of_method = r["tag"] == R.JOB_TAGS[1][0]
+    if m is None or (not first_of_method and None in warm):
+        return None
+    if r["n"] == 1:
+        start, start_from = max(R.COLD_S, m["startup_s"]), "max(F14 cold 511.1 s, J0 adamw startup_s)"
+    elif first_of_method:
+        start, start_from = m["startup_s"], f"J0 {r['method']} startup_s"
+    else:
+        start, start_from = max(x["startup_s"] for x in warm), "largest J0 startup_s of runs 2-4"
+    first, last = R.updates(r["tag"])
+    terms = dict(startup_s=start, startup_from=start_from,
+                 updates_s=(last - first) * TOKENS / m["tokens_per_s"],  # update `first` is in the startup
+                 one_time_s=m["one_time_s"], points_s=len(R.eval_points(r["tag"])) * m["point_s"],
+                 saves_s=len(R.saves(r["tag"])) * m["save_s"],
+                 load_s=LOAD_S if R.TAGS[r["tag"]][4] else 0.0)
+    return sum(v for k, v in terms.items() if k != "startup_from"), terms
 
 
 def job0_values(d):
-    """Job 0 (README "Jobs and runs"): runs, speed against F14, and the margin of the job-1 caps at the measured
-    speed (recorded; the caps are not changed, sec. 9 Q4 (a))."""
+    """Job 0 (README "Jobs and runs"): runs, speed against F14, and the margin of each job-1 cap over the time to its
+    last cap check projected from job 0's measurements (sec. 10 S1; the caps are not changed, sec. 9 Q4 (a))."""
     runs = d["runs"]
     speed = {m: runs[(m, "J0")]["record"]["tokens_per_s"] if runs[(m, "J0")]["state"] == "complete" else None
              for m in R.METHODS}
+    measured = {m: job0_measured(runs[(m, "J0")]) for m in R.METHODS}
     proj = []
     for r in R.runs_of(1):
-        tps = speed[r["method"]]
-        if tps is None:
-            proj.append(dict(n=r["n"], method=r["method"], tag=r["tag"], projected_gpu_h=None, cap_gpu_h=R.est_cap(r)[1],
-                             note="no complete job-0 run of this method"))
-            continue
-        first, last = R.updates(r["tag"])
-        seconds = R.run_seconds(r) - R.SLOWDOWN * (last - first + 1) * TOKENS / R.TPS[r["method"]] + (
-            last - first + 1) * TOKENS / tps
         cap = float(R.est_cap(r)[1])
-        proj.append(dict(n=r["n"], method=r["method"], tag=r["tag"], projected_gpu_h=seconds / 3600, cap_gpu_h=cap,
-                         margin=cap * 3600 / seconds, beyond_cap=seconds / 3600 > cap))
-    beyond = [f"{p['n']} {p['method']} {p['tag']}" for p in proj if p.get("beyond_cap")]
+        got = project(r, measured)
+        row = dict(n=r["n"], method=r["method"], tag=r["tag"], cap_gpu_h=cap)
+        if got is None:
+            proj.append(dict(row, projected_s=None, margin=None, note="a job-0 run it needs is not complete"))
+            continue
+        seconds, terms = got
+        proj.append(dict(row, projected_s=seconds, margin=cap * 3600 / seconds,
+                         below=cap * 3600 / seconds < MIN_MARGIN, terms=terms))
+    below = [f"{p['n']} {p['method']} {p['tag']} ({p['margin']:.2f})" for p in proj if p.get("below")]
+    unprojected = [f"{p['n']} {p['method']} {p['tag']}" for p in proj if p["projected_s"] is None]
     incomplete = [r["run_id"] for r in runs.values() if r["state"] != "complete"]
-    total = sum(p["projected_gpu_h"] for p in proj if p["projected_gpu_h"] is not None)
-    ok = not beyond and not incomplete
-    line = ("P3-C7 job 0: all four runs complete; the job-1 caps hold at the measured speed" if ok else
+    failed_final = [r["run_id"] for r in runs.values() if r["final_eval_error"]]
+    ok = not (below or unprojected or incomplete or failed_final)
+    line = (f"P3-C7 job 0: all four runs complete; every job-1 cap has a margin >= {MIN_MARGIN} at job 0's "
+            "measurements" if ok else
             "P3-C7 job 0: " + "; ".join(([f"not complete: {', '.join(incomplete)}"] if incomplete else [])
-                                        + ([f"projected beyond the cap: {', '.join(beyond)}"] if beyond else []))
-            + " (the user decides before job 1)")
+                                        + ([f"final evaluation failed: {', '.join(failed_final)}"] if failed_final
+                                           else [])
+                                        + ([f"cap margin below {MIN_MARGIN}: {', '.join(below)}"] if below else [])
+                                        + ([f"not projected: {', '.join(unprojected)}"] if unprojected else []))
+            + " (the user decides before job 1; the caps are not changed)")
     return dict(ok=ok, line=line, speed={m: dict(tokens_per_s=v, f14_tokens_per_s=R.TPS[m],
                                                  slowdown_vs_f14=R.TPS[m] / v if v else None)
                                          for m, v in speed.items()},
-                job1_projection=dict(runs=proj, beyond_cap=beyond, total_runs_gpu_h=total,
-                                     time=R.time_text(1), note="startup, evaluations and saves as F14; training at the "
-                                                               "measured job-0 speed; the caps are not changed"),
-                determinism_errors=[f"{r['run_id']}: {r['determinism_error']}" for r in runs.values()
-                                    if r["determinism_error"]],
-                job=job_record(d), runs=run_rows(d))
+                job1_projection=dict(runs=proj, below_margin=below, not_projected=unprojected, min_margin=MIN_MARGIN,
+                                     job0_measured=measured, load_s=LOAD_S, load_label=LOAD_LABEL, time=R.time_text(1),
+                                     note="margin = cap / projected time from the process start to the last cap check "
+                                          "(train.py 119, 1351): startup + (updates - 1) x TOKENS / J0 tokens_per_s + "
+                                          "J0 one_time_s + points x J0 point_s + saves x J0 save_s (+ load_s for R3); "
+                                          "the final evaluations and final.pt come after the last check"),
+                determinism_errors=determinism_errors(runs), job=job_record(d), runs=run_rows(d))
 
 
 def job2_values(d1, d2):
@@ -568,7 +656,8 @@ def job2_values(d1, d2):
     runs = {**{k: v for k, v in d1["runs"].items() if k[1] in ("R0", "R1")}, **d2["runs"]}
     methods, states = {}, []
     for m in R.METHODS:
-        rec = {f"{x}-{y}": judge_pair(runs[(m, x)], runs[(m, y)], d2["compare"], m) for x, y in R.RECORDED[2]}
+        rec = {f"{x}-{y}": judge_pair(runs[(m, x)], runs[(m, y)], d2["compare"], m, None, d2["info"]["compare_exits"])
+               for x, y in R.RECORDED[2]}
         states += [v["state"] for v in rec.values()]
         r5 = rec["R5-R0"]["state"]
         methods[m] = dict(recorded=rec, attribution=None if r5 == "pass" else (
@@ -579,8 +668,7 @@ def job2_values(d1, d2):
     line = "P3-C7 job 2 (recorded only): " + ("R4 = R1, R4 = R0, R5 = R0 for all four methods" if ok else ", ".join(
         f"{m} {k} {v['state']}" for m in R.METHODS for k, v in methods[m]["recorded"].items() if v["state"] != "pass"))
     return dict(ok=ok, line=line, methods=methods, rule=ATTRIBUTION, job=job_record(d2), runs=run_rows(d2),
-                determinism_errors=[f"{r['run_id']}: {r['determinism_error']}" for r in d2["runs"].values()
-                                    if r["determinism_error"]])
+                determinism_errors=determinism_errors(d2["runs"]))
 
 
 def roundtrip(values):

@@ -1,4 +1,5 @@
-"""Tests for spec 3-9 (specs/exp01/3-9_p3c7_gpu_check.md sec. 6, T4 and T5, with sec. 9 items 1-3 and Q4-Q7):
+"""Tests for spec 3-9 (specs/exp01/3-9_p3c7_gpu_check.md sec. 6, T4 and T5, with sec. 9 items 1-3 and Q4-Q7 and sec.
+10 Q-A (c), S1 and N1):
 p3c7_compare.py on synthetic checkpoints shaped as train.py's (model, nested optimizer state with SOAP's column-major Q
 and an empty GG side, step, cursor, tokens_seen, Python, numpy, torch and CUDA RNG states, args), and p3c7_check.py on
 synthetic copies of the jobs (manifest, absent.txt, sacct.txt, job log, ledgers, curves, gradient norms, and the
@@ -321,13 +322,19 @@ def norm(m, u):
     return 1.0 + u / 1000 + METHODS.index(m) / 10
 
 
+# Synthetic timings (seconds): an evaluation on the 256-sequence subset, the full dev evaluation, a save, and the time
+# of updates 2-20 beyond the measured speed; wall_time_s is built from them as train.py's ledger would give it.
+POINT_S, FULL_S, SAVE_S, ONE_TIME_S = 0.3, 5.4, 1.0, 5.0
+
+
 class Copy:
     """A synthetic copy of one job (as the Bridges-2 copy of sec. 9 Q5 would give it), with the compare JSON written
-    by p3c7_compare.compare_job on synthetic checkpoints."""
+    by p3c7_compare.compare_job on synthetic checkpoints. throughput: {(method, tag): ledger throughput values};
+    one_time: {(method, tag): seconds of updates 2-20 beyond the measured speed}."""
 
     def __init__(self, R, C, tmp, job, job_id, job1_id=None, state="COMPLETED", ck=None, skip_ck=(), led=None,
                  points=None, norms=None, absent=(), cmd=None, compare=None, tps=None, exits=None,
-                 compare_exit="compare exit 0"):
+                 compare_exit="compare exit 0", throughput=None, one_time=None):
         self.R, self.job, self.job_id, self.job1_id = R, job, job_id, job1_id
         self.root = tmp / "in" / f"j{job_id}"
         self.files = {}
@@ -343,6 +350,14 @@ class Copy:
             code = (exits or {}).get((m, tag), 0)
             lines += ([f"cmd {r['n']} {tag} {shlex.join(argv)}"] if argv else []) + [f"run {r['n']} {tag} {m} exit {code}"]
             est, cap = R.est_cap(r)
+            n_evals = len(R.eval_points(tag)) + (last not in R.EVAL_POINTS)
+            tp = dict(steps_done=last, tokens_per_s=(tps or {}).get(m, R.TPS[m] / 7),
+                      startup_s=511.0 if r["n"] == 1 else 25.0, import_s=117.0 if r["n"] == 1 else 1.2,
+                      eval_time_total_s=n_evals * POINT_S + FULL_S,
+                      checkpoint_time_total_s=(len(R.saves(tag)) + 1) * SAVE_S)
+            tp.update((throughput or {}).get((m, tag), {}))
+            tp.setdefault("wall_time_s", tp["startup_s"] + tp["eval_time_total_s"] + tp["checkpoint_time_total_s"]
+                          + (last - first) * 65536 / tp["tokens_per_s"] + (one_time or {}).get((m, tag), ONE_TIME_S))
             ledger = dict(run_id=rid, experiment="exp01", role="pilot", method=m, wandb_group=R.GROUP,
                           global_sequences=64, seed=101, seed_role="development", horizon_ot=0.04, horizon_steps=408,
                           planned_tokens=last * 65536, estimated_gpu_hours=float(est), hard_gpu_hour_cap=float(cap),
@@ -350,18 +365,15 @@ class Copy:
                           parent_checkpoint=R.resume_path(r, job_id, job1_id, R.PROJECT), slurm_job_id=job_id,
                           grad_norms_first_step=first, protocol_revision=COMMIT, status="complete",
                           failure_reason=None, final_val_loss_full_fp32=loss(m, 999), actual_gpu_hours=0.1,
-                          gpu_model="NVIDIA H100 80GB HBM3", host="v001", nonfinite_fields=[],
-                          throughput=dict(steps_done=last, tokens_per_s=(tps or {}).get(m, R.TPS[m] / 7),
-                                          startup_s=511.0 if r["n"] == 1 else 25.0,
-                                          import_s=117.0 if r["n"] == 1 else 1.2, wall_time_s=700.0,
-                                          eval_time_total_s=6.0, checkpoint_time_total_s=1.0))
+                          gpu_model="NVIDIA H100 80GB HBM3", host="v001", nonfinite_fields=[], throughput=tp)
             ledger.update((led or {}).get((m, tag), {}))
             pts = {u: loss(m, u) for u in R.eval_points(tag)}
             pts.update((points or {}).get((m, tag), {}))
-            curve = [dict(kind="point", step=u, **{"val/loss": v}) for u, v in sorted(pts.items())]
+            curve = [dict(kind="point", step=u, eval_seconds=POINT_S, **{"val/loss": v}) for u, v in sorted(pts.items())]
             if last not in R.EVAL_POINTS:
-                curve.append(dict(kind="final_subset", step=last, **{"val/loss": loss(m, last)}))
-            curve.append(dict(kind="final_dev_full_fp32", step=last, **{"val/loss": ledger["final_val_loss_full_fp32"]}))
+                curve.append(dict(kind="final_subset", step=last, eval_seconds=POINT_S, **{"val/loss": loss(m, last)}))
+            curve.append(dict(kind="final_dev_full_fp32", step=last, eval_seconds=FULL_S,
+                              **{"val/loss": ledger["final_val_loss_full_fp32"]}))
             gn = np.array([norm(m, u) for u in range(first, last + 1)], dtype=np.float32)
             if norms and (m, tag) in norms:
                 gn = norms[(m, tag)](gn)
@@ -547,7 +559,29 @@ def test_t5_determinism_error_recorded(K, R, C, tmp_path, stand_ins):
          skip_ck={("adamw", "R0")})
     code, _, doc = check(K, tmp_path, 1, J1)
     assert code == 1 and doc["values"]["determinism_errors"] == [
-        f"{R.run_id(R.find_run(1, 'adamw', 'R0'), J1)}: {msg}"]
+        f"{R.run_id(R.find_run(1, 'adamw', 'R0'), J1)}: failure_reason: {msg}"]
+
+
+DETERMINISM = ("RuntimeError('scatter_add_cuda_kernel does not have a deterministic implementation, but you set "
+               "torch.use_deterministic_algorithms(True)')")
+
+
+@pytest.mark.parametrize("job, method, tag", [(0, "klsoap", "J0"), (1, "soap", "R2"), (2, "muon", "R5")])
+def test_t5_determinism_error_in_final_eval_error(K, R, C, tmp_path, stand_ins, job, method, tag):
+    """Sec. 10 Q-A (c): a determinism error raised in the final evaluation (the run stays complete) is a finding in
+    jobs 0, 1 and 2."""
+    led = {(method, tag): dict(final_eval_error=DETERMINISM, final_val_loss_full_fp32=None)}
+    if job == 2:
+        Copy(R, C, tmp_path, 1, J1)
+        assert check(K, tmp_path, 1, J1)[0] == 0
+        Copy(R, C, tmp_path, 2, J2, J1, led=led)
+        code, _, doc = check(K, tmp_path, 2, J1, J2)
+    else:
+        job_id = (J0, J1)[job]
+        Copy(R, C, tmp_path, job, job_id, led=led)
+        code, _, doc = check(K, tmp_path, job, job_id)
+    rid = R.run_id(R.find_run(job, method, tag), (J0, J1, J2)[job])
+    assert code == 1 and doc["values"]["determinism_errors"] == [f"{rid}: final_eval_error: {DETERMINISM}"]
 
 
 @pytest.mark.parametrize("damage, message", [
@@ -610,16 +644,61 @@ def test_t5_job0(K, R, C, tmp_path, stand_ins):
     Copy(R, C, tmp_path, 0, J0)
     code, line, doc = check(K, tmp_path, 0, J0)
     v = doc["values"]
-    assert code == 0 and line.startswith("P3-C7 job 0: all four runs complete")
+    assert code == 0 and line.startswith("P3-C7 job 0: all four runs complete; every job-1 cap has a margin >= 1.1")
     assert v["speed"]["soap"]["slowdown_vs_f14"] == pytest.approx(7.0)
     proj = v["job1_projection"]
-    assert len(proj["runs"]) == 16 and proj["beyond_cap"] == [] and proj["time"] == "02:18:00"
-    assert proj["runs"][0]["margin"] == pytest.approx(0.30 * 3600 / R.run_seconds(R.run_of(1, 1)))
+    assert len(proj["runs"]) == 16 and proj["below_margin"] == [] and proj["not_projected"] == []
+    assert proj["time"] == "02:18:00" and proj["load_label"].startswith("【推測】")
+    j0 = proj["job0_measured"]["muon"]
+    assert j0["one_time_s"] == pytest.approx(ONE_TIME_S) and j0["point_s"] == POINT_S and j0["save_s"] == SAVE_S
+
+    def step(m):
+        return 65536 * 7 / R.TPS[m]
+
+    # By hand (sec. 10 S1): startup + (updates - 1) x step + one-time + points + saves (+ 10 s load for R3).
+    want = {1: (0.30, 511.1 + 407 * step("adamw") + ONE_TIME_S + 20 * POINT_S),  # cold: max(511.1, J0 511.0)
+            2: (0.11, 25.0 + 407 * step("adamw") + ONE_TIME_S + 20 * POINT_S + 16 * SAVE_S),
+            4: (0.03, 25.0 + 10.0 + 32 * step("adamw") + ONE_TIME_S + 2 * POINT_S + 1 * SAVE_S),
+            9: (0.12, 25.0 + 407 * step("muon") + ONE_TIME_S + 20 * POINT_S)}
+    for n, (cap, seconds) in want.items():
+        p = proj["runs"][n - 1]
+        assert p["cap_gpu_h"] == cap and p["projected_s"] == pytest.approx(seconds)
+        assert p["margin"] == pytest.approx(cap * 3600 / seconds) and p["below"] is False
     (tmp_path / "out" / "p3c7_job0.json").unlink()
     Copy(R, C, tmp_path, 0, J0, tps={m: R.TPS[m] / 20 for m in METHODS})  # 20x slower than production
     code, line, doc = check(K, tmp_path, 0, J0)
-    assert code == 1 and "projected beyond the cap" in line and "2 adamw R1" in doc["values"]["job1_projection"][
-        "beyond_cap"]
+    below = doc["values"]["job1_projection"]["below_margin"]
+    assert code == 1 and "cap margin below 1.1" in line and any(x.startswith("2 adamw R1 (") for x in below)
+
+
+@pytest.mark.parametrize("kw, run, others", [
+    # A slow warm startup in job 0 (F14 warm 28.1 s): muon R0 and every later run of a method.
+    (dict(throughput={("muon", "J0"): dict(startup_s=300.0)}), "9 muon R0", None),
+    # One-time cost in soap's updates before --measure-skip: soap runs only.
+    (dict(one_time={("soap", "J0"): 200.0}), "8 soap R3", "soap")])
+def test_t5_job0_margin_from_measured_startup_or_one_time(K, R, C, tmp_path, stand_ins, kw, run, others):
+    """Sec. 10 S1: the F14 constants fit, job 0's measured startup or one-time time does not."""
+    r = R.run_of(1, int(run.split()[0]))
+    assert float(R.est_cap(r)[1]) * 3600 / R.run_seconds(r) >= 1.1  # F14 with the measured speed: within the cap
+    Copy(R, C, tmp_path, 0, J0, **kw)
+    code, line, doc = check(K, tmp_path, 0, J0)
+    below = doc["values"]["job1_projection"]["below_margin"]
+    assert code == 1 and "cap margin below 1.1" in line and run in line and "(the user decides before job 1" in line
+    assert any(x.startswith(run + " (") for x in below) and not any(x.startswith("1 adamw R0") for x in below)
+    if others:
+        assert all(x.split()[1] == others for x in below)
+    p = doc["values"]["job1_projection"]["runs"][r["n"] - 1]
+    assert p["margin"] < 1.1 and p["margin"] == pytest.approx(p["cap_gpu_h"] * 3600 / p["projected_s"])
+
+
+def test_t5_job0_final_eval_error_exits_1(K, R, C, tmp_path, stand_ins):
+    """Sec. 10 Q-A (c): a J0 run whose final evaluation failed stops before job 1 (the user decides)."""
+    Copy(R, C, tmp_path, 0, J0, led={("klsoap", "J0"): dict(final_eval_error="OutOfMemoryError('CUDA out of memory')",
+                                                            final_val_loss_full_fp32=None)})
+    code, line, doc = check(K, tmp_path, 0, J0)
+    rid = R.run_id(R.find_run(0, "klsoap", "J0"), J0)
+    assert code == 1 and f"final evaluation failed: {rid}" in line and doc["values"]["job1_projection"][
+        "below_margin"] == [] and doc["values"]["determinism_errors"] == []
 
 
 def test_t5_job2(K, R, C, tmp_path, stand_ins, monkeypatch):
@@ -688,17 +767,61 @@ def test_t5_truncated_file_of_a_complete_run_is_no_verdict(K, R, C, tmp_path, st
     assert code == 3 and "not JSON lines" in err
 
 
+FINAL_EVAL_ERROR = "RuntimeError('CUDA error: an illegal memory access was encountered')"
+FAILED_FINAL = dict(final_eval_error=FINAL_EVAL_ERROR, final_val_loss_full_fp32=None)
+
+
 def test_t5_final_eval_error_and_exit_code_recorded(K, R, C, tmp_path, stand_ins):
-    """Recorded, not judged (README: the ledger status): a failed final evaluation (status complete, null loss) and a
-    non-zero exit after the ledger write."""
-    err = "RuntimeError('CUDA error: an illegal memory access was encountered')"
-    Copy(R, C, tmp_path, 1, J1, led={("adamw", "R2"): dict(final_eval_error=err, final_val_loss_full_fp32=None)},
-         exits={("soap", "R1"): 1})
-    code, _, doc = check(K, tmp_path, 1, J1)
+    """A failed final evaluation (status complete, null loss) measured no final loss: with all else equal the pair is
+    not determined (sec. 10 Q-A (c); before sec. 10 this pair was a difference). A non-zero exit after the ledger write
+    is recorded only (Q-B (a))."""
+    Copy(R, C, tmp_path, 1, J1, led={("adamw", "R2"): FAILED_FINAL}, exits={("soap", "R1"): 1})
+    code, line, doc = check(K, tmp_path, 1, J1)
     v = doc["values"]
     c = v["methods"]["adamw"]["criteria"]["diagnostics"]
-    assert code == 1 and c["state"] == "difference" and c["first_difference"]["where"] == "final"
-    assert c["evidence"]["final"]["final_eval_error"] == dict(run=err, reference=None)
+    rid = R.run_id(R.find_run(1, "adamw", "R2"), J1)
+    assert code == 1 and line.startswith("P3-C7 check: NOT DETERMINED") and c["state"] == "not determined"
+    assert c["not_determined"] == [f"R2 ({rid}): the final evaluation failed, the final loss was not measured "
+                                   f"(final_eval_error {FINAL_EVAL_ERROR})"]
+    assert c["evidence"]["final"] == dict(run=None, reference=loss("adamw", 999), equal=None, compared=False,
+                                          final_eval_error=dict(run=FINAL_EVAL_ERROR, reference=None))
+    assert c["evidence"]["checkpoint"]["equal"] and v["not_determined"] == ["adamw diagnostics"]
     assert states(doc)["soap"] == dict(saves="pass", diagnostics="pass", resume="pass")
     row = next(x for x in v["runs"] if x["method"] == "soap" and x["tag"] == "R1")
     assert row["exit_note"].startswith("status complete, job-log exit lines [1]")
+
+
+def test_t5_final_eval_failed_in_both_runs_is_not_determined(K, R, C, tmp_path, stand_ins):
+    """Sec. 10 Q-A (c): null at both is not "equal" when both final evaluations failed (Q9 (e) applies to a null
+    without final_eval_error only)."""
+    Copy(R, C, tmp_path, 1, J1, led={("adamw", "R0"): FAILED_FINAL, ("adamw", "R2"): FAILED_FINAL})
+    code, line, doc = check(K, tmp_path, 1, J1)
+    c = doc["values"]["methods"]["adamw"]["criteria"]["diagnostics"]
+    assert code == 1 and line.startswith("P3-C7 check: NOT DETERMINED") and c["state"] == "not determined"
+    assert [x.split(" (")[0] for x in c["not_determined"]] == ["R2", "R0"]
+    assert all("final_eval_error" in x for x in c["not_determined"])
+    assert states(doc)["adamw"] == dict(saves="not determined", diagnostics="not determined", resume="pass")
+
+
+@pytest.mark.parametrize("kw, where", [
+    (dict(ck={("soap", "R2"): bump("blocks.0.w1.weight")}), "checkpoint"),
+    (dict(points={("soap", "R2"): {184: 99.0}}), "points"),
+    (dict(norms={("soap", "R2"): lambda g: np.where(np.arange(len(g)) == 99, np.nextafter(g, 9), g)}), "grad_norms")])
+def test_t5_final_eval_failed_and_a_difference(K, R, C, tmp_path, stand_ins, kw, where):
+    """Sec. 10 Q-A (c): a difference in what was compared stays a difference (a train.py finding)."""
+    Copy(R, C, tmp_path, 1, J1, led={("soap", "R2"): FAILED_FINAL}, **kw)
+    code, line, doc = check(K, tmp_path, 1, J1)
+    c = doc["values"]["methods"]["soap"]["criteria"]["diagnostics"]
+    assert code == 1 and line.startswith("P3-C7 check: DIFFERENCE") and c["state"] == "difference"
+    assert c["first_difference"]["where"] == where and c["evidence"]["final"]["compared"] is False
+
+
+@pytest.mark.parametrize("compare_exit, said", [
+    ("compare exit 1", "no compare JSON (absent on Bridges-2; the job log says 'compare exit 1')"),
+    (None, "no compare JSON (absent on Bridges-2; the job log has no 'compare exit' line)")])
+def test_t5_compare_json_absent_names_the_compare_exit(K, R, C, tmp_path, stand_ins, compare_exit, said):
+    """Sec. 10 N1."""
+    Copy(R, C, tmp_path, 1, J1, absent=(f"compare_{J1}.json",), compare_exit=compare_exit)
+    code, _, doc = check(K, tmp_path, 1, J1)
+    assert code == 1 and all(c["not_determined"] == [said] for m in METHODS
+                             for c in doc["values"]["methods"][m]["criteria"].values())
