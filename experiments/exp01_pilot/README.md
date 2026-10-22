@@ -1620,3 +1620,173 @@ P5 code stay those of `49f107a`. `scripts/` and `third_party/` stay equal to `f5
   item 4); the cause of the P3 spread s_c (lines 845-878); a branch that changes B (train.py refuses a resume with
   another B, train.py 80-83 and 1084-1089; checked with the sec. 9C branch code, item 6); other B, longer horizons, or
   resumes in the constant phase in this mode.
+
+## P5: results
+(Placed at the end of the file, so that no line number cited so far moves.)
+The first 8 jobs ran at `d91600f` (submitted 2026-10-21 16:24 EDT with `p5_submit.sh first` on login013; started
+16:26-16:50 EDT, ended 18:10-18:42 EDT). U at 8x ran at `d91600f` (submitted about 20:05 EDT with `p5_submit.sh u8x
+1024` on login013, after stage 1 said "U at 8x: due, U = 1024"; the four jobs started at 20:27:02 EDT on w010 and
+ended 22:09:33-22:11:50 EDT). No rerun, no `s1` job and no hand submission (P5-C3 was not needed). Analysis:
+`p5_check.py` (spec 5-1) on the Mac; stage 1 at `3d0ff90` (19:52 EDT, exit 0; outputs `1452b1a`, merge `474fba7`),
+stage 2 at `474fba7` (22:46 EDT, exit 0; outputs `eecca66`, merge `a3b7ffa`), on copies in `logs/exp01_P5/` (53 files
+read in stage 2, each with its SHA-256 in `results/p5_verdict.json`). The first copy (`MANIFEST.sha256`
+`8d0c2eb35b41…`, 37 files) and the U-at-8x copy (`MANIFEST_u8x.sha256` `8d131e0b18f2…`, 17 files) were each equal on
+Bridges-2 and the Mac; the 36 files of the first copy that both stages read have the same SHA-256 in both outputs; the
+stage-1 `sacct.txt` is kept as `sacct_stage1.txt` (SHA-256 `fc7c9590c4d3…`, the stage-1 input). The 12 1x B = 256
+curves were read from `logs/exp01_P3_r2/`. `results/p5_stage1.json` sha256 starts `3b9f4d89a68d`,
+`results/p5_verdict.json` `1d88130c04b0`. No W&B access.
+
+| Jobs (node) | sacct | SU (elapsed x 2) |
+|---|---|---|
+| 49564985 AdamW 256 (w007), 49564988 AdamW 4096 (w007), 49564989 SOAP 256 (w006), 49564991 SOAP 4096 (w009), 49564998 Muon 256 (w003), 49565003 Muon 4096 (w007), 49565006 KL-SOAP 256 (w005), 49565011 KL-SOAP 4096 (w004) | all COMPLETED 0:0; 01:46:44, 01:43:31, 01:59:25, 01:43:42, 01:53:45, 01:36:58, 01:59:35, 01:46:47 | 29.02 (estimate 29.50, caps 43.66) |
+| 49570936 AdamW, 49570938 SOAP, 49570940 Muon, 49570953 KL-SOAP, all B = 1024 (all w010) | all COMPLETED 0:0; 01:42:31, 01:43:57, 01:42:50, 01:44:48 | 13.80 (estimate 14.27, caps 21.44) |
+
+- P5 total **42.82 SU**: the first 8 jobs 29.02 of the 34 SU P5 limit; U at 8x 13.80, under the pilot rule alone
+  (revision 3). Pilot use 117.02 SU (bound 125 SU): 60.43 for P1-P3 plus sacct elapsed x 2 of the P4 and P5 jobs,
+  13.776 + 42.818; so far below the 120 SU of protocol sec. 13.1. P5 and U at 8x ended without a rerun, so the rerun
+  reserve of revision 3 (3.9 SU) is released. The U-at-8x runs used 0.96-0.98 of their estimates; spec 3-9 sec. 9
+  found, from the 8 first runs, that the P4 / P5 estimates count the first step's compile twice (2-3% high), and the
+  same cause for U at 8x is 【推測】.
+
+**Verdict: P5: COMPLETE** (completion criteria 1-5 as fixed before the run, with P5-C1 to P5-C3). No user decision was
+needed during P5: `p5_user_decisions.tsv` holds only `accept_v1` = yes (P5-C2, decided before the data), and V1
+passed. Stage 2 computed stage 1 again over its 8 jobs and found the compared values equal to the committed
+`p5_stage1.json` (`p5_check.py` exits 3 otherwise).
+
+| Criterion | Result |
+|---|---|
+| 1. The 8 runs complete | PASS: 8 of 8 valid, status complete; no failed check (S updates, finite losses, peak reserved VRAM <= 70 GiB, commit `d91600f` with `scripts/` and `third_party/` equal to `f54abb7`, `cmd` lines equal to the run list) |
+| 2. Step 1 done | PASS: all bf16 kept for 8x production |
+| 3. Targets, depth condition, V3 | PASS: primary target lowered by the depth condition; V1 and V3 pass |
+| 4. B = 256 and 4096 judged; U at 8x; U8 | PASS: B = 256 passes (the gate), B = 4096 fails; U at 8x at B = 1024: 4 of 4 runs valid and complete, no failed check, pass; **U8 = 1024** (a lower bound) |
+| 5. Records | PASS (below) |
+
+Step 1 (8x evaluation setting; stage 1): delta = 0.00181 nats/token, the minimum over the four reference runs (SOAP;
+AdamW 0.00386, Muon 0.00348, KL-SOAP 0.00190), from the point evaluations at updates 4,085 and 6,127 (the first at >=
+20% and >= 30% of the horizon tokens, 20 intervals apart). Range of d over the 12 checkpoints: 256 bf16 0.00348, 256
+fp32 0.00332, 1024 bf16 0.00276, 1024 fp32 0.00277, 2048 bf16 0.00203, 2048 fp32 0.00211, all bf16 0.00019. Only all
+bf16 has range < delta (besides the reference all fp32), so 8x production keeps **all bf16**, as at 1x (P4 step 1).
+Recorded only (for P6-3, the evaluation subset of the main experiment): the spread of d within the all-fp32 loss bins
+[3.4, 3.6) / [3.6, 3.8) (6 checkpoints each) is 0.00015 / 0.00018 in all bf16 and 0.0015-0.0033 in the other settings;
+the loss drop over the evaluation interval that brackets each reference run's first reach is 0.0086-0.0171
+(target(0.15)), 0.0032-0.0066 (rule target(0.25)), 0.0024-0.0058 (lowered target) and 0.0011-0.0026 (target(0.5))
+nats/token (for P6-7).
+
+Step 3 (8x targets, all bf16, nats/token): target(0.15) 3.77562 (marked: all four reference runs reach it before u_c,
+at updates 1,430-3,064; value unchanged), target(0.5) 3.56919 (not marked). The rule primary target(0.25) 3.65716 was
+reached before u_c = 3,375.7 by SOAP (2,860) and KL-SOAP (2,962), so it was lowered to l_min - 1e-4 = **3.63268**
+(l_min 3.63278: SOAP B = 256 at update 3,370, from figure a's CSV). It lies above target(0.5), so U at 8x was not
+held. V1 (update 1,022): the reference losses 3.838-4.406 all lie above target(0.15), pass (the `accept_v1` answer was
+not used). V3: each reference run's lowest point loss up to update 18,381 (S - K) is 3.499-3.523, at or below the
+lowered target, pass; l_deep 3.523 (Muon) < l_min - 1e-4 (recorded).
+
+**Upper end** (step 4): the first point evaluation at or below the lowered primary target 3.63268 (all bf16, compile
+on), in updates, with the last point above it in parentheses.
+
+| B (last allowed update) | AdamW | SOAP | Muon | KL-SOAP | Test |
+|---|---|---|---|---|---|
+| 256 (12,512) | 5,821 (5,719) | 3,472 (3,370) | 6,127 (6,025) | 3,472 (3,370) | pass (the gate) |
+| 1024 (3,128) | 2,860 (2,834) | 1,022 (996) | 1,966 (1,941) | 1,251 (1,226) | pass |
+| 4096 (781) | not reached by 779 | 607 (600) | not reached by 779 | not reached by 779 | fail |
+
+- **U8 = 1024**: the largest tested B that passes with every smaller tested B passing; B between 1024 and 4096 (2048)
+  was not tested, so U8 is a lower bound (step 4). The U-at-8x LRs are the geometric means of the B = 256 and 4096
+  LRs, as in P4 step 4: AdamW 0.000547723, SOAP 0.003, Muon 0.034641, KL-SOAP 0.00173205.
+- AdamW's B = 1024 reach is at 0.91 of the last allowed update, those of SOAP, Muon and KL-SOAP at 0.33-0.63 (Claude's
+  computation).
+- The B = 256 gate's pass is not independent evidence. The lowered target 3.63268 lies above target(0.5) 3.56919, the
+  highest checkpoint-10 loss of the four reference runs, so every reference run is below the lowered target by
+  checkpoint 10 (update 10,220), before the last allowed update 12,512 (Claude's reading; the point losses at
+  update 10,212 are 3.539-3.572). SOAP set l_min at update 3,370 and KL-SOAP was 0.0044 above it there; both reach
+  at 3,472, the first point evaluation after u_c; AdamW reaches at 5,821 and Muon at 6,127.
+
+Step 5 (recorded only, decision G): e on 256 -> 1024 from the reaches of the lowered primary target: AdamW [0.50,
+0.52], SOAP [0.86, 0.90], Muon [0.81, 0.83], KL-SOAP [0.71, 0.75]; no reach right-censored, none in the decay. Not
+used for any decision; one run per cell with untuned LRs; P6 states "8x knee: unconfirmed" until the check after the
+tuning.
+
+Recorded-only upper-end tests (revision 1; never used for the upper end, for adding runs, for the fallback options or
+for the 8x tuning candidates):
+
+| B | Loss margin 0.252 | Loss margin 0.094 | Per-method time margin (last update allowed: AdamW / SOAP / Muon / KL-SOAP) |
+|---|---|---|---|
+| 256 | no method passes | all pass | all pass (12,512 / 17,046 / 18,381 / 12,522) |
+| 1024 | no method passes | SOAP, Muon and KL-SOAP pass; AdamW fails | all pass (3,128 / 4,261 / 4,595 / 3,130) |
+| 4096 | no method passes | SOAP passes; the others fail | SOAP passes (1,064); AdamW (781), Muon (1,148) and KL-SOAP (782) fail |
+
+Step 2 (stability and the second half; `grad_norms.npy`, ledgers, point evaluations; loss changes in nats/token from
+the first point at >= 50% of the horizon tokens to the last point at or before S - K, and from there to the last
+point, update S):
+
+| Run | Warmup pre-clip norm max | Clipping fired | KL-SOAP clamp fraction | Second-half updates | Loss change to S - K, to S | Rises > 0.05 |
+|---|---|---|---|---|---|---|
+| AdamW 256 | 6.12 | 0 | - | 10,211 | -0.054, -0.113 | none |
+| AdamW 1024 | 4.86 | 0 | - | 2,553 | -0.118, -0.064 | none |
+| AdamW 4096 | 4.90 | 0 | - | 638 | -0.427, -0.070 | none |
+| SOAP 256 | 5.00 | 0 | - | 10,211 | -0.024, -0.160 | none |
+| SOAP 1024 | 5.28 | 0 | - | 2,553 | -0.051, -0.087 | none |
+| SOAP 4096 | 9.18 | 0 | - | 638 | -0.114, -0.059 | none |
+| Muon 256 | 6.19 | 0 | - | 10,211 | -0.049, -0.123 | none |
+| Muon 1024 | 6.52 | 0 | - | 2,553 | -0.072, -0.096 | none |
+| Muon 4096 | 5.87 | 0 | - | 638 | -0.137, -0.098 | none |
+| KL-SOAP 256 | 5.00 | 0 | 0.066 | 10,211 | -0.028, -0.161 | none |
+| KL-SOAP 1024 | 12.10 | 0 | 0.085 | 2,553 | -0.064, -0.077 | none |
+| KL-SOAP 4096 | 5.97 | 0 | 0.071 | 638 | -0.244, -0.059 | +0.086 (update 281 -> 288), +0.121 (288 -> 294) |
+
+- No non-finite value in any of the 12 runs and no divergence. The pre-clip gradient norm never exceeded
+  tau = 19.785115694999902, during or after the warmup, so these 8x runs are in effect unclipped. At B = 256 and 1024
+  the first point evaluations (updates 103 and 26) come after the warmup (20 updates), so warmup loss rises are seen
+  only at B = 4096 (first point at update 7; limitation of step 2).
+
+Records (recorded only):
+- Last point evaluation minus `final_val_loss_full_fp32`: +0.00015 to +0.00030 nats/token in the 12 runs (all bf16 on
+  the whole dev set, compile on, against fp32).
+- 8x B = 256 against the three 1x B = 256 centre runs of each method (P3 tags `<LR>`, `<LR>_r2`, `<LR>_c`), at the 21
+  shared updates 103-2,247 (README "P5: setup", Records): at update 2,247 the difference 8x minus 1x is AdamW +0.024 /
+  +0.072 / -0.026, SOAP -0.030 / -0.011 / -0.017, Muon -0.016 / -0.014 / -0.015, KL-SOAP -0.025 / -0.041 / -0.005;
+  over all shared updates -0.455 to +0.425. The three 1x runs differ among themselves at update 2,247 by 0.098
+  (AdamW), 0.019 (SOAP), 0.002 (Muon) and 0.036 (KL-SOAP). The evaluation settings differ (256 bf16 at 1x, all bf16
+  at 8x): at the 8x checkpoints 3, 5 and 10, 256 bf16 minus all bf16 is +0.015 to +0.019 (step 1), about the size of
+  the negative differences of SOAP, Muon and KL-SOAP 【推測】 (Claude's computation; not noise pairs, README "P5: setup",
+  Records).
+
+Figures (`p5_check.py`, layout check without text problems; each with its CSV): stage 1 `figures/p5_fig_a_curves.png`
+(point-evaluation curves at 8x, B = 256 and 4096, with the targets) and `figures/p5_fig_b_eval_offsets.png` (step 1)
+(`1452b1a`); stage 2 `figures/p5_fig_a_curves_stage2.png` (B = 256, 4096 and 1024; png sha256 starts `d67744befb95`,
+csv `8727ab7140ae`; `eecca66`). Within a panel the B are told apart by colour only (the same solid line); recorded and
+kept (a figure for the paper would add line styles).
+
+## P5: what the results show and do not show
+(The pre-run version of this section is "What P5 can and cannot show" above; this is the version after the results.)
+- Show: under the pre-registered rules (8x, development seed 101, one run per cell, the 1x centre LRs at B = 256
+  and 4096 and their geometric means at 1024, tau from P4), the long-run stability of the 12 runs: no non-finite
+  value, no divergence, no clipping (warmup maxima 4.86-12.10 against tau 19.79), KL-SOAP clamp fractions 0.066-0.085,
+  one transient loss rise (KL-SOAP B = 4096 at updates 281-294; its point loss is below the update-281 value again
+  from update 319, figure a's CSV).
+- Show: in every run the point loss falls in the second half, both before the decay and in the decay (step 2), over
+  10,211 / 2,553 / 638 updates at B = 256 / 1024 / 4096.
+- Show: at 8x the evaluation setting all bf16 still passes the step-1 rule (range 0.00019 < delta 0.00181); the three
+  8x targets, with the primary target lowered by the depth condition (3.65716 -> 3.63268); V1 and V3 pass.
+- Show: B = 256 passes the 8x upper-end test (the gate; by construction, see Limits), B = 4096 fails as expected
+  before the run (AdamW, Muon and KL-SOAP do not reach the primary target by update 781; SOAP reaches it at 607), and
+  B = 1024 passes for all four methods: U8 = 1024.
+- Do not show: whether the B = 4096 failures come from B, from the LR (not tuned at 8x) or from the seed; whether
+  the 1x LR ranking holds at 8x (checked in the 8x tuning; protocol sec. 6 item 5, revision 4); the 8x upper end
+  between 1024 and 4096 (U8 is a lower bound; 2048 untested); any ranking of methods (one LR per method, one run per
+  cell; the e values and the recorded-only margins are not comparisons); Bcrit or any fit (protocol sec. 12.2 needs
+  confirmation seeds); seed-to-seed spread at 8x; the effect of clipping (it never fired); the 8x knee (checked after
+  the tuning); B < 256 at 8x (P6-15).
+- Limits: the B = 256 gate passes by construction once the lowered target lies above target(0.5) (step 4 above), so it
+  is not independent evidence about B = 256; the information about the upper end comes from B = 1024 and 4096. V1's
+  pass says little at 8x: at update 1,022 the targets lie after the warmup and the initial drop by construction, and
+  V1 fails only if the slowest and the fastest reference runs differ by a factor of about 3 or more in the updates
+  they need for the same loss (P5-C2, Claude's reading; here the target(0.15) reaches differ by a factor of 2.1, 1,430
+  against 3,064). The 8x margin is a time margin, stricter than the 1x loss margins (revision 1), so the 1x U = 1024
+  and U8 = 1024 do not compare like for like. Three of the first 8 jobs shared w007 and the four U-at-8x jobs shared
+  w010; their elapsed times are not used for any judgement.
+- Inputs to P6 (P6 decides; notebook 2026-10-21, carry-overs P6-1 to P6-17): U8 = 1024 for the 8x range and grid
+  (P6-9); all bf16 kept for the 8x production point evaluations (P6-3; P6-14 did not arise); the three 8x targets; the
+  P5 and U-at-8x runs as possible centre x 1 tuning candidates if U enters the 8x grid (revision 3, P6-11); the flat
+  8x curves near the targets (P6-7, the bracket drops above); "8x knee: unconfirmed" until the check after the tuning
+  (step 5); P6-8 (V3 failing), P6-10 (a lowered target at or below target(0.5)) and P6-13 (B = 256 failing the rule)
+  did not arise; pilot use 117.02 of 125 SU with the reserve released (P6-6).
