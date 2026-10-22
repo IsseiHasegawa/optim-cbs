@@ -1,0 +1,560 @@
+{
+  "script": "experiments/exp01_pilot/p3c7_check.py",
+  "spec": "specs/exp01/3-9_p3c7_gpu_check.md",
+  "checked_at": "2026-10-22T01:52:25-04:00",
+  "job": 0,
+  "jobs": [
+    "49578301"
+  ],
+  "commit": "5aa80585960576ee96d4a7f0529a114d874edf44",
+  "values": {
+    "ok": true,
+    "line": "P3-C7 job 0: all four runs complete; every job-1 cap has a margin >= 1.1 at job 0's measurements",
+    "speed": {
+      "adamw": {
+        "tokens_per_s": 597569.3709973602,
+        "f14_tokens_per_s": 1075000.0,
+        "slowdown_vs_f14": 1.798954317564494
+      },
+      "soap": {
+        "tokens_per_s": 449419.3121533387,
+        "f14_tokens_per_s": 709000.0,
+        "slowdown_vs_f14": 1.577591306886461
+      },
+      "muon": {
+        "tokens_per_s": 532576.7002971936,
+        "f14_tokens_per_s": 891000.0,
+        "slowdown_vs_f14": 1.6729984610719837
+      },
+      "klsoap": {
+        "tokens_per_s": 442852.61077521706,
+        "f14_tokens_per_s": 685000.0,
+        "slowdown_vs_f14": 1.5467900229850784
+      }
+    },
+    "job1_projection": {
+      "runs": [
+        {
+          "n": 1,
+          "method": "adamw",
+          "tag": "R0",
+          "cap_gpu_h": 0.3,
+          "projected_s": 603.8316882610321,
+          "margin": 1.7885778785646038,
+          "below": false,
+          "terms": {
+            "startup_s": 525.189786195755,
+            "startup_from": "max(F14 cold 511.1 s, J0 adamw startup_s)",
+            "updates_s": 44.63607623577118,
+            "one_time_s": 1.6658762216567995,
+            "points_s": 32.33994960784912,
+            "saves_s": 0.0,
+            "load_s": 0.0
+          }
+        },
+        {
+          "n": 2,
+          "method": "adamw",
+          "tag": "R1",
+          "cap_gpu_h": 0.11,
+          "projected_s": 107.85692796707153,
+          "margin": 3.6715304938121163,
+          "below": false,
+          "terms": {
+            "startup_s": 18.275259971618652,
+            "startup_from": "largest J0 startup_s of runs 2-4",
+            "updates_s": 44.63607623577118,
+            "one_time_s": 1.6658762216567995,
+            "points_s": 32.33994960784912,
+            "saves_s": 10.939765930175781,
+            "load_s": 0.0
+          }
+        },
+        {
+          "n": 3,
+          "method": "adamw",
+          "tag": "R2",
+          "cap_gpu_h": 0.1,
+          "projected_s": 96.91716203689575,
+          "margin": 3.7145123983608834,
+          "below": false,
+          "terms": {
+            "startup_s": 18.275259971618652,
+            "startup_from": "largest J0 startup_s of runs 2-4",
+            "updates_s": 44.63607623577118,
+            "one_time_s": 1.6658762216567995,
+            "points_s": 32.33994960784912,
+            "saves_s": 0.0,
+            "load_s": 0.0
+          }
+        },
+        {
+          "n": 4,
+          "method": "adamw",
+          "tag": "R3",
+          "cap_gpu_h": 0.03,
+          "projected_s": 37.36833689212799,
+          "margin": 2.890147354209688,
+          "below": false,
+          "terms": {
+            "startup_s": 18.275259971618652,
+            "startup_from": "largest J0 startup_s of runs 2-4",
+            "updates_s": 3.5094703674316405,
+            "one_time_s": 1.6658762216567995,
+            "points_s": 3.233994960784912,
+            "saves_s": 0.6837353706359863,
+            "load_s": 10.0
+          }
+        },
+        {
+          "n": 5,
+          "method": "soap",
+          "tag": "R0",
+          "cap_gpu_h": 0.14,
+          "projected_s": 85.99390587806701,
+          "margin": 5.860880429301987,
+          "below": false,
+          "terms": {
+            "startup_s": 18.275259971618652,
+            "startup_from": "J0 soap startup_s",
+            "updates_s": 59.35025771856308,
+            "one_time_s": 1.8208465695381166,
+            "points_s": 6.547541618347168,
+            "saves_s": 0.0,
+            "load_s": 0.0
+          }
+        },
+        {
+          "n": 6,
+          "method": "soap",
+          "tag": "R1",
+          "cap_gpu_h": 0.15,
+          "projected_s": 96.38706002235412,
+          "margin": 5.602411774721244,
+          "below": false,
+          "terms": {
+            "startup_s": 18.275259971618652,
+            "startup_from": "largest J0 startup_s of runs 2-4",
+            "updates_s": 59.35025771856308,
+            "one_time_s": 1.8208465695381166,
+            "points_s": 6.547541618347168,
+            "saves_s": 10.39315414428711,
+            "load_s": 0.0
+          }
+        },
+        {
+          "n": 7,
+          "method": "soap",
+          "tag": "R2",
+          "cap_gpu_h": 0.14,
+          "projected_s": 85.99390587806701,
+          "margin": 5.860880429301987,
+          "below": false,
+          "terms": {
+            "startup_s": 18.275259971618652,
+            "startup_from": "largest J0 startup_s of runs 2-4",
+            "updates_s": 59.35025771856308,
+            "one_time_s": 1.8208465695381166,
+            "points_s": 6.547541618347168,
+            "saves_s": 0.0,
+            "load_s": 0.0
+          }
+        },
+        {
+          "n": 8,
+          "method": "soap",
+          "tag": "R3",
+          "cap_gpu_h": 0.04,
+          "projected_s": 36.066792166233064,
+          "margin": 3.9925923918129214,
+          "below": false,
+          "terms": {
+            "startup_s": 18.275259971618652,
+            "startup_from": "largest J0 startup_s of runs 2-4",
+            "updates_s": 4.666359329223633,
+            "one_time_s": 1.8208465695381166,
+            "points_s": 0.6547541618347168,
+            "saves_s": 0.6495721340179443,
+            "load_s": 10.0
+          }
+        },
+        {
+          "n": 9,
+          "method": "muon",
+          "tag": "R0",
+          "cap_gpu_h": 0.12,
+          "projected_s": 70.31291613578796,
+          "margin": 6.143963637715206,
+          "below": false,
+          "terms": {
+            "startup_s": 13.558371782302856,
+            "startup_from": "J0 muon startup_s",
+            "updates_s": 50.08321239948272,
+            "one_time_s": 0.08754117488861102,
+            "points_s": 6.5837907791137695,
+            "saves_s": 0.0,
+            "load_s": 0.0
+          }
+        },
+        {
+          "n": 10,
+          "method": "muon",
+          "tag": "R1",
+          "cap_gpu_h": 0.12,
+          "projected_s": 80.36139688491821,
+          "margin": 5.375715414935445,
+          "below": false,
+          "terms": {
+            "startup_s": 18.275259971618652,
+            "startup_from": "largest J0 startup_s of runs 2-4",
+            "updates_s": 50.08321239948272,
+            "one_time_s": 0.08754117488861102,
+            "points_s": 6.5837907791137695,
+            "saves_s": 5.331592559814453,
+            "load_s": 0.0
+          }
+        },
+        {
+          "n": 11,
+          "method": "muon",
+          "tag": "R2",
+          "cap_gpu_h": 0.12,
+          "projected_s": 75.02980432510375,
+          "margin": 5.7577119370876435,
+          "below": false,
+          "terms": {
+            "startup_s": 18.275259971618652,
+            "startup_from": "largest J0 startup_s of runs 2-4",
+            "updates_s": 50.08321239948272,
+            "one_time_s": 0.08754117488861102,
+            "points_s": 6.5837907791137695,
+            "saves_s": 0.0,
+            "load_s": 0.0
+          }
+        },
+        {
+          "n": 12,
+          "method": "muon",
+          "tag": "R3",
+          "cap_gpu_h": 0.04,
+          "projected_s": 33.292151188850404,
+          "margin": 4.325343808009193,
+          "below": false,
+          "terms": {
+            "startup_s": 18.275259971618652,
+            "startup_from": "largest J0 startup_s of runs 2-4",
+            "updates_s": 3.937746429443359,
+            "one_time_s": 0.08754117488861102,
+            "points_s": 0.658379077911377,
+            "saves_s": 0.3332245349884033,
+            "load_s": 10.0
+          }
+        },
+        {
+          "n": 13,
+          "method": "klsoap",
+          "tag": "R0",
+          "cap_gpu_h": 0.14,
+          "projected_s": 86.7909484386444,
+          "margin": 5.807057176662789,
+          "below": false,
+          "terms": {
+            "startup_s": 16.089682579040527,
+            "startup_from": "J0 klsoap startup_s",
+            "updates_s": 60.23031444549561,
+            "one_time_s": 3.8978274822235104,
+            "points_s": 6.573123931884766,
+            "saves_s": 0.0,
+            "load_s": 0.0
+          }
+        },
+        {
+          "n": 14,
+          "method": "klsoap",
+          "tag": "R1",
+          "cap_gpu_h": 0.15,
+          "projected_s": 100.8628478527069,
+          "margin": 5.353804810157437,
+          "below": false,
+          "terms": {
+            "startup_s": 18.275259971618652,
+            "startup_from": "largest J0 startup_s of runs 2-4",
+            "updates_s": 60.23031444549561,
+            "one_time_s": 3.8978274822235104,
+            "points_s": 6.573123931884766,
+            "saves_s": 11.886322021484375,
+            "load_s": 0.0
+          }
+        },
+        {
+          "n": 15,
+          "method": "klsoap",
+          "tag": "R2",
+          "cap_gpu_h": 0.14,
+          "projected_s": 88.97652583122253,
+          "margin": 5.66441536452014,
+          "below": false,
+          "terms": {
+            "startup_s": 18.275259971618652,
+            "startup_from": "largest J0 startup_s of runs 2-4",
+            "updates_s": 60.23031444549561,
+            "one_time_s": 3.8978274822235104,
+            "points_s": 6.573123931884766,
+            "saves_s": 0.0,
+            "load_s": 0.0
+          }
+        },
+        {
+          "n": 16,
+          "method": "klsoap",
+          "tag": "R3",
+          "cap_gpu_h": 0.04,
+          "projected_s": 38.308847951889035,
+          "margin": 3.7589227475815874,
+          "below": false,
+          "terms": {
+            "startup_s": 18.275259971618652,
+            "startup_from": "largest J0 startup_s of runs 2-4",
+            "updates_s": 4.735552978515625,
+            "one_time_s": 3.8978274822235104,
+            "points_s": 0.6573123931884766,
+            "saves_s": 0.7428951263427734,
+            "load_s": 10.0
+          }
+        }
+      ],
+      "below_margin": [],
+      "not_projected": [],
+      "min_margin": 1.1,
+      "job0_measured": {
+        "adamw": {
+          "tokens_per_s": 597569.3709973602,
+          "startup_s": 525.189786195755,
+          "one_time_s": 1.6658762216567995,
+          "one_time_raw_s": 1.6658762216567995,
+          "point_s": 1.616997480392456,
+          "point_source": "eval_curve.jsonl eval_seconds (largest)",
+          "save_s": 0.6837353706359863,
+          "save_source": "ledger checkpoint_time_total_s (final.pt)"
+        },
+        "soap": {
+          "tokens_per_s": 449419.3121533387,
+          "startup_s": 18.275259971618652,
+          "one_time_s": 1.8208465695381166,
+          "one_time_raw_s": 1.8208465695381166,
+          "point_s": 0.3273770809173584,
+          "point_source": "eval_curve.jsonl eval_seconds (largest)",
+          "save_s": 0.6495721340179443,
+          "save_source": "ledger checkpoint_time_total_s (final.pt)"
+        },
+        "muon": {
+          "tokens_per_s": 532576.7002971936,
+          "startup_s": 13.558371782302856,
+          "one_time_s": 0.08754117488861102,
+          "one_time_raw_s": 0.08754117488861102,
+          "point_s": 0.3291895389556885,
+          "point_source": "eval_curve.jsonl eval_seconds (largest)",
+          "save_s": 0.3332245349884033,
+          "save_source": "ledger checkpoint_time_total_s (final.pt)"
+        },
+        "klsoap": {
+          "tokens_per_s": 442852.61077521706,
+          "startup_s": 16.089682579040527,
+          "one_time_s": 3.8978274822235104,
+          "one_time_raw_s": 3.8978274822235104,
+          "point_s": 0.3286561965942383,
+          "point_source": "eval_curve.jsonl eval_seconds (largest)",
+          "save_s": 0.7428951263427734,
+          "save_source": "ledger checkpoint_time_total_s (final.pt)"
+        }
+      },
+      "load_s": 10.0,
+      "load_label": "\u3010\u63a8\u6e2c\u3011 R3 checkpoint load allowance, not measured (spec 3-9 sec. 10 S1)",
+      "time": "02:18:00",
+      "note": "margin = cap / projected time from the process start to the last cap check (train.py 119, 1351): startup + (updates - 1) x TOKENS / J0 tokens_per_s + J0 one_time_s + points x J0 point_s + saves x J0 save_s (+ load_s for R3); the final evaluations and final.pt come after the last check"
+    },
+    "determinism_errors": [],
+    "job": {
+      "job": 0,
+      "job_id": "49578301",
+      "name": "exp01-P3C7-j0",
+      "state": "COMPLETED",
+      "cut_by_slurm": false,
+      "elapsed": "00:12:41",
+      "su": 0.42277777777777775,
+      "node": "w008",
+      "commit": "5aa80585960576ee96d4a7f0529a114d874edf44",
+      "host": "w008.ib.bridges2.psc.edu",
+      "compare_exits": [],
+      "cold_start": {
+        "runs": [
+          {
+            "n": 1,
+            "method": "adamw",
+            "tag": "J0",
+            "import_s": 105.47391128540039,
+            "startup_s": 525.189786195755
+          },
+          {
+            "n": 2,
+            "method": "soap",
+            "tag": "J0",
+            "import_s": 1.7151153087615967,
+            "startup_s": 18.275259971618652
+          },
+          {
+            "n": 3,
+            "method": "muon",
+            "tag": "J0",
+            "import_s": 1.3219671249389648,
+            "startup_s": 13.558371782302856
+          },
+          {
+            "n": 4,
+            "method": "klsoap",
+            "tag": "J0",
+            "import_s": 1.1325831413269043,
+            "startup_s": 16.089682579040527
+          }
+        ],
+        "cold": [
+          "1 adamw J0"
+        ],
+        "rule": "import_s >= 10.0 s marks a cold start (reading aid; P2 cold 117.5 s, warm 1.0-1.4 s)"
+      }
+    },
+    "runs": [
+      {
+        "run_id": "exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578301_J0",
+        "n": 1,
+        "method": "adamw",
+        "tag": "J0",
+        "state": "complete",
+        "reasons": [],
+        "status": "complete",
+        "exits": [
+          0
+        ],
+        "tokens_per_s": 597569.3709973602,
+        "slowdown_vs_f14": 1.798954317564494,
+        "startup_s": 525.189786195755,
+        "import_s": 105.47391128540039,
+        "wall_time_s": 561.7447192668915,
+        "eval_time_total_s": 29.928154468536377,
+        "checkpoint_time_total_s": 0.6837353706359863,
+        "actual_gpu_hours": 0.1560402011871338,
+        "est_gpu_h": "0.16",
+        "cap_gpu_h": "0.24",
+        "gpu_model": "NVIDIA H100 80GB HBM3",
+        "host": "w008",
+        "determinism_errors": [],
+        "final_eval_error": null,
+        "exit_note": null
+      },
+      {
+        "run_id": "exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578301_J0",
+        "n": 2,
+        "method": "soap",
+        "tag": "J0",
+        "state": "complete",
+        "reasons": [],
+        "status": "complete",
+        "exits": [
+          0
+        ],
+        "tokens_per_s": 449419.3121533387,
+        "slowdown_vs_f14": 1.577591306886461,
+        "startup_s": 18.275259971618652,
+        "import_s": 1.7151153087615967,
+        "wall_time_s": 52.58289456367493,
+        "eval_time_total_s": 26.15009045600891,
+        "checkpoint_time_total_s": 0.6495721340179443,
+        "actual_gpu_hours": 0.01460636059443156,
+        "est_gpu_h": "0.03",
+        "cap_gpu_h": "0.04",
+        "gpu_model": "NVIDIA H100 80GB HBM3",
+        "host": "w008",
+        "determinism_errors": [],
+        "final_eval_error": null,
+        "exit_note": null
+      },
+      {
+        "run_id": "exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578301_J0",
+        "n": 3,
+        "method": "muon",
+        "tag": "J0",
+        "state": "complete",
+        "reasons": [],
+        "status": "complete",
+        "exits": [
+          0
+        ],
+        "tokens_per_s": 532576.7002971936,
+        "slowdown_vs_f14": 1.6729984610719837,
+        "startup_s": 13.558371782302856,
+        "import_s": 1.3219671249389648,
+        "wall_time_s": 44.97388219833374,
+        "eval_time_total_s": 26.195616245269775,
+        "checkpoint_time_total_s": 0.3332245349884033,
+        "actual_gpu_hours": 0.012492746777004666,
+        "est_gpu_h": "0.03",
+        "cap_gpu_h": "0.04",
+        "gpu_model": "NVIDIA H100 80GB HBM3",
+        "host": "w008",
+        "determinism_errors": [],
+        "final_eval_error": null,
+        "exit_note": null
+      },
+      {
+        "run_id": "exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578301_J0",
+        "n": 4,
+        "method": "klsoap",
+        "tag": "J0",
+        "state": "complete",
+        "reasons": [],
+        "status": "complete",
+        "exits": [
+          0
+        ],
+        "tokens_per_s": 442852.61077521706,
+        "slowdown_vs_f14": 1.5467900229850784,
+        "startup_s": 16.089682579040527,
+        "import_s": 1.1325831413269043,
+        "wall_time_s": 52.681785106658936,
+        "eval_time_total_s": 26.179924726486206,
+        "checkpoint_time_total_s": 0.7428951263427734,
+        "actual_gpu_hours": 0.014633830520841811,
+        "est_gpu_h": "0.03",
+        "cap_gpu_h": "0.04",
+        "gpu_model": "NVIDIA H100 80GB HBM3",
+        "host": "w008",
+        "determinism_errors": [],
+        "final_eval_error": null,
+        "exit_note": null
+      }
+    ]
+  },
+  "inputs": {
+    "j49578301": {
+      "dir": "/Users/issei/Documents/soap-cbs/logs/exp01_P3C7/j49578301",
+      "sha256": {
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578301_J0/eval_curve.jsonl": "8a6edb6b94a54bd44dca213f7d54a951613d111ac704462f00347196e57f3512",
+        "ckpt/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578301_J0/grad_norms.npy": "59eff2754047b2569239b6e4e12573fc58783d5c0c277505ccd4d85738abfa02",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578301_J0/eval_curve.jsonl": "1e5a49fcd8d4be8b8c6e3c34f19c18399e77a46ee3dc672d083e04587b8b7da2",
+        "ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578301_J0/grad_norms.npy": "de8782e5193fec2472422bad1d0ad76072eb3ae423ec81a6b14712d85a601647",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578301_J0/eval_curve.jsonl": "d3f8e4615959168dcd3cd99ed4aa4e2444ee36f43f606e85754f698121509a89",
+        "ckpt/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578301_J0/grad_norms.npy": "1cc27613ce103d78a37bab52e9ffeb54b85044ecd0d6d8f06fa2e90f7b44013e",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578301_J0/eval_curve.jsonl": "518bfd0be8f00b2c70ef02ee0effa9607ed9aa1f56e22d4690a0bf5c25817cdd",
+        "ckpt/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578301_J0/grad_norms.npy": "298f0d52c699dac2f5dad25e391cb2e402b1f3c0094787187bcd3f7fc04e8f22",
+        "ledger/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j49578301_J0.json": "0d253d1e2b4cfde4ab19ece41ad5f9a5cf98897ccf1f034970dd0538e65b7fb5",
+        "ledger/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578301_J0.json": "0b6b5b9dc665abdc88a42bcdd547fbda5bb7f8c35f0028d50017d364b951fea9",
+        "ledger/exp01-pilot-P3C7_muon_B64_ot0.04_s101_j49578301_J0.json": "e7acd4311abe12c3ffcbbc548c1861fb2fc89dd755234dcfb33d74578728c822",
+        "ledger/exp01-pilot-P3C7_soap_B64_ot0.04_s101_j49578301_J0.json": "02d0bd1fb7ca9c9c16a2314528a75a4f92a2789b40138e0406a7162921840b72",
+        "sacct.txt": "a132b8eec29d112eca0d4755d06f1ef5d524238c4bd8c35f47c79b7bb1b3c902",
+        "slurm/exp01-P3C7-j0-49578301.out": "2537d2364a270bd325ac59f43052156afdca91daf6247c05d7d65a1c70a9f436"
+      },
+      "absent": []
+    }
+  },
+  "nonfinite_fields": []
+}
