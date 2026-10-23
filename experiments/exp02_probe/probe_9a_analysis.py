@@ -3,6 +3,7 @@ outcome classes, standard errors, the agreement range of the quadratic model, th
 sec. 6, figures.
 
   python probe_9a_analysis.py <copy> [<copy> ...] --out <json> [--figures <dir>] [--delta D --s-max S]
+  python probe_9a_analysis.py <copy> [<copy> ...] --out <json> --costs-only
 
 A copy is a directory laid out as probe_9a_runs.py files lists it (rows/, ledger/, process1.json, process2.json, the
 process logs, t2/, slurm/). Each checkpoint is judged on its own (spec 9-1 sec. 5 and 14 S3 B): it is read if its rows
@@ -18,8 +19,12 @@ reference batch stops the curves of that checkpoint, with the reason; clipping (
 floor (V4) are flagged. e_B and D_q of one B come from one curvature kind: with mixed kinds they are given per kind
 (by_kind), and R_q needs the same single kind at B and at B_ref (sec. 15 S-b). The reference stability rule needs
 delta and s_max, which the pre-registration fixes; without them it is not judged and reference_unstable is not
-assigned. The output is written in every case; exit 0 if every checkpoint was read and both process summaries are
-there, 3 otherwise. numpy only (matplotlib for --figures).
+assigned. The baseline evaluations L_E(w) give the seconds per sequence per index and precision, apart from the probes'
+evaluations, and per process mode over the read checkpoints (sec. 16 J1). --costs-only (sec. 16 J4, the README
+reading rule; no figures): per checkpoint only "costs" (costs()), with "costs_only": true; the curves are computed
+inside but none of D_act, D^M_act, R(B), local B90, the outcome classes, the reference difference, D_q, R_q and the
+agreement ranges is written or printed. The output is written in every case; exit 0 if every checkpoint was read and
+both process summaries are there, 3 otherwise. numpy only (matplotlib for --figures).
 """
 import argparse
 import json
@@ -318,21 +323,22 @@ def paired_se(r, base_means, target, prec, c, key="A"):
     return float(d.std(ddof=1) / math.sqrt(len(d))) if len(d) > 1 else math.nan
 
 
-def analyse_checkpoint(rows, delta=None, s_max=None, n_boot=N_BOOT):
-    """Everything sec. 6 asks of one full checkpoint."""
+def analyse_checkpoint(rows, delta=None, s_max=None, n_boot=N_BOOT, costs_only=False):
+    """Everything sec. 6 asks of one full checkpoint; with costs_only, only what costs() lets through (sec. 16 J4)."""
     probes = [r for r in rows if r["role"] in ("sel", "held") and "A" in r]
     refs = [r for r in rows if r["role"] in ("ref_sel", "ref_held")]
     base = [r for r in rows if r["role"] == "baseline"]
     common = dict(v3={r["repeat_of"]: dict(bitwise=r["bitwise"], rel_diff=r["rel_diff"]) for r in rows
                       if r["role"] == "repeat"}, times=times(rows))
-    trial = [r for r in rows if r["role"] == "hvp_trial"]
-    if trial:  # spec 9-1 sec. 14 S1, recorded only
-        common["hvp_trial"] = {k: trial[0].get(k) for k in ("ok", "error", "value", "seconds", "peak_gb", "kind")}
+    trials = sorted((r for r in rows if r["role"] == "hvp_trial"), key=lambda r: r.get("trial", 1))
+    if trials:  # spec 9-1 sec. 14 S1 and 16 J2, recorded only
+        common["hvp_trials"] = [{k: r.get(k) for k in ("trial", "ok", "error", "value", "seconds", "peak_gb", "kind")}
+                                for r in trials]
     if len(base) == 2:
         common["noise_floor"] = {e: {p: abs(base[0]["L"][e][p]["loss"] - base[1]["L"][e][p]["loss"]) for p in d}
                                  for e, d in base[0]["L"].items()}
     if not probes:  # process 2 and the timing checkpoint evaluate no probe
-        return common
+        return costs(common) if costs_only else common
     first = probes[0]
     targets = list(first["A"])
     precs = list(first["A"][targets[0]])
@@ -441,7 +447,120 @@ def analyse_checkpoint(rows, delta=None, s_max=None, n_boot=N_BOOT):
                             paired_se_over_E_median=float(np.median([paired_se(
                                 r, base[0]["L"]["E_big"][prec]["means"], "whole", prec, c, "A_big") for r in big])),
                             small_E_mean_se=mean_se(a_small) if a_small else None)
+    return costs(out, probes, refs, base, cs, b_ref) if costs_only else out
+
+
+def d_infinity(out, key):
+    """D-infinity of one target and precision, or why a value cannot be divided by it."""
+    if "curves_not_computed" in out:
+        return f"not defined: no D-infinity ({out['curves_not_computed']})"
+    if key not in out["curves"]:
+        return f"not defined: no D-infinity of {key} (no reference batches)"
+    d = out["curves"][key]["D_ref"]["D"]
+    return d if d > 0 else f"not defined: D-infinity of {key} is not positive"
+
+
+def scaled(d_inf, **values):
+    """The values, and each divided by D-infinity as <name>_over_dinf (the reason instead when it is not positive)."""
+    out = dict(values)
+    for k, v in values.items():
+        out[f"{k}_over_dinf"] = d_inf if isinstance(d_inf, str) else v / d_inf
     return out
+
+
+def se_over_e(rows, base_l, e, target, prec, c, key="A"):
+    """(standard error over E of the probe-averaged A, number of micro-batches): each probe's A per micro-batch of E
+    (the micro-batch means of L_E(w) at the first baseline minus those at w + c delta, as A itself), averaged over the
+    probes, then the standard deviation over the micro-batches / sqrt(their number) (README rule 2)."""
+    a = np.array([np.asarray(base_l[e][prec]["means"]) - np.asarray(r[key][target][prec][c]["means"]) for r in rows])
+    m = a.mean(axis=0)
+    return (float(m.std(ddof=1) / math.sqrt(len(m))) if len(m) > 1 else math.nan), len(m)
+
+
+def costs(out, probes=(), refs=(), base=(), cs=(), b_ref=None):
+    """The --costs-only output of one checkpoint (spec 9-1 sec. 16 J4, the README reading rule), built from scratch so
+    that nothing else passes: the times, the checks, the variance components and the inputs of the README rules 1-8,
+    divided by D-infinity of the same target and precision (bf16 - fp32 by the fp32 one). Left out: D_act, D^M_act,
+    R(B), local B90, the outcome classes, the reference difference, D_q, R_q, the agreement ranges, u^T H u and every
+    mean of A (below_noise_floor and the 8,192-sequence means included)."""
+    res = {k: out[k] for k in ("v3", "times", "noise_floor") if k in out}
+    if "hvp_trials" in out:  # their costs and failures, not u^T H u
+        res["hvp_trials"] = [{k: v for k, v in t.items() if k != "value"} for t in out["hvp_trials"]]
+    if "grid" not in out:  # process 2 and the timing checkpoint
+        return res
+    targets, precs = out["targets"], out["precisions"]
+    ok = [b for b in out["grid"] if b not in out["flagged"]["non_finite"]]
+    res.update(grid=out["grid"], c=out["c"], targets=targets, precisions=precs, flagged=out["flagged"])
+    if "curves_not_computed" in out:
+        res["curves_not_computed"] = out["curves_not_computed"]
+    dinf = {f"{t}/{p}": d_infinity(out, f"{t}/{p}") for t in targets for p in precs}
+    res["d_infinity"] = {k: "positive" if not isinstance(v, str) else v for k, v in dinf.items()}
+    rows_of = lambda role, b: [r for r in (probes if role in ("sel", "held") else refs) if r["role"] == role
+                               and r["B"] == b]
+    sizes = [(str(b), b, "") for b in ok] + ([(f"ref_{n}", n, "ref_") for n in (b_ref, b_ref // 2)] if b_ref else [])
+    res["variance"] = {key: {b: {c: dict(paired_se_over_E_median=v["paired_se_over_E_median"][k]
+                                         if v["paired_se_over_E_median"] else None, **scaled(
+                                             dinf[key], sd_between_probes=v["sd_between_probes"][k],
+                                             se_at_64=v["se_at_64"][k], se_at_128=v["se_at_128"][k]))
+                                 for k, c in enumerate(cs)} for b, v in var.items()}
+                       for key, var in out["variance"].items()}
+    if base:
+        base_l = base[0]["L"]
+        res["se_over_E"] = {}
+        for t in targets:
+            for p in precs:
+                cells = res["se_over_E"][f"{t}/{p}"] = {}
+                for name, b, ref in sizes:
+                    held = rows_of(ref + "held", b)
+                    cells[name] = {}
+                    for c in cs:
+                        se, n_micro = se_over_e(held, base_l, "E_eval", t, p, c)
+                        cells[name][c] = dict(n_probes=len(held), n_micro=n_micro, **scaled(dinf[f"{t}/{p}"], se=se))
+        big = [r for r in probes if "A_big" in r]
+        if big:
+            (prec, d), = big[0]["A_big"]["whole"].items()
+            (c, _), = d.items()
+            se, n_micro = se_over_e(big, base_l, "E_big", "whole", prec, c, "A_big")
+            res["big_E"] = dict(B=big[0]["B"], c=c, precision=prec, n=big[0]["E_big"][2], n_probes=len(big),
+                                n_micro=n_micro, paired_se_over_E_median=out["big_E"]["paired_se_over_E_median"],
+                                **scaled(dinf[f"whole/{prec}"], se_over_E=se))
+    if {"bf16", "fp32"} <= set(precs):  # README rule 1: per B and reference size, held-out probes
+        res["bf16_minus_fp32"] = {}
+        for t in targets:
+            cells = res["bf16_minus_fp32"][t] = {}
+            for name, b, ref in sizes:
+                held = rows_of(ref + "held", b)
+                cells[name] = {}
+                for c in cs:
+                    x = np.array([r["A"][t]["bf16"][c]["A"] - r["A"][t]["fp32"][c]["A"] for r in held])
+                    sd = float(x.std(ddof=1)) if len(x) > 1 else math.nan
+                    cells[name][c] = dict(n=len(x), **scaled(dinf[f"{t}/fp32"], mean=float(x.mean()),
+                                                             se=sd / math.sqrt(len(x)), sd=sd))
+        res["bf16_minus_fp32_all_probes"] = out["bf16_minus_fp32"]
+    if "native_minus_wd_off" in out:
+        res["native_minus_wd_off"] = out["native_minus_wd_off"]
+    res["reference_rel_se"] = {key: {name: d["se"] / d["D"] if d["D"] > 0 else f"not defined: D at {name} is not "
+                                     "positive" for name, d in (("B_ref", cur["D_ref"]), ("B_ref/2", cur["D_half"]))}
+                               for key, cur in out["curves"].items()}
+    res["c_hat_at_end"] = {}  # README rule 6: per target and precision, over the grid B and the reference sizes
+    for t in targets:
+        for p in precs:
+            ks = [choose_c(a_matrix(rows_of(ref + "sel", b), t, p, cs))[0] for _, b, ref in sizes
+                  if rows_of(ref + "sel", b)]
+            res["c_hat_at_end"][f"{t}/{p}"] = dict(low=sum(k == 0 for k in ks), high=sum(k == len(cs) - 1 for k in ks),
+                                                   cells=len(ks))
+    res["curvature"] = {}
+    for r in list(probes) + list(refs):
+        if "uHu" in r:
+            name = str(r["B"]) if r["role"] == "held" else f"ref_{r['B']}"
+            cell = res["curvature"].setdefault(name, dict(n=0, with_value=0, hvp_errors=0, fd_errors=0, kinds=[]))
+            cell["n"] += 1
+            cell["with_value"] += r["uHu"].get("value") is not None
+            cell["hvp_errors"] += bool(r["uHu"].get("hvp_error"))
+            cell["fd_errors"] += bool(r["uHu"].get("fd_error"))
+            if r["uHu"].get("kind") and r["uHu"]["kind"] not in cell["kinds"]:
+                cell["kinds"] = sorted(cell["kinds"] + [r["uHu"]["kind"]])
+    return res
 
 
 def times(rows):
@@ -466,6 +585,17 @@ def times(rows):
             n = sum(len(t[p][c]["means"]) for t in r["A"].values() if p in t for c in t[p]) * r["eval_micro"]
             per.append(r["times"]["eval_s"][p] / n if n else math.nan)
         out[f"eval_s_per_sequence/{p}"] = med(per)
+    base = [r for r in rows if r["role"] == "baseline" and "eval_s" in r.get("times", {})]
+    if base:  # the baseline evaluations L_E(w), kept apart from the probes' (spec 9-1 sec. 16 J1)
+        per, by_e = {}, {}
+        for r in base:
+            secs, n = r["times"]["eval_s"], r["n_seq"]
+            by_e[str(r["index"])] = {e: {p: x / n[e] for p, x in d.items()} for e, d in secs.items()}
+            per[str(r["index"])] = {p: sum(d[p] for d in secs.values() if p in d)
+                                    / sum(n[e] for e, d in secs.items() if p in d)
+                                    for p in sorted({p for d in secs.values() for p in d})}
+        out["baseline_eval_s_per_sequence"] = per
+        out["baseline_eval_s_per_sequence_by_E"] = by_e
     cur = [r for r in steps if "uHu" in r]
     if cur:
         out["curvature_s"] = med([r["times"]["curvature_s"] for r in cur])
@@ -513,12 +643,18 @@ def main(argv=None):
     p.add_argument("--delta", type=float, default=None)
     p.add_argument("--s-max", type=float, default=None)
     p.add_argument("--n-boot", type=int, default=N_BOOT)
+    p.add_argument("--costs-only", action="store_true",
+                   help="only the costs, checks and variance components (spec 9-1 sec. 16 J4, the README reading rule)")
     a = p.parse_args(argv)
     if (a.delta is None) != (a.s_max is None):
         print("ERROR: --delta and --s-max go together", file=sys.stderr)
         return 1
-    result = dict(inputs=a.copies, delta=a.delta, s_max=a.s_max, checkpoints={}, not_read={}, processes={},
-                  missing_processes={}, job_failures={})
+    if a.costs_only and a.figures:
+        print("ERROR: --costs-only writes no figures (the figures show R(B))", file=sys.stderr)
+        return 1
+    result = dict(inputs=a.copies, costs_only=a.costs_only, delta=a.delta, s_max=a.s_max, checkpoints={},
+                  not_read={}, processes={}, missing_processes={}, job_failures={}, baseline_eval_s_per_sequence={})
+    field = "costs" if a.costs_only else "analysis"
     for copy in a.copies:
         checkpoints, procs, job, absent, missing_procs = read_copy(copy)
         result["processes"][copy] = {p: dict(status=v.get("status"), failure_reason=v.get("failure_reason"),
@@ -534,13 +670,26 @@ def main(argv=None):
             if reasons:
                 result["not_read"][rid] = reasons
             else:
-                result["checkpoints"][rid]["analysis"] = analyse_checkpoint(ck["rows"], a.delta, a.s_max, a.n_boot)
+                result["checkpoints"][rid][field] = analyse_checkpoint(ck["rows"], a.delta, a.s_max, a.n_boot,
+                                                                       a.costs_only)
         for ck in absent:
             # a checkpoint that never started has no run_id in the summary, only its path
             key = ck["run_id"] or f"{ck['path']} (process {ck['process']}, {copy})"
             result["checkpoints"][key] = dict(copy=copy, deterministic=ck["deterministic"], process=ck["process"],
                                               path=ck["path"], summary=[])
             result["not_read"][key] = [ck["reason"]]
+        # the baseline evaluations per process mode (spec 9-1 sec. 16 J1; the README E9 ratio 2), over read checkpoints
+        modes = {}
+        for ck in result["checkpoints"].values():
+            if ck["copy"] != copy:
+                continue
+            mode = "deterministic" if ck["deterministic"] else "default"
+            for index, d in ck.get(field, {}).get("times", {}).get("baseline_eval_s_per_sequence", {}).items():
+                for prec, x in d.items():
+                    modes.setdefault(mode, {}).setdefault(index, {}).setdefault(prec, []).append(x)
+        result["baseline_eval_s_per_sequence"][copy] = {
+            mode: {i: {p: dict(median=float(np.median(xs)), n_checkpoints=len(xs)) for p, xs in d.items()}
+                   for i, d in sorted(v.items())} for mode, v in sorted(modes.items())}
     missing = [c for c, j in result["job_failures"].items() if "no rows" in j]
     if result["not_read"] or missing or result["missing_processes"]:
         print("NOT READ (failed checks or no rows; these are not read):\n  " + "\n  ".join(

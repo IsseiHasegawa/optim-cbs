@@ -457,3 +457,64 @@ Labels (CLAUDE.md sec. 4.3, and 【推測】 as in the README): 【決定】, �
   8,192 and 4,096); the GPU T2 stop carries no `checks`; the W&B time sums do not split the precisions; the check-only
   test does not assert that no state is built and no train.bin is read; the real `check_argv` command first runs in the
   Bridges-2 DRY_RUN.
+
+## 16. Pre-submission review against the purpose (2026-10-23 00:51-01:17 EDT)
+- The user asked, before the Bridges-2 steps, whether the plan fits its purpose and whether the code fits the plan.
+  Reviewed: `main` at `7430fa5` (`git archive`: `logs/drafts_2026-10-22/t1_code_7430fa5/src_7430fa5.tar`, SHA-256
+  `bb92759d…251e`). Two independent reviewers, given the documents and the code but not Claude's conclusions: (A) the
+  plan against its purpose (protocol sec. 2.1, 9, 9A, 12.1, 13; this spec; the README; P6 E9), agentId
+  `a7ec1cf240fc22100`; (B) the code against the plan along the whole job path (submit, sbatch, runs, probe_9a,
+  probe_core, train.py, the analysis), agentId `a46b5d60fd3bc0ae0`.
+- (B) found no must-fix: the checkpoints are read in place and never written; the outputs go to `$OUT` and to new
+  ledger files; lr, the decay-off displacement, the A(c) pairs, the pool and V7 follow sec. 2-3; times are taken with
+  GPU synchronisation and the warm-ups are left out of the medians; the cap and `--time` leave room. Its statements on
+  torch 2.14 on CUDA are inference 【推測】.
+- (A) found nothing that keeps the job from its purpose, but the deterministic-mode measurement for P6 E9 is
+  incomplete. Claude checked in the code:
+  - E1: process 2 evaluates only in `baseline()` (`probe_9a.py` 442-450), which records no time; process 2 reads
+    train.bin through memmap and `evaluate()` gathers inside its loop (`probe_core.py` 421-424), so a first
+    evaluation also times the reads from Ocean. The evaluation is about 70% of the estimate of a full checkpoint.
+  - E2: the process-2 HVP trial is one cold call on 4 sequences; process 1 takes the median of 28 calls on 16
+    sequences. They cannot be compared.
+  - E3: the only non-refresh step of process 1 (the P3 timing checkpoint) runs last (`probe_9a_runs.py` 131-133) and
+    is lost if the cap stops the second full checkpoint.
+  - Comparable as they stand (A, checked): `gradient_s` and `step_s` at B = 16 and 256 (micro-batch 32, bf16,
+    compile in both processes; R1 u = 350 and P5 are refresh steps, R1 u = 375 and P3 u = 128 are not).
+- Decided by the user (2026-10-23 01:09 EDT, all as Claude recommended):
+  - J1: `baseline()` synchronises and times each of its evaluations and records `times.eval_s[E][precision]` with the
+    number of sequences, in both processes. The analysis reports the seconds per sequence of the baseline evaluations
+    per process (deterministic or not), precision and index (index 2 of process 2 is the comparable one).
+  - J2: the process-2 HVP trial uses the first 16 sequences of H_batch (chunk 4, as process 1) and runs twice at the
+    first checkpoint; both are recorded (success or the exception, seconds, peak memory), neither is a reason to stop;
+    the plan's spans and planned sequences include them.
+  - J3: process 1 runs the timing checkpoint first, then the full checkpoints 5,110 and 10,220.
+  - J4: `probe_9a_analysis.py --costs-only`, for the README reading rule: the output holds the times, the checks, the
+    variance components (the between-probe standard deviation of A per B, c, target and precision, also divided by
+    D-infinity of the same target and precision; `se_at_64` and `se_at_128` likewise), the paired standard errors over
+    E, bf16 − fp32, native − `wd_off`, the noise floors, the relative standard error of the reference progress at
+    B_ref and at B_ref / 2, the number of cells with ĉ at each end of C, the V3 differences, the HVP trials and the
+    curvature costs and failures, and (added 01:17 EDT, for the README rules 1 and 2) per B and reference size,
+    target, precision and c: the standard error over E of the probe-averaged A (the held-out probes' A averaged per
+    micro-batch of E_eval, then the standard deviation over the micro-batches divided by the square root of their
+    number), and for bf16 − fp32 the mean over the held-out probes, its standard error and their standard deviation,
+    each also divided by D-infinity; it leaves out D_act, D^M_act, R(B), local B90, the outcome classes, the reference
+    difference, D_q, R_q, the agreement ranges and the figures.
+  - The README of exp02 is revised before any submission: the deterministic-mode ratios for E9 and the two meanings of
+    "deterministic" (training and probes, or probes only), a V3 / V4 failure in process 2 as an E9 result, the reading
+    rule, the derivation rules of the 【pilotで確定】 values, the 90% limitation, and the horizon of R1 (OT 0.04, not
+    1x).
+  - Decided by the user at 01:17 EDT, after asking for the basis of every number of the rules (all as Claude
+    recommended): each rule names its basis (calculation, protocol or spec, judgement); σ_R* = 0.05 from the model
+    R = B / (B + B_n) and a one-sided 5% error at the grid point one factor of 2 below the crossing; an equal split of
+    σ_R*² over the probes, the reference batches and E (σ_part = 0.029); s_max = 0.029 and δ = 0.082 (a 2-SE test),
+    replacing 0.035 and 0.10; |E| from the standard error over E of the probe-averaged A against D-infinity (the first
+    draft compared the per-probe paired standard error with the between-probe spread, which is wrong because one E
+    serves every probe); the bf16 rule from the bias against σ_R* / 4 and the spread against 0.25 x the between-probe
+    spread; C extended if ĉ is at an end in any whole-model cell (the first draft's 25% had no basis); the V3 bound
+    1e-2 removed; the HVP bounds 20% and 60 GB kept and labelled as judgement.
+  - The 90% checkpoint (P5 u = 18,396, presence 【未確認】, about +6.4 SU) is not added.
+- Recorded, not changed: `load_s` includes the CPU deep copy and the V2 comparison; the W&B time sums include the
+  warm-ups; the process-1 HVPs have no warm-up call; recompiles below the limit are not logged; the SOAP and KL-SOAP
+  decay-off division is in fp32; the state-build time is only inside `checkpoint_wall_s`; the comment "~0.2 GB" of
+  `HVP_CHUNK` is per sequence (a chunk of 4 is ~0.8 GB); the per-chunk u^T H u is not kept; the finite difference is
+  not compared with the HVP on the GPU; the 1x variance is not measured.
