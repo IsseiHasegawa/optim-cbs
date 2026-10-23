@@ -9,6 +9,7 @@ import math
 import os
 import shlex
 import shutil
+import statistics
 import subprocess
 import sys
 import time
@@ -50,7 +51,8 @@ def runs(tmp_path_factory, data):
 
 def test_runs_counts_and_estimate():
     """Spec 9-1 sec. 6: 279,072 gradient sequences per checkpoint, 786,432 evaluated sequences per precision (+ the
-    8,192-sequence term and wd_off); sec. 13: process 2 0.25 h and one later compile per checkpoint of process 1."""
+    8,192-sequence term and wd_off); sec. 13: process 2 0.25 h and one later compile per checkpoint of process 1; sec.
+    16 J2: the two HVP trials of process 2, each as one process-1 HVP."""
     n = RUNS.counts()
     assert n["grad"] == dict(probes=69_888, repeats=4_384, g=8_192, refs=196_608) and n["grad_total"] == 279_072
     assert n["evals"] == dict(bf16=786_432 + 32_768, fp32=786_432 + 32_768 + 65_536) and n["hvps"] == 28
@@ -58,8 +60,9 @@ def test_runs_counts_and_estimate():
     assert round(terms["gradients"], 3) == 285.770 and round(terms["evaluations"], 3) == 1907.589
     assert round(seconds, 3) == 2673.359
     terms, seconds = RUNS.job_seconds()
-    assert terms["cold"] == 644 and terms["warm"] == 3 * 33 and terms["process2"] == 900 and terms["timing"] == 180
-    assert round(seconds / 3600, 4) == 1.9916
+    assert terms["cold"] == 644 and terms["warm"] == 3 * 33 and terms["timing"] == 180
+    assert terms["process2"] == pytest.approx(900 + 2 * 360 / 28) and RUNS.P2_HVP == 16 and RUNS.P2_HVP_TRIALS == 2
+    assert round(seconds / 3600, 4) == 1.9987
     assert RUNS.estimate() == (2.0, 3.0) and RUNS.time_text(3.0) == "03:15:00" and RUNS.time_text(2.761) == "03:01:00"
     e = RUNS.checkpoint_estimates()  # the ledger's per-checkpoint estimates sum to the job's
     assert abs(2 * e["full"] + e["timing"] + 2 * e["deterministic"] - seconds / 3600) < 1e-12
@@ -70,21 +73,21 @@ def test_runs_checkpoint_list_from_the_readme():
     assert paths == [
         "/P/exp01/P3C7/ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R1/step_0000350.pt",
         "/P/exp01/P3C7/ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R1/step_0000375.pt",
+        "/P/checkpoints/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49499453_lr3e-3_c/step_0000128.pt",
         "/P/checkpoints/exp01-pilot-P5_klsoap_B256_ot8_s101_j49565006_lr3e-3/step_0005110.pt",
-        "/P/checkpoints/exp01-pilot-P5_klsoap_B256_ot8_s101_j49565006_lr3e-3/step_0010220.pt",
-        "/P/checkpoints/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49499453_lr3e-3_c/step_0000128.pt"]
-    p5 = {m: RUNS.checkpoints(m, "/P")[2].path.split("/")[3] for m in H.METHODS}
+        "/P/checkpoints/exp01-pilot-P5_klsoap_B256_ot8_s101_j49565006_lr3e-3/step_0010220.pt"]
+    p5 = {m: RUNS.checkpoints(m, "/P")[3].path.split("/")[3] for m in H.METHODS}
     assert p5 == dict(adamw="exp01-pilot-P5_adamw_B256_ot8_s101_j49564985_lr1e-3",
                       soap="exp01-pilot-P5_soap_B256_ot8_s101_j49564989_lr3e-3",
                       muon="exp01-pilot-P5_muon_B256_ot8_s101_j49564998_lr0.02",
                       klsoap="exp01-pilot-P5_klsoap_B256_ot8_s101_j49565006_lr3e-3")
-    p3 = {m: RUNS.checkpoints(m, "/P")[4].path.split("/")[3] for m in H.METHODS}
+    p3 = {m: RUNS.checkpoints(m, "/P")[2].path.split("/")[3] for m in H.METHODS}
     assert p3["adamw"] == "exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49499450_lr1e-3_c"
     assert p3["muon"] == "exp01-pilot-P3-r1_muon_B256_ot1_s101_j49499452_lr0.02_c"
     assert [(c.kind, c.u, c.b, c.ot) for c in RUNS.checkpoints("adamw", "/P")] == [
-        ("deterministic", 350, 64, 0.04), ("deterministic", 375, 64, 0.04), ("full", 5110, 256, 8.0),
-        ("full", 10220, 256, 8.0), ("timing", 128, 256, 1.0)]
-    assert RUNS.probe_run_id("muon", RUNS.checkpoints("muon", "/P")[2], "777") == \
+        ("deterministic", 350, 64, 0.04), ("deterministic", 375, 64, 0.04), ("timing", 128, 256, 1.0),
+        ("full", 5110, 256, 8.0), ("full", 10220, 256, 8.0)]  # spec 9-1 sec. 16 J3: the timing checkpoint first
+    assert RUNS.probe_run_id("muon", RUNS.checkpoints("muon", "/P")[3], "777") == \
         "exp02-probe-9A_muon_B256_ot8_s101_u5110_j777"
 
 
@@ -282,16 +285,19 @@ def test_process2_end_to_end_and_the_gpu_t2_stop(runs, data, tmp_path, monkeypat
             *[f"{u}={p}" for u, p in finals.items()]]
     assert job.main(*args) == 0
     for rid, rows in job.rows().items():
-        first = "_u10_" in rid  # the HVP is tried once, at the first checkpoint (spec 9-1 sec. 14 S1)
+        first = "_u10_" in rid  # the HVP is tried twice, at the first checkpoint (spec 9-1 sec. 14 S1, 16 J2)
         # one gradient shape here (the tiny run's micro-batch 4 serves B = 8, 16 and 256), then bf16 and fp32
-        want = dict(v1=1, warmup=3, t2=1, repeat=3, sel=2, baseline=2, checkpoint=1, **(dict(hvp_trial=1) if first
+        want = dict(v1=1, warmup=3, t2=1, repeat=3, sel=2, baseline=2, checkpoint=1, **(dict(hvp_trial=2) if first
                                                                                          else {}))
         assert collections.Counter(r["role"] for r in rows) == want
         if first:
-            trial = next(r for r in rows if r["role"] == "hvp_trial")
-            assert trial["ok"] is True and trial["error"] is None and trial["H"] == ["H", 40_960, 4]
-            assert trial["kind"] == "hessian_hvp_fp32_math" and trial["seconds"] > 0 and math.isfinite(trial["value"])
-            assert rows[-1]["checks"]["hvp_trial"]["ok"] is True
+            trials = [r for r in rows if r["role"] == "hvp_trial"]
+            assert [t["trial"] for t in trials] == [1, 2]
+            for t in trials:  # 16 sequences in chunks of 4, as process 1
+                assert t["ok"] is True and t["error"] is None and t["H"] == ["H", 40_960, 16] and t["chunk"] == 4
+                assert t["kind"] == "hessian_hvp_fp32_math" and t["seconds"] > 0 and math.isfinite(t["value"])
+            assert trials[0]["value"] == trials[1]["value"]  # deterministic mode, the same state and data
+            assert [t["ok"] for t in rows[-1]["checks"]["hvp_trials"]] == [True, True]
         t2 = next(r for r in rows if r["role"] == "t2")
         assert t2["t2_equal"] is True and t2["sample_ids"][0][0] == "run" and t2["B"] == H.B_RUN
         checks = rows[-1]["checks"]
@@ -343,7 +349,7 @@ def test_wandb_one_run_per_checkpoint(runs, data, tmp_path, monkeypatch):
     assert job.main("--process", "1", "--checkpoints", H.ckpt(run, 10), "--timing", H.ckpt(run, 16), *SMALL,
                     wandb=True) == 0
     ledgers = job.ledgers()
-    assert [r.kw["name"] for r in fake.runs] == sorted(ledgers, key=lambda k: "_u16_" in k)
+    assert [r.kw["name"] for r in fake.runs] == sorted(ledgers, key=lambda k: "_u16_" not in k)  # timing first
     for r in fake.runs:
         assert (r.kw["entity"], r.kw["project"], r.kw["group"], r.kw["job_type"]) == (
             "hasegawa01-allegheny-college", "soap-cbs", "exp02-probe-9A", "probe")
@@ -410,7 +416,8 @@ def read_names(res):
 def test_s_a_the_analysis_reports_what_a_real_process_left_out(runs, data, tmp_path, monkeypatch, capsys):
     """Spec 9-1 sec. 15 S-a on real copies: (a) process 1 refused at its start (no process1.json, no rows): the
     checkpoints of process 2 are read, process 1 is reported, exit 3; (b) the cap stopped process 1 in its first
-    checkpoint: that one is not read, the timing checkpoint of not_run is reported as never started, exit 3."""
+    checkpoint (the timing one, sec. 16 J3): that one is not read, the full checkpoint of not_run is reported as never
+    started, exit 3."""
     real = real_copy(runs, data, tmp_path, monkeypatch, capsys)
     p2 = sorted(f.stem for f in (real / "rows").glob("*_jp2.jsonl"))
     assert len(p2) == 2
@@ -433,24 +440,25 @@ def test_s_a_the_analysis_reports_what_a_real_process_left_out(runs, data, tmp_p
     assert job.main("--process", "1", "--checkpoints", H.ckpt(nd, 10), "--timing", H.ckpt(nd, 16), *SMALL,
                     "--cap-gpu-hours", "0.001", "--job-start", str(int(time.time()) - 3600)) == 3
     summary = job.summary(1)
-    assert summary["status"] == "stopped_cap" and summary["not_run"] == [str(H.ckpt(nd, 16))]
+    assert summary["status"] == "stopped_cap" and summary["not_run"] == [str(H.ckpt(nd, 10))]
     b = tmp_path / "b"
     shutil.copytree(a, b)
-    (full,) = job.out.glob("*.jsonl")
-    shutil.copy(full, b / "rows")
+    (stopped,) = job.out.glob("*.jsonl")
+    assert "_u16_" in stopped.stem
+    shutil.copy(stopped, b / "rows")
     shutil.copy(job.out / "process1.json", b)
     (b / "process1.log").write_text(capsys.readouterr().out)
     out = tmp_path / "b.json"
     assert H.AN.main([str(b), "--out", str(out), "--n-boot", "10"]) == 3
     res = json.loads(out.read_text())
-    never = f"{H.ckpt(nd, 16)} (process 1, {b})"
-    assert sorted(res["not_read"]) == sorted([full.stem, never]) and read_names(res) == p2
+    never = f"{H.ckpt(nd, 10)} (process 1, {b})"
+    assert sorted(res["not_read"]) == sorted([stopped.stem, never]) and read_names(res) == p2
     assert summary["failure_reason"].startswith("the job's cap of 0.001 GPU-h reached")
-    assert res["not_read"][full.stem] == [f"checkpoint stopped_cap: {summary['failure_reason']}"]
+    assert res["not_read"][stopped.stem] == [f"checkpoint stopped_cap: {summary['failure_reason']}"]
     assert res["not_read"][never] == [
         f"never started: in not_run of process1.json (the process ended stopped_cap: {summary['failure_reason']})"]
     assert res["checkpoints"][never]["deterministic"] is False and res["missing_processes"] == {}
-    assert res["processes"][str(b)]["1"]["not_run"] == [str(H.ckpt(nd, 16))]
+    assert res["processes"][str(b)]["1"]["not_run"] == [str(H.ckpt(nd, 10))]
 
 
 def raising_hvp(monkeypatch, message="double backward is not implemented for this kernel"):
@@ -469,8 +477,10 @@ def test_s1_process2_records_a_failed_hvp_trial_and_still_passes(runs, data, tmp
     assert job.main("--process", "2", "--checkpoints", H.ckpt(run, 10), H.ckpt(run, 16), "--t2-final",
                     *[f"{u}={p}" for u, p in finals.items()]) == 0
     trials = [r for rows in job.rows().values() for r in rows if r["role"] == "hvp_trial"]
-    assert len(trials) == 1 and trials[0]["ok"] is False and message in trials[0]["error"]
-    assert trials[0]["value"] is None and trials[0]["kind"] is None and trials[0]["seconds"] >= 0
+    assert [t["trial"] for t in trials] == [1, 2]
+    for t in trials:
+        assert t["ok"] is False and message in t["error"] and t["value"] is None and t["kind"] is None
+        assert t["seconds"] >= 0
     assert job.summary(2)["status"] == "complete"
 
 
@@ -555,7 +565,7 @@ def test_s3a_v3_or_v4_in_deterministic_mode_stops_process2(runs, data, tmp_path,
                                               "V4 not 0 in ['fp32']") in summary["failure_reason"]
     (rows,) = job.rows().values()  # the second checkpoint never started
     assert rows[-1]["role"] == "checkpoint" and rows[-1]["status"] == "failed"
-    assert rows[-1]["checks"]["hvp_trial"]["ok"] is True  # recorded before the stop
+    assert [t["ok"] for t in rows[-1]["checks"]["hvp_trials"]] == [True, True]  # recorded before the stop
     assert summary["not_run"] == [str(H.ckpt(run, 16))]
 
 
@@ -722,6 +732,109 @@ def test_v5_a_non_finite_probe_is_recorded_and_its_b_flagged(runs, data, tmp_pat
     assert "delta" in bad[0]["non_finite"] and any(x.startswith("A.whole") for x in bad[0]["non_finite"])
     assert bad[0]["A"]["whole"]["fp32"]["1"]["A"] is None  # strict JSON: the non-finite value is null
     assert rows[-1]["checks"]["non_finite"] == {"16": [3]}
+
+
+# ----------------------------------------------------------------------------- spec 9-1 sec. 16 J1-J4
+
+def test_j1_j4_real_baseline_times_and_the_costs_only_output(runs, data, tmp_path, monkeypatch, capsys):
+    """J1: every baseline row of both processes holds times.eval_s[E][precision] and the sequences of each E; the
+    analysis gives time / sequences per index and precision, and per process mode. J4: --costs-only on the real copy
+    writes none of the forbidden fields (probe_9a_helpers.FORBIDDEN)."""
+    copy_dir = real_copy(runs, data, tmp_path, monkeypatch, capsys)
+    seen = collections.Counter()
+    for f in (copy_dir / "rows").glob("*.jsonl"):
+        rows = [json.loads(x) for x in f.read_text().splitlines()]
+        for r in (r for r in rows if r["role"] == "baseline"):
+            seen[f.stem[-1]] += 1
+            spans = {name: span for name, span in zip(r["L"], r["sample_ids"])}
+            assert r["n_seq"] == {name: span[2] for name, span in spans.items()}
+            assert {name: set(d) for name, d in r["times"]["eval_s"].items()} == {
+                name: set(d) for name, d in r["L"].items()}
+            assert all(x > 0 for d in r["times"]["eval_s"].values() for x in d.values())
+    assert seen == {"2": 4, "1": 2}  # two per checkpoint with baselines: process 2 both, process 1 the full one
+    out = tmp_path / "costs.json"
+    capsys.readouterr()
+    assert H.AN.main([str(copy_dir), "--out", str(out), "--n-boot", "10", "--costs-only"]) == 0
+    res = json.loads(out.read_text())
+    assert res["costs_only"] is True and H.forbidden_in(res) == []
+    assert H.forbidden_on_screen(capsys.readouterr()) == []
+    per_mode = {}
+    for rid, ck in res["checkpoints"].items():
+        rows = [json.loads(x) for x in (copy_dir / "rows" / f"{rid}.jsonl").read_text().splitlines()]
+        for r in (r for r in rows if r["role"] == "baseline"):
+            for prec in ("bf16", "fp32"):
+                es = [e for e, d in r["times"]["eval_s"].items() if prec in d]
+                want = sum(r["times"]["eval_s"][e][prec] for e in es) / sum(r["n_seq"][e] for e in es)
+                got = ck["costs"]["times"]["baseline_eval_s_per_sequence"][str(r["index"])][prec]
+                assert got == pytest.approx(want, rel=1e-12)
+                mode = "deterministic" if ck["deterministic"] else "default"
+                per_mode.setdefault(mode, {}).setdefault(str(r["index"]), {}).setdefault(prec, []).append(want)
+    summary = res["baseline_eval_s_per_sequence"][str(copy_dir)]
+    assert set(summary) == {"deterministic", "default"}
+    for mode, d in per_mode.items():
+        for index, by in d.items():
+            for prec, xs in by.items():
+                assert summary[mode][index][prec] == dict(median=pytest.approx(statistics.median(xs)),
+                                                          n_checkpoints=len(xs))
+    trials = next(ck["costs"]["hvp_trials"] for ck in res["checkpoints"].values() if "hvp_trials" in ck["costs"])
+    assert [t["trial"] for t in trials] == [1, 2] and all(t["ok"] and "value" not in t for t in trials)
+
+
+def test_j2_a_failed_first_hvp_trial_does_not_skip_the_second(runs, data, tmp_path, monkeypatch):
+    run = runs[("adamw", "det")]
+    finals = {u: t2_final(data, tmp_path, run, u, "adamw") for u in (10, 16)}
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    real, calls = C.hvp_quad, []
+
+    def hvp(*args, **kw):
+        calls.append(args[4])  # the chunk
+        if len(calls) == 1:
+            raise torch.cuda.OutOfMemoryError("CUDA out of memory (the first trial)")
+        return real(*args, **kw)
+    monkeypatch.setattr(C, "hvp_quad", hvp)
+    job = Job(tmp_path / "a", monkeypatch)
+    assert job.main("--process", "2", "--checkpoints", H.ckpt(run, 10), H.ckpt(run, 16), "--t2-final",
+                    *[f"{u}={p}" for u, p in finals.items()]) == 0
+    first, second = [r for rows in job.rows().values() for r in rows if r["role"] == "hvp_trial"]
+    assert (first["trial"], first["ok"], first["value"]) == (1, False, None) and "the first trial" in first["error"]
+    assert (second["trial"], second["ok"], second["error"]) == (2, True, None) and math.isfinite(second["value"])
+    assert calls == [4, 4] and second["H"] == ["H", 40_960, 16]
+    assert job.summary(2)["status"] == "complete"
+    checks = job.summary(2)["checkpoints"][0]["checks"]["hvp_trials"]
+    assert [(t["trial"], t["ok"]) for t in checks] == [(1, False), (2, True)]
+    # the plan holds the 16 sequences once as a role (V7) and twice as planned sequences
+    saved = torch.load(H.ckpt(run, 10), map_location="cpu", weights_only=False)["args"]
+    a = P.parse_args(["--process", "2", "--checkpoints", "x", "--out", "o", "--est-gpu-hours", "1",
+                      "--cap-gpu-hours", "1"])
+    with_trials, without = (P.Plan(a, "deterministic", saved, trial) for trial in (True, False))
+    assert [s for s in with_trials.spans if s not in without.spans] == [("H", ("H", 40_960, 16))]
+    assert with_trials.sequences - without.sequences == 2 * 16
+    recs = {"_u10_" in rid: rec for rid, rec in job.ledgers().items()}
+    assert recs[True]["planned_sequences"] - recs[False]["planned_sequences"] == 2 * 16
+
+
+def test_j3_process1_runs_the_timing_checkpoint_first(runs, data, tmp_path, monkeypatch, capsys):
+    """Spec 9-1 sec. 16 J3: timing, then 5,110, then 10,220, in the list, the command, the copy list, the check-only
+    output and the run."""
+    cks = RUNS.checkpoints("soap", "/P")
+    assert [(c.kind, c.u) for c in cks if c.kind != "deterministic"] == [("timing", 128), ("full", 5110),
+                                                                         ("full", 10220)]
+    argv = RUNS.probe_argv("1", "soap", "777", "0", "/P")
+    assert argv.index("--timing") < argv.index("--checkpoints")
+    assert argv[argv.index("--checkpoints") + 1:argv.index("--checkpoints") + 3] == [cks[3].path, cks[4].path]
+    names = [n for n, _ in RUNS.files("777", "soap") if n.startswith("rows/")]
+    assert [n.split("_u")[1].split("_")[0] for n in names] == ["350", "375", "128", "5110", "10220"]
+    nd, other = runs[("adamw", "nd")], runs[("soap", "nd")]
+    job = Job(tmp_path, monkeypatch)
+    capsys.readouterr()
+    assert job.main("--process", "1", "--checkpoints", H.ckpt(nd, 10), H.ckpt(nd, 16), "--timing",
+                    H.ckpt(other, 16), *SMALL, "--check-only") == 0
+    out = [x.split(" run ")[0] for x in capsys.readouterr().out.splitlines() if x.startswith("check ok")]
+    assert out == [f"check ok: timing {H.ckpt(other, 16)} u 16", f"check ok: full {H.ckpt(nd, 10)} u 10",
+                   f"check ok: full {H.ckpt(nd, 16)} u 16"]
+    assert job.main("--process", "1", "--checkpoints", H.ckpt(nd, 10), "--timing", H.ckpt(other, 16), *SMALL) == 0
+    assert [(c["kind"], c["path"]) for c in job.summary(1)["checkpoints"]] == [
+        ("timing", str(H.ckpt(other, 16))), ("full", str(H.ckpt(nd, 10)))]
 
 
 # ----------------------------------------------------------------------------- probe_9a.sbatch and probe_9a_submit.sh
@@ -964,11 +1077,12 @@ def lay_out(t, res, real, dest, method):
 def test_m1_the_analysis_reads_the_job_log_of_the_real_sbatch(runs, data, tmp_path, monkeypatch, capsys):
     """Spec 9-1 sec. 15 M1: probe_9a.sbatch's closing line "V8: <n> ..." is not a hit. The real sbatch runs with the
     stand-ins, its probe_9a.py printing the logs of real CPU processes again; (a) no hit: every checkpoint is read,
-    exit 0; (b) one hit at the end of process 1 (FAKE_HIT=1): only its last checkpoint (timing) is not read (V8)."""
+    exit 0; (b) one hit at the end of process 1 (FAKE_HIT=1): only its last checkpoint (the full one, after the timing
+    checkpoint, spec 9-1 sec. 16 J3) is not read (V8)."""
     (tmp_path / "real").mkdir()
     real = real_copy(runs, data, tmp_path / "real", monkeypatch, capsys)
     names = sorted(f.stem for f in (real / "rows").glob("*.jsonl"))
-    timing = next(n for n in names if n.endswith("_jp1") and "_u16_" in n)
+    last = next(n for n in names if n.endswith("_jp1") and "_u10_" in n)
     assert len(names) == 4
     for case, hits in (("a", 0), ("b", 1)):
         t = Tree(tmp_path / case)
@@ -986,9 +1100,9 @@ def test_m1_the_analysis_reads_the_job_log_of_the_real_sbatch(runs, data, tmp_pa
         result = json.loads(out.read_text())
         assert result["job_failures"] == {} and result["missing_processes"] == {}
         if hits:
-            assert code == 3 and read_names(result) == [n for n in names if n != timing]
+            assert code == 3 and read_names(result) == [n for n in names if n != last]
             assert result["not_read"] == {
-                timing: ["V8: 1 'torch._dynamo hit config' line(s) in process1.log during this checkpoint"]}
+                last: ["V8: 1 'torch._dynamo hit config' line(s) in process1.log during this checkpoint"]}
         else:
             assert code == 0 and read_names(result) == names and result["not_read"] == {}
 

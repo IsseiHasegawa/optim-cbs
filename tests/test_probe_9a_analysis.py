@@ -4,6 +4,7 @@ validity checks failed (experiments/exp02_probe/probe_9a_analysis.py)."""
 import copy
 import json
 import math
+import statistics
 import sys
 from pathlib import Path
 
@@ -448,3 +449,134 @@ def test_analysis_reads_a_clean_input_and_v3_v4_are_records_in_the_run_mode(tmp_
     out = json.loads((tmp_path / "out.json").read_text())
     assert set(out["checkpoints"]) == {"full", "det"} and out["checkpoints"]["det"]["deterministic"] is True
     assert AN.main([str(copy_dir), "--out", str(tmp_path / "x.json"), "--delta", "0.1"]) == 1
+
+
+# ----------------------------------------------------------------------------- spec 9-1 sec. 16 J1 and J4
+
+C3 = ["0.25", "1", "4"]
+BASE_MEANS = dict(fp32=[4.0, 4.1, 3.9, 4.0], bf16=[4.001, 4.101, 3.901, 4.001])  # L_E(w) per micro-batch of 8
+
+
+def costs_rows(sign=1.0, seed=1):
+    """One full checkpoint, both precisions: grid 16 and 256 (2 selection, 3 held-out probes), references at 512 and
+    256 (2 + 2), E = 4 micro-batches of 8. A per micro-batch is drawn around sign x 0.5 sqrt(c) (so c-hat is the
+    largest c); bf16 = fp32 + one offset per probe and c; the baselines are timed (J1)."""
+    rng = np.random.default_rng(seed)
+    base_l = {e: {p: dict(loss=float(np.mean(m)), means=m) for p, m in BASE_MEANS.items()} for e in ("E_sel", "E_eval")}
+    timed = dict(times=dict(eval_s=dict(E_sel=dict(fp32=0.64, bf16=0.16), E_eval=dict(fp32=0.96, bf16=0.32))),
+                 n_seq=dict(E_sel=32, E_eval=32))
+    rows = [row("v1", differences=[], non_finite=[], deterministic=False),
+            row("baseline", index=1, sample_ids=[], L=base_l, **copy.deepcopy(timed))]
+
+    def probe(role, b, i, span):
+        a = dict(whole={})
+        for c in C3:
+            per_m = rng.normal(sign * 0.5 * float(c) ** 0.5, 0.05, 4)
+            for p, x in (("fp32", per_m), ("bf16", per_m + rng.normal(0.001, 0.002))):
+                means = [float(bm - v) for bm, v in zip(BASE_MEANS[p], x)]
+                a["whole"].setdefault(p, {})[c] = dict(A=float(np.mean(x)), loss=float(np.mean(means)), means=means)
+        return row(role, B=b, i=i, micro=4, eval_micro=8, sample_ids=[span], v2=[], non_finite=[], fired=False,
+                   refresh=False, eta0=0.01, A=a, times=dict(load_s=0.1, gradient_s=0.2, step_s=0.01,
+                                                              eval_s=dict(fp32=0.6, bf16=0.1)))
+    for b in (16, 256):
+        for i in range(5):
+            rows.append(probe("sel" if i < 2 else "held", b, i, ["probes", 241664 + 64 * b + b * i, b]))
+    for b in (512, 256):
+        for k in range(4):
+            rows.append(probe("ref_sel" if k < 2 else "ref_held", b, k,
+                              ["ref", 45056 + 16384 * k + (0 if b == 512 else 131072), b]))
+    rows.append(row("baseline", index=2, sample_ids=[], L=copy.deepcopy(base_l),
+                    **dict(timed, times=dict(eval_s=dict(E_sel=dict(fp32=0.32, bf16=0.08),
+                                                         E_eval=dict(fp32=0.32, bf16=0.08))))))
+    rows.append(row("checkpoint", status="complete"))
+    return rows
+
+
+def held_a(rows, role, b, prec, c):
+    return [r["A"]["whole"][prec][c]["A"] for r in rows if r["role"] == role and r["B"] == b]
+
+
+def hand_d_inf(rows, prec):
+    """D-infinity by hand: c-hat from the mean over the selection references at 512, then the held-out mean there."""
+    sel = [statistics.mean(held_a(rows, "ref_sel", 512, prec, c)) for c in C3]
+    return statistics.mean(held_a(rows, "ref_held", 512, prec, C3[sel.index(max(sel))]))
+
+
+def test_j1_baseline_seconds_per_sequence_per_index_and_precision():
+    """Spec 9-1 sec. 16 J1: time / sequences over the E of each index and precision, apart from the probes'."""
+    t = AN.times(costs_rows())
+    per = t["baseline_eval_s_per_sequence"]
+    assert per == {"1": dict(bf16=pytest.approx(0.48 / 64), fp32=pytest.approx(1.6 / 64)),
+                   "2": dict(bf16=pytest.approx(0.16 / 64), fp32=pytest.approx(0.64 / 64))}
+    assert t["baseline_eval_s_per_sequence_by_E"]["1"]["E_eval"] == dict(bf16=0.01, fp32=0.03)
+    # the probes' value: 0.6 s for 3 c x 4 micro-batch means x 8 sequences
+    assert t["eval_s_per_sequence/fp32"] == pytest.approx(0.6 / 96)
+
+
+def test_j4_costs_only_writes_no_forbidden_field(tmp_path, capsys):
+    """Spec 9-1 sec. 16 J4: no key of the forbidden quantities anywhere in the output, the fields of the rules are
+    there, "costs_only": true; with --figures it is refused."""
+    copy_dir = write_copy(tmp_path / "copy", costs_rows(), DET)
+    out = tmp_path / "out.json"
+    assert AN.main([str(copy_dir), "--out", str(out), "--n-boot", "10", "--costs-only"]) == 0
+    res = json.loads(out.read_text())
+    assert res["costs_only"] is True and H.forbidden_in(res) == []
+    full = res["checkpoints"]["full"]["costs"]
+    assert {"times", "v3", "noise_floor", "flagged", "variance", "se_over_E", "bf16_minus_fp32", "reference_rel_se",
+            "c_hat_at_end", "curvature", "d_infinity"} <= set(full)
+    assert set(full["se_over_E"]["whole/fp32"]) == {"16", "256", "ref_512", "ref_256"}
+    assert full["c_hat_at_end"] == {f"whole/{p}": dict(low=0, high=4, cells=4) for p in ("fp32", "bf16")}
+    assert "times" in res["checkpoints"]["det"]["costs"] and H.forbidden_on_screen(capsys.readouterr()) == []
+    assert res["baseline_eval_s_per_sequence"][str(copy_dir)]["default"]["2"]["fp32"] == dict(
+        median=pytest.approx(0.01), n_checkpoints=1)
+    # the same input without --costs-only does hold them (the search finds what it looks for)
+    assert AN.main([str(copy_dir), "--out", str(tmp_path / "all.json"), "--n-boot", "10"]) == 0
+    assert {"curves", "D", "R", "outcome"} <= set(H.forbidden_in(json.loads((tmp_path / "all.json").read_text())))
+    assert AN.main([str(copy_dir), "--out", str(tmp_path / "x.json"), "--costs-only", "--figures",
+                    str(tmp_path / "fig")]) == 1
+    assert "--costs-only writes no figures" in capsys.readouterr().err and not (tmp_path / "x.json").exists()
+
+
+def test_j4_rule_values_against_a_hand_calculation():
+    """README rules 1 and 2 (spec 9-1 sec. 16 J4): the standard error over E of the probe-averaged A, and bf16 - fp32
+    over the held-out probes, from the synthetic micro-batch means by hand; each divided by D-infinity."""
+    rows = costs_rows()
+    out = AN.analyse_checkpoint(rows, n_boot=10, costs_only=True)
+    for prec in ("fp32", "bf16"):
+        d_inf = hand_d_inf(rows, prec)
+        for name, role, b in (("16", "held", 16), ("256", "held", 256), ("ref_512", "ref_held", 512),
+                              ("ref_256", "ref_held", 256)):
+            held = [r for r in rows if r["role"] == role and r["B"] == b]
+            for c in C3:
+                per_m = [statistics.mean(BASE_MEANS[prec][m] - r["A"]["whole"][prec][c]["means"][m] for r in held)
+                         for m in range(4)]
+                se = statistics.stdev(per_m) / 2
+                cell = out["se_over_E"][f"whole/{prec}"][name][c]
+                assert cell["se"] == pytest.approx(se, rel=1e-12) and cell["n_micro"] == 4
+                assert cell["se_over_dinf"] == pytest.approx(se / d_inf, rel=1e-12)
+                assert cell["n_probes"] == len(held)
+    d_fp32 = hand_d_inf(rows, "fp32")
+    for name, role, b in (("256", "held", 256), ("ref_256", "ref_held", 256)):
+        for c in C3:
+            x = [bf - fp for bf, fp in zip(held_a(rows, role, b, "bf16", c), held_a(rows, role, b, "fp32", c))]
+            cell = out["bf16_minus_fp32"]["whole"][name][c]
+            want = dict(mean=statistics.mean(x), sd=statistics.stdev(x), se=statistics.stdev(x) / math.sqrt(len(x)))
+            for k, v in want.items():
+                assert cell[k] == pytest.approx(v, rel=1e-9, abs=1e-15)
+                assert cell[f"{k}_over_dinf"] == pytest.approx(v / d_fp32, rel=1e-9, abs=1e-15)
+            assert cell["n"] == len(x) == (3 if role == "held" else 2)
+    sd = statistics.stdev(held_a(rows, "held", 16, "fp32", "1"))
+    var = out["variance"]["whole/fp32"]["16"]["1"]
+    assert var["sd_between_probes"] == pytest.approx(sd) and var["sd_between_probes_over_dinf"] == pytest.approx(
+        sd / d_fp32) and var["se_at_64_over_dinf"] == pytest.approx(sd / 8 / d_fp32)
+    top = C3[-1]  # c-hat at the references (A grows with c)
+    ref = held_a(rows, "ref_held", 512, "fp32", top)
+    assert out["reference_rel_se"]["whole/fp32"]["B_ref"] == pytest.approx(
+        statistics.stdev(ref) / math.sqrt(2) / statistics.mean(ref))
+    # D-infinity not positive: every divided value carries the reason instead
+    neg = AN.analyse_checkpoint(costs_rows(sign=-1.0), n_boot=10, costs_only=True)
+    reason = "not defined: D-infinity of whole/fp32 is not positive"
+    assert neg["d_infinity"]["whole/fp32"] == reason and neg["se_over_E"]["whole/fp32"]["16"]["1"]["se_over_dinf"] == \
+        reason and neg["bf16_minus_fp32"]["whole"]["16"]["1"]["mean_over_dinf"] == reason
+    assert neg["variance"]["whole/fp32"]["16"]["1"]["se_at_128_over_dinf"] == reason
+    assert isinstance(neg["se_over_E"]["whole/fp32"]["16"]["1"]["se"], float) and H.forbidden_in(neg) == []

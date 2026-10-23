@@ -1,20 +1,22 @@
 """exp02 probe 9A (spec 9-1 sec. 4.4-4.5, 6 and 13): one process of the cost and variance job.
 
   probe_9a.py --process 2 --checkpoints <R1 u=350> <R1 u=375> --t2-final 350=<final.pt> 375=<final.pt> --out DIR ...
-  probe_9a.py --process 1 --checkpoints <P5 5> <P5 10> --timing <P3 1> [measurement arguments] --out DIR ...
+  probe_9a.py --process 1 --timing <P3 1> --checkpoints <P5 5> <P5 10> [measurement arguments] --out DIR ...
 (the job's commands come from probe_9a_runs.py argv).
 
 Process 2, deterministic mode, train.bin by memmap (spec sec. 6, 7, 13 C, 14). Per checkpoint: V1; warm-up; the GPU T2
 batch (the run's own next batch, order[cursor:cursor + B]), whose weights after the step must equal bit for bit those of
 the final.pt of train.py's one-update resume; its repeat; probe 0 at B = 16 and 256 with their repeats (V3); L_E(w)
-twice in bf16 and fp32 on the first 256 sequences of E_sel (V4); at the first checkpoint one HVP on the first 4
-sequences of H_batch, recorded only (sec. 14 S1). A repeat that is not bitwise equal or two L_E(w) that differ stop the
-process (sec. 14 S3 A), so process 1 does not start.
-Process 1, the run's mode, train.bin in memory. Per full checkpoint, in the order of sec. 4.5: V1; warm-up; G; L_E(w);
-for each B its probes and the repeat of its first probe; the reference sizes; the repeat of the checkpoint's first
-probe; L_E(w) again. An HVP that raises is recorded (hvp_error) and that probe's curvature comes from the finite
-difference instead (hessian_fd, sec. 14 S1); the job goes on. Then the timing checkpoint: V1, warm-up, one probe, timing
-only.
+twice in bf16 and fp32 on the first 256 sequences of E_sel (V4); at the first checkpoint the HVP twice on the first 16
+sequences of H_batch in chunks of --hvp-chunk (as process 1), both recorded only (sec. 14 S1, 16 J2). A repeat that is
+not bitwise equal or two L_E(w) that differ stop the process (sec. 14 S3 A), so process 1 does not start.
+Process 1, the run's mode, train.bin in memory. First the timing checkpoint (sec. 16 J3: the only step without a
+refresh is not lost to the cap): V1, warm-up, one probe, timing only. Then per full checkpoint, in the order of sec.
+4.5: V1; warm-up; G; L_E(w); for each B its probes and the repeat of its first probe; the reference sizes; the repeat
+of the checkpoint's first probe; L_E(w) again. An HVP that raises is recorded (hvp_error) and that probe's curvature
+comes from the finite difference instead (hessian_fd, sec. 14 S1); the job goes on.
+Every L_E(w) is timed per E and precision between GPU synchronisations, with the number of sequences of E (sec. 16
+J1).
 --check-only (sec. 14 S2, on a login node, no GPU work): every check that needs no GPU (the arguments of every listed
 checkpoint against train.py's, the pool and the data amount, the data manifest, the planned names), each failure
 listed; nothing is written. The GPU T2 final.pt files do not exist yet and are not checked.
@@ -226,7 +228,7 @@ class Plan:
             self.grad_seqs = 2 * b_run + 2 * sum(RUNS.P2_GRID)
             if hvp_trial:
                 self.spans.append(("H", C.block_span("H", RUNS.P2_HVP)))
-                self.grad_seqs += RUNS.P2_HVP
+                self.grad_seqs += RUNS.P2_HVP_TRIALS * RUNS.P2_HVP
             self.eval_seqs = 2 * 2 * RUNS.P2_E
             self.eval_warm = 2 * micro
         else:  # timing
@@ -266,9 +268,9 @@ class Process:
         self.job_start = float(a.job_start) if a.job_start else START
         self.out = Path(a.out)
         self.ledger_dir = Path(a.ledger_dir)
-        kinds = [("deterministic" if a.process == "2" else "full", p) for p in a.checkpoints]
-        if a.timing:
-            kinds.append(("timing", a.timing))
+        # process 1: the timing checkpoint first (spec 9-1 sec. 16 J3)
+        kinds = ([("timing", a.timing)] if a.timing else []) + [
+            ("deterministic" if a.process == "2" else "full", p) for p in a.checkpoints]
         t2 = {}
         for item in a.t2_final:
             u, sep, path = item.partition("=")
@@ -393,9 +395,9 @@ class Process:
     def write(self, it, row):
         role = row.get("role")
         self.counts[role] = self.counts.get(role, 0) + 1
+        total = lambda v: sum(total(x) for x in v.values()) if isinstance(v, dict) else v
         for k, v in (row.get("times") or {}).items():
-            v = sum(v.values()) if isinstance(v, dict) else v
-            self.time_sums[k] = self.time_sums.get(k, 0.0) + v
+            self.time_sums[k] = self.time_sums.get(k, 0.0) + total(v)
         T.append_strict_jsonl(it["rows"], dict(run_id=it["record"]["run_id"], checkpoint=it["path"],
                                                method=it["saved"]["optimizer"], u=it["u"], **row))
 
@@ -440,14 +442,20 @@ class Process:
                                 times=dict(eval_s=time.time() - t)))
 
     def baseline(self, state, views, index):
-        """L_E(w) on each E in each of its precisions, with the micro-batch means (V4: index 1 and 2)."""
+        """L_E(w) on each E in each of its precisions, with the micro-batch means (V4: index 1 and 2), each evaluation
+        timed between GPU synchronisations (spec 9-1 sec. 16 J1: the evaluation cost of both modes for P6 E9)."""
         C.restore(state)
-        out = {}
+        out, seconds = {}, {}
         for name, (view, precs) in views.items():
             for prec in precs:
+                C.sync(state.device)
+                t = time.time()
                 loss, means = C.evaluate(state.eval_model, view, view.n_seq, state.args.micro_batch, state.device, prec)
+                C.sync(state.device)
+                seconds.setdefault(name, {})[prec] = time.time() - t
                 out.setdefault(name, {})[prec] = dict(loss=loss, means=means)
-        return dict(role="baseline", index=index, sample_ids=[list(v.span) for v, _ in views.values()], L=out)
+        return dict(role="baseline", index=index, sample_ids=[list(v.span) for v, _ in views.values()], L=out,
+                    n_seq={name: view.n_seq for name, (view, _) in views.items()}, times=dict(eval_s=seconds))
 
     def v1(self, it, state):
         diffs, bad = state.v1()
@@ -502,7 +510,7 @@ class Process:
         checks["v4"] = {p: abs(rows[0]["L"]["E_sel"][p]["loss"] - rows[1]["L"]["E_sel"][p]["loss"]) for p in
                         ("bf16", "fp32")}
         if it["plan"].hvp_trial:
-            checks["hvp_trial"] = self.hvp_trial(it, state, stream, step.delta)
+            checks["hvp_trials"] = self.hvp_trials(it, state, stream, step.delta)
         v3 = [k for k, v in checks["v3"].items() if not v["bitwise"]]
         v4 = [p for p, x in checks["v4"].items() if x != 0]
         if v3 or v4:
@@ -510,13 +518,18 @@ class Process:
                                  "S3 A)", checks)
         return checks
 
-    def hvp_trial(self, it, state, stream, delta):
-        """Spec 9-1 sec. 14 S1: one HVP on the first sequences of H_batch at the first checkpoint of process 2, recorded
-        (success or the exception, seconds, peak memory) and never a reason to stop."""
+    def hvp_trials(self, it, state, stream, delta):
+        """Spec 9-1 sec. 14 S1 and 16 J2: the HVP on the first 16 sequences of H_batch, twice, at the first checkpoint
+        of process 2 (the second one is the warm time to set against the process-1 HVPs); each recorded (success or
+        the exception, seconds, peak memory), neither a reason to stop, and a failed first one does not skip the
+        second."""
         view = C.PoolView(stream, C.block_span("H", RUNS.P2_HVP))
-        out = self.curvature(state, view, delta, fallback=False)
-        self.write(it, dict(role="hvp_trial", **out))
-        return {k: out[k] for k in ("ok", "error", "seconds", "peak_gb")}
+        trials = []
+        for trial in range(1, RUNS.P2_HVP_TRIALS + 1):
+            out = self.curvature(state, view, delta, fallback=False)
+            self.write(it, dict(role="hvp_trial", trial=trial, **out))
+            trials.append(dict(trial=trial, **{k: out[k] for k in ("ok", "error", "seconds", "peak_gb")}))
+        return trials
 
     def mark_peak(self):
         if self.device.type == "cuda":

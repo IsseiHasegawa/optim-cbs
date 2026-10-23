@@ -45,8 +45,9 @@ COST = dict(grid=(16, 256, 4096), n_sel=8, n_held=8, c=("0.25", "1", "4", "16"),
             e_sel=1024, e_eval=1024, g=8192, h=16, b_ref=16384, n_ref=8, precisions=("bf16", "fp32"),
             wd_off_b=(256,), big_eval=(256, "4", 8192, "fp32"), timing_b=256)
 HVP_CHUNK = 4  # sequences per double-backward pass (spec 9-1 sec. 4.3: "a few"; ~0.2 GB of fp32 logits each)
-# Process 2 (spec 9-1 sec. 13 C); the HVP tried once on the first sequences of H_batch (sec. 14 S1).
-P2_GRID, P2_E, P2_HVP = (16, 256), 256, 4
+# Process 2 (spec 9-1 sec. 13 C); the HVP tried twice on the first 16 sequences of H_batch, chunk HVP_CHUNK as in
+# process 1 (sec. 14 S1, 16 J2).
+P2_GRID, P2_E, P2_HVP, P2_HVP_TRIALS = (16, 256), 256, 16, 2
 # GPU T2 train.py runs (spec 9-1 sec. 13 I).
 T2_EST, T2_CAP = "0.1", "0.5"
 
@@ -125,12 +126,12 @@ class Ckpt:
 
 
 def checkpoints(method, prj=None):
-    """In the order the job uses them: process 2 first (R1 at 350 and 375), then process 1 (P5 checkpoints 5 and 10,
-    then the timing checkpoint)."""
+    """In the order the job uses them: process 2 first (R1 at 350 and 375), then process 1 (the timing checkpoint, then
+    P5 checkpoints 5 and 10; spec 9-1 sec. 16 J3: the only step without a refresh comes before the cap can stop it)."""
     check_method(method)
     return ([Ckpt("deterministic", r1_path(method, u, prj), u, 64, 0.04) for u in R1_STEPS]
-            + [Ckpt("full", p5_path(method, u, prj), u, 256, 8.0) for u in P5_STEPS]
-            + [Ckpt("timing", p3_path(method, prj), P3_STEP, 256, 1.0)])
+            + [Ckpt("timing", p3_path(method, prj), P3_STEP, 256, 1.0)]
+            + [Ckpt("full", p5_path(method, u, prj), u, 256, 8.0) for u in P5_STEPS])
 
 
 def probe_run_name(method, ck):
@@ -201,13 +202,19 @@ def checkpoint_seconds(s=Settings()):
     return terms, sum(terms.values())
 
 
+def process2_seconds():
+    """Process 2 with its two train.py runs (sec. 13 I) and its two HVP trials on 16 sequences, each as one process-1
+    HVP (HVP_S; sec. 16 J2)."""
+    return PROCESS2_H * 3600 + P2_HVP_TRIALS * HVP_S
+
+
 def job_seconds(s=Settings()):
     """One job: two full checkpoints, the timing probe, the first compile, one later compile per checkpoint of
     process 1 (sec. 13 Q1), process 2."""
     _, ck = checkpoint_seconds(s)
     n_p1 = len(P5_STEPS) + 1
     terms = dict(full=len(P5_STEPS) * ck, timing=TIMING_H * 3600, cold=COLD_S, warm=n_p1 * WARM_S,
-                 process2=PROCESS2_H * 3600)
+                 process2=process2_seconds())
     return terms, sum(terms.values())
 
 
@@ -230,7 +237,7 @@ def checkpoint_estimates():
     (process 2 runs first). Two full, one timing and two deterministic checkpoints sum to the job's estimate."""
     _, ck = checkpoint_seconds()
     return dict(full=(ck + WARM_S) / 3600, timing=TIMING_H + WARM_S / 3600,
-                deterministic=(PROCESS2_H + COLD_S / 3600) / len(R1_STEPS))
+                deterministic=(process2_seconds() + COLD_S) / 3600 / len(R1_STEPS))
 
 
 def plan(sacct_text, methods):
@@ -330,8 +337,8 @@ def probe_argv(process, method, job_id, start, prj=None):
         return argv
     s = COST
     b, c, n, prec = s["big_eval"]
-    return argv + ["--checkpoints", *[c_.path for c_ in cks if c_.kind == "full"],
-                   "--timing", next(c_.path for c_ in cks if c_.kind == "timing"), "--timing-b", str(s["timing_b"]),
+    return argv + ["--timing", next(c_.path for c_ in cks if c_.kind == "timing"), "--timing-b", str(s["timing_b"]),
+                   "--checkpoints", *[c_.path for c_ in cks if c_.kind == "full"],
                    "--grid", *map(str, s["grid"]), "--n-sel", str(s["n_sel"]), "--n-held", str(s["n_held"]),
                    "--c", *s["c"], "--matrices", *s["matrices"], "--e-sel", str(s["e_sel"]),
                    "--e-eval", str(s["e_eval"]), "--g", str(s["g"]), "--h", str(s["h"]),

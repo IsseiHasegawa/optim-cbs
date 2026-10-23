@@ -134,3 +134,39 @@ def make_runs(data, out):
     for m in ("adamw", "klsoap"):
         runs[(m, "det")] = train(data, out, m, "det", deterministic=True)
     return runs
+
+
+# the fields that probe_9a_analysis.py --costs-only must not write (spec 9-1 sec. 16 J4)
+FORBIDDEN = {"analysis", "curves", "D", "D_ref", "D_half", "R", "se_R", "se_R_diff", "B90_bracket", "outcome",
+             "residual_noise", "ratio_ref_half", "se_ratio_ref_half", "reference_stable", "D_q", "R_q", "quadratic",
+             "by_kind", "split_product", "plain_square", "e", "a", "uhu_negative", "D_inf_extrapolated", "B_n",
+             "c_hat", "c_index", "below_noise_floor", "figures", "mean_se", "small_E_mean_se", "value", "D_act",
+             "D_M_act", "D_inf"}
+CLASSES = {"dinf_not_positive", "zero_signal", "reference_unstable", "non_monotone", "all_above", "all_below",
+           "crossing", "above_then_below"}
+
+
+def walk(obj, keys, strings):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            keys.add(k)
+            walk(v, keys, strings)
+    elif isinstance(obj, list):
+        for v in obj:
+            walk(v, keys, strings)
+    elif isinstance(obj, str):
+        strings.add(obj)
+    return keys, strings
+
+
+def forbidden_in(obj):
+    """Every forbidden key (sec. 16 J4) found anywhere in obj, and every outcome class among its strings."""
+    keys, strings = walk(obj, set(), set())
+    return sorted(k for k in keys if k in FORBIDDEN or k.startswith("agreement")) + sorted(strings & CLASSES)
+
+
+def forbidden_on_screen(captured):
+    """The forbidden quantities named anywhere in the printed text (stdout and stderr)."""
+    text = captured.out + captured.err
+    return sorted(w for w in CLASSES | {"D_act", "D^M", "R(B)", "B90", "D_q", "R_q", "D(B_ref)", "agreement", "curves"}
+                  if w in text)
