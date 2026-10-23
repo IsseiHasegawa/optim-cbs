@@ -191,9 +191,10 @@ def row(role, **kw):
     return dict(run_id="r", u=10, role=role, **kw)
 
 
-def write_copy(root, rows, det_rows=None, p1="complete", p2="complete", log=""):
+def write_copy(root, rows, det_rows=None, p1="complete", p2="complete", log="", p1_log="", t2_log=""):
     (root / "rows").mkdir(parents=True)
     (root / "slurm").mkdir()
+    (root / "t2").mkdir()
     (root / "rows" / "full.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     p2_cks = []
     if det_rows is not None:
@@ -202,7 +203,8 @@ def write_copy(root, rows, det_rows=None, p1="complete", p2="complete", log=""):
     (root / "process1.json").write_text(json.dumps(dict(status=p1, checkpoints=[dict(run_id="full")])))
     (root / "process2.json").write_text(json.dumps(dict(status=p2, checkpoints=p2_cks)))
     (root / "slurm" / "job.out").write_text(log)
-    (root / "process1.log").write_text("")
+    (root / "process1.log").write_text(p1_log)
+    (root / "t2" / "t2u350.log").write_text(t2_log)
     return root
 
 
@@ -222,26 +224,113 @@ def edit(rows, k, **kw):
     return rows
 
 
-@pytest.mark.parametrize("change, message", [
-    (dict(rows=edit(GOOD, 0, differences=["optimizer.state.0.exp_avg: values differ"])), "V1"),
-    (dict(rows=edit(GOOD, 2, v2=["x"])), "V2"),
-    (dict(rows=edit(GOOD, 2, sample_ids=[["probes", 241660, 8]])), "V7"),
-    (dict(rows=edit(GOOD, 3, status="failed", failure_reason="V2")), "checkpoint failed"),
-    (dict(det_rows=edit(DET, 1, t2_equal=False)), "GPU T2"),
-    (dict(det_rows=edit(DET, 2, bitwise=False)), "V3"),
-    (dict(det_rows=edit(DET, 4, L=dict(E_sel=dict(bf16=dict(loss=1.5))))), "V4"),
-    (dict(p2="stopped_cap"), "process 2: stopped_cap"),
-    (dict(log="W1022 x torch/_dynamo/convert_frame.py:2008] [1/8] torch._dynamo hit config.recompile_limit (8)\n"),
-     "V8"),
+HIT_LINE = "W1022 x torch/_dynamo/convert_frame.py:2008] [1/8] torch._dynamo hit config.recompile_limit (8)\n"
+
+
+@pytest.mark.parametrize("change, message, not_read", [
+    (dict(rows=edit(GOOD, 0, differences=["optimizer.state.0.exp_avg: values differ"])), "V1", ["full"]),
+    (dict(rows=edit(GOOD, 2, v2=["x"])), "V2", ["full"]),
+    (dict(rows=edit(GOOD, 2, sample_ids=[["probes", 241660, 8]])), "V7", ["full"]),
+    (dict(rows=edit(GOOD, 3, status="failed", failure_reason="V2")), "checkpoint failed", ["full"]),
+    (dict(det_rows=edit(DET, 1, t2_equal=False)), "GPU T2", ["det"]),
+    (dict(det_rows=edit(DET, 2, bitwise=False)), "V3", ["det"]),
+    (dict(det_rows=edit(DET, 4, L=dict(E_sel=dict(bf16=dict(loss=1.5))))), "V4", ["det"]),
+    # the cap stopped the process during a later checkpoint: its rows have no checkpoint row; the earlier one is read
+    (dict(det_rows=DET[:-1], p2="stopped_cap"), "incomplete", ["det"]),
+    (dict(p1_log="checkpoint full /x.pt u 10: run full\n" + HIT_LINE), "in process1.log during this checkpoint",
+     ["full"]),
+    (dict(t2_log=HIT_LINE), "in the GPU T2 log t2u350.log", ["det"]),
+    (dict(log=HIT_LINE), "no process or GPU T2 log holds", ["det", "full"]),
 ])
-def test_analysis_refuses_failed_checks_and_says_which(tmp_path, capsys, change, message):
+def test_analysis_reads_each_checkpoint_on_its_own(tmp_path, capsys, change, message, not_read):
+    """Spec 9-1 sec. 5 and 14 S3 B: a checkpoint whose checks failed is listed with its reasons, the others are read;
+    the output is written and the exit is 3."""
     kw = dict(rows=GOOD, det_rows=DET)
     kw.update(change)
     copy_dir = write_copy(tmp_path / "copy", kw.pop("rows"), **kw)
-    assert AN.main([str(copy_dir), "--out", str(tmp_path / "out.json")]) == 3
+    out = tmp_path / "out.json"
+    assert AN.main([str(copy_dir), "--out", str(out), "--n-boot", "10"]) == 3
     err = capsys.readouterr().err
-    assert "REFUSED" in err and message in err, err
-    assert not (tmp_path / "out.json").exists()
+    assert "NOT READ" in err and message in err, err
+    res = json.loads(out.read_text())
+    assert sorted(res["not_read"]) == not_read and all(message in " ".join(res["not_read"][r]) for r in not_read)
+    read = {"det", "full"} - set(not_read)
+    assert {r for r, v in res["checkpoints"].items() if "analysis" in v} == read
+
+
+def test_analysis_hit_lines_are_counted_once_although_the_job_log_repeats_them(tmp_path):
+    """The job log holds the process logs again (tee): a line seen in both goes against its checkpoint only."""
+    log = "checkpoint full /x.pt u 10: run full\n" + HIT_LINE
+    copy_dir = write_copy(tmp_path / "copy", GOOD, DET, p1_log=log, log=log)
+    out = tmp_path / "out.json"
+    assert AN.main([str(copy_dir), "--out", str(out), "--n-boot", "10"]) == 3
+    res = json.loads(out.read_text())
+    assert sorted(res["not_read"]) == ["full"] and res["job_failures"] == {}
+
+
+CS = ["0.5", "1", "2"]
+
+
+def a_values(d):
+    return dict(whole=dict(fp32={c: dict(A=d * f, loss=4.0, means=[4.0] * 4) for c, f in zip(CS, (0.5, 1.0, 0.5))}))
+
+
+def full_rows(ref_value=1.0, uhu=None):
+    """Rows of one full checkpoint as probe_9a.py writes them: grid 8 and 16 (micro-batch m_B 4 and 8), two selection
+    and two held-out probes each, references at 32 and 16, an evaluation micro-batch of 8 (4 means of E = 32)."""
+    rows = [row("v1", differences=[], non_finite=[], deterministic=False)]
+    base = dict(role="baseline", L=dict(E_sel=dict(fp32=dict(loss=4.0, means=[4.0] * 4)),
+                                        E_eval=dict(fp32=dict(loss=4.0, means=[4.0] * 4))))
+    rows.append(row(index=1, sample_ids=[], **base))
+    for b, d in ((8, 0.5), (16, 0.8)):
+        for i in range(4):
+            r = row("sel" if i < 2 else "held", B=b, i=i, micro=min(b, 8) // 2, eval_micro=8, sample_ids=[
+                ["probes", 241664 + 64 * b + 8 * i, b]], v2=[], non_finite=[], fired=False, refresh=False, eta0=0.01,
+                A=a_values(d + 0.01 * i), times=dict(load_s=0.1, gradient_s=0.2, step_s=0.01, eval_s=dict(fp32=0.64)),
+                inner=dict(g1u=1.0 + i, g2u=1.0 - i))
+            if i >= 2:
+                r["uHu"] = dict(value=uhu[i - 2] if uhu else 2.0, kind="hessian_hvp_fp32_math", peak_gb=None,
+                                H=["H", 40960, 4], hvp_error=None)
+                r["times"]["curvature_s"] = 0.5
+            rows.append(r)
+    for b in (32, 16):
+        for k in range(4):
+            v = ref_value
+            rows.append(row("ref_sel" if k < 2 else "ref_held", B=b, i=k, micro=8, eval_micro=8, sample_ids=[
+                ["ref", 45056 + 16384 * k + (0 if b == 32 else 131072), b]], v2=[], fired=False, eta0=0.01,
+                non_finite=[] if math.isfinite(v) else ["A.whole.fp32.1.A"], A=a_values(v + 0.01 * k),
+                times=dict(load_s=0.1, gradient_s=0.2, step_s=0.01, eval_s=dict(fp32=0.64))))
+    rows.append(row(index=2, sample_ids=[], **base))
+    rows.append(row("checkpoint", status="complete"))
+    return rows
+
+
+def test_s4_evaluation_seconds_per_sequence_use_the_evaluation_micro_batch():
+    """0.64 s for 3 c x 4 micro-batch means x 8 sequences = 96 sequences, at m_B 4 or 8 alike."""
+    out = AN.analyse_checkpoint(full_rows(), n_boot=10)
+    assert out["times"]["eval_s_per_sequence/fp32"] == pytest.approx(0.64 / 96)
+
+
+def test_v5_a_non_finite_reference_stops_the_curves_with_its_reason():
+    out = AN.analyse_checkpoint(full_rows(ref_value=float("nan")), n_boot=10)
+    assert out["curves"] == {} and out["curves_not_computed"] == "V5: a non-finite reference batch at B = [16, 32]"
+    assert 32 in out["flagged"]["non_finite"] and "R_q" not in out
+    good = AN.analyse_checkpoint(full_rows(), n_boot=10)
+    assert "curves_not_computed" not in good and set(good["curves"]) == {"whole/fp32"}
+
+
+def test_s1_curvature_missing_or_from_the_fallback_is_kept_apart():
+    rows = full_rows(uhu=[2.0, None])
+    for r in rows:
+        if r["role"] == "held" and r["i"] == 2:
+            r["uHu"].update(kind="hessian_fd", hvp_error="RuntimeError('no double backward')")
+    q = AN.analyse_checkpoint(rows, n_boot=10)["quadratic"]
+    assert "8" not in q and "16" not in q  # one probe with a value is too few for the split product
+    rows = full_rows()
+    rows[5]["uHu"].update(kind="hessian_fd", hvp_error="RuntimeError('no double backward')")
+    q = AN.analyse_checkpoint(rows, n_boot=10)["quadratic"]["8"]
+    assert q["curvature_kinds"] == ["hessian_fd", "hessian_hvp_fp32_math"] and q["hvp_errors"] == 1
+    assert q["curvature_missing"] == 0
 
 
 def test_analysis_reads_a_clean_input_and_v3_v4_are_records_in_the_run_mode(tmp_path):

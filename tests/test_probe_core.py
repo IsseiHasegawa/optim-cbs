@@ -162,6 +162,18 @@ def test_t2_probe_equals_one_train_py_update(runs, data, tmp_path, method, phase
         assert saved_lrs != step.eta  # the LR of update u, which a probe must not keep
 
 
+def test_t2_a_probe_b_other_than_the_run_b_takes_the_run_lr(runs, data):
+    """F4: the LR of update u + 1 comes from the run's own B (its S and K), whatever the probe's B. In the decay at
+    u = 16 the run's S = 20, K = 5 give 0.64; S and K of B = 16 (S = 10, K = 2) would give a negative value."""
+    st = state(runs, "soap", H.U["decay"])
+    n = st.n_params
+    assert (st.S, st.K) == (20, 5) and T.horizon_steps(n, 16, H.SEQ_LEN, st.args.horizon_ot, 0.25) == (10, 2)
+    assert T.lr_multiplier(17, H.WARMUP, 10, 2, 0.1) < 0
+    for b in (8, 16, 64):
+        step = C.probe(st, *pool_batch(stream_of(data), b, 0))
+        assert step.eta == [base * 0.64 for base in st.base_lrs] and st.multiplier == 0.64
+
+
 # ----------------------------------------------------------------------------- T3: micro-batch
 
 def test_t3_batch_smaller_than_the_run_micro_batch(runs, data):

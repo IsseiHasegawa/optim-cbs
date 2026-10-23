@@ -4,19 +4,26 @@
   probe_9a.py --process 1 --checkpoints <P5 5> <P5 10> --timing <P3 1> [measurement arguments] --out DIR ...
 (the job's commands come from probe_9a_runs.py argv).
 
-Process 2, deterministic mode, train.bin by memmap (spec sec. 6, 7, 13 C). Per checkpoint: V1; warm-up; the GPU T2 batch
-(the run's own next batch, order[cursor:cursor + B]), whose weights after the step must equal bit for bit those of the
-final.pt of train.py's one-update resume; its repeat; probe 0 at B = 16 and 256 with their repeats (V3); L_E(w) twice in
-bf16 and fp32 on the first 256 sequences of E_sel (V4).
+Process 2, deterministic mode, train.bin by memmap (spec sec. 6, 7, 13 C, 14). Per checkpoint: V1; warm-up; the GPU T2
+batch (the run's own next batch, order[cursor:cursor + B]), whose weights after the step must equal bit for bit those of
+the final.pt of train.py's one-update resume; its repeat; probe 0 at B = 16 and 256 with their repeats (V3); L_E(w)
+twice in bf16 and fp32 on the first 256 sequences of E_sel (V4); at the first checkpoint one HVP on the first 4
+sequences of H_batch, recorded only (sec. 14 S1). A repeat that is not bitwise equal or two L_E(w) that differ stop the
+process (sec. 14 S3 A), so process 1 does not start.
 Process 1, the run's mode, train.bin in memory. Per full checkpoint, in the order of sec. 4.5: V1; warm-up; G; L_E(w);
 for each B its probes and the repeat of its first probe; the reference sizes; the repeat of the checkpoint's first
-probe; L_E(w) again. Then the timing checkpoint: V1, warm-up, one probe, timing only.
+probe; L_E(w) again. An HVP that raises is recorded (hvp_error) and that probe's curvature comes from the finite
+difference instead (hessian_fd, sec. 14 S1); the job goes on. Then the timing checkpoint: V1, warm-up, one probe, timing
+only.
+--check-only (sec. 14 S2, on a login node, no GPU work): every check that needs no GPU (the arguments of every listed
+checkpoint against train.py's, the pool and the data amount, the data manifest, the planned names), each failure
+listed; nothing is written. The GPU T2 final.pt files do not exist yet and are not checked.
 
 Every probe loads the state again (V2) and appends one strict-JSON row at once. Each checkpoint gets one ledger record
 (protocol sec. 13.2; every required field is checked before the first probe of the process) and, unless --no-wandb,
 one W&B run (job_type probe). A cap check (the job's cap, counted from --job-start) comes before every probe.
-Exit 0: done; 2: refused before any GPU work; 3: stopped by V1, V2, GPU T2 or a non-finite state, or by the cap
-(stopped_cap); 1: another error (the ledger records it as failed).
+Exit 0: done; 2: refused before any GPU work; 3: stopped by V1, V2, GPU T2, V3 or V4 in deterministic mode or a
+non-finite state, or by the cap (stopped_cap); 1: another error (the ledger records it as failed).
 """
 import time
 
@@ -51,9 +58,9 @@ class Refused(Exception):
 class Stop(Exception):
     """A validity check or the cap stopped the process (exit 3)."""
 
-    def __init__(self, status, reason):
+    def __init__(self, status, reason, checks=None):
         super().__init__(reason)
-        self.status, self.reason = status, reason
+        self.status, self.reason, self.checks = status, reason, checks
 
 
 def parse_args(argv=None):
@@ -71,6 +78,8 @@ def parse_args(argv=None):
     p.add_argument("--est-gpu-hours", type=float, required=True, help="the job's estimate")
     p.add_argument("--cap-gpu-hours", type=float, required=True, help="the job's cap, counted from --job-start")
     p.add_argument("--job-start", default=None, help="seconds since the epoch (default: this process's start)")
+    p.add_argument("--check-only", action="store_true", help="the checks that need no GPU, then exit (sec. 14 S2)")
+    p.add_argument("--job-id", default=None, help="--check-only: the job id in the planned names (default as train.py)")
     s = RUNS.COST
     p.add_argument("--grid", type=int, nargs="+", default=list(s["grid"]))
     p.add_argument("--n-sel", type=int, default=s["n_sel"])
@@ -83,7 +92,8 @@ def parse_args(argv=None):
     p.add_argument("--h", type=int, default=s["h"], help="|H_batch| (0: no curvature)")
     p.add_argument("--hvp-chunk", type=int, default=RUNS.HVP_CHUNK)
     p.add_argument("--curvature", choices=["hvp", "fd"], default="hvp")
-    p.add_argument("--fd-eps", type=float, default=1e-3)
+    p.add_argument("--fd-eps", type=float, default=1.0,
+                   help="finite-difference step in units of delta (1: w +- delta, the scale of the step itself)")
     p.add_argument("--b-ref", type=int, default=s["b_ref"], help="0: no reference batches")
     p.add_argument("--n-ref", type=int, default=s["n_ref"])
     p.add_argument("--precisions", nargs="+", default=list(s["precisions"]))
@@ -107,6 +117,8 @@ def check_settings(a):
         bad.append("--cap-gpu-hours must be finite and > 0")
     if a.job_start is not None and not a.job_start.isdigit():
         bad.append("--job-start must be seconds since the epoch")
+    if a.job_id is not None and not a.check_only:
+        bad.append("--job-id belongs to --check-only (the job takes its id from Slurm)")
     if len(set(a.checkpoints)) != len(a.checkpoints):
         bad.append("a checkpoint is listed twice")
     try:
@@ -174,8 +186,8 @@ class Plan:
     """What the process does at one checkpoint: the spans with their roles (V7), the gradient shapes of the warm-up,
     the evaluation sizes and the planned sequences (ledger planned_tokens)."""
 
-    def __init__(self, a, kind, saved):
-        self.kind, self.a = kind, a
+    def __init__(self, a, kind, saved, hvp_trial=False):
+        self.kind, self.a, self.hvp_trial = kind, a, hvp_trial
         micro, b_run = saved["micro_batch"], saved["global_batch"]
         self.spans = []  # (role, span)
         self.grad_seqs = 0
@@ -212,6 +224,9 @@ class Plan:
             e_sizes.append(RUNS.P2_E)
             self.shapes = sorted({C.micro_for(b, micro) for b in (b_run, *RUNS.P2_GRID)})
             self.grad_seqs = 2 * b_run + 2 * sum(RUNS.P2_GRID)
+            if hvp_trial:
+                self.spans.append(("H", C.block_span("H", RUNS.P2_HVP)))
+                self.grad_seqs += RUNS.P2_HVP
             self.eval_seqs = 2 * 2 * RUNS.P2_E
             self.eval_warm = 2 * micro
         else:  # timing
@@ -236,13 +251,15 @@ class Plan:
 class Process:
     def __init__(self, a):
         self.a = a
+        self.check_only = a.check_only
         self.code_version = T.read_code_version("probe")
-        T.require_cuda("probe")
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        if not self.check_only:
+            T.require_cuda("probe")
+        self.device = torch.device("cuda" if torch.cuda.is_available() and not self.check_only else "cpu")
         self.dynamo = dynamo_settings()
         print(f"dynamo: automatic_dynamic_shapes {self.dynamo['automatic_dynamic_shapes']}, recompile_limit "
               f"{self.dynamo['recompile_limit']}", flush=True)
-        if self.dynamo["automatic_dynamic_shapes"] is not False:
+        if self.dynamo["automatic_dynamic_shapes"] is not False and not self.check_only:
             raise Refused("automatic_dynamic_shapes is not False: the job script sets "
                           "TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES=0 (spec 9-1 sec. 4.4)")
         check_settings(a)
@@ -258,25 +275,38 @@ class Process:
             if not sep or not u.isdigit() or u in t2:
                 raise Refused(f"--t2-final {item!r}: expected u=<path>, each u once")
             t2[int(u)] = path
-        self.items = []
-        for kind, path in kinds:
-            self.items.append(self.header(kind, path, t2))
-        modes = {it["saved"]["deterministic"] for it in self.items}
+        self.items, errors = [], []
+        for k, (kind, path) in enumerate(kinds):
+            try:
+                self.items.append(self.header(kind, path, t2, hvp_trial=a.process == "2" and k == 0))
+            except Refused as e:
+                if not self.check_only:
+                    raise
+                errors.append(str(e))  # --check-only lists every failure
         want = a.process == "2"
-        if modes != {want}:
-            raise Refused(f"process {a.process} needs checkpoints made {'with' if want else 'without'} --deterministic, "
-                          "all alike (spec 9-1 sec. 4.4: the mode is never switched inside a process)")
+        for it in self.items:
+            if it["saved"]["deterministic"] is not want:
+                errors.append(f"{it['path']}: process {a.process} needs checkpoints made {'with' if want else 'without'}"
+                              " --deterministic (spec 9-1 sec. 4.4: the mode is never switched inside a process)")
+        names = [it["record"]["run_id"] for it in self.items]
+        if len(set(names)) != len(names):
+            errors.append(f"the planned run names collide: {sorted(n for n in set(names) if names.count(n) > 1)}")
+        if errors:
+            raise Refused("; ".join(errors))
         self.deterministic = want
-        if want and os.environ.get("CUBLAS_WORKSPACE_CONFIG") != ":4096:8":
-            raise Refused("deterministic mode needs CUBLAS_WORKSPACE_CONFIG=:4096:8 from the job script "
-                          "(spec 9-1 sec. 4.4)")
-        if a.process == "2" and sorted(t2) != sorted(it["u"] for it in self.items):
-            raise Refused(f"--t2-final must give one final.pt per checkpoint update {[it['u'] for it in self.items]}")
+        if not self.check_only:
+            if want and os.environ.get("CUBLAS_WORKSPACE_CONFIG") != ":4096:8":
+                raise Refused("deterministic mode needs CUBLAS_WORKSPACE_CONFIG=:4096:8 from the job script "
+                              "(spec 9-1 sec. 4.4)")
+            if a.process == "2" and sorted(t2) != sorted(it["u"] for it in self.items):
+                raise Refused(f"--t2-final must give one final.pt per checkpoint update "
+                              f"{[it['u'] for it in self.items]}")
         self.t2 = t2
         self.streams = {}
         self.done = []
+        self.peak, self.counts, self.time_sums = 0.0, {}, {}
 
-    def header(self, kind, path, t2):
+    def header(self, kind, path, t2, hvp_trial=False):
         """Everything about one checkpoint that can fail before any GPU work: the file, its arguments, the pool, the
         planned spans, the ledger record and its required fields."""
         a = self.a
@@ -291,17 +321,20 @@ class Process:
         u, n_params = ck["step"], sum(t.numel() for t in ck["model"].values())
         del ck
         args = Namespace(**saved)
-        plan = Plan(a, kind, saved)
+        plan = Plan(a, kind, saved, hvp_trial)
         data_dir = Path(saved["data_dir"])
         train_bin = data_dir / "train.bin"
         if not train_bin.is_file():
             raise Refused(f"{train_bin} does not exist")
+        manifest = data_dir / "manifest.json"
+        if not manifest.is_file() or json.loads(manifest.read_bytes()).get("complete") is not True:
+            raise Refused(f"{manifest}: missing or complete is not true (train.py 1092-1096)")
         n_seq = T.n_seq_from_size(train_bin, saved["seq_len"])
         try:
             C.check_pool(n_seq, C.consumption(args, n_params), plan.end)
         except C.DataError as e:
             raise Refused(f"{path}: {e}") from None
-        if kind == "deterministic":
+        if kind == "deterministic" and not self.check_only:  # train.py writes them in the job, before process 2
             final = t2.get(u)
             if final is None or not Path(final).is_file():
                 raise Refused(f"GPU T2: no final.pt for u = {u} ({final})")
@@ -309,7 +342,7 @@ class Process:
             raise Refused(f"{path}: the model has {saved['n_layer']} blocks, the matrices are in block {C.MATRIX_BLOCK}")
         run_id = RUNS.probe_run_name(saved["optimizer"], RUNS.Ckpt(kind, path, u, saved["global_batch"],
                                                                    saved["horizon_ot"], saved["seed"]))
-        run_id += T.run_id_suffix(None)  # _j<job id> in Slurm (spec 9-1 sec. 4.5)
+        run_id += f"_j{a.job_id}" if a.job_id else T.run_id_suffix(None)  # _j<job id> in Slurm (spec 9-1 sec. 4.5)
         S, K = T.horizon_steps(n_params, args.global_batch, args.seq_len, args.horizon_ot, args.decay_frac)
         estimates = RUNS.checkpoint_estimates()
         if kind == "full":
@@ -325,8 +358,7 @@ class Process:
             gpu_model=torch.cuda.get_device_name(0) if self.device.type == "cuda" else "cpu",
             gpu_count=1 if self.device.type == "cuda" else 0, estimated_gpu_hours=est,
             hard_gpu_hour_cap=a.cap_gpu_hours, actual_gpu_hours=None, parent_checkpoint=str(path),
-            data_manifest_hash=hashlib.sha256((data_dir / "manifest.json").read_bytes()).hexdigest()
-            if (data_dir / "manifest.json").is_file() else None,
+            data_manifest_hash=hashlib.sha256(manifest.read_bytes()).hexdigest(),
             optimizer_config_hash=T.sha256_json(T.optimizer_config(args)),
             lr_schedule_hash=T.sha256_json(T.schedule_block(args, S, K)),
             failure_reason=None, artifact_paths=[], experiment="exp02",
@@ -359,6 +391,11 @@ class Process:
         return self.streams[key]
 
     def write(self, it, row):
+        role = row.get("role")
+        self.counts[role] = self.counts.get(role, 0) + 1
+        for k, v in (row.get("times") or {}).items():
+            v = sum(v.values()) if isinstance(v, dict) else v
+            self.time_sums[k] = self.time_sums.get(k, 0.0) + v
         T.append_strict_jsonl(it["rows"], dict(run_id=it["record"]["run_id"], checkpoint=it["path"],
                                                method=it["saved"]["optimizer"], u=it["u"], **row))
 
@@ -378,7 +415,8 @@ class Process:
 
     def base_row(self, it, state, step, role, b, i, span):
         exp = (it["u"] % 10 == 0) if state.method in SOAP_LIKE else None  # F9
-        return dict(role=role, B=b, i=i, sample_ids=[list(span)], micro=step.micro, eta=step.eta,
+        return dict(role=role, B=b, i=i, sample_ids=[list(span)], micro=step.micro,
+                    eval_micro=state.args.micro_batch, eta=step.eta,
                     pre_clip_norm=step.pre_clip_norm, fired=step.fired, refresh=step.refresh, refresh_expected=exp,
                     rng_restored=True, v2=[], times=dict(step.times))
 
@@ -414,7 +452,8 @@ class Process:
     def v1(self, it, state):
         diffs, bad = state.v1()
         self.write(it, dict(role="v1", differences=diffs, non_finite=bad, multiplier=state.multiplier, eta0=state.eta0,
-                            base_lrs=state.base_lrs, n_params=state.n_params))
+                            base_lrs=state.base_lrs, n_params=state.n_params,
+                            deterministic=state.args.deterministic, micro_batch=state.args.micro_batch))
         if state.n_params != it["record"]["model_parameters"]:
             raise Stop("failed", f"V1: the model has {state.n_params} parameters, the checkpoint "
                                  f"{it['record']['model_parameters']}")
@@ -462,7 +501,65 @@ class Process:
             self.write(it, r)
         checks["v4"] = {p: abs(rows[0]["L"]["E_sel"][p]["loss"] - rows[1]["L"]["E_sel"][p]["loss"]) for p in
                         ("bf16", "fp32")}
+        if it["plan"].hvp_trial:
+            checks["hvp_trial"] = self.hvp_trial(it, state, stream, step.delta)
+        v3 = [k for k, v in checks["v3"].items() if not v["bitwise"]]
+        v4 = [p for p, x in checks["v4"].items() if x != 0]
+        if v3 or v4:
+            raise Stop("failed", f"deterministic mode: V3 not bitwise for {v3}, V4 not 0 in {v4} (spec 9-1 sec. 14 "
+                                 "S3 A)", checks)
         return checks
+
+    def hvp_trial(self, it, state, stream, delta):
+        """Spec 9-1 sec. 14 S1: one HVP on the first sequences of H_batch at the first checkpoint of process 2, recorded
+        (success or the exception, seconds, peak memory) and never a reason to stop."""
+        view = C.PoolView(stream, C.block_span("H", RUNS.P2_HVP))
+        out = self.curvature(state, view, delta, fallback=False)
+        self.write(it, dict(role="hvp_trial", **out))
+        return {k: out[k] for k in ("ok", "error", "seconds", "peak_gb")}
+
+    def mark_peak(self):
+        if self.device.type == "cuda":
+            self.peak = max(self.peak, torch.cuda.max_memory_allocated() / 2**30)
+
+    def curvature(self, state, view, delta, fallback=True):
+        """v^T H v / eta0^2 = u^T H u with v = delta: the HVP (or --curvature fd); if the HVP raises, the exception is
+        recorded and, with fallback, the finite difference is taken instead (spec 9-1 sec. 14 S1). The peak memory of
+        this computation alone is recorded; the checkpoint's own peak is kept across the reset."""
+        a, dev = self.a, state.device
+        C.restore(state)
+        self.mark_peak()
+        if dev.type == "cuda":
+            torch.cuda.reset_peak_memory_stats()
+        C.sync(dev)
+        t = time.time()
+        q, kind, errors = None, a.curvature, {}
+        if kind == "hvp":
+            try:
+                q = C.hvp_quad(state.model, state.params, view, delta, a.hvp_chunk, dev)
+            except T.Terminated:
+                raise
+            except Exception as e:
+                errors["hvp_error"] = repr(e)
+                if dev.type == "cuda":
+                    torch.cuda.empty_cache()
+                C.restore(state)
+                kind = "fd" if fallback else None
+        if kind == "fd":
+            try:
+                q = C.fd_quad(state.model, state.params, view, delta, a.hvp_chunk, dev, a.fd_eps)
+            except T.Terminated:
+                raise
+            except Exception as e:
+                errors["fd_error"] = repr(e)
+                C.restore(state)
+        C.sync(dev)
+        value = q / state.eta0 ** 2 if q is not None else None
+        return dict(ok=q is not None, error=errors.get("hvp_error") or errors.get("fd_error"), value=value,
+                    sign=(value > 0) - (value < 0) if value is not None else None,
+                    kind=C.CURVATURE_KIND[kind] if kind else None, fd_eps=a.fd_eps if kind == "fd" else None,
+                    chunk=a.hvp_chunk, H=list(view.span), seconds=time.time() - t,
+                    peak_gb=torch.cuda.max_memory_allocated() / 2**30 if dev.type == "cuda" else None, **errors)
 
     def repeat_row(self, it, state, rep, delta, b, span, of):
         bitwise, rel = C.same_delta(delta, rep.delta)
@@ -575,22 +672,9 @@ class Process:
             row["inner"] = dict(g1u=C.inner(g1, step.delta, state.eta0), g2u=C.inner(g2, step.delta, state.eta0))
         row["eta0"] = state.eta0
         if hvp and ctx["h_view"] is not None:
-            C.restore(state)
-            dev = state.device
-            if dev.type == "cuda":
-                torch.cuda.reset_peak_memory_stats()
-            C.sync(dev)
-            t = time.time()
-            if a.curvature == "hvp":
-                q = C.hvp_quad(state.model, state.params, ctx["h_view"], step.delta, a.hvp_chunk, dev)
-            else:
-                q = C.fd_quad(state.model, state.params, ctx["h_view"], step.delta, a.hvp_chunk, dev, a.fd_eps)
-            C.sync(dev)
-            uhu = q / state.eta0 ** 2
-            row["uHu"] = dict(value=uhu, sign=(uhu > 0) - (uhu < 0), kind=C.CURVATURE_KIND[a.curvature],
-                              chunk=a.hvp_chunk, H=list(ctx["h_view"].span),
-                              peak_gb=torch.cuda.max_memory_allocated() / 2**30 if dev.type == "cuda" else None)
-            row["times"]["curvature_s"] = time.time() - t
+            out = self.curvature(state, ctx["h_view"], step.delta)
+            row["times"]["curvature_s"] = out.pop("seconds")
+            row["uHu"] = out
         row["non_finite"] = self.finite_flags(step, dict(A=row["A"], wd_off=row.get("wd_off"), A_big=row.get("A_big"),
                                                          inner=row.get("inner"), uHu=row.get("uHu")))
         if row["non_finite"]:
@@ -648,6 +732,9 @@ class Process:
         self.summary["checkpoints"].append(entry)
         run = None
         t0 = time.time()
+        self.peak, self.counts, self.time_sums = 0.0, {}, {}
+        if self.device.type == "cuda":
+            torch.cuda.reset_peak_memory_stats()  # the checkpoint's own peak (spec 9-1 sec. 14)
         try:
             if not self.a.no_wandb:
                 import wandb
@@ -663,7 +750,7 @@ class Process:
             entry.update(status="complete", checks=checks)
             rec["status"] = "complete"
         except Stop as e:
-            entry.update(status=e.status, failure_reason=e.reason)
+            entry.update(status=e.status, failure_reason=e.reason, checks=e.checks)
             rec.update(status=e.status, failure_reason=e.reason)
             raise
         except (Exception, KeyboardInterrupt) as e:
@@ -672,13 +759,15 @@ class Process:
             raise
         finally:
             rec.update(checkpoint_wall_s=time.time() - t0, ended_at=T.iso_time(time.time()), checks=entry.get("checks"))
+            self.mark_peak()
+            summary = dict(status=entry["status"], wall_s=rec["checkpoint_wall_s"], rows=dict(self.counts),
+                           time_sums_s=dict(self.time_sums), checks=entry.get("checks"),
+                           peak_vram_gb=self.peak if self.device.type == "cuda" else None)
+            rec["summary"] = summary
             self.ledger(it)
-            self.write(it, dict(role="checkpoint", status=entry["status"], checks=entry.get("checks"),
-                                failure_reason=entry.get("failure_reason"), wall_s=rec["checkpoint_wall_s"],
-                                peak_vram_gb=torch.cuda.max_memory_allocated() / 2**30
-                                if self.device.type == "cuda" else None))
+            self.write(it, dict(role="checkpoint", failure_reason=entry.get("failure_reason"), **summary))
             if run:
-                run.summary.update(dict(status=entry["status"], wall_s=rec["checkpoint_wall_s"]))
+                run.summary.update(summary)
                 run.save(str(it["rows"]), base_path=str(it["rows"].parent), policy="now")
                 run.finish(exit_code=0 if entry["status"] == "complete" else 1)
             print(f"checkpoint {rec['run_id']}: {entry['status']}"
@@ -714,6 +803,12 @@ def main(argv=None):
     except (Refused, C.DataError) as e:
         print(f"ERROR: {e}; nothing was run", file=sys.stderr, flush=True)
         return 2
+    if a.check_only:
+        for it in proc.items:
+            print(f"check ok: {it['kind']} {it['path']} u {it['u']} run {it['record']['run_id']} pool end "
+                  f"{it['plan'].end} of {it['n_seq'] - C.P_END}", flush=True)
+        print(f"check-only, process {a.process}: {len(proc.items)} checkpoint(s) passed; nothing was run", flush=True)
+        return 0
     try:
         proc.run()
     except Stop as e:

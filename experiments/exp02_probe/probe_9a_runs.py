@@ -2,6 +2,8 @@
 
   python probe_9a_runs.py checkpoints <method>             the checkpoints of the method's job, one path per line
   python probe_9a_runs.py argv <process> <method> <jobid> <start>   probe_9a.py command, one argument per line
+  python probe_9a_runs.py checkargv <process> <method>     the same command with --check-only (the login-node check
+                                                           of probe_9a_submit.sh, spec 9-1 sec. 14 S2)
   python probe_9a_runs.py t2argv <method> <u> <jobid>      the GPU T2 train.py command, one argument per line
   python probe_9a_runs.py t2final <method> <u> <jobid>     the final.pt that command writes
   python probe_9a_runs.py plan [<method> ...] < sacct      estimate, cap and --time per job, the row total, and one
@@ -43,8 +45,8 @@ COST = dict(grid=(16, 256, 4096), n_sel=8, n_held=8, c=("0.25", "1", "4", "16"),
             e_sel=1024, e_eval=1024, g=8192, h=16, b_ref=16384, n_ref=8, precisions=("bf16", "fp32"),
             wd_off_b=(256,), big_eval=(256, "4", 8192, "fp32"), timing_b=256)
 HVP_CHUNK = 4  # sequences per double-backward pass (spec 9-1 sec. 4.3: "a few"; ~0.2 GB of fp32 logits each)
-# Process 2 (spec 9-1 sec. 13 C).
-P2_GRID, P2_E = (16, 256), 256
+# Process 2 (spec 9-1 sec. 13 C); the HVP tried once on the first sequences of H_batch (sec. 14 S1).
+P2_GRID, P2_E, P2_HVP = (16, 256), 256, 4
 # GPU T2 train.py runs (spec 9-1 sec. 13 I).
 T2_EST, T2_CAP = "0.1", "0.5"
 
@@ -338,9 +340,15 @@ def probe_argv(process, method, job_id, start, prj=None):
                    "--big-eval", str(b), c, str(n), prec]
 
 
+def check_argv(process, method, prj=None):
+    """probe_9a.py --check-only with the job's arguments; the job id is not known yet (sec. 14 S2)."""
+    return probe_argv(process, method, "<jobid>", "0", prj) + ["--check-only", "--job-id", "<jobid>"]
+
+
 def files(job_id, method):
     """[(path in the copy, source on Bridges-2)]: sacct, the job log, per process its log and summary, per checkpoint
-    its rows and its ledger, and the two GPU T2 ledgers. The GPU T2 final.pt files stay on Ocean (spec 9-1 sec. 13)."""
+    its rows and its ledger, and the two GPU T2 runs' ledgers and logs. The GPU T2 final.pt files stay on Ocean (spec
+    9-1 sec. 13)."""
     check_method(method)
     check_job(job_id)
     prj = R.PROJECT
@@ -355,7 +363,7 @@ def files(job_id, method):
         rows += [(f"rows/{rid}.jsonl", f"{out}/{rid}.jsonl"), (f"ledger/{rid}.json", f"{prj}/ledger/runs/{rid}.json")]
     for u in R1_STEPS:
         rid = t2_run_id(method, u, job_id)
-        rows.append((f"t2/{rid}.json", f"{out}/ledger/{rid}.json"))
+        rows += [(f"t2/{rid}.json", f"{out}/ledger/{rid}.json"), (f"t2/t2u{u}.log", f"{out}/t2u{u}.log")]
     return rows
 
 
@@ -366,6 +374,8 @@ def main(argv=None):
             print("\n".join(c.path for c in checkpoints(argv[1])))
         elif argv[:1] == ["argv"] and len(argv) == 5:
             print("\n".join(probe_argv(argv[1], argv[2], argv[3], argv[4])))
+        elif argv[:1] == ["checkargv"] and len(argv) == 3:
+            print("\n".join(check_argv(argv[1], argv[2])))
         elif argv[:1] == ["t2argv"] and len(argv) == 4:
             print("\n".join(t2_argv(argv[1], int(argv[2]), argv[3])))
         elif argv[:1] == ["t2final"] and len(argv) == 4:
@@ -383,6 +393,7 @@ def main(argv=None):
             print("\n".join(f"{a}\t{b}" for a, b in files(argv[1], argv[2])))
         else:
             raise RunsError("usage: checkpoints <method> | argv <process> <method> <jobid> <start> | "
+                            "checkargv <process> <method> | "
                             "t2argv <method> <u> <jobid> | t2final <method> <u> <jobid> | plan [<method> ...] | "
                             "files <jobid> <method>")
     except (RunsError, ValueError) as e:

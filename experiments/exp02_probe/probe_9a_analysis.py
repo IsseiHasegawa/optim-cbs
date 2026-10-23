@@ -5,15 +5,21 @@ sec. 6, figures.
   python probe_9a_analysis.py <copy> [<copy> ...] --out <json> [--figures <dir>] [--delta D --s-max S]
 
 A copy is a directory laid out as probe_9a_runs.py files lists it (rows/, ledger/, process1.json, process2.json, the
-process logs, slurm/). The input is refused (exit 3, with every failed check named) if a process did not complete, or
-V1, V2, GPU T2, V7 or V8 failed, or, in deterministic mode, a repeat (V3) was not bitwise equal or the two L_E(w)
-(V4) differed. A non-finite probe (V5) flags its B, whose D is then not computed; clipping (V6) and a B below the noise
-floor (V4) are flagged. The reference stability rule needs delta and s_max, which the pre-registration fixes; without
-them it is not judged and reference_unstable is not assigned. numpy only (matplotlib for --figures).
+process logs, t2/, slurm/). Each checkpoint is judged on its own (spec 9-1 sec. 5 and 14 S3 B): it is read if its rows
+end with a complete checkpoint row and none of its checks failed (V1, V2, GPU T2, V7, V8 in the lines of its section of
+a process log, and in deterministic mode V3 bitwise and V4 = 0); the others are listed in not_read with every reason,
+also when the cap stopped a later checkpoint only. A 'torch._dynamo hit config' line in a GPU T2 log goes against every
+deterministic checkpoint; one in the job log that no process or GPU T2 log holds goes against every checkpoint. A
+non-finite probe (V5) flags its B, whose D is then not computed; a non-finite reference batch stops the curves of that
+checkpoint, with the reason; clipping (V6) and the c below twice the noise floor (V4) are flagged. The reference
+stability rule needs delta and s_max, which the pre-registration fixes; without them it is not judged and
+reference_unstable is not assigned. The output is written in every case; exit 0 if every checkpoint was read, 3 if one
+was not. numpy only (matplotlib for --figures).
 """
 import argparse
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -22,11 +28,8 @@ import numpy as np
 B90 = 0.9
 N_BOOT, BOOT_SEED = 2000, 20261022
 HIT = "torch._dynamo hit config"
+START = re.compile(r"^checkpoint \S+ .* u \d+: run (\S+)$")  # probe_9a.py's line at the start of a checkpoint
 SE_PROBES = (64, 128)  # protocol sec. 9A: 64 independent probes per B, 128 if the paired differences are coarse
-
-
-class InputError(Exception):
-    """The input fails a validity check (exit 3)."""
 
 
 # ----------------------------------------------------------------------------- estimators (spec 9-1 sec. 2)
@@ -183,9 +186,19 @@ def read_jsonl(path):
     return [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
 
 
+def deterministic_of(rows):
+    """From the V1 row (probe_9a.py records the run's mode there), else from a GPU T2 row."""
+    for r in rows:
+        if r["role"] == "v1" and "deterministic" in r:
+            return bool(r["deterministic"])
+    return any(r["role"] == "t2" for r in rows)
+
+
 def checkpoint_failures(rows, deterministic):
-    """The failed checks of one checkpoint's rows (V1, V2, GPU T2, V7, and V3 / V4 in deterministic mode)."""
-    bad = []
+    """The failed checks of one checkpoint's rows (V1, V2, GPU T2, V7, and V3 / V4 in deterministic mode), and rows
+    that stop before the checkpoint's end."""
+    bad = [] if any(r["role"] == "checkpoint" for r in rows) else [
+        "incomplete: no checkpoint row (the process stopped during this checkpoint)"]
     for r in rows:
         if r["role"] == "v1" and (r["differences"] or r["non_finite"]):
             bad.append(f"V1: {(r['differences'] + r['non_finite'])[:3]}")
@@ -219,33 +232,51 @@ def checkpoint_failures(rows, deterministic):
     return bad
 
 
+def hit_sections(text):
+    """{run_id or None: number of hit lines}: each line counts for the checkpoint whose start line came last (None:
+    before any)."""
+    out, current = {}, None
+    for line in text.splitlines():
+        m = START.match(line.strip())
+        if m:
+            current = m.group(1)
+        elif HIT in line:
+            out[current] = out.get(current, 0) + 1
+    return out
+
+
 def read_copy(path):
-    """{run_id: rows}, the process summaries and the failed checks of one copy."""
+    """({run_id: dict(rows, deterministic, failures)}, process summaries, failures that concern every checkpoint)."""
     path = Path(path)
-    bad, procs = [], {}
-    for p in ("1", "2"):
-        f = path / f"process{p}.json"
-        if not f.is_file():
-            bad.append(f"process{p}.json is missing")
-            continue
-        procs[p] = json.loads(f.read_text())
-        if procs[p]["status"] != "complete":
-            bad.append(f"process {p}: {procs[p]['status']} ({procs[p].get('failure_reason')})")
-    logs = sorted(path.glob("process*.log")) + sorted((path / "slurm").glob("*.out"))
-    for f in logs:
-        hits = [line for line in f.read_text(errors="replace").splitlines() if HIT in line]
-        if hits:
-            bad.append(f"V8: {f.name} has {len(hits)} '{HIT}' line(s)")
+    procs = {p: json.loads((path / f"process{p}.json").read_text()) for p in ("1", "2")
+             if (path / f"process{p}.json").is_file()}
     checkpoints = {}
     for f in sorted((path / "rows").glob("*.jsonl")):
         rows = read_jsonl(f)
-        rid = f.stem
-        det = any(c.get("run_id") == rid for c in procs.get("2", {}).get("checkpoints", []))
-        bad += [f"{rid}: {x}" for x in checkpoint_failures(rows, det)]
-        checkpoints[rid] = dict(rows=rows, deterministic=det)
+        det = deterministic_of(rows)
+        checkpoints[f.stem] = dict(rows=rows, deterministic=det, failures=checkpoint_failures(rows, det))
+    job, attributed = [], 0
+    for f in sorted(path.glob("process*.log")):
+        det = f.stem == "process2"
+        for rid, n in hit_sections(f.read_text(errors="replace")).items():
+            attributed += n
+            hit = [rid] if rid in checkpoints else [r for r, ck in checkpoints.items() if ck["deterministic"] is det]
+            for r in hit:
+                checkpoints[r]["failures"].append(f"V8: {n} '{HIT}' line(s) in {f.name} during this checkpoint")
+    for f in sorted(path.glob("t2/t2u*.log")) + sorted(path.glob("t2u*.log")):
+        n = sum(HIT in line for line in f.read_text(errors="replace").splitlines())
+        attributed += n
+        if n:
+            for ck in checkpoints.values():
+                if ck["deterministic"]:
+                    ck["failures"].append(f"V8: {n} '{HIT}' line(s) in the GPU T2 log {f.name}")
+    in_job = sum(HIT in line for f in sorted((path / "slurm").glob("*.out"))
+                 for line in f.read_text(errors="replace").splitlines())
+    if in_job > attributed:
+        job.append(f"V8: {in_job - attributed} '{HIT}' line(s) in the job log that no process or GPU T2 log holds")
     if not checkpoints:
-        bad.append("no rows")
-    return checkpoints, procs, bad
+        job.append("no rows")
+    return checkpoints, procs, job
 
 
 # ----------------------------------------------------------------------------- one checkpoint
@@ -267,6 +298,9 @@ def analyse_checkpoint(rows, delta=None, s_max=None, n_boot=N_BOOT):
     base = [r for r in rows if r["role"] == "baseline"]
     common = dict(v3={r["repeat_of"]: dict(bitwise=r["bitwise"], rel_diff=r["rel_diff"]) for r in rows
                       if r["role"] == "repeat"}, times=times(rows))
+    trial = [r for r in rows if r["role"] == "hvp_trial"]
+    if trial:  # spec 9-1 sec. 14 S1, recorded only
+        common["hvp_trial"] = {k: trial[0].get(k) for k in ("ok", "error", "value", "seconds", "peak_gb", "kind")}
     if len(base) == 2:
         common["noise_floor"] = {e: {p: abs(base[0]["L"][e][p]["loss"] - base[1]["L"][e][p]["loss"]) for p in d}
                                  for e, d in base[0]["L"].items()}
@@ -285,6 +319,10 @@ def analyse_checkpoint(rows, delta=None, s_max=None, n_boot=N_BOOT):
     ok = [b for b in grid if b not in flagged["non_finite"]]
     by = lambda role, b: [r for r in probes if r["role"] == role and r["B"] == b]
     b_ref = max((r["B"] for r in refs), default=None)
+    bad_ref = sorted({r["B"] for r in refs if r.get("non_finite")})
+    if bad_ref:  # V5: D-infinity would be NaN; say so instead
+        out["curves_not_computed"] = f"V5: a non-finite reference batch at B = {bad_ref}"
+        b_ref = None
     for t in targets:
         for p in precs:
             key = f"{t}/{p}"
@@ -315,12 +353,16 @@ def analyse_checkpoint(rows, delta=None, s_max=None, n_boot=N_BOOT):
     # the quadratic model: whole model, held-out probes with inner products and u^T H u
     for b in ok + ([b_ref] if b_ref else []):
         role = "held" if b in ok else "ref_held"
-        rs = [r for r in (probes if role == "held" else refs) if r["role"] == role and r["B"] == b and "uHu" in r
-              and "inner" in r]
+        with_uhu = [r for r in (probes if role == "held" else refs) if r["role"] == role and r["B"] == b
+                    and "uHu" in r and "inner" in r]
+        rs = [r for r in with_uhu if r["uHu"].get("value") is not None]
         if len(rs) < 2:
             continue
         q = quadratic([r["i"] for r in rs], [r["inner"]["g1u"] for r in rs], [r["inner"]["g2u"] for r in rs],
                       [r["uHu"]["value"] for r in rs], rs[0]["eta0"])
+        q["curvature_kinds"] = sorted({r["uHu"]["kind"] for r in rs})
+        q["hvp_errors"] = sum(1 for r in with_uhu if r["uHu"].get("hvp_error"))
+        q["curvature_missing"] = len(with_uhu) - len(rs)
         for p in precs:
             q[f"agreement_c/{p}"] = agreement(q, cv, a_matrix(rs, "whole", p, cs))
         out["quadratic"][str(b)] = q
@@ -371,13 +413,14 @@ def times(rows):
     for p in sorted({p for r in ev for p in r["times"]["eval_s"]}):
         per = []
         for r in ev:
-            n = sum(len(t[p][c]["means"]) for t in r["A"].values() if p in t for c in t[p]) * r["micro"]
+            # the evaluation's micro-batch (the run's), not the gradient's m_B (spec 9-1 sec. 14 S4)
+            n = sum(len(t[p][c]["means"]) for t in r["A"].values() if p in t for c in t[p]) * r["eval_micro"]
             per.append(r["times"]["eval_s"][p] / n if n else math.nan)
         out[f"eval_s_per_sequence/{p}"] = med(per)
     cur = [r for r in steps if "uHu" in r]
     if cur:
         out["curvature_s"] = med([r["times"]["curvature_s"] for r in cur])
-        out["curvature_peak_gb"] = max((r["uHu"]["peak_gb"] or 0) for r in cur) or None
+        out["curvature_peak_gb"] = max((r["uHu"].get("peak_gb") or 0) for r in cur) or None
     out["warmup"] = [dict(shape=r.get("shape"), precision=r.get("precision"), **r["times"]) for r in rows
                      if r["role"] == "warmup"]
     return out
@@ -425,19 +468,27 @@ def main(argv=None):
     if (a.delta is None) != (a.s_max is None):
         print("ERROR: --delta and --s-max go together", file=sys.stderr)
         return 1
-    result, bad = dict(inputs=a.copies, delta=a.delta, s_max=a.s_max, checkpoints={}), []
+    result = dict(inputs=a.copies, delta=a.delta, s_max=a.s_max, checkpoints={}, not_read={}, processes={},
+                  job_failures={})
     for copy in a.copies:
-        checkpoints, procs, failures = read_copy(copy)
-        bad += [f"{copy}: {x}" for x in failures]
+        checkpoints, procs, job = read_copy(copy)
+        result["processes"][copy] = {p: dict(status=v.get("status"), failure_reason=v.get("failure_reason"))
+                                     for p, v in procs.items()}
+        if job:
+            result["job_failures"][copy] = job
         for rid, ck in checkpoints.items():
+            reasons = job + ck["failures"]
             result["checkpoints"][rid] = dict(copy=copy, deterministic=ck["deterministic"],
                                               summary=[r for r in ck["rows"] if r["role"] == "checkpoint"])
-            if not failures:
+            if reasons:
+                result["not_read"][rid] = reasons
+            else:
                 result["checkpoints"][rid]["analysis"] = analyse_checkpoint(ck["rows"], a.delta, a.s_max, a.n_boot)
-    if bad:
-        print("REFUSED: failed validity checks; the affected rows are not read:\n  " + "\n  ".join(bad),
-              file=sys.stderr)
-        return 3
+    missing = [c for c, j in result["job_failures"].items() if "no rows" in j]
+    if result["not_read"] or missing:
+        print("NOT READ (failed checks; the affected rows are not read):\n  " + "\n  ".join(
+            [f"{rid}: {'; '.join(r)}" for rid, r in result["not_read"].items()] + [f"{c}: no rows" for c in missing]),
+            file=sys.stderr)
     if a.figures:
         result["figures"] = figures(result, a.figures, ", ".join(a.copies))
     found = []
@@ -454,8 +505,9 @@ def main(argv=None):
     out = clean(result)
     out["nonfinite_fields"] = found
     Path(a.out).write_text(json.dumps(out, indent=1, allow_nan=False) + "\n")
-    print(f"wrote {a.out} ({len(result['checkpoints'])} checkpoints)")
-    return 0
+    print(f"wrote {a.out} ({len(result['checkpoints']) - len(result['not_read'])} of {len(result['checkpoints'])} "
+          "checkpoints read)")
+    return 3 if result["not_read"] or missing else 0
 
 
 if __name__ == "__main__":

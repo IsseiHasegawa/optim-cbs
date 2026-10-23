@@ -5,6 +5,7 @@ stand-ins for git, python, squeue, sacct and sbatch (DRY_RUN and real runs)."""
 import collections
 import copy
 import json
+import math
 import os
 import shlex
 import shutil
@@ -150,12 +151,19 @@ def test_runs_files_and_cli(capsys, monkeypatch):
     assert names[:2] == ["sacct.txt", "slurm/exp02-probe-9A-adamw-777.out"]
     assert {"process1.json", "process2.json", "process1.log", "process2.log"} <= set(names)
     assert sum(n.startswith("rows/") for n in names) == sum(n.startswith("ledger/") for n in names) == 5
-    assert sum(n.startswith("t2/") for n in names) == 2 and not any(n.endswith(".pt") for n in names)
+    assert [n for n in names if n.startswith("t2/")] == [
+        "t2/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j777_t2u350.json", "t2/t2u350.log",
+        "t2/exp01-pilot-P3C7_adamw_B64_ot0.04_s101_j777_t2u375.json", "t2/t2u375.log"]
+    assert not any(n.endswith(".pt") for n in names)
     monkeypatch.setenv("PROJECT", "/P")
     assert RUNS.main(["checkpoints", "muon"]) == 0 and capsys.readouterr().out.count("\n") == 5
     assert RUNS.main(["t2final", "muon", "350", "777"]) == 0
     assert capsys.readouterr().out.strip() == RUNS.t2_final("muon", 350, "777", "/P")
-    for bad in (["checkpoints", "lion"], ["argv", "1", "soap", "x", "1"], ["plan", "soap", "soap"], ["nothing"]):
+    assert RUNS.main(["checkargv", "2", "muon"]) == 0
+    check = capsys.readouterr().out.split("\n")[:-1]
+    assert check == RUNS.probe_argv("2", "muon", "<jobid>", "0", "/P") + ["--check-only", "--job-id", "<jobid>"]
+    for bad in (["checkpoints", "lion"], ["argv", "1", "soap", "x", "1"], ["plan", "soap", "soap"], ["nothing"],
+                ["checkargv", "3", "soap"]):
         assert RUNS.main(bad) == 1
 
 
@@ -224,6 +232,7 @@ def test_process1_end_to_end(runs, data, tmp_path, monkeypatch):
         assert set(r["A"]) == {"whole", "qkv", "w1"} and set(r["A"]["whole"]) == {"bf16", "fp32"}
         assert set(r["A"]["whole"]["fp32"]) == {"0.5", "1", "2"} and len(r["A"]["whole"]["fp32"]["1"]["means"]) == 4
         assert r["refresh"] is True and r["refresh_expected"] is True and r["rng_restored"] is True
+        assert r["eval_micro"] == H.MICRO and r["micro"] == H.MICRO
         assert r["v2"] == [] and r["non_finite"] == [] and "inner" in r
         assert ("uHu" in r) == (r["role"] == "held" or (r["role"] == "ref_held" and r["B"] == 32))
     held16 = [r for r in probes if r["role"] == "held" and r["B"] == 16]
@@ -272,10 +281,17 @@ def test_process2_end_to_end_and_the_gpu_t2_stop(runs, data, tmp_path, monkeypat
     args = ["--process", "2", "--checkpoints", H.ckpt(run, 10), H.ckpt(run, 16), "--t2-final",
             *[f"{u}={p}" for u, p in finals.items()]]
     assert job.main(*args) == 0
-    for rows in job.rows().values():
+    for rid, rows in job.rows().items():
+        first = "_u10_" in rid  # the HVP is tried once, at the first checkpoint (spec 9-1 sec. 14 S1)
         # one gradient shape here (the tiny run's micro-batch 4 serves B = 8, 16 and 256), then bf16 and fp32
-        assert collections.Counter(r["role"] for r in rows) == dict(v1=1, warmup=3, t2=1, repeat=3, sel=2,
-                                                                     baseline=2, checkpoint=1)
+        want = dict(v1=1, warmup=3, t2=1, repeat=3, sel=2, baseline=2, checkpoint=1, **(dict(hvp_trial=1) if first
+                                                                                         else {}))
+        assert collections.Counter(r["role"] for r in rows) == want
+        if first:
+            trial = next(r for r in rows if r["role"] == "hvp_trial")
+            assert trial["ok"] is True and trial["error"] is None and trial["H"] == ["H", 40_960, 4]
+            assert trial["kind"] == "hessian_hvp_fp32_math" and trial["seconds"] > 0 and math.isfinite(trial["value"])
+            assert rows[-1]["checks"]["hvp_trial"]["ok"] is True
         t2 = next(r for r in rows if r["role"] == "t2")
         assert t2["t2_equal"] is True and t2["sample_ids"][0][0] == "run" and t2["B"] == H.B_RUN
         checks = rows[-1]["checks"]
@@ -333,7 +349,11 @@ def test_wandb_one_run_per_checkpoint(runs, data, tmp_path, monkeypatch):
             "hasegawa01-allegheny-college", "soap-cbs", "exp02-probe-9A", "probe")
         assert r.kw["config"]["ledger"]["run_id"] == r.kw["name"] and r.exit == 0
         assert r.saved == [(str(job.out / f"{r.kw['name']}.jsonl"), "now")]
-        assert r.summary_values["status"] == "complete"
+        assert r.summary_values["status"] == "complete" and r.summary_values["wall_s"] > 0
+        assert r.summary_values["rows"]["warmup"] >= 1 and r.summary_values["time_sums_s"]["step_s"] > 0
+        assert r.summary_values["checks"] is not None and "peak_vram_gb" in r.summary_values
+    full = next(r for r in fake.runs if "_u10_" in r.kw["name"])
+    assert full.summary_values["rows"]["held"] == 4 and set(full.summary_values["checks"]) >= {"v3", "v4", "fired"}
 
 
 def test_the_analysis_reads_a_real_copy(runs, data, tmp_path, monkeypatch, capsys):
@@ -350,6 +370,9 @@ def test_the_analysis_reads_a_real_copy(runs, data, tmp_path, monkeypatch, capsy
         else:
             monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG")
         job = Job(tmp_path / f"p{p}", monkeypatch)
+        # the tiny det and nd runs share method, B, OT and seed, so the names differ by the suffix only; in the job
+        # the suffix is _j<job id> and the two processes use different runs
+        monkeypatch.setattr(T, "run_id_suffix", lambda tag, p=p: f"_jp{p}")
         capsys.readouterr()
         assert job.main(*args) == 0
         (copy_dir / "rows").mkdir(parents=True, exist_ok=True)
@@ -373,6 +396,134 @@ def test_the_analysis_reads_a_real_copy(runs, data, tmp_path, monkeypatch, capsy
     assert len(res["figures"]) == 1 and Path(res["figures"][0]).is_file()
 
 
+def raising_hvp(monkeypatch, message="double backward is not implemented for this kernel"):
+    def hvp(*args, **kw):
+        raise RuntimeError(message)
+    monkeypatch.setattr(C, "hvp_quad", hvp)
+    return message
+
+
+def test_s1_process2_records_a_failed_hvp_trial_and_still_passes(runs, data, tmp_path, monkeypatch):
+    run = runs[("adamw", "det")]
+    finals = {u: t2_final(data, tmp_path, run, u, "adamw") for u in (10, 16)}
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    message = raising_hvp(monkeypatch)
+    job = Job(tmp_path / "a", monkeypatch)
+    assert job.main("--process", "2", "--checkpoints", H.ckpt(run, 10), H.ckpt(run, 16), "--t2-final",
+                    *[f"{u}={p}" for u, p in finals.items()]) == 0
+    trials = [r for rows in job.rows().values() for r in rows if r["role"] == "hvp_trial"]
+    assert len(trials) == 1 and trials[0]["ok"] is False and message in trials[0]["error"]
+    assert trials[0]["value"] is None and trials[0]["kind"] is None and trials[0]["seconds"] >= 0
+    assert job.summary(2)["status"] == "complete"
+
+
+def test_s1_process1_falls_back_to_the_finite_difference(runs, data, tmp_path, monkeypatch):
+    message = raising_hvp(monkeypatch)
+    job = Job(tmp_path, monkeypatch)
+    assert job.main("--process", "1", "--checkpoints", H.ckpt(runs[("adamw", "nd")], 10), *SMALL) == 0
+    (rows,) = job.rows().values()
+    cur = [r for r in rows if "uHu" in r]
+    assert len(cur) == 4 + 2  # the held-out probes of B = 8 and 16 and the held-out references at B_ref
+    for r in cur:
+        u = r["uHu"]
+        assert u["kind"] == "hessian_fd" and message in u["hvp_error"] and u["ok"] is True and u["fd_eps"] == 1.0
+        assert math.isfinite(u["value"]) and r["non_finite"] == []
+    assert job.summary(1)["status"] == "complete"
+
+
+def test_s2_check_only_needs_no_gpu_and_writes_nothing(runs, data, tmp_path, monkeypatch, capsys):
+    job = Job(tmp_path, monkeypatch)
+
+    def no_cuda(role):
+        raise RuntimeError("CUDA is not available")
+    monkeypatch.setattr(T, "require_cuda", no_cuda)
+    monkeypatch.setattr(torch._dynamo.config, "automatic_dynamic_shapes", True)  # the job script sets it, not this
+    det, nd = runs[("klsoap", "det")], runs[("klsoap", "nd")]
+    capsys.readouterr()
+    assert job.main("--process", "2", "--checkpoints", H.ckpt(det, 10), H.ckpt(det, 16), "--t2-final",
+                    f"10={tmp_path / 'later'}", f"16={tmp_path / 'later'}", "--check-only", "--job-id", "<jobid>") == 0
+    out = capsys.readouterr().out.splitlines()
+    assert [x.split(" run ")[0] for x in out if x.startswith("check ok")] == [
+        f"check ok: deterministic {H.ckpt(det, u)} u {u}" for u in (10, 16)]
+    assert all(x.split(" run ")[1].startswith("exp02-probe-9A_klsoap_B8_ot0.01122_s7_u") and "_j<jobid> pool end" in x
+               for x in out if x.startswith("check ok"))
+    assert out[-1] == "check-only, process 2: 2 checkpoint(s) passed; nothing was run"
+    assert job.main("--process", "1", "--checkpoints", H.ckpt(nd, 10), "--timing", H.ckpt(nd, 16), *SMALL,
+                    "--check-only") == 0
+    assert not job.out.exists() and not job.ledger.exists()
+
+
+def test_s2_check_only_lists_every_failure(runs, data, tmp_path, monkeypatch, capsys):
+    job = Job(tmp_path, monkeypatch)
+    nd = H.ckpt(runs[("adamw", "nd")], 10)
+    short = H.write_data(tmp_path / "short", n_seq=C.P_END + 100, sparse=True)
+    partial = H.write_data(tmp_path / "partial", sparse=True)
+    (partial / "manifest.json").write_text(json.dumps(dict(complete=False)))
+    bad = [modified(nd, tmp_path / "a.pt", lambda ck: ck["args"].pop("clip_norm")),
+           modified(nd, tmp_path / "b.pt", lambda ck: ck["args"].update(data_dir=str(short))),
+           modified(nd, tmp_path / "c.pt", lambda ck: ck["args"].update(data_dir=str(partial)))]
+    capsys.readouterr()
+    assert job.main("--process", "1", "--checkpoints", *bad, *SMALL, "--check-only") == 2
+    err = capsys.readouterr().err
+    for message in ("lack ['clip_norm']", "the pool has", "complete is not true"):
+        assert message in err, err
+    # two files of one run at the same update give the same planned name
+    twin = shutil.copy(nd, tmp_path / "twin.pt")
+    assert job.main("--process", "1", "--checkpoints", nd, twin, *SMALL, "--check-only") == 2
+    assert "the planned run names collide" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("check", ["v3", "v4"])
+def test_s3a_v3_or_v4_in_deterministic_mode_stops_process2(runs, data, tmp_path, monkeypatch, check):
+    run = runs[("adamw", "det")]
+    finals = {u: t2_final(data, tmp_path, run, u, "adamw") for u in (10, 16)}
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    if check == "v3":
+        real = C.same_delta
+        monkeypatch.setattr(C, "same_delta", lambda a, b: (False, real(a, b)[1] + 1e-7))
+    else:
+        real = P.Process.baseline
+
+        def baseline(self, state, views, index):
+            row = real(self, state, views, index)
+            if index == 2:
+                row["L"]["E_sel"]["fp32"]["loss"] += 1e-6
+            return row
+        monkeypatch.setattr(P.Process, "baseline", baseline)
+    job = Job(tmp_path / "a", monkeypatch)
+    assert job.main("--process", "2", "--checkpoints", H.ckpt(run, 10), H.ckpt(run, 16), "--t2-final",
+                    *[f"{u}={p}" for u, p in finals.items()]) == 3
+    summary = job.summary(2)
+    assert summary["status"] == "failed" and ("V3 not bitwise for ['t2', '16', '256']" if check == "v3" else
+                                              "V4 not 0 in ['fp32']") in summary["failure_reason"]
+    (rows,) = job.rows().values()  # the second checkpoint never started
+    assert rows[-1]["role"] == "checkpoint" and rows[-1]["status"] == "failed"
+    assert rows[-1]["checks"]["hvp_trial"]["ok"] is True  # recorded before the stop
+    assert summary["not_run"] == [str(H.ckpt(run, 16))]
+
+
+def test_process1_reads_train_bin_in_memory_and_process2_by_memmap(runs, data, tmp_path, monkeypatch):
+    seen = []
+    real = T.TokenStream
+
+    def stream(path, seq_len, seed, in_memory=False):
+        s = real(path, seq_len, seed, in_memory=in_memory)
+        seen.append((in_memory, type(s.tokens).__name__))
+        return s
+    monkeypatch.setattr(T, "TokenStream", stream)
+    run = runs[("adamw", "det")]
+    finals = {u: t2_final(data, tmp_path, run, u, "adamw") for u in (10, 16)}
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    job = Job(tmp_path / "p2", monkeypatch)
+    assert job.main("--process", "2", "--checkpoints", H.ckpt(run, 10), H.ckpt(run, 16), "--t2-final",
+                    *[f"{u}={p}" for u, p in finals.items()]) == 0
+    assert seen == [(False, "memmap")]  # one stream for both checkpoints of the run
+    monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG")
+    job = Job(tmp_path / "p1", monkeypatch)
+    assert job.main("--process", "1", "--checkpoints", H.ckpt(runs[("adamw", "nd")], 10), *SMALL) == 0
+    assert seen[1:] == [(True, "ndarray")]
+
+
 def modified(src, dst, change):
     ck = torch.load(src, map_location="cpu", weights_only=False)
     change(ck)
@@ -394,7 +545,7 @@ def modified(src, dst, change):
     ("missing", "does not exist"),
     ("short_data", "the pool has"),
     ("consumption", "beyond the pool start"),
-    ("no_manifest", "ledger fields are null"),
+    ("no_manifest", "missing or complete is not true"),
     ("group", "--wandb-group must start with exp02-"),
     ("timing_in_p2", "--timing belongs to process 1"),
 ])
@@ -526,6 +677,7 @@ case "$args" in
     *" status "*) [ -n "$FAKE_DIRTY" ] && echo "?? x"; exit 0 ;;
     *" log "*) echo "COMMIT Thu Oct 22 21:00:00 2026 -0400"; exit 0 ;;
     *" diff --quiet f54abb7 "*) exit ${FAKE_CODE_DIFF:-0} ;;
+    *" diff --quiet 5aa8058 -- experiments/exp01_pilot/p3c7_runs.py "*) exit ${FAKE_P3C7_DIFF:-0} ;;
 esac
 exit 0
 """.replace("COMMIT", COMMIT)
@@ -534,6 +686,12 @@ FAKE_PYTHON = """#!/bin/sh
 # CUBLAS_WORKSPACE_CONFIG ("unset" if not set).
 case "$1" in
     *probe_9a_runs.py) exec REALPY "$@" ;;
+esac
+case " $* " in
+    *" --check-only "*)
+        echo "${TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES-unset} ${CUBLAS_WORKSPACE_CONFIG-unset} $*" >> "$PROJECT/check_calls.txt"
+        echo "check-only: fake"
+        exit ${FAKE_CHECK_EXIT:-0} ;;
 esac
 echo "${TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES-unset} ${CUBLAS_WORKSPACE_CONFIG-unset} $*" >> "$PROJECT/calls.txt"
 for a in "$@"; do
@@ -635,20 +793,28 @@ def test_scripts_bash_syntax(name):
 def test_scripts_sacct_start_and_headers():
     text = (H.REPO / SUBMIT).read_text()
     assert f"SACCT_START={RUNS.SACCT_START}" in text
+    assert "DRY_RUN=1 SLURM_SUBMIT_DIR=$PWD bash experiments/exp02_probe/probe_9a.sbatch <method>" in (
+        H.REPO / SBATCH).read_text()
     head = (H.REPO / SBATCH).read_text().splitlines()[:5]
     assert head == ["#!/bin/bash", "#SBATCH --partition=GPU-shared", "#SBATCH --gpus=h100-80:1",
                     "#SBATCH --output=logs/%x-%j.out", "#SBATCH --no-requeue"]
 
 
+def env_command(text):
+    """(environment arguments of env, argv) of "env <assignment> <cmd>" or "env -u <name> <cmd>"."""
+    argv = shlex.split(text)
+    assert argv[0] == "env"
+    n = 3 if argv[1] == "-u" else 2
+    return " ".join(argv[1:n]), argv[n:]
+
+
 def dry_commands(out):
-    """{label: (environment or None, argv)} of the DRY_RUN lines."""
+    """{label: (environment of env, argv)} of the DRY_RUN lines."""
     cmds = {}
     for line in out:
         if line.startswith("DRY_RUN: ") and not line.startswith("DRY_RUN: nothing"):
             label, _, rest = line[len("DRY_RUN: "):].partition(":")
-            argv = shlex.split(rest)
-            envv = argv[1] if argv[0] == "env" else None
-            cmds[label] = (envv, argv[2:] if envv else argv)
+            cmds[label] = env_command(rest)
     return cmds
 
 
@@ -664,14 +830,14 @@ def test_sbatch_dry_run(tmp_path):
     assert out[0].startswith(f"job {JOB_ID} on ") and out[0].endswith(f", commit {COMMIT}, method klsoap")
     assert [x for x in out if x.startswith("checkpoint ")] == [
         f"checkpoint {c.path}" for c in RUNS.checkpoints("klsoap", "/P")]
-    assert "checks passed: tree clean, kl_opt.py present, scripts/ and third_party/ equal to f54abb7, the checkpoints " \
-           "present" in out
+    assert "checks passed: tree clean, kl_opt.py present, scripts/ and third_party/ equal to f54abb7, p3c7_runs.py " \
+           "equal to 5aa8058, the checkpoints present" in out
     env_lines = out[out.index("environ begin") + 1:out.index("environ end")]
     assert env_lines == ["environ CUBLAS_Y=2", "environ TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES=0", "environ TORCH_X=1"]
     cmds = dry_commands(out)
     assert list(cmds) == ["t2 u350", "t2 u375", "process 2", "process 1"]
     det = "CUBLAS_WORKSPACE_CONFIG=:4096:8"
-    assert [e for e, _ in cmds.values()] == [det, det, det, None]
+    assert [e for e, _ in cmds.values()] == [det, det, det, "-u CUBLAS_WORKSPACE_CONFIG"]
     for u in (350, 375):
         assert cmds[f"t2 u{u}"][1] == RUNS.t2_argv("klsoap", u, JOB_ID, "/P")
     for p in ("1", "2"):
@@ -681,7 +847,8 @@ def test_sbatch_dry_run(tmp_path):
 
 def test_sbatch_job_log_order_and_environments(tmp_path):
     t = Tree(tmp_path)
-    res = t.run([SBATCH, "muon"], dry=False, SLURM_JOB_NAME="exp02-probe-9A-muon")
+    # a CUBLAS_WORKSPACE_CONFIG in the job's own environment does not reach process 1 (env -u)
+    res = t.run([SBATCH, "muon"], dry=False, SLURM_JOB_NAME="exp02-probe-9A-muon", CUBLAS_WORKSPACE_CONFIG=":16:8")
     assert res.returncode == 0, res.stdout + res.stderr
     calls = t.calls()
     kinds = [("t2 " + c.split("--run-tag ")[1].split()[0]) if " scripts/train.py " in c else
@@ -692,8 +859,10 @@ def test_sbatch_job_log_order_and_environments(tmp_path):
     for line in ("t2 u350 exit 0", "t2 u375 exit 0", "process 2 exit 0", "process 1 exit 0",
                  "V8: 0 'torch._dynamo hit config' line(s) in the logs of this job's processes"):
         assert line in out
-    assert [x.split()[:3] for x in out if x.startswith("cmd ")] == [["cmd", "t2", "u350"], ["cmd", "t2", "u375"],
-                                                                   ["cmd", "process", "2"], ["cmd", "process", "1"]]
+    cmd_lines = [x for x in out if x.startswith("cmd ")]
+    assert [x.split(":")[0] for x in cmd_lines] == ["cmd t2 u350", "cmd t2 u375", "cmd process 2", "cmd process 1"]
+    assert [env_command(x.split(":", 1)[1])[0] for x in cmd_lines] == [
+        "CUBLAS_WORKSPACE_CONFIG=:4096:8"] * 3 + ["-u CUBLAS_WORKSPACE_CONFIG"]
     assert sorted(p.name for p in t.out.iterdir()) == ["process1.log", "process2.log", "t2u350.log", "t2u375.log"]
     assert (t.out / "process2.log").read_text() == "probe process 2\n"
 
@@ -720,6 +889,7 @@ def test_sbatch_failures(tmp_path, env, code, present, absent):
     (["adamw"], dict(SLURM_JOB_NAME="probe_9a.sbatch"), 1, "is not exp02-probe-9A-adamw"),
     (["adamw"], dict(FAKE_DIRTY="1"), 1, "not clean"),
     (["adamw"], dict(FAKE_CODE_DIFF="1"), 2, "differ from f54abb7"),
+    (["adamw"], dict(FAKE_P3C7_DIFF="1"), 2, "p3c7_runs.py differs from 5aa8058; refusing to run"),
     (["adamw"], dict(missing="1"), 2, "is missing; refusing to run"),
     (["adamw"], dict(kl_opt="1"), 1, "kl_opt.py missing"),
     (["adamw"], dict(out="1"), 1, "exists; refusing to run"),
@@ -759,6 +929,13 @@ def test_submit_dry_run(tmp_path):
                    for m in H.METHODS]
     assert out[-1] == "DRY_RUN: nothing was submitted" and t.sbatch_calls() == []
     assert (t.project / "sacct_calls.txt").read_text().split()[:5] == ["-X", "-P", "-n", "-S", "2026-10-22"]
+    # the login-node check of every method's process 2 and process 1, with the job's own arguments (sec. 14 S2)
+    checks = [x for x in out if x.startswith("check ")]
+    assert [x.split(":")[0] for x in checks] == [f"check {m} process {p}" for m in H.METHODS for p in ("2", "1")]
+    calls = (t.project / "check_calls.txt").read_text().splitlines()
+    assert [c.split(" ", 2)[2] for c in calls] == [" ".join(RUNS.check_argv(p, m, str(t.project))[1:])
+                                                   for m in H.METHODS for p in ("2", "1")]
+    assert all(c.split()[:2] == ["unset", "unset"] for c in calls)
 
 
 def test_submit_subset_and_real_submission(tmp_path):
@@ -777,6 +954,8 @@ def test_submit_subset_and_real_submission(tmp_path):
 @pytest.mark.parametrize("methods, env, message", [
     ((), dict(FAKE_DIRTY="1"), "not clean"),
     ((), dict(FAKE_CODE_DIFF="1"), "differ from f54abb7"),
+    ((), dict(FAKE_P3C7_DIFF="1"), "p3c7_runs.py differs from 5aa8058"),
+    ((), dict(FAKE_CHECK_EXIT="2"), "probe_9a.py --check-only failed for adamw process 2"),
     ((), dict(FAKE_QUEUE="  49700099     exp02-probe-9A-muon  PENDING       0:00"), "in the queue"),
     ((), dict(FAKE_QUEUE="  49700099              exp02-other SUSPENDED       0:00"), "in the queue"),
     ((), dict(missing="1"), "is missing; nothing is submitted"),
