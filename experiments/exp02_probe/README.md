@@ -338,4 +338,54 @@ Committed before the submission. Every setting with its basis: spec 9-1 sec. 19.
 (after the job)
 
 ## Deterministic-probe check: results
-(after the job)
+
+Jobs 49692885 (adamw), 49692887 (soap), 49692888 (muon), 49692889 (klsoap), commit `d4adbfa`, 2026-10-23 13:37-14:03
+EDT; all COMPLETED 0:0; processes D and N exit 0, `complete`, `not_run` empty; 16 of 16 checkpoints with probe 12,
+repeat 12, baseline 2 rows; V8 0; no "no D", no non-finite value, no clip fired; refresh as expected (SOAP and KL-SOAP
+at both updates, a multiple of 10). Elapsed 2,659 s in all = 0.739 GPU-h = 1.48 SU (estimate 6.96 SU). Copy
+`logs/exp02_probe9A_det/j<jobid>/` (38 files each, MANIFEST SHA-256 aed0aecb…d4d2, 139ae738…7b00, 4b882782…4c1d,
+e966322e…54d1); `--det` at `b922bd7` (analysis code equal to `d4adbfa`): 16 of 16 read, exit 0,
+`logs/exp02_probe9A_det/det.json` SHA-256 `0dea0b32…de01`. Only Δ differences, V3, V4 and times were read (reading
+rule of spec sec. 19).
+
+- R-D1: **holds** ("repeats"): every D repeat bitwise (12 of 12 per checkpoint, maximal relative difference 0) and D's
+  V4 = 0 (bf16 and fp32) at all 8 checkpoints. Expectation (a) met. N's V4 is also 0 at all 8 (as in the cost job).
+- R-D2' (per method, checkpoint, B and target): **"systematic difference" in all 72 cells**; per method and checkpoint
+  the summary label is "systematic difference" for all 8. Smallest ρ 2.12 (KL-SOAP u5110 B 4,096 `qkv`); Muon's ρ
+  2.24-3.56 except B = 16 at u10220 (28.9; `qkv`, `w1` ∞).
+
+| Method | median ‖Δ_N − Δ_D‖ / ‖Δ_N‖, whole model, B = 16 / 256 / 4,096 (u5110; u10220) | median N spread, same | ρ range (whole) |
+|---|---|---|---|
+| AdamW | 1.0e-2 / 5.2e-3 / 2.1e-3; 1.1e-2 / 5.7e-3 / 2.4e-3 | 5.0e-8 / 2.9e-4 / 1.1e-4; 7.8e-6 / 3.1e-4 / 1.1e-4 | 18.2-2.0e5 |
+| SOAP | 1.2e-2 / 5.1e-3 / 1.8e-3; 1.2e-2 / 5.2e-3 / 1.8e-3 | 1.3e-3 / 7.7e-4 / 4.6e-4; 2.5e-4 / 8.6e-4 / 4.4e-4 | 3.83-48.3 |
+| Muon | 6.3e-2 / 5.4e-2 / 4.0e-2; 6.5e-2 / 5.6e-2 / 4.2e-2 | 2.3e-2 / 2.1e-2 / 1.6e-2; 2.3e-3 / 2.1e-2 / 1.6e-2 | 2.57-28.9 |
+| KL-SOAP | 1.5e-2 / 7.2e-3 / 2.3e-3; 1.5e-2 / 7.5e-3 / 2.5e-3 | 1.1e-3 / 1.2e-3 / 6.5e-4; 2.4e-3 / 1.3e-3 / 6.4e-4 | 3.59-13.1 |
+
+- Robustness, not a registered reading: the median D-against-N difference is at least 2.04 times the **largest** N
+  spread of its cell in all 72 cells; at B = 16 every probe's smallest D-against-N difference exceeds every N spread of
+  its checkpoint. Expectation (b) (larger than the spread for SOAP, KL-SOAP, Muon) met; AdamW, for which no expectation
+  was stated, also differs systematically.
+- Consistency with the cost job (same checkpoints, its one default-mode V3 repeat per B; which probe it used is not checked here): at B = 256 and 4,096 the N spreads
+  agree within a factor of 1.4 for every method; at B = 16 the N spread varies between probes by up to six orders of magnitude
+  (1.1e-8 to 2.6e-2; e.g. Muon u10220: 2.5e-2, 2.8e-3, 1.1e-8, 1.7e-3), so the cost job's single B = 16 value is one
+  draw of it.
+- Times (D / N, medians of probe and repeat rows; warm-up excluded): gradient 1.79-1.85 at B = 256 and 4,096 for every
+  method, 1.19-1.74 at B = 16; gradient + step at a refresh (SOAP, KL-SOAP) 1.08-1.13 (B 16), 1.45-1.47 (B 256), 1.76
+  (B 4,096), Muon 1.40 / 1.78 / 1.80, AdamW 1.71-1.72 / 1.81 / 1.79; evaluation per sequence bf16 2.18-2.22, fp32
+  0.96-0.98. Expectation (c) met; the same ranges as the cost job.
+- Wall time against the estimate (ledger): the gradient term matched (u10220: D 60.2-60.8 s against 66.2 s, N
+  34.1-34.4 s against 35.8 s); the non-gradient constants were too large (first compile 25-92 s against 644 s; load
+  1.4-4.3 s against 120 s; D's first-checkpoint untimed rest 255-279 s on the first job of a node, 8 s on the later
+  ones and ≤ 8.5 s at every second checkpoint, against 370 s per checkpoint). The first job on each node (adamw w005,
+  soap w004) was slow and the later one fast (klsoap w005, muon w004); node-local caches (inductor at
+  `/var/tmp/torchinductor_ihasegaw`, the page cache of the same seed-101 sequences) are the likely cause 【推測】, not
+  measured.
+
+What the results show and do not show:
+- Shown: on these pilot checkpoints, deterministic probing of default-mode checkpoints repeats bit for bit, and its Δ
+  differs from the default-mode Δ of the same probe by 0.18-6.5% (medians; relative, whole model), at least about 2 times the
+  default mode's own spread, for every method, checkpoint, B and target.
+- Not shown: the effect on A(c), D(B), R(B) or B90 (not read, spec sec. 19 reading rule); which mode's Δ is closer to
+  the run's own step beyond "N is the run's mode"; the cause of the difference (TF32, kernel choice or summation order
+  are not separated by this design); P5 pilot checkpoints only, 4 probes per B. No setting follows from R-D1 or R-D2'
+  (spec sec. 19); P6 E9 decides.
