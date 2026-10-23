@@ -390,3 +390,36 @@ Labels (CLAUDE.md sec. 4.3, and 【推測】 as in the README): 【決定】, �
     recomputed by the code).
   - Also accepted from the plan: the sbatch refuses a difference from `f54abb7` (exit 2) as the job-3 sbatch does;
     the exit codes 0 / 1 / 2 / 3 of the plan; the copy list without the GPU T2 `final.pt`.
+
+## 14. Implementation review (2026-10-22 21:45-22:15 EDT)
+- Reviewed: `669b81f` (code and tests, on `53da9d1`, the spec with sec. 13), from a `git archive` on the Mac
+  (`logs/drafts_2026-10-22/t1_code_669b81f/src_669b81f.tar`, SHA-256 `8ab2ffa1…52b6`). Claude Code's report: pytest
+  1242 passed, 1 skipped (145 new tests); 54 deliberate breakages each caught; `scripts/` and `third_party/` equal
+  `f54abb7`. Claude read the state, step and data code; an independent reviewer (agentId `ad021c82dcdc23bce`) read
+  all of it against this spec and the protocol and ran the shell scripts and the analysis with stub commands (no
+  torch in its container).
+- No must-fix. Should-fix, all to be fixed before the merge (user, 22:14 EDT, as Claude recommended):
+  - S1: the HVP (double backward) is tried only on the CPU; a CUDA kernel without a second derivative would stop
+    process 1 at its first held-out probe 【未確認】. Fix: process 2 runs one HVP (4 sequences) on an R1 checkpoint and
+    records the result; in process 1 a failed HVP is recorded (`hvp_error`) and that probe's curvature is computed with
+    the finite-difference fallback (`curvature_kind = "hessian_fd"`), and the job continues.
+  - S2: the checkpoint-argument check (`check_args`) and the other header checks run only on the GPU node, after the
+    GPU T2 runs and process 2. Fix: a CPU check-only mode of `probe_9a.py` (no GPU work: the arguments of every listed
+    checkpoint against `train_arg_keys()`, the pool and data amount, the data manifest, ledger-name collisions), run
+    by the submit script under `DRY_RUN` on the login node and before each real submission.
+  - S3 (A and B, user's choice): (A) with `--deterministic`, a failed V3 (not bitwise) or V4 (≠ 0) makes process 2 exit
+    3, so process 1 does not start; (B) the analysis decides per checkpoint: it reads a checkpoint whose own rows are
+    complete and whose checks passed, and reports the others (sec. 5, "the affected rows are not read"), also when the
+    cap stops a later checkpoint.
+  - S4: `eval_s_per_sequence` used the gradient micro-batch m_B (2x too high at B = 16). Fix: the number of
+    micro-batch means x the evaluation micro-batch.
+  - S5: the GPU T2 arguments come from `p3c7_runs.train_argv` at HEAD. Fix: the sbatch and the submit script refuse a
+    `p3c7_runs.py` that differs from `5aa8058`, as the job-3 scripts did.
+  - Small: the per-checkpoint `peak_vram_gb` (reset per checkpoint, not by the HVP); process 1 runs with
+    `CUBLAS_WORKSPACE_CONFIG` explicitly unset; the W&B summary holds the counts and times of the checkpoint; the copy
+    list includes the GPU T2 logs; a non-finite reference value is flagged (V5) instead of giving NaN silently; the
+    sbatch usage notes that a hand DRY_RUN needs `SLURM_SUBMIT_DIR`; two tests: a probe B different from the run's B
+    gets the run's lr (S and K of the run's B), and process 1 reads train.bin in memory while process 2 uses memmap.
+- Recorded, not changed (S6): the estimate counts one cold compile per job; process 1 runs in another global mode
+  (TF32 on, not deterministic) and may compile again (~0.1-0.2 h 【推測】); the cap (1.5 x the estimate) covers it, and
+  the cost job measures it.
