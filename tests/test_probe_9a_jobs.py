@@ -739,7 +739,8 @@ def test_v5_a_non_finite_probe_is_recorded_and_its_b_flagged(runs, data, tmp_pat
 def test_j1_j4_real_baseline_times_and_the_costs_only_output(runs, data, tmp_path, monkeypatch, capsys):
     """J1: every baseline row of both processes holds times.eval_s[E][precision] and the sequences of each E; the
     analysis gives time / sequences per index and precision, and per process mode. J4: --costs-only on the real copy
-    writes none of the forbidden fields (probe_9a_helpers.FORBIDDEN)."""
+    writes none of the forbidden fields (probe_9a_helpers.FORBIDDEN, UNDIVIDED); K1 (sec. 17): no leaf and no ratio of
+    two leaves of its output lies within 1e-9 of D-infinity of a target and precision as the analysis computes it."""
     copy_dir = real_copy(runs, data, tmp_path, monkeypatch, capsys)
     seen = collections.Counter()
     for f in (copy_dir / "rows").glob("*.jsonl"):
@@ -758,9 +759,11 @@ def test_j1_j4_real_baseline_times_and_the_costs_only_output(runs, data, tmp_pat
     res = json.loads(out.read_text())
     assert res["costs_only"] is True and H.forbidden_in(res) == []
     assert H.forbidden_on_screen(capsys.readouterr()) == []
-    per_mode = {}
+    per_mode, d_inf = {}, []
     for rid, ck in res["checkpoints"].items():
         rows = [json.loads(x) for x in (copy_dir / "rows" / f"{rid}.jsonl").read_text().splitlines()]
+        curves = H.AN.analyse_checkpoint(rows, n_boot=10).get("curves", {})
+        d_inf += [cur["D_ref"]["D"] for cur in curves.values()]
         for r in (r for r in rows if r["role"] == "baseline"):
             for prec in ("bf16", "fp32"):
                 es = [e for e, d in r["times"]["eval_s"].items() if prec in d]
@@ -778,6 +781,10 @@ def test_j1_j4_real_baseline_times_and_the_costs_only_output(runs, data, tmp_pat
                                                           n_checkpoints=len(xs))
     trials = next(ck["costs"]["hvp_trials"] for ck in res["checkpoints"].values() if "hvp_trials" in ck["costs"])
     assert [t["trial"] for t in trials] == [1, 2] and all(t["ok"] and "value" not in t for t in trials)
+    full = [ck["costs"] for ck in res["checkpoints"].values() if "variance" in ck["costs"]]
+    assert full and all({"native_minus_wd_off", "big_E", "bf16_minus_fp32"} <= set(c) for c in full)
+    assert len(d_inf) == sum(len(c["targets"]) * len(c["precisions"]) for c in full) and len(d_inf) > 2
+    assert H.giving(H.numbers(res), d_inf) == []
 
 
 def test_j2_a_failed_first_hvp_trial_does_not_skip_the_second(runs, data, tmp_path, monkeypatch):

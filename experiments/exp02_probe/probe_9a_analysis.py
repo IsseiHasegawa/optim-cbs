@@ -23,7 +23,9 @@ assigned. The baseline evaluations L_E(w) give the seconds per sequence per inde
 evaluations, and per process mode over the read checkpoints (sec. 16 J1). --costs-only (sec. 16 J4, the README
 reading rule; no figures): per checkpoint only "costs" (costs()), with "costs_only": true; the curves are computed
 inside but none of D_act, D^M_act, R(B), local B90, the outcome classes, the reference difference, D_q, R_q and the
-agreement ranges is written or printed. The output is written in every case; exit 0 if every checkpoint was read and
+agreement ranges is written or printed, and every quantity in units of loss except the noise floor is written only
+divided by D-infinity of its target and precision, never next to its plain value, so that D-infinity cannot be
+computed from the output (sec. 17 K1). The output is written in every case; exit 0 if every checkpoint was read and
 both process summaries are there, 3 otherwise. numpy only (matplotlib for --figures).
 """
 import argparse
@@ -461,11 +463,10 @@ def d_infinity(out, key):
 
 
 def scaled(d_inf, **values):
-    """The values, and each divided by D-infinity as <name>_over_dinf (the reason instead when it is not positive)."""
-    out = dict(values)
-    for k, v in values.items():
-        out[f"{k}_over_dinf"] = d_inf if isinstance(d_inf, str) else v / d_inf
-    return out
+    """Each value divided by D-infinity as <name>_over_dinf, a list per element, and only that: a plain value next to
+    its divided one would give D-infinity (spec 9-1 sec. 17 K1). The reason instead when D-infinity is not positive."""
+    div = lambda v: None if v is None else [div(x) for x in v] if isinstance(v, list) else v / d_inf
+    return {f"{k}_over_dinf": d_inf if isinstance(d_inf, str) else div(v) for k, v in values.items()}
 
 
 def se_over_e(rows, base_l, e, target, prec, c, key="A"):
@@ -479,10 +480,12 @@ def se_over_e(rows, base_l, e, target, prec, c, key="A"):
 
 def costs(out, probes=(), refs=(), base=(), cs=(), b_ref=None):
     """The --costs-only output of one checkpoint (spec 9-1 sec. 16 J4, the README reading rule), built from scratch so
-    that nothing else passes: the times, the checks, the variance components and the inputs of the README rules 1-8,
-    divided by D-infinity of the same target and precision (bf16 - fp32 by the fp32 one). Left out: D_act, D^M_act,
-    R(B), local B90, the outcome classes, the reference difference, D_q, R_q, the agreement ranges, u^T H u and every
-    mean of A (below_noise_floor and the 8,192-sequence means included)."""
+    that nothing else passes: the times, the checks, the variance components and the inputs of the README rules 1-8.
+    A quantity in units of loss is written only divided by D-infinity of the same target and precision (bf16 - fp32 by
+    the fp32 one, native - wd_off by the whole model's), so that no pair of values gives D-infinity (sec. 17 K1); the
+    noise floor (V4) stays in units of loss. Left out: D_act, D^M_act, R(B), local B90, the outcome classes, the
+    reference difference, D_q, R_q, the agreement ranges, u^T H u, every mean of A (below_noise_floor and the
+    8,192-sequence means included) and bf16 - fp32 over all probes."""
     res = {k: out[k] for k in ("v3", "times", "noise_floor") if k in out}
     if "hvp_trials" in out:  # their costs and failures, not u^T H u
         res["hvp_trials"] = [{k: v for k, v in t.items() if k != "value"} for t in out["hvp_trials"]]
@@ -498,10 +501,10 @@ def costs(out, probes=(), refs=(), base=(), cs=(), b_ref=None):
     rows_of = lambda role, b: [r for r in (probes if role in ("sel", "held") else refs) if r["role"] == role
                                and r["B"] == b]
     sizes = [(str(b), b, "") for b in ok] + ([(f"ref_{n}", n, "ref_") for n in (b_ref, b_ref // 2)] if b_ref else [])
-    res["variance"] = {key: {b: {c: dict(paired_se_over_E_median=v["paired_se_over_E_median"][k]
-                                         if v["paired_se_over_E_median"] else None, **scaled(
-                                             dinf[key], sd_between_probes=v["sd_between_probes"][k],
-                                             se_at_64=v["se_at_64"][k], se_at_128=v["se_at_128"][k]))
+    res["variance"] = {key: {b: {c: scaled(dinf[key], sd_between_probes=v["sd_between_probes"][k],
+                                           se_at_64=v["se_at_64"][k], se_at_128=v["se_at_128"][k],
+                                           paired_se_over_E_median=v["paired_se_over_E_median"][k]
+                                           if v["paired_se_over_E_median"] else None)
                                  for k, c in enumerate(cs)} for b, v in var.items()}
                        for key, var in out["variance"].items()}
     if base:
@@ -521,9 +524,10 @@ def costs(out, probes=(), refs=(), base=(), cs=(), b_ref=None):
             (prec, d), = big[0]["A_big"]["whole"].items()
             (c, _), = d.items()
             se, n_micro = se_over_e(big, base_l, "E_big", "whole", prec, c, "A_big")
+            pse = out["big_E"]["paired_se_over_E_median"]
             res["big_E"] = dict(B=big[0]["B"], c=c, precision=prec, n=big[0]["E_big"][2], n_probes=len(big),
-                                n_micro=n_micro, paired_se_over_E_median=out["big_E"]["paired_se_over_E_median"],
-                                **scaled(dinf[f"whole/{prec}"], se_over_E=se))
+                                n_micro=n_micro,
+                                **scaled(dinf[f"whole/{prec}"], se_over_E=se, paired_se_over_E_median=pse))
     if {"bf16", "fp32"} <= set(precs):  # README rule 1: per B and reference size, held-out probes
         res["bf16_minus_fp32"] = {}
         for t in targets:
@@ -536,9 +540,9 @@ def costs(out, probes=(), refs=(), base=(), cs=(), b_ref=None):
                     sd = float(x.std(ddof=1)) if len(x) > 1 else math.nan
                     cells[name][c] = dict(n=len(x), **scaled(dinf[f"{t}/fp32"], mean=float(x.mean()),
                                                              se=sd / math.sqrt(len(x)), sd=sd))
-        res["bf16_minus_fp32_all_probes"] = out["bf16_minus_fp32"]
-    if "native_minus_wd_off" in out:
-        res["native_minus_wd_off"] = out["native_minus_wd_off"]
+    if "native_minus_wd_off" in out:  # whole model only; the means per c in the order of "c"
+        res["native_minus_wd_off"] = {p: dict(n=d["n"], **scaled(dinf[f"whole/{p}"], mean=d["mean"]))
+                                      for p, d in out["native_minus_wd_off"].items()}
     res["reference_rel_se"] = {key: {name: d["se"] / d["D"] if d["D"] > 0 else f"not defined: D at {name} is not "
                                      "positive" for name, d in (("B_ref", cur["D_ref"]), ("B_ref/2", cur["D_half"]))}
                                for key, cur in out["curves"].items()}

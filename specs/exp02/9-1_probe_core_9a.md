@@ -518,3 +518,23 @@ Labels (CLAUDE.md sec. 4.3, and 【推測】 as in the README): 【決定】, �
   decay-off division is in fp32; the state-build time is only inside `checkpoint_wall_s`; the comment "~0.2 GB" of
   `HVP_CHUNK` is per sequence (a chunk of 4 is ~0.8 GB); the per-chunk u^T H u is not kept; the finite difference is
   not compared with the HVP on the GPU; the 1x variance is not measured.
+
+## 17. The cost job ran; `--costs-only` hides D-infinity (2026-10-23 07:50 EDT)
+- The four jobs (`f1f4884`; 49668578 AdamW, 49668579 SOAP, 49668580 Muon, 49668581 KL-SOAP) ended with every step at
+  exit 0 (GPU T2 at 350 and 375, process 2, process 1) and V8 at 0 lines (the job logs, read by the user on Bridges-2).
+- Before the analysis Claude found (K1) that `--costs-only` (sec. 16 J4) lets D-infinity be computed: it writes several
+  quantities both as they are and divided by D-infinity (`sd_between_probes`, `se_at_64`, `se_at_128`, `se`, `mean`,
+  `sd`, `se_over_E` with their `*_over_dinf`), and `bf16_minus_fp32_all_probes` gives, in loss units, the mean of
+  values whose per-B means are written divided by D-infinity. D-infinity is not on the list of sec. 16 J4, but it is
+  each method's large-batch one-step progress, which the README reading rule means to keep unread until the H2
+  wording is committed.
+- Decided by the user (07:50 EDT, as Claude recommended): before the analysis is run, `--costs-only` writes every
+  quantity in units of loss only divided by D-infinity of its target and precision (bf16 − fp32 by the fp32 one), and
+  no quantity from which D-infinity can be computed: the plain values of the pairs above are left out,
+  `paired_se_over_E_median`, `native_minus_wd_off` and `big_E` are written divided by D-infinity only, and
+  `bf16_minus_fp32_all_probes` is left out. Where D-infinity is not positive, only the reason is written. The noise
+  floor (V4) stays in loss units (no quantity divided by D-infinity pairs with it). The README rules 1-8 need only the
+  divided values, relative standard errors and ratios.
+- K2 (the times of a checkpoint that is not read) is not needed for this job (every process passed) and is not done.
+- Claude reads the copy (`logs/exp02_probe9A/`) except `rows/*.jsonl`, which only the analysis reads (the user's
+  permission, 07:50 EDT).
