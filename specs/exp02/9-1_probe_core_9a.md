@@ -423,3 +423,37 @@ Labels (CLAUDE.md sec. 4.3, and 【推測】 as in the README): 【決定】, �
 - Recorded, not changed (S6): the estimate counts one cold compile per job; process 1 runs in another global mode
   (TF32 on, not deterministic) and may compile again (~0.1-0.2 h 【推測】); the cap (1.5 x the estimate) covers it, and
   the cost job measures it.
+
+## 15. Review of the fixes (2026-10-22 23:55 - 2026-10-23 00:15 EDT)
+- Reviewed: `0e8268c` (sec. 14) and `cee5fac` (the fixes), read with git on the Mac (`git archive` of `cee5fac`:
+  `logs/drafts_2026-10-22/t1_code_cee5fac/src_cee5fac.tar`, SHA-256 `e63cb773…3900`). Claude Code's report: pytest 1259
+  passed, 1 skipped (162 new tests in all); 77 deliberate breakages each caught; the estimate unchanged (per job est 2.00,
+  cap 3.00 GPU-h, `--time 03:15:00`; four jobs 16.00 SU, caps 24.00 SU). Claude checked: sec. 14 is the only change of
+  the spec (`git diff --numstat` "33 0"), `scripts/` and `third_party/` equal `f54abb7`, and every item of sec. 14 is in
+  the code. The pytest numbers were not rerun by Claude 【未確認】. An independent reviewer (agentId
+  `a7105b96634b21966`) read the code against sec. 14 and the fix request.
+- Must-fix (in the code since `669b81f`; missed by the review of sec. 14):
+  - M1: the sbatch's own closing line `V8: <n> 'torch._dynamo hit config' line(s) in the logs of this job's processes`
+    (`probe_9a.sbatch` 156) is in the job log; the analysis counts every job-log line holding that string and
+    subtracts only the hits of the process and GPU T2 logs (`probe_9a_analysis.py` 273-276). One hit is always left
+    over, so every checkpoint of a real job is not read (V8) and the analysis exits 3.
+- Should-fix:
+  - S-a: the analysis no longer requires `process1.json` and `process2.json` and does not read their `not_run`; a
+    process 1 refused at its start (exit 2) leaves the process 2 checkpoints read and exit 0, and a checkpoint that
+    never started is not mentioned.
+  - S-b: after a per-probe fallback (sec. 14 S1) the HVP and the finite-difference values are averaged into one e_B, and
+    R_q can divide D_q of different kinds; sec. 4.3 uses one curvature method.
+- Decided by the user (2026-10-23 00:13 EDT, all as Claude recommended):
+  - M1, S-a and S-b are fixed before the merge, on `feat/9-1-probe-core`, in the analysis and its tests only; the job
+    side (`probe_core.py`, `probe_9a.py`, `probe_9a.sbatch`, `probe_9a_submit.sh`, `probe_9a_runs.py`) is not changed.
+    M1 is fixed in the analysis (the sbatch's own closing line is not counted), not by rewording the sbatch.
+  - The default `--fd-eps 1.0` of `cee5fac` (it was 1e-3) is accepted and recorded: `fd_quad` takes the central
+    difference of the gradients at w ± eps Δ along Δ, so eps = 1 gives the mean curvature over one step on each side of
+    w (exact for a quadratic); every row records `fd_eps` and the kind. The curvature method and step of the scored
+    experiments are chosen in the pre-registration.
+- Recorded, not changed: the HVP trial of process 2 runs in deterministic mode, so its exception text tells a missing
+  second derivative from a deterministic-mode refusal; a non-finite `uHu` (secondary) also removes its B from D_act (V5
+  as written); the flags are keyed by B only, so a B_ref / 2 equal to a grid B would share them (not in the cost job:
+  8,192 and 4,096); the GPU T2 stop carries no `checks`; the W&B time sums do not split the precisions; the check-only
+  test does not assert that no state is built and no train.bin is read; the real `check_argv` command first runs in the
+  Bridges-2 DRY_RUN.
