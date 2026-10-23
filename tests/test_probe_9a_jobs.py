@@ -1,0 +1,802 @@
+"""Spec 9-1 sec. 4.4-4.7, 5, 6 and 13: the entry point probe_9a.py end to end on the CPU (both processes, the GPU T2
+path with train.py's own final.pt, the ledger, the refusals before any work, the stops), probe_9a_runs.py (the
+checkpoint list, the estimate, the row total, the GPU T2 command), and probe_9a.sbatch / probe_9a_submit.sh with
+stand-ins for git, python, squeue, sacct and sbatch (DRY_RUN and real runs)."""
+import collections
+import copy
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+import torch
+import torch._dynamo
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import probe_9a_helpers as H  # noqa: E402
+
+C, P, RUNS, T = H.C, H.P, H.RUNS, H.T
+pytestmark = pytest.mark.skipif(not (H.REPO / "third_party" / "kl_opt.py").exists(),
+                                reason="third_party/kl_opt.py missing: run python scripts/fetch_kl_opt.py")
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+
+
+@pytest.fixture(autouse=True)
+def eager(monkeypatch):
+    monkeypatch.setattr(torch._dynamo.config, "disable", True)
+    monkeypatch.setattr(torch._dynamo.config, "automatic_dynamic_shapes", False)
+    for name in H.SLURM_VARS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG", raising=False)
+
+
+@pytest.fixture(scope="session")
+def data(tmp_path_factory):
+    return H.shared(tmp_path_factory, "data", H.write_data)
+
+
+@pytest.fixture(scope="session")
+def runs(tmp_path_factory, data):
+    return H.shared(tmp_path_factory, "runs", lambda out: H.make_runs(data, out))
+
+
+# ----------------------------------------------------------------------------- probe_9a_runs.py
+
+def test_runs_counts_and_estimate():
+    """Spec 9-1 sec. 6: 279,072 gradient sequences per checkpoint, 786,432 evaluated sequences per precision (+ the
+    8,192-sequence term and wd_off); sec. 13: process 2 0.25 h and one later compile per checkpoint of process 1."""
+    n = RUNS.counts()
+    assert n["grad"] == dict(probes=69_888, repeats=4_384, g=8_192, refs=196_608) and n["grad_total"] == 279_072
+    assert n["evals"] == dict(bf16=786_432 + 32_768, fp32=786_432 + 32_768 + 65_536) and n["hvps"] == 28
+    terms, seconds = RUNS.checkpoint_seconds()
+    assert round(terms["gradients"], 3) == 285.770 and round(terms["evaluations"], 3) == 1907.589
+    assert round(seconds, 3) == 2673.359
+    terms, seconds = RUNS.job_seconds()
+    assert terms["cold"] == 644 and terms["warm"] == 3 * 33 and terms["process2"] == 900 and terms["timing"] == 180
+    assert round(seconds / 3600, 4) == 1.9916
+    assert RUNS.estimate() == (2.0, 3.0) and RUNS.time_text(3.0) == "03:15:00" and RUNS.time_text(2.761) == "03:01:00"
+    e = RUNS.checkpoint_estimates()  # the ledger's per-checkpoint estimates sum to the job's
+    assert abs(2 * e["full"] + e["timing"] + 2 * e["deterministic"] - seconds / 3600) < 1e-12
+
+
+def test_runs_checkpoint_list_from_the_readme():
+    paths = [c.path for c in RUNS.checkpoints("klsoap", "/P")]
+    assert paths == [
+        "/P/exp01/P3C7/ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R1/step_0000350.pt",
+        "/P/exp01/P3C7/ckpt/exp01-pilot-P3C7_klsoap_B64_ot0.04_s101_j49578771_R1/step_0000375.pt",
+        "/P/checkpoints/exp01-pilot-P5_klsoap_B256_ot8_s101_j49565006_lr3e-3/step_0005110.pt",
+        "/P/checkpoints/exp01-pilot-P5_klsoap_B256_ot8_s101_j49565006_lr3e-3/step_0010220.pt",
+        "/P/checkpoints/exp01-pilot-P3-r1_klsoap_B256_ot1_s101_j49499453_lr3e-3_c/step_0000128.pt"]
+    p5 = {m: RUNS.checkpoints(m, "/P")[2].path.split("/")[3] for m in H.METHODS}
+    assert p5 == dict(adamw="exp01-pilot-P5_adamw_B256_ot8_s101_j49564985_lr1e-3",
+                      soap="exp01-pilot-P5_soap_B256_ot8_s101_j49564989_lr3e-3",
+                      muon="exp01-pilot-P5_muon_B256_ot8_s101_j49564998_lr0.02",
+                      klsoap="exp01-pilot-P5_klsoap_B256_ot8_s101_j49565006_lr3e-3")
+    p3 = {m: RUNS.checkpoints(m, "/P")[4].path.split("/")[3] for m in H.METHODS}
+    assert p3["adamw"] == "exp01-pilot-P3-r1_adamw_B256_ot1_s101_j49499450_lr1e-3_c"
+    assert p3["muon"] == "exp01-pilot-P3-r1_muon_B256_ot1_s101_j49499452_lr0.02_c"
+    assert [(c.kind, c.u, c.b, c.ot) for c in RUNS.checkpoints("adamw", "/P")] == [
+        ("deterministic", 350, 64, 0.04), ("deterministic", 375, 64, 0.04), ("full", 5110, 256, 8.0),
+        ("full", 10220, 256, 8.0), ("timing", 128, 256, 1.0)]
+    assert RUNS.probe_run_id("muon", RUNS.checkpoints("muon", "/P")[2], "777") == \
+        "exp02-probe-9A_muon_B256_ot8_s101_u5110_j777"
+
+
+SACCT = "\n".join(["11|exp02-probe-9A-adamw|COMPLETED|01:00:00", "12|exp01-P5-x|COMPLETED|10:00:00",
+                   "13|exp02-probe-9A-soap|CANCELLED by 1|00:30:00"])
+
+
+def test_runs_plan_row_total():
+    lines, submits = RUNS.plan(SACCT, ["muon", "klsoap"])
+    assert "spent 11 exp02-probe-9A-adamw COMPLETED 2.00 SU" in lines and not any("exp01-P5" in x for x in lines)
+    assert "total: spent 3.00 SU (exp02- rows since 2026-10-22) + planned caps 12.00 SU = 15.00 SU (limit 360 SU)" \
+        in lines
+    assert submits == ["submit exp02-probe-9A-muon 03:15:00", "submit exp02-probe-9A-klsoap 03:15:00"]
+    lines, _ = RUNS.plan("", list(H.METHODS))
+    assert "estimate of the planned jobs: 8.00 GPU-h = 16.00 SU" in lines and any("planned caps 24.00 SU" in x
+                                                                                for x in lines)
+    RUNS.plan("21|exp02-big|COMPLETED|5-21:00:00", list(H.METHODS))  # 282 + 24 = 306 SU
+    with pytest.raises(RUNS.RunsError, match="refused: 366.00 SU > 360 SU"):
+        RUNS.plan("21|exp02-big|COMPLETED|7-12:00:00", ["adamw"])
+    with pytest.raises(RUNS.RunsError):
+        RUNS.plan("not|sacct", ["adamw"])
+
+
+@pytest.mark.parametrize("u", [350, 375])
+def test_runs_t2_command_changes_only_resume_may_differ(monkeypatch, u):
+    monkeypatch.setenv("SLURM_JOB_ID", "777")
+    r1 = H.RUNS.R.train_argv(RUNS.r1_run("klsoap"), RUNS.JOB1, None, "/P")
+    t2 = RUNS.t2_argv("klsoap", u, "777", "/P")
+    a, b = vars(T.parse_args(r1[2:])), vars(T.parse_args(t2[2:]))
+    assert T.resume_mismatches(a, b) == []  # train.py would accept the resume (train.py 1087-1089)
+    changed = {k for k in a if a[k] != b[k]} - {"est_gpu_hours"}  # R1's estimate may already be 0.1
+    assert changed == {"run_id", "run_tag", "ckpt_dir", "ledger_dir", "max_steps", "resume", "cap_gpu_hours",
+                       "no_wandb", "data_in_memory"} and changed <= T.RESUME_MAY_DIFFER
+    assert (b["experiment"], b["wandb_group"], b["deterministic"], b["max_steps"]) == (
+        "exp01", "exp01-pilot-P3C7", True, u + 1)
+    assert (b["est_gpu_hours"], b["cap_gpu_hours"], b["data_in_memory"], b["no_wandb"]) == (0.1, 0.5, False, True)
+    assert b["resume"] == RUNS.r1_path("klsoap", u, "/P") and b["ckpt_dir"] == "/P/exp02/probe9A/777/t2"
+    assert f"{b['ckpt_dir']}/{b['run_id']}/final.pt" == RUNS.t2_final("klsoap", u, "777", "/P")
+    with pytest.raises(RUNS.RunsError):
+        RUNS.t2_argv("klsoap", 400, "777", "/P")
+
+
+def test_runs_probe_commands_parse():
+    for process in ("1", "2"):
+        argv = RUNS.probe_argv(process, "soap", "777", "1700000000", "/P")
+        assert argv[:2] == ["/P/envs/soap/bin/python", "experiments/exp02_probe/probe_9a.py"]
+        a = P.parse_args(argv[2:])
+        P.check_settings(a)
+        assert (a.out, a.ledger_dir, a.wandb_group, a.est_gpu_hours, a.cap_gpu_hours, a.job_start) == (
+            "/P/exp02/probe9A/777", "/P/ledger/runs", "exp02-probe-9A", 2.0, 3.0, "1700000000")
+        if process == "1":
+            assert RUNS.counts(P.settings_of(a)) == RUNS.counts() and a.timing.endswith("step_0000128.pt")
+            assert len(a.checkpoints) == 2 and a.hvp_chunk == RUNS.HVP_CHUNK and a.timing_b == 256
+        else:
+            assert [x.split("=")[0] for x in a.t2_final] == ["350", "375"] and a.timing is None
+            assert a.t2_final[0].split("=")[1] == RUNS.t2_final("soap", 350, "777", "/P")
+    with pytest.raises(RUNS.RunsError):
+        RUNS.probe_argv("3", "soap", "777", "1", "/P")
+
+
+def test_runs_files_and_cli(capsys, monkeypatch):
+    rows = RUNS.files("777", "adamw")
+    names = [a for a, _ in rows]
+    assert names[:2] == ["sacct.txt", "slurm/exp02-probe-9A-adamw-777.out"]
+    assert {"process1.json", "process2.json", "process1.log", "process2.log"} <= set(names)
+    assert sum(n.startswith("rows/") for n in names) == sum(n.startswith("ledger/") for n in names) == 5
+    assert sum(n.startswith("t2/") for n in names) == 2 and not any(n.endswith(".pt") for n in names)
+    monkeypatch.setenv("PROJECT", "/P")
+    assert RUNS.main(["checkpoints", "muon"]) == 0 and capsys.readouterr().out.count("\n") == 5
+    assert RUNS.main(["t2final", "muon", "350", "777"]) == 0
+    assert capsys.readouterr().out.strip() == RUNS.t2_final("muon", 350, "777", "/P")
+    for bad in (["checkpoints", "lion"], ["argv", "1", "soap", "x", "1"], ["plan", "soap", "soap"], ["nothing"]):
+        assert RUNS.main(bad) == 1
+
+
+# ----------------------------------------------------------------------------- probe_9a.py end to end
+
+SMALL = ["--grid", "8", "16", "--n-sel", "2", "--n-held", "2", "--c", "0.5", "1", "2", "--matrices", "qkv", "w1",
+         "--e-sel", "16", "--e-eval", "16", "--g", "16", "--h", "4", "--hvp-chunk", "2", "--b-ref", "32", "--n-ref",
+         "4", "--precisions", "bf16", "fp32", "--wd-off-b", "16", "--big-eval", "16", "1", "32", "fp32",
+         "--timing-b", "8"]
+
+
+class Job:
+    """A probe_9a.py process in this test process: committed code and CUDA as on Bridges-2 (read_code_version and
+    require_cuda replaced), the calls of torch._dynamo.reset and T.set_rng_state counted."""
+
+    def __init__(self, tmp, monkeypatch):
+        self.tmp, self.out, self.ledger = tmp, tmp / "out", tmp / "ledger"
+        monkeypatch.setattr(T, "read_code_version", lambda role: COMMIT)
+        monkeypatch.setattr(T, "require_cuda", lambda role: None)
+        self.resets = self.rng = 0
+        real_reset, real_rng = torch._dynamo.reset, T.set_rng_state
+
+        def reset():
+            self.resets += 1
+            real_reset()
+
+        def rng(s):
+            self.rng += 1
+            real_rng(s)
+        monkeypatch.setattr(torch._dynamo, "reset", reset)
+        monkeypatch.setattr(T, "set_rng_state", rng)
+
+    def main(self, *args, wandb=False):
+        return P.main(["--out", str(self.out), "--ledger-dir", str(self.ledger), "--est-gpu-hours", "2",
+                       "--cap-gpu-hours", "3", *([] if wandb else ["--no-wandb"]), *map(str, args)])
+
+    def rows(self):
+        return {f.stem: [json.loads(x) for x in f.read_text().splitlines()] for f in sorted(self.out.glob("*.jsonl"))}
+
+    def ledgers(self):
+        return {f.stem: json.loads(f.read_text()) for f in sorted(self.ledger.glob("*.json"))}
+
+    def summary(self, p):
+        return json.loads((self.out / f"process{p}.json").read_text())
+
+
+def parent_ledger(run_dir):
+    return json.loads((run_dir.parent.parent / "ledger" / f"{run_dir.name}.json").read_text())
+
+
+def test_process1_end_to_end(runs, data, tmp_path, monkeypatch):
+    job = Job(tmp_path, monkeypatch)
+    run, timing = runs[("klsoap", "nd")], runs[("adamw", "nd")]
+    assert job.main("--process", "1", "--checkpoints", H.ckpt(run, 10), "--timing", H.ckpt(timing, 16), *SMALL) == 0
+    rows = job.rows()
+    assert len(rows) == 2 and job.resets == 2  # one reset before each checkpoint is built (spec 9-1 sec. 13 Q1)
+    full = next(r for k, r in rows.items() if "_u10_" in k)
+    roles = collections.Counter(r["role"] for r in full)
+    assert roles == dict(v1=1, warmup=3, G=1, baseline=2, sel=4, held=4, repeat=3, ref_sel=4, ref_held=4,
+                         checkpoint=1)
+    probes = [r for r in full if r["role"] in ("sel", "held", "ref_sel", "ref_held")]
+    assert all(r["checkpoint"] == str(H.ckpt(run, 10)) and r["method"] == "klsoap" and r["u"] == 10 for r in full)
+    for r in probes:
+        held = r["role"] in ("held", "ref_held")
+        assert r["E"] == (["E_eval", ["E_eval", 8192, 16]] if held else ["E_sel", ["E_sel", 0, 16]])
+        assert set(r["A"]) == {"whole", "qkv", "w1"} and set(r["A"]["whole"]) == {"bf16", "fp32"}
+        assert set(r["A"]["whole"]["fp32"]) == {"0.5", "1", "2"} and len(r["A"]["whole"]["fp32"]["1"]["means"]) == 4
+        assert r["refresh"] is True and r["refresh_expected"] is True and r["rng_restored"] is True
+        assert r["v2"] == [] and r["non_finite"] == [] and "inner" in r
+        assert ("uHu" in r) == (r["role"] == "held" or (r["role"] == "ref_held" and r["B"] == 32))
+    held16 = [r for r in probes if r["role"] == "held" and r["B"] == 16]
+    assert all("wd_off" in r and "A_big" in r for r in held16)
+    assert not any("wd_off" in r or "A_big" in r for r in probes if r not in held16)
+    assert [r["sample_ids"] for r in probes if r["role"] == "sel" and r["B"] == 16] == [
+        [["probes", 242688, 16]], [["probes", 242704, 16]]]
+    assert [r["sample_ids"][0][2] for r in probes if r["role"].startswith("ref")] == [32] * 4 + [16] * 4
+    last = full[-1]
+    assert last["role"] == "checkpoint" and last["status"] == "complete"
+    assert all(v["bitwise"] for v in last["checks"]["v3"].values()) and set(last["checks"]["v3"]) == {"8", "16",
+                                                                                                    "checkpoint"}
+    assert all(x == 0.0 for d in last["checks"]["v4"].values() for x in d.values())
+    loads = sum(len([r for r in rs if r["role"] in ("v1", "sel", "held", "ref_sel", "ref_held", "repeat", "timing")
+                     or (r["role"] == "warmup" and "shape" in r)]) for rs in rows.values())
+    assert job.rng == loads  # the RNG state before every probe (spec 9-1 sec. 13 Q2)
+    ledgers = job.ledgers()
+    assert set(ledgers) == set(rows)
+    rec = ledgers[next(k for k in ledgers if "_u10_" in k)]
+    assert [k for k in T.REQUIRED_AT_START if rec.get(k) is None] == []
+    parent = parent_ledger(run)
+    assert (rec["role"], rec["experiment"], rec["status"], rec["method"], rec["protocol_revision"]) == (
+        "probe", "exp02", "complete", "klsoap", COMMIT)
+    for k in ("data_manifest_hash", "optimizer_config_hash", "lr_schedule_hash", "model_parameters", "seed",
+              "seed_role", "horizon_ot", "global_sequences", "tokens_per_update"):
+        assert rec[k] == parent[k], k
+    assert rec["parent_checkpoint"] == str(H.ckpt(run, 10)) and rec["parent_update"] == 10
+    plan = P.Plan(P.parse_args(["--process", "1", "--checkpoints", "x", "--out", "o", "--est-gpu-hours", "1",
+                                "--cap-gpu-hours", "1", *SMALL]), "full", parent and torch.load(
+        H.ckpt(run, 10), map_location="cpu", weights_only=False)["args"])
+    assert rec["planned_tokens"] == plan.sequences * H.SEQ_LEN and rec["actual_gpu_hours"] == 0.0
+    assert rec["run_id"].startswith("exp02-probe-9A_klsoap_B8_ot0.01122_s7_u10_local")
+    assert job.summary(1)["status"] == "complete" and job.summary(1)["dynamo"]["automatic_dynamic_shapes"] is False
+
+
+def t2_final(data, tmp, run, u, method):
+    return H.train(data, tmp, method, f"t2u{u}", deterministic=True, resume=H.ckpt(run, u), max_steps=u + 1) / \
+        "final.pt"
+
+
+def test_process2_end_to_end_and_the_gpu_t2_stop(runs, data, tmp_path, monkeypatch):
+    run = runs[("klsoap", "det")]
+    finals = {u: t2_final(data, tmp_path, run, u, "klsoap") for u in (10, 16)}
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    job = Job(tmp_path / "a", monkeypatch)
+    args = ["--process", "2", "--checkpoints", H.ckpt(run, 10), H.ckpt(run, 16), "--t2-final",
+            *[f"{u}={p}" for u, p in finals.items()]]
+    assert job.main(*args) == 0
+    for rows in job.rows().values():
+        # one gradient shape here (the tiny run's micro-batch 4 serves B = 8, 16 and 256), then bf16 and fp32
+        assert collections.Counter(r["role"] for r in rows) == dict(v1=1, warmup=3, t2=1, repeat=3, sel=2,
+                                                                     baseline=2, checkpoint=1)
+        t2 = next(r for r in rows if r["role"] == "t2")
+        assert t2["t2_equal"] is True and t2["sample_ids"][0][0] == "run" and t2["B"] == H.B_RUN
+        checks = rows[-1]["checks"]
+        assert checks["t2_equal"] and all(v["bitwise"] for v in checks["v3"].values())
+        assert checks["v4"] == dict(bf16=0.0, fp32=0.0)
+    assert job.summary(2)["status"] == "complete" and job.summary(2)["deterministic"] is True
+    # one ulp in one weight of train.py's final.pt stops the process (and so process 1 never starts)
+    bad = tmp_path / "bad.pt"
+    ck = torch.load(finals[16], map_location="cpu", weights_only=False)
+    w = ck["model"]["blocks.2.w1.weight"]
+    w.view(-1)[0] = torch.nextafter(w.view(-1)[0], torch.tensor(1.0))
+    torch.save(ck, bad)
+    job = Job(tmp_path / "b", monkeypatch)
+    assert job.main(*args[:-1], f"16={bad}") == 3
+    assert job.summary(2)["status"] == "failed" and "GPU T2" in job.summary(2)["failure_reason"]
+    statuses = sorted(r["status"] for r in job.ledgers().values())
+    assert statuses == ["complete", "failed"]
+
+
+class FakeWandb:
+    """Records wandb.init, run.summary.update, run.save and run.finish."""
+
+    def __init__(self):
+        self.runs = []
+
+    def init(self, **kw):
+        fake = self
+
+        class Run:
+            def __init__(self):
+                self.kw, self.summary_values, self.saved, self.exit = kw, {}, [], None
+                self.summary = type("S", (), {"update": lambda s, d: self.summary_values.update(d)})()
+
+            def save(self, path, base_path=None, policy=None):
+                self.saved.append((path, policy))
+
+            def finish(self, exit_code=None):
+                self.exit = exit_code
+        run = Run()
+        fake.runs.append(run)
+        return run
+
+
+def test_wandb_one_run_per_checkpoint(runs, data, tmp_path, monkeypatch):
+    fake = FakeWandb()
+    monkeypatch.setitem(sys.modules, "wandb", fake)
+    job = Job(tmp_path, monkeypatch)
+    run = runs[("adamw", "nd")]
+    assert job.main("--process", "1", "--checkpoints", H.ckpt(run, 10), "--timing", H.ckpt(run, 16), *SMALL,
+                    wandb=True) == 0
+    ledgers = job.ledgers()
+    assert [r.kw["name"] for r in fake.runs] == sorted(ledgers, key=lambda k: "_u16_" in k)
+    for r in fake.runs:
+        assert (r.kw["entity"], r.kw["project"], r.kw["group"], r.kw["job_type"]) == (
+            "hasegawa01-allegheny-college", "soap-cbs", "exp02-probe-9A", "probe")
+        assert r.kw["config"]["ledger"]["run_id"] == r.kw["name"] and r.exit == 0
+        assert r.saved == [(str(job.out / f"{r.kw['name']}.jsonl"), "now")]
+        assert r.summary_values["status"] == "complete"
+
+
+def test_the_analysis_reads_a_real_copy(runs, data, tmp_path, monkeypatch, capsys):
+    """Both processes on the CPU, laid out as probe_9a_runs.py files lists a copy, then probe_9a_analysis.py."""
+    det = runs[("adamw", "det")]
+    finals = {u: t2_final(data, tmp_path, det, u, "adamw") for u in (10, 16)}
+    copy_dir = tmp_path / "copy"
+    for p, args in (("2", ["--process", "2", "--checkpoints", H.ckpt(det, 10), H.ckpt(det, 16), "--t2-final",
+                           *[f"{u}={f}" for u, f in finals.items()]]),
+                    ("1", ["--process", "1", "--checkpoints", H.ckpt(runs[("adamw", "nd")], 10), "--timing",
+                           H.ckpt(runs[("adamw", "nd")], 16), *SMALL])):
+        if p == "2":
+            monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+        else:
+            monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG")
+        job = Job(tmp_path / f"p{p}", monkeypatch)
+        capsys.readouterr()
+        assert job.main(*args) == 0
+        (copy_dir / "rows").mkdir(parents=True, exist_ok=True)
+        for f in job.out.glob("*.jsonl"):
+            shutil.copy(f, copy_dir / "rows")
+        shutil.copy(job.out / f"process{p}.json", copy_dir)
+        (copy_dir / f"process{p}.log").write_text(capsys.readouterr().out)
+    out = tmp_path / "result.json"
+    assert H.AN.main([str(copy_dir), "--out", str(out), "--n-boot", "50", "--figures", str(tmp_path / "fig")]) == 0
+    res = json.loads(out.read_text())
+    full = next(v["analysis"] for k, v in res["checkpoints"].items() if not v["deterministic"] and "_u10_" in k)
+    assert set(full["curves"]) == {f"{t}/{p}" for t in ("whole", "qkv", "w1") for p in ("bf16", "fp32")}
+    cur = full["curves"]["whole/fp32"]
+    assert cur["grid"] == [8, 16] and cur["finite_reference"] == dict(B_ref=32) and len(cur["R"]) == 2
+    assert set(full["quadratic"]) == {"8", "16", "32"} and full["big_E"]["n"] == 32
+    assert set(full["native_minus_wd_off"]) == {"bf16", "fp32"} and len(full["bf16_minus_fp32"]["mean"]) == 3
+    assert {"eval_s_per_sequence/bf16", "eval_s_per_sequence/fp32", "curvature_s"} <= set(full["times"])
+    assert all(v["bitwise"] for v in full["v3"].values())
+    dets = [v for v in res["checkpoints"].values() if v["deterministic"]]
+    assert len(dets) == 2 and all(v["analysis"]["noise_floor"] == {"E_sel": dict(bf16=0.0, fp32=0.0)} for v in dets)
+    assert len(res["figures"]) == 1 and Path(res["figures"][0]).is_file()
+
+
+def modified(src, dst, change):
+    ck = torch.load(src, map_location="cpu", weights_only=False)
+    change(ck)
+    torch.save(ck, dst)
+    return dst
+
+
+@pytest.mark.parametrize("case, message", [
+    ("dynamic", "automatic_dynamic_shapes is not False"),
+    ("p2_with_run_mode", "needs checkpoints made with --deterministic"),
+    ("p1_with_det", "without --deterministic"),
+    ("no_cublas", "CUBLAS_WORKSPACE_CONFIG"),
+    ("grid", "not in the grid"),
+    ("matrix", "--matrices must come from"),
+    ("b_ref", "larger than the largest grid B"),
+    ("e_size", "not a multiple of the run's micro-batch"),
+    ("no_final", "no final.pt"),
+    ("ledger_exists", "exists: run_id"),
+    ("missing", "does not exist"),
+    ("short_data", "the pool has"),
+    ("consumption", "beyond the pool start"),
+    ("no_manifest", "ledger fields are null"),
+    ("group", "--wandb-group must start with exp02-"),
+    ("timing_in_p2", "--timing belongs to process 1"),
+])
+def test_refused_before_any_work(runs, data, tmp_path, monkeypatch, capsys, case, message):
+    job = Job(tmp_path, monkeypatch)
+    nd, det = H.ckpt(runs[("adamw", "nd")], 10), H.ckpt(runs[("adamw", "det")], 10)
+    args = ["--process", "1", "--checkpoints", nd, *SMALL]
+    if case == "dynamic":
+        monkeypatch.setattr(torch._dynamo.config, "automatic_dynamic_shapes", True)
+    elif case == "p2_with_run_mode":
+        monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+        args = ["--process", "2", "--checkpoints", nd, "--t2-final", f"10={nd}"]
+    elif case == "p1_with_det":
+        args[3] = det
+    elif case == "no_cublas":
+        args = ["--process", "2", "--checkpoints", det, "--t2-final", f"10={det}"]
+    elif case == "grid":
+        args += ["--grid", "8", "32"]
+    elif case == "matrix":
+        args += ["--matrices", "qkv", "w3"]
+    elif case == "b_ref":
+        args += ["--b-ref", "16"]
+    elif case == "e_size":
+        args += ["--e-sel", "18"]
+    elif case == "no_final":
+        monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+        args = ["--process", "2", "--checkpoints", det, "--t2-final", f"10={tmp_path / 'none.pt'}"]
+    elif case == "ledger_exists":
+        assert job.main(*args) == 0
+        job.out = tmp_path / "out2"
+        monkeypatch.setattr(T, "run_id_suffix", lambda tag: "_jfixed")
+        assert job.main(*args) == 0
+        shutil.rmtree(job.out)
+    elif case == "missing":
+        args[3] = tmp_path / "none.pt"
+    elif case in ("short_data", "no_manifest"):
+        d = H.write_data(tmp_path / "short", n_seq=C.P_END + 100 if case == "short_data" else H.N_SEQ, sparse=True)
+        if case == "no_manifest":
+            (d / "manifest.json").unlink()
+        args[3] = modified(nd, tmp_path / "x.pt", lambda ck: ck["args"].update(data_dir=str(d)))
+    elif case == "consumption":
+        args[3] = modified(nd, tmp_path / "x.pt", lambda ck: ck["args"].update(horizon_ot=1e4))
+    elif case == "group":
+        args += ["--wandb-group", "exp01-x"]
+    elif case == "timing_in_p2":
+        monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+        args = ["--process", "2", "--checkpoints", det, "--t2-final", f"10={det}", "--timing", det]
+    capsys.readouterr()
+    assert job.main(*args) == 2
+    err = capsys.readouterr().err
+    assert message in err and "nothing was run" in err, err
+    assert not job.out.exists() or not list(job.out.glob("*.jsonl"))
+
+
+def nan_after_step(monkeypatch, which):
+    real = C.probe
+
+    def probe(state, x, y, **kw):
+        step = real(state, x, y, **kw)
+        if (len(x), int(x[0, 0]), int(x[0, 1])) == which:
+            step.delta[0] = torch.full_like(step.delta[0], float("nan"))
+        return step
+    monkeypatch.setattr(C, "probe", probe)
+
+
+@pytest.mark.parametrize("case, status, message", [
+    ("v2", "failed", "V2"),
+    ("v1", "failed", "V1"),
+    ("inf_state", "failed", "non-finite state"),
+    ("cap", "stopped_cap", "the job's cap"),
+])
+def test_stops_with_exit_3(runs, data, tmp_path, monkeypatch, capsys, case, status, message):
+    job = Job(tmp_path, monkeypatch)
+    nd = H.ckpt(runs[("soap", "nd")], 10)
+    args = ["--process", "1", "--checkpoints", nd, *SMALL]
+    if case == "v2":
+        real = C.State.load
+
+        def without_copy(self):
+            if self.ref is None:
+                return real(self)
+            self.model.load_state_dict(self.ckpt["model"])
+            self.opt.load_state_dict(self.ckpt["optimizer"])
+            for g, base in zip(self.opt.param_groups, self.base_lrs):
+                g["lr"] = base * self.multiplier
+        monkeypatch.setattr(C.State, "load", without_copy)
+    elif case == "v1":
+        real_v1 = C.State.v1
+        monkeypatch.setattr(C.State, "v1", lambda self: (real_v1(self)[0] + ["optimizer.state.0.Q.0: values differ"],
+                                                         []))
+    elif case == "inf_state":
+        def inf(ck):
+            ck["optimizer"]["state"][0]["exp_avg_sq"].view(-1)[0] = float("inf")
+        args[3] = modified(nd, tmp_path / "inf.pt", inf)
+    elif case == "cap":
+        args += ["--cap-gpu-hours", "0.001", "--job-start", str(int(time.time()) - 3600)]
+    capsys.readouterr()
+    assert job.main(*args) == 3
+    err = capsys.readouterr().err
+    assert f"STOPPED ({status})" in err and message in err, err
+    (rec,) = job.ledgers().values()
+    assert rec["status"] == status and message in rec["failure_reason"]
+    assert job.summary(1)["status"] == status
+    (rows,) = job.rows().values()
+    assert rows[-1]["role"] == "checkpoint" and rows[-1]["status"] == status
+
+
+def test_v5_a_non_finite_probe_is_recorded_and_its_b_flagged(runs, data, tmp_path, monkeypatch):
+    job = Job(tmp_path, monkeypatch)
+    nd = H.ckpt(runs[("muon", "nd")], 10)
+    x = C.PoolView(H.PoolStream(data), C.probe_span(16, 3)).batch()[0]
+    nan_after_step(monkeypatch, (16, int(x[0, 0]), int(x[0, 1])))
+    assert job.main("--process", "1", "--checkpoints", nd, *SMALL) == 0
+    (rows,) = job.rows().values()
+    bad = [r for r in rows if r.get("non_finite")]
+    assert [(r["role"], r["B"], r["i"]) for r in bad] == [("held", 16, 3)]
+    assert "delta" in bad[0]["non_finite"] and any(x.startswith("A.whole") for x in bad[0]["non_finite"])
+    assert bad[0]["A"]["whole"]["fp32"]["1"]["A"] is None  # strict JSON: the non-finite value is null
+    assert rows[-1]["checks"]["non_finite"] == {"16": [3]}
+
+
+# ----------------------------------------------------------------------------- probe_9a.sbatch and probe_9a_submit.sh
+
+FAKE_GIT = """#!/bin/sh
+echo "$*" >> "$GITCALLS"
+args=" $* "
+case "$args" in
+    *" rev-parse "*) echo COMMIT; exit 0 ;;
+    *" status "*) [ -n "$FAKE_DIRTY" ] && echo "?? x"; exit 0 ;;
+    *" log "*) echo "COMMIT Thu Oct 22 21:00:00 2026 -0400"; exit 0 ;;
+    *" diff --quiet f54abb7 "*) exit ${FAKE_CODE_DIFF:-0} ;;
+esac
+exit 0
+""".replace("COMMIT", COMMIT)
+FAKE_PYTHON = """#!/bin/sh
+# probe_9a_runs.py runs for real; every other call is logged with its TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES and
+# CUBLAS_WORKSPACE_CONFIG ("unset" if not set).
+case "$1" in
+    *probe_9a_runs.py) exec REALPY "$@" ;;
+esac
+echo "${TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES-unset} ${CUBLAS_WORKSPACE_CONFIG-unset} $*" >> "$PROJECT/calls.txt"
+for a in "$@"; do
+    [ "$prev" = --run-tag ] && tag=$a
+    [ "$prev" = --process ] && p=$a
+    prev=$a
+done
+case "$1" in
+    scripts/train.py) [ -n "$FAKE_T2_FAIL" ] && [ "$tag" = "$FAKE_T2_FAIL" ] && exit 7; echo "train $tag"; exit 0 ;;
+    *probe_9a.py)
+        echo "probe process $p"
+        [ -n "$FAKE_HIT" ] && [ "$p" = "$FAKE_HIT" ] && \
+            echo "W1022 21:00:00.000000 1 torch/_dynamo/convert_frame.py:2008] [1/8] torch._dynamo hit config.recompile_limit (8)"
+        [ "$p" = 2 ] && exit ${FAKE_P2_EXIT:-0}
+        exit ${FAKE_P1_EXIT:-0} ;;
+esac
+exit 0
+""".replace("REALPY", sys.executable)
+FAKE_SQUEUE = """#!/bin/sh
+echo "     JOBID                     NAME    STATE       TIME"
+[ -n "$FAKE_QUEUE" ] && printf '%s\\n' "$FAKE_QUEUE"
+exit 0
+"""
+FAKE_SACCT = """#!/bin/sh
+echo "$*" >> "$PROJECT/sacct_calls.txt"
+[ -n "$FAKE_SACCT_FAIL" ] && { echo "sacct: error: slurmdbd unreachable" >&2; exit 1; }
+[ -n "$FAKE_SACCT" ] && printf '%s\\n' "$FAKE_SACCT"
+exit 0
+"""
+FAKE_SBATCH = """#!/bin/sh
+echo "$*" >> "$CALLS"
+[ -n "$FAKE_SBATCH_FAIL" ] && exit 1
+n=$(wc -l < "$CALLS" | tr -d ' ')
+echo "Submitted batch job 700$n"
+"""
+JOB_ID = "4243"
+SBATCH, SUBMIT = "experiments/exp02_probe/probe_9a.sbatch", "experiments/exp02_probe/probe_9a_submit.sh"
+
+
+class Tree:
+    """A repository root with the job files, a $PROJECT with every checkpoint of the list, and a bin/ of stand-ins."""
+
+    def __init__(self, tmp):
+        self.tmp = tmp
+        self.repo, self.bin, self.project = tmp / "repo", tmp / "bin", tmp / "project"
+        exp = self.repo / "experiments" / "exp02_probe"
+        exp.mkdir(parents=True)
+        for name in ("probe_9a.sbatch", "probe_9a_submit.sh", "probe_9a_runs.py"):
+            shutil.copy(H.EXP / name, exp)
+        (self.repo / "experiments" / "exp01_pilot").mkdir()
+        shutil.copy(H.REPO / "experiments" / "exp01_pilot" / "p3c7_runs.py", self.repo / "experiments" / "exp01_pilot")
+        for rel in ("scripts/train.py", "third_party/kl_opt.py"):
+            (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / rel).write_text("")
+        (self.repo / "logs").mkdir()
+        self.bin.mkdir()
+        for m in H.METHODS:
+            for c in RUNS.checkpoints(m, str(self.project)):
+                Path(c.path).parent.mkdir(parents=True, exist_ok=True)
+                Path(c.path).write_bytes(b"x")
+        py = self.project / "envs" / "soap" / "bin" / "python"
+        py.parent.mkdir(parents=True)
+        for path, body in ((self.bin / "git", FAKE_GIT), (self.bin / "nvidia-smi", "#!/bin/sh\necho 'NVIDIA H100'\n"),
+                           (self.bin / "squeue", FAKE_SQUEUE), (self.bin / "sacct", FAKE_SACCT),
+                           (self.bin / "sbatch", FAKE_SBATCH), (py, FAKE_PYTHON)):
+            path.write_text(body)
+            path.chmod(0o755)
+        self.out = self.project / "exp02" / "probe9A" / JOB_ID
+
+    def run(self, args, dry=True, **extra):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("TORCH", "TRITON", "SLURM", "CUBLAS"))}
+        env.update(SLURM_SUBMIT_DIR=str(self.repo), SLURM_JOB_ID=JOB_ID, PROJECT=str(self.project),
+                   PATH=f"{self.bin}:{os.environ['PATH']}", CALLS=str(self.tmp / "sbatch_calls.txt"),
+                   GITCALLS=str(self.tmp / "git_calls.txt"))
+        env.update(extra)
+        env = {k: v for k, v in env.items() if v is not None}
+        env.pop("DRY_RUN", None)
+        if dry:
+            env["DRY_RUN"] = "1"
+        return subprocess.run(["/bin/bash", *args], capture_output=True, text=True, env=env, cwd=self.repo)
+
+    def calls(self):
+        path = self.project / "calls.txt"
+        return path.read_text().splitlines() if path.exists() else []
+
+    def sbatch_calls(self):
+        path = self.tmp / "sbatch_calls.txt"
+        return path.read_text().splitlines() if path.exists() else []
+
+    def placeholder(self, text):
+        return text.replace(str(self.project), "/P")
+
+
+@pytest.mark.parametrize("name", [SBATCH, SUBMIT])
+def test_scripts_bash_syntax(name):
+    assert subprocess.run(["/bin/bash", "-n", str(H.REPO / name)]).returncode == 0
+
+
+def test_scripts_sacct_start_and_headers():
+    text = (H.REPO / SUBMIT).read_text()
+    assert f"SACCT_START={RUNS.SACCT_START}" in text
+    head = (H.REPO / SBATCH).read_text().splitlines()[:5]
+    assert head == ["#!/bin/bash", "#SBATCH --partition=GPU-shared", "#SBATCH --gpus=h100-80:1",
+                    "#SBATCH --output=logs/%x-%j.out", "#SBATCH --no-requeue"]
+
+
+def dry_commands(out):
+    """{label: (environment or None, argv)} of the DRY_RUN lines."""
+    cmds = {}
+    for line in out:
+        if line.startswith("DRY_RUN: ") and not line.startswith("DRY_RUN: nothing"):
+            label, _, rest = line[len("DRY_RUN: "):].partition(":")
+            argv = shlex.split(rest)
+            envv = argv[1] if argv[0] == "env" else None
+            cmds[label] = (envv, argv[2:] if envv else argv)
+    return cmds
+
+
+def start_free(argv):
+    return [("<start>" if prev == "--job-start" else a) for prev, a in zip([None] + argv, argv)]
+
+
+def test_sbatch_dry_run(tmp_path):
+    t = Tree(tmp_path)
+    res = t.run([SBATCH, "klsoap"], TORCH_X="1", CUBLAS_Y="2")
+    assert res.returncode == 0, res.stderr
+    out = [t.placeholder(x) for x in res.stdout.splitlines()]
+    assert out[0].startswith(f"job {JOB_ID} on ") and out[0].endswith(f", commit {COMMIT}, method klsoap")
+    assert [x for x in out if x.startswith("checkpoint ")] == [
+        f"checkpoint {c.path}" for c in RUNS.checkpoints("klsoap", "/P")]
+    assert "checks passed: tree clean, kl_opt.py present, scripts/ and third_party/ equal to f54abb7, the checkpoints " \
+           "present" in out
+    env_lines = out[out.index("environ begin") + 1:out.index("environ end")]
+    assert env_lines == ["environ CUBLAS_Y=2", "environ TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES=0", "environ TORCH_X=1"]
+    cmds = dry_commands(out)
+    assert list(cmds) == ["t2 u350", "t2 u375", "process 2", "process 1"]
+    det = "CUBLAS_WORKSPACE_CONFIG=:4096:8"
+    assert [e for e, _ in cmds.values()] == [det, det, det, None]
+    for u in (350, 375):
+        assert cmds[f"t2 u{u}"][1] == RUNS.t2_argv("klsoap", u, JOB_ID, "/P")
+    for p in ("1", "2"):
+        assert start_free(cmds[f"process {p}"][1]) == start_free(RUNS.probe_argv(p, "klsoap", JOB_ID, "0", "/P"))
+    assert out[-1] == "DRY_RUN: nothing was run" and t.calls() == [] and not t.out.exists()
+
+
+def test_sbatch_job_log_order_and_environments(tmp_path):
+    t = Tree(tmp_path)
+    res = t.run([SBATCH, "muon"], dry=False, SLURM_JOB_NAME="exp02-probe-9A-muon")
+    assert res.returncode == 0, res.stdout + res.stderr
+    calls = t.calls()
+    kinds = [("t2 " + c.split("--run-tag ")[1].split()[0]) if " scripts/train.py " in c else
+             ("p" + c.split("--process ")[1].split()[0]) for c in calls]
+    assert kinds == ["t2 t2u350", "t2 t2u375", "p2", "p1"]
+    assert [c.split()[:2] for c in calls] == [["0", ":4096:8"]] * 3 + [["0", "unset"]]
+    out = res.stdout.splitlines()
+    for line in ("t2 u350 exit 0", "t2 u375 exit 0", "process 2 exit 0", "process 1 exit 0",
+                 "V8: 0 'torch._dynamo hit config' line(s) in the logs of this job's processes"):
+        assert line in out
+    assert [x.split()[:3] for x in out if x.startswith("cmd ")] == [["cmd", "t2", "u350"], ["cmd", "t2", "u375"],
+                                                                   ["cmd", "process", "2"], ["cmd", "process", "1"]]
+    assert sorted(p.name for p in t.out.iterdir()) == ["process1.log", "process2.log", "t2u350.log", "t2u375.log"]
+    assert (t.out / "process2.log").read_text() == "probe process 2\n"
+
+
+@pytest.mark.parametrize("env, code, present, absent", [
+    (dict(FAKE_P2_EXIT="3"), 3, "process 1 not started: process 2 did not pass", "p1"),
+    (dict(FAKE_T2_FAIL="t2u375"), 3, "process 2 skipped: a GPU T2 train.py run failed", "p2"),
+    (dict(FAKE_P1_EXIT="1"), 1, "process 1 exit 1", None),
+    (dict(FAKE_HIT="1"), 1, "V8: 1 'torch._dynamo hit config' line(s)", None),
+    (dict(FAKE_HIT="2", FAKE_P2_EXIT="3"), 3, "V8: 1 'torch._dynamo hit config' line(s)", "p1"),
+])
+def test_sbatch_failures(tmp_path, env, code, present, absent):
+    t = Tree(tmp_path)
+    res = t.run([SBATCH, "adamw"], dry=False, SLURM_JOB_NAME="exp02-probe-9A-adamw", **env)
+    assert res.returncode == code, res.stdout + res.stderr
+    assert present in res.stdout.splitlines() or any(x.startswith(present) for x in res.stdout.splitlines())
+    if absent == "p1":
+        assert not any("--process 1" in c for c in t.calls())
+    if absent == "p2":
+        assert not any("--process" in c for c in t.calls())
+
+
+@pytest.mark.parametrize("args, env, code, message", [
+    (["adamw"], dict(SLURM_JOB_NAME="probe_9a.sbatch"), 1, "is not exp02-probe-9A-adamw"),
+    (["adamw"], dict(FAKE_DIRTY="1"), 1, "not clean"),
+    (["adamw"], dict(FAKE_CODE_DIFF="1"), 2, "differ from f54abb7"),
+    (["adamw"], dict(missing="1"), 2, "is missing; refusing to run"),
+    (["adamw"], dict(kl_opt="1"), 1, "kl_opt.py missing"),
+    (["adamw"], dict(out="1"), 1, "exists; refusing to run"),
+    (["lion"], {}, 1, "usage"),
+    ([], {}, 1, "usage"),
+])
+def test_sbatch_refusals(tmp_path, args, env, code, message):
+    t = Tree(tmp_path)
+    env = {"SLURM_JOB_NAME": "exp02-probe-9A-adamw", **env}
+    if env.pop("missing", None):
+        Path(RUNS.checkpoints("adamw", str(t.project))[3].path).unlink()
+    if env.pop("kl_opt", None):
+        (t.repo / "third_party" / "kl_opt.py").unlink()
+    if env.pop("out", None):
+        t.out.mkdir(parents=True)
+    res = t.run([SBATCH, *args], dry=False, **env)
+    assert res.returncode == code and message in res.stderr, res.stderr
+    assert t.calls() == [] and "checks passed" not in res.stdout
+
+
+def submit(t, *methods, dry=True, **env):
+    return t.run([SUBMIT, *methods], dry=dry, **env)
+
+
+def test_submit_dry_run(tmp_path):
+    t = Tree(tmp_path)
+    res = submit(t)
+    assert res.returncode == 0, res.stderr
+    out = res.stdout.splitlines()
+    assert out[0] == f"HEAD {COMMIT} Thu Oct 22 21:00:00 2026 -0400"
+    assert sum(x.startswith("checkpoint ") for x in out) == 20
+    assert "total: spent 0.00 SU (exp02- rows since 2026-10-22) + planned caps 24.00 SU = 24.00 SU (limit 360 SU)" in out
+    assert "estimate of the planned jobs: 8.00 GPU-h = 16.00 SU" in out
+    assert any(x.startswith("REMINDER: budget layer 1") for x in out) and not any(x.startswith("submit ") for x in out)
+    dry = [shlex.split(x[len("DRY_RUN: "):]) for x in out if x.startswith("DRY_RUN: ") and "nothing" not in x]
+    assert dry == [["sbatch", "--job-name", f"exp02-probe-9A-{m}", "--time", "03:15:00", SBATCH, m]
+                   for m in H.METHODS]
+    assert out[-1] == "DRY_RUN: nothing was submitted" and t.sbatch_calls() == []
+    assert (t.project / "sacct_calls.txt").read_text().split()[:5] == ["-X", "-P", "-n", "-S", "2026-10-22"]
+
+
+def test_submit_subset_and_real_submission(tmp_path):
+    t = Tree(tmp_path)
+    res = submit(t, "klsoap", "soap", FAKE_SACCT="9|exp02-probe-9A-adamw|COMPLETED|01:00:00")
+    assert res.returncode == 0, res.stderr
+    assert "total: spent 2.00 SU (exp02- rows since 2026-10-22) + planned caps 12.00 SU = 14.00 SU (limit 360 SU)" \
+        in res.stdout.splitlines()
+    res = submit(t, "klsoap", "soap", dry=False)
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.splitlines()[-2:] == ["exp02-probe-9A-klsoap 7001", "exp02-probe-9A-soap 7002"]
+    assert t.sbatch_calls() == [f"--job-name exp02-probe-9A-{m} --time 03:15:00 {SBATCH} {m}" for m in ("klsoap",
+                                                                                                         "soap")]
+
+
+@pytest.mark.parametrize("methods, env, message", [
+    ((), dict(FAKE_DIRTY="1"), "not clean"),
+    ((), dict(FAKE_CODE_DIFF="1"), "differ from f54abb7"),
+    ((), dict(FAKE_QUEUE="  49700099     exp02-probe-9A-muon  PENDING       0:00"), "in the queue"),
+    ((), dict(FAKE_QUEUE="  49700099              exp02-other SUSPENDED       0:00"), "in the queue"),
+    ((), dict(missing="1"), "is missing; nothing is submitted"),
+    ((), dict(FAKE_SACCT_FAIL="1"), "sacct failed"),
+    ((), dict(FAKE_SACCT="9|exp02-big|COMPLETED|7-12:00:00"), "plan refused"),
+    (("lion",), {}, "usage"),
+    (("soap", "soap"), {}, "usage"),
+])
+def test_submit_refusals(tmp_path, methods, env, message):
+    t = Tree(tmp_path)
+    if env.pop("missing", None):
+        Path(RUNS.checkpoints("muon", str(t.project))[4].path).unlink()
+    for dry in (True, False):
+        res = submit(t, *methods, dry=dry, **env)
+        assert res.returncode == 1 and message in res.stderr, (dry, res.stderr)
+        assert t.sbatch_calls() == [] and "DRY_RUN: sbatch" not in res.stdout
+
+
+def test_submit_queue_of_other_experiments_is_fine_and_sbatch_failure(tmp_path):
+    t = Tree(tmp_path)
+    assert submit(t, FAKE_QUEUE="  49700099            exp01-P6-x  PENDING       0:00").returncode == 0
+    res = submit(t, "adamw", dry=False, FAKE_SBATCH_FAIL="1")
+    assert res.returncode == 1 and "sbatch failed for exp02-probe-9A-adamw" in res.stderr
