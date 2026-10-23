@@ -144,6 +144,9 @@ FORBIDDEN = {"analysis", "curves", "D", "D_ref", "D_half", "R", "se_R", "se_R_di
              "D_M_act", "D_inf"}
 CLASSES = {"dinf_not_positive", "zero_signal", "reference_unstable", "non_monotone", "all_above", "all_below",
            "crossing", "above_then_below"}
+# the plain values that --costs-only writes only as <name>_over_dinf, and bf16 - fp32 over all probes (sec. 17 K1)
+UNDIVIDED = {"sd_between_probes", "se_at_64", "se_at_128", "se", "mean", "sd", "se_over_E", "paired_se_over_E_median",
+             "bf16_minus_fp32_all_probes"}
 
 
 def walk(obj, keys, strings):
@@ -159,10 +162,50 @@ def walk(obj, keys, strings):
     return keys, strings
 
 
+def undivided_in(obj, path=()):
+    """The path of every plain-value field (UNDIVIDED) in obj. The section se_over_E of a checkpoint's costs (README
+    rule 2, a dict of cells by target and precision) is a name, not a value; big_E's se_over_E is a value."""
+    found = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            section = k == "se_over_E" and isinstance(v, dict) and path[-1:] in ((), ("costs",))
+            if k in UNDIVIDED and not section:
+                found.append(".".join(map(str, path + (k,))))
+            found += undivided_in(v, path + (k,))
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            found += undivided_in(v, path + (i,))
+    return found
+
+
 def forbidden_in(obj):
-    """Every forbidden key (sec. 16 J4) found anywhere in obj, and every outcome class among its strings."""
+    """Every forbidden key (sec. 16 J4) found anywhere in obj, every outcome class among its strings, and the path of
+    every plain-value field (sec. 17 K1)."""
     keys, strings = walk(obj, set(), set())
-    return sorted(k for k in keys if k in FORBIDDEN or k.startswith("agreement")) + sorted(strings & CLASSES)
+    return (sorted(k for k in keys if k in FORBIDDEN or k.startswith("agreement")) + sorted(strings & CLASSES)
+            + undivided_in(obj))
+
+
+def numbers(obj):
+    """Every numeric leaf of obj (booleans are not numbers here)."""
+    if isinstance(obj, dict):
+        return [x for v in obj.values() for x in numbers(v)]
+    if isinstance(obj, (list, tuple)):
+        return [x for v in obj for x in numbers(v)]
+    return [float(obj)] if isinstance(obj, (int, float)) and not isinstance(obj, bool) else []
+
+
+def giving(values, targets, rel=1e-9):
+    """Every leaf within rel of a target d, and every ordered pair of distinct leaves (a, b) with a / b within rel of d
+    (so b / a is looked at too); zeros are left out (sec. 17 K1: no two values of --costs-only give D-infinity)."""
+    v = np.array(sorted({x for x in values if x != 0 and np.isfinite(x)}))
+    hits = []
+    for d in targets:
+        hits += [(float(x), None, d) for x in v if abs(x - d) <= rel * abs(d)]
+        for i in range(0, len(v), 256):
+            close = np.abs(v[i:i + 256, None] / v[None, :] - d) <= rel * abs(d)
+            hits += [(float(v[i + a]), float(v[b]), d) for a, b in zip(*np.nonzero(close)) if i + a != b]
+    return hits
 
 
 def forbidden_on_screen(captured):

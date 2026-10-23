@@ -455,29 +455,45 @@ def test_analysis_reads_a_clean_input_and_v3_v4_are_records_in_the_run_mode(tmp_
 
 C3 = ["0.25", "1", "4"]
 BASE_MEANS = dict(fp32=[4.0, 4.1, 3.9, 4.0], bf16=[4.001, 4.101, 3.901, 4.001])  # L_E(w) per micro-batch of 8
+BASE_BIG = [4.2, 4.0, 4.1, 3.9]  # L_E_big(w) per micro-batch of 8, fp32 only
+
+
+def entry(base, x):
+    """A(c) of one target and precision from A per micro-batch x: the micro-batch means of L_E at w + c delta."""
+    means = [float(bm - v) for bm, v in zip(base, x)]
+    return dict(A=float(np.mean(x)), loss=float(np.mean(means)), means=means)
 
 
 def costs_rows(sign=1.0, seed=1):
     """One full checkpoint, both precisions: grid 16 and 256 (2 selection, 3 held-out probes), references at 512 and
     256 (2 + 2), E = 4 micro-batches of 8. A per micro-batch is drawn around sign x 0.5 sqrt(c) (so c-hat is the
-    largest c); bf16 = fp32 + one offset per probe and c; the baselines are timed (J1)."""
+    largest c); bf16 = fp32 + one offset per probe and c; the baselines are timed (J1). The held-out probes at 256 also
+    carry wd_off (A minus about 0.02) and the 8,192-sequence term (fp32 at c = 4, 4 micro-batches of 8 here, around
+    sign x 1), drawn from their own stream; the second baseline's losses are 0.0004 higher (the noise floor)."""
     rng = np.random.default_rng(seed)
+    extra = np.random.default_rng(seed + 100)
     base_l = {e: {p: dict(loss=float(np.mean(m)), means=m) for p, m in BASE_MEANS.items()} for e in ("E_sel", "E_eval")}
+    base_l["E_big"] = dict(fp32=dict(loss=float(np.mean(BASE_BIG)), means=BASE_BIG))
     timed = dict(times=dict(eval_s=dict(E_sel=dict(fp32=0.64, bf16=0.16), E_eval=dict(fp32=0.96, bf16=0.32))),
                  n_seq=dict(E_sel=32, E_eval=32))
     rows = [row("v1", differences=[], non_finite=[], deterministic=False),
             row("baseline", index=1, sample_ids=[], L=base_l, **copy.deepcopy(timed))]
 
     def probe(role, b, i, span):
-        a = dict(whole={})
+        a, more = dict(whole={}), {}
         for c in C3:
             per_m = rng.normal(sign * 0.5 * float(c) ** 0.5, 0.05, 4)
             for p, x in (("fp32", per_m), ("bf16", per_m + rng.normal(0.001, 0.002))):
-                means = [float(bm - v) for bm, v in zip(BASE_MEANS[p], x)]
-                a["whole"].setdefault(p, {})[c] = dict(A=float(np.mean(x)), loss=float(np.mean(means)), means=means)
+                a["whole"].setdefault(p, {})[c] = entry(BASE_MEANS[p], x)
+        if role == "held" and b == 256:
+            off = {c: extra.normal(0.02, 0.005) for c in C3}
+            more["wd_off"] = dict(whole={p: {c: entry(BASE_MEANS[p], np.subtract(BASE_MEANS[p], d[c]["means"]) - off[c])
+                                             for c in C3} for p, d in a["whole"].items()})
+            more["E_big"] = ["E_big", 0, 32]
+            more["A_big"] = dict(whole=dict(fp32={"4": entry(BASE_BIG, extra.normal(sign, 0.05, 4))}))
         return row(role, B=b, i=i, micro=4, eval_micro=8, sample_ids=[span], v2=[], non_finite=[], fired=False,
                    refresh=False, eta0=0.01, A=a, times=dict(load_s=0.1, gradient_s=0.2, step_s=0.01,
-                                                              eval_s=dict(fp32=0.6, bf16=0.1)))
+                                                              eval_s=dict(fp32=0.6, bf16=0.1)), **more)
     for b in (16, 256):
         for i in range(5):
             rows.append(probe("sel" if i < 2 else "held", b, i, ["probes", 241664 + 64 * b + b * i, b]))
@@ -485,7 +501,11 @@ def costs_rows(sign=1.0, seed=1):
         for k in range(4):
             rows.append(probe("ref_sel" if k < 2 else "ref_held", b, k,
                               ["ref", 45056 + 16384 * k + (0 if b == 512 else 131072), b]))
-    rows.append(row("baseline", index=2, sample_ids=[], L=copy.deepcopy(base_l),
+    second = copy.deepcopy(base_l)
+    for d in second.values():
+        for x in d.values():
+            x["loss"] += 0.0004
+    rows.append(row("baseline", index=2, sample_ids=[], L=second,
                     **dict(timed, times=dict(eval_s=dict(E_sel=dict(fp32=0.32, bf16=0.08),
                                                          E_eval=dict(fp32=0.32, bf16=0.08))))))
     rows.append(row("checkpoint", status="complete"))
@@ -537,9 +557,16 @@ def test_j4_costs_only_writes_no_forbidden_field(tmp_path, capsys):
     assert "--costs-only writes no figures" in capsys.readouterr().err and not (tmp_path / "x.json").exists()
 
 
+def paired(base, rows, key, prec, c):
+    """The median over the probes of the standard error over E of each probe's A (by hand)."""
+    return statistics.median(statistics.stdev(bm - x for bm, x in zip(base, r[key]["whole"][prec][c]["means"]))
+                             / math.sqrt(len(base)) for r in rows)
+
+
 def test_j4_rule_values_against_a_hand_calculation():
-    """README rules 1 and 2 (spec 9-1 sec. 16 J4): the standard error over E of the probe-averaged A, and bf16 - fp32
-    over the held-out probes, from the synthetic micro-batch means by hand; each divided by D-infinity."""
+    """README rules 1 and 2 (spec 9-1 sec. 16 J4 and 17 K1): the standard error over E of the probe-averaged A,
+    bf16 - fp32 over the held-out probes, the variance components, native - wd_off and the 8,192-sequence term, from the
+    synthetic micro-batch means by hand, divided by D-infinity; each cell holds the divided values and counts only."""
     rows = costs_rows()
     out = AN.analyse_checkpoint(rows, n_boot=10, costs_only=True)
     for prec in ("fp32", "bf16"):
@@ -551,32 +578,110 @@ def test_j4_rule_values_against_a_hand_calculation():
                 per_m = [statistics.mean(BASE_MEANS[prec][m] - r["A"]["whole"][prec][c]["means"][m] for r in held)
                          for m in range(4)]
                 se = statistics.stdev(per_m) / 2
-                cell = out["se_over_E"][f"whole/{prec}"][name][c]
-                assert cell["se"] == pytest.approx(se, rel=1e-12) and cell["n_micro"] == 4
-                assert cell["se_over_dinf"] == pytest.approx(se / d_inf, rel=1e-12)
-                assert cell["n_probes"] == len(held)
+                assert out["se_over_E"][f"whole/{prec}"][name][c] == dict(
+                    n_probes=len(held), n_micro=4, se_over_dinf=pytest.approx(se / d_inf, rel=1e-12))
     d_fp32 = hand_d_inf(rows, "fp32")
     for name, role, b in (("256", "held", 256), ("ref_256", "ref_held", 256)):
         for c in C3:
             x = [bf - fp for bf, fp in zip(held_a(rows, role, b, "bf16", c), held_a(rows, role, b, "fp32", c))]
-            cell = out["bf16_minus_fp32"]["whole"][name][c]
             want = dict(mean=statistics.mean(x), sd=statistics.stdev(x), se=statistics.stdev(x) / math.sqrt(len(x)))
-            for k, v in want.items():
-                assert cell[k] == pytest.approx(v, rel=1e-9, abs=1e-15)
-                assert cell[f"{k}_over_dinf"] == pytest.approx(v / d_fp32, rel=1e-9, abs=1e-15)
-            assert cell["n"] == len(x) == (3 if role == "held" else 2)
+            assert out["bf16_minus_fp32"]["whole"][name][c] == dict(n=(3 if role == "held" else 2), **{
+                f"{k}_over_dinf": pytest.approx(v / d_fp32, rel=1e-9, abs=1e-15) for k, v in want.items()})
+    held16 = [r for r in rows if r["role"] == "held" and r["B"] == 16]
     sd = statistics.stdev(held_a(rows, "held", 16, "fp32", "1"))
-    var = out["variance"]["whole/fp32"]["16"]["1"]
-    assert var["sd_between_probes"] == pytest.approx(sd) and var["sd_between_probes_over_dinf"] == pytest.approx(
-        sd / d_fp32) and var["se_at_64_over_dinf"] == pytest.approx(sd / 8 / d_fp32)
+    assert out["variance"]["whole/fp32"]["16"]["1"] == dict(
+        sd_between_probes_over_dinf=pytest.approx(sd / d_fp32), se_at_64_over_dinf=pytest.approx(sd / 8 / d_fp32),
+        se_at_128_over_dinf=pytest.approx(sd / math.sqrt(128) / d_fp32),
+        paired_se_over_E_median_over_dinf=pytest.approx(paired(BASE_MEANS["fp32"], held16, "A", "fp32", "1") / d_fp32))
+    held256 = [r for r in rows if r["role"] == "held" and r["B"] == 256]
+    for prec in ("fp32", "bf16"):  # by D-infinity of the whole model and the same precision
+        want = [statistics.mean(r["A"]["whole"][prec][c]["A"] - r["wd_off"]["whole"][prec][c]["A"] for r in held256)
+                / hand_d_inf(rows, prec) for c in C3]
+        assert out["native_minus_wd_off"][prec] == dict(n=3, mean_over_dinf=pytest.approx(want, rel=1e-9))
+    per_m = [statistics.mean(BASE_BIG[m] - r["A_big"]["whole"]["fp32"]["4"]["means"][m] for r in held256)
+             for m in range(4)]
+    assert out["big_E"] == dict(B=256, c="4", precision="fp32", n=32, n_probes=3, n_micro=4,
+                                se_over_E_over_dinf=pytest.approx(statistics.stdev(per_m) / 2 / d_fp32, rel=1e-12),
+                                paired_se_over_E_median_over_dinf=pytest.approx(
+                                    paired(BASE_BIG, held256, "A_big", "fp32", "4") / d_fp32, rel=1e-12))
     top = C3[-1]  # c-hat at the references (A grows with c)
     ref = held_a(rows, "ref_held", 512, "fp32", top)
     assert out["reference_rel_se"]["whole/fp32"]["B_ref"] == pytest.approx(
         statistics.stdev(ref) / math.sqrt(2) / statistics.mean(ref))
-    # D-infinity not positive: every divided value carries the reason instead
-    neg = AN.analyse_checkpoint(costs_rows(sign=-1.0), n_boot=10, costs_only=True)
-    reason = "not defined: D-infinity of whole/fp32 is not positive"
-    assert neg["d_infinity"]["whole/fp32"] == reason and neg["se_over_E"]["whole/fp32"]["16"]["1"]["se_over_dinf"] == \
-        reason and neg["bf16_minus_fp32"]["whole"]["16"]["1"]["mean_over_dinf"] == reason
-    assert neg["variance"]["whole/fp32"]["16"]["1"]["se_at_128_over_dinf"] == reason
-    assert isinstance(neg["se_over_E"]["whole/fp32"]["16"]["1"]["se"], float) and H.forbidden_in(neg) == []
+    assert out["noise_floor"]["E_eval"]["fp32"] == pytest.approx(0.0004)  # V4 in units of loss
+
+
+# ----------------------------------------------------------------------------- spec 9-1 sec. 17 K1
+
+def internal_d_inf(rows):
+    """D-infinity per target and precision as the analysis computes it (the curves without --costs-only)."""
+    return {key: cur["D_ref"]["D"] for key, cur in AN.analyse_checkpoint(rows, n_boot=10)["curves"].items()}
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_k1_no_value_or_ratio_of_two_values_of_the_costs_only_output_is_d_infinity(tmp_path, seed):
+    """Spec 9-1 sec. 17 K1: over every numeric leaf of the --costs-only output (both checkpoints, the counts, times
+    and the noise floor included), no ratio a / b or b / a of two leaves, and no leaf, lies within 1e-9 of D-infinity of
+    a target and precision as the analysis computes it; the output without --costs-only does give it."""
+    rows = costs_rows(seed=seed)
+    d_inf = internal_d_inf(rows)
+    assert set(d_inf) == {"whole/fp32", "whole/bf16"} and all(d > 0 for d in d_inf.values())
+    assert d_inf["whole/fp32"] == pytest.approx(hand_d_inf(rows, "fp32"), rel=1e-12)
+    copy_dir = write_copy(tmp_path / "copy", rows, DET)
+    assert AN.main([str(copy_dir), "--out", str(tmp_path / "costs.json"), "--n-boot", "10", "--costs-only"]) == 0
+    res = json.loads((tmp_path / "costs.json").read_text())
+    assert {"variance", "se_over_E", "bf16_minus_fp32", "native_minus_wd_off", "big_E", "noise_floor",
+            "reference_rel_se"} <= set(res["checkpoints"]["full"]["costs"])
+    assert len(H.numbers(res)) > 200 and H.giving(H.numbers(res), d_inf.values()) == []
+    assert AN.main([str(copy_dir), "--out", str(tmp_path / "all.json"), "--n-boot", "10"]) == 0
+    assert H.giving(H.numbers(json.loads((tmp_path / "all.json").read_text())), d_inf.values())
+    # the search itself: a leaf, a / b and b / a of the same two leaves; zeros left out
+    assert H.giving([0.5], [0.5]) and H.giving([0.35, 0.7], [2.0]) and H.giving([0.35, 0.7], [0.5])
+    assert H.giving([0.0, 0.7], [0.0]) == [] and H.numbers(dict(a=[1, True, None, "x"], b=dict(c=2.5))) == [1.0, 2.5]
+
+
+def test_k1_the_costs_only_cells_hold_the_divided_values_only(tmp_path):
+    """Spec 9-1 sec. 17 K1: every cell in units of loss holds <name>_over_dinf next to its counts only; none of the
+    plain names (probe_9a_helpers.UNDIVIDED) is anywhere in the output, and the output without --costs-only has them."""
+    copy_dir = write_copy(tmp_path / "copy", costs_rows(), DET)
+    assert AN.main([str(copy_dir), "--out", str(tmp_path / "costs.json"), "--n-boot", "10", "--costs-only"]) == 0
+    res = json.loads((tmp_path / "costs.json").read_text())
+    assert H.undivided_in(res) == [] and H.forbidden_in(res) == []
+    full = res["checkpoints"]["full"]["costs"]
+    over = lambda *names: {f"{n}_over_dinf" for n in names}
+    shapes = lambda d: {frozenset(cell) for size in d.values() for cell in size.values()}
+    for key in ("whole/fp32", "whole/bf16"):
+        assert shapes(full["variance"][key]) == {frozenset(over(
+            "sd_between_probes", "se_at_64", "se_at_128", "paired_se_over_E_median"))}
+        assert shapes(full["se_over_E"][key]) == {frozenset({"n_probes", "n_micro"} | over("se"))}
+    assert shapes(full["bf16_minus_fp32"]["whole"]) == {frozenset({"n"} | over("mean", "se", "sd"))}
+    assert {p: set(d) for p, d in full["native_minus_wd_off"].items()} == {
+        p: {"n"} | over("mean") for p in ("fp32", "bf16")}
+    assert set(full["big_E"]) == {"B", "c", "precision", "n", "n_probes", "n_micro"} | over(
+        "se_over_E", "paired_se_over_E_median")
+    assert AN.main([str(copy_dir), "--out", str(tmp_path / "all.json"), "--n-boot", "10"]) == 0
+    found = {path.rsplit(".", 1)[-1] for path in H.undivided_in(json.loads((tmp_path / "all.json").read_text()))}
+    assert found == H.UNDIVIDED - {"se_over_E", "bf16_minus_fp32_all_probes"}
+    # the section se_over_E holds cells; a plain value under that name is found
+    assert H.undivided_in(dict(costs=dict(se_over_E={}, big_E=dict(se_over_E=0.1)))) == ["costs.big_E.se_over_E"]
+
+
+def test_k1_d_infinity_not_positive_gives_the_reason_only():
+    """Spec 9-1 sec. 17 K1: where D-infinity is not positive, every divided value of that target and precision is the
+    reason (bf16 - fp32 by fp32's), and no number in units of loss is written next to it, only the counts."""
+    rows = costs_rows(sign=-1.0)
+    d_inf = internal_d_inf(rows)
+    assert all(d < 0 for d in d_inf.values())
+    out = AN.analyse_checkpoint(rows, n_boot=10, costs_only=True)
+    reason = lambda key: f"not defined: D-infinity of {key} is not positive"
+    assert out["d_infinity"] == {key: reason(key) for key in d_inf}
+    cells = [(key, cell) for key in d_inf for part in ("variance", "se_over_E") for size in out[part][key].values()
+             for cell in size.values()]
+    cells += [("whole/fp32", cell) for size in out["bf16_minus_fp32"]["whole"].values() for cell in size.values()]
+    cells += [(f"whole/{p}", cell) for p, cell in out["native_minus_wd_off"].items()] + [("whole/fp32", out["big_E"])]
+    counts = {"n", "n_probes", "n_micro", "B", "c", "precision"}
+    assert len(cells) == 2 * (6 + 12) + 12 + 2 + 1  # per precision: variance 2 B x 3 c, se_over_E 4 sizes x 3 c
+    for key, cell in cells:
+        rest = {k: v for k, v in cell.items() if k not in counts}
+        assert rest and rest == {k: reason(key) for k in rest if k.endswith("_over_dinf")}
+    assert H.giving(H.numbers(out), d_inf.values()) == []
