@@ -352,3 +352,41 @@ Labels (CLAUDE.md sec. 4.3, and 【推測】 as in the README): 【決定】, �
   the block table and the cost (~45 min per checkpoint, ~7.4 GPU-h, ~14.8 SU) were recomputed and agree.
 - Added after this check, not reviewed: sec. 4.7 (the job script and the submission), modelled on the P3-C7 job-3
   scripts; it is checked in the review of the implementation plan.
+
+## 13. Implementation-plan review (2026-10-22 20:22-20:35 EDT)
+- Claude Code's plan (reported 20:22 EDT; worktree `~/Documents/soap-cbs-probe9a` on `feat/9-1-probe-core` at
+  `ad88fdd`; pytest baseline 1097 passed, 1 skipped, the skip `tests/test_klsoap.py:212`). Claude checked it against
+  this spec: F1-F18 hold (line ends differ by 1-2 lines); F11, F12, the block table of sec. 3 and the estimate of
+  sec. 6 recomputed and equal (4 jobs 14.72 SU, caps 22.08 SU before the changes below). New fact (Claude Code's reading of
+  the installed package): Muon writes `p.grad` in its step (`grad.lerp_`, muon.py 36) and fills a None gradient with
+  zeros (261-263).
+- The F3 facts of the P6 list (the user's Bridges-2 output, 20:10-20:11 EDT): every checkpoint of sec. 6 exists (P5
+  8x B = 256 `step_0005110.pt` and `step_0010220.pt` of jobs 49564985, 49564989, 49564998, 49565006; P3 1x B = 256
+  `step_0000128.pt` of jobs 49499450-49499453; P3-C7 job 49578771 R1 `step_0000350.pt` and `step_0000375.pt`, four
+  methods); Ocean 390 of 1,000 free.
+- Decided by the user (20:35 EDT, all as Claude recommended):
+  - Q1 (Claude Code's finding): the compiled KL-SOAP functions guard on the optimizer instance, so a new optimizer per
+    checkpoint recompiles and reaches the recompile limit (V8) at the second or third checkpoint of a process
+    (shown on the Mac with the eager backend). **`torch._dynamo.reset()` before each checkpoint is built**, so that
+    each checkpoint starts from the compile state of a new process (~33 s each, `WARM_S`, added to the estimate). Not
+    chosen: one optimizer reused across the checkpoints of a process (it carries the previous checkpoint's compile
+    state).
+  - Q2 (protocol sec. 9A copies the RNG state; sec. 2 of this spec said it is not needed): **the RNG state of the
+    checkpoint is restored with `T.set_rng_state(ckpt["rng"])` before every probe and recorded** (`rng_restored`).
+    The computation does not use it.
+  - C-L as proposed, except I: C (process 2: the GPU T2 batch and its repeat, a repeat of probe 0 at B = 16 and 256,
+    L_E(w) twice in bf16 and fp32 on the first 256 sequences of E_sel); D (probe ledgers in the standard ledger
+    directory with `experiment = exp02`; the GPU T2 `train.py` ledgers in `$OUT/ledger/`, outside the exp01 totals);
+    E (V1, V2, GPU T2 or a non-finite state stop the process with exit 3, protocol sec. 13.3); F (a cap check before
+    each probe, `stopped_cap`); G (the checkpoint list from the README values, checked by the submit script); H (the
+    estimate includes the resets); J (one W&B run per checkpoint, summary metrics, the JSONL saved); K (`--matrices`
+    only from the four of Q1; the cost job uses `qkv` and `w1`); L (compiled evaluation only where the run compiled).
+  - I changed: the two GPU T2 `train.py` runs use `--no-data-in-memory` (in `RESUME_MAY_DIFFER`, train.py 80-83; no
+    change to what is computed; avoids reading 14 GB), `--est-gpu-hours 0.1 --cap-gpu-hours 0.5`. Reason: the cap
+    counts from the process start (`elapsed_gpu_hours`, train.py 1242-1243) and stops the run with `stopped_cap`
+    (1351-1354), and the first run of a P2 job needed 506-511 s to start (README 518-519); 0.15 GPU-h (540 s) could
+    stop the check and then process 1 would not start. Process 2 is estimated at ~0.25 h instead of 0.12 h; the job
+    estimate and caps grow accordingly (~8 GPU-h, ~16 SU, caps ~24 SU for four jobs; Claude's computation 【推測】,
+    recomputed by the code).
+  - Also accepted from the plan: the sbatch refuses a difference from `f54abb7` (exit 2) as the job-3 sbatch does;
+    the exit codes 0 / 1 / 2 / 3 of the plan; the copy list without the GPU T2 `final.pt`.
