@@ -356,8 +356,9 @@ def test_wandb_one_run_per_checkpoint(runs, data, tmp_path, monkeypatch):
     assert full.summary_values["rows"]["held"] == 4 and set(full.summary_values["checks"]) >= {"v3", "v4", "fired"}
 
 
-def test_the_analysis_reads_a_real_copy(runs, data, tmp_path, monkeypatch, capsys):
-    """Both processes on the CPU, laid out as probe_9a_runs.py files lists a copy, then probe_9a_analysis.py."""
+def real_copy(runs, data, tmp_path, monkeypatch, capsys):
+    """Both processes of adamw on the CPU into tmp_path/copy: rows/, process1.json, process2.json and the process logs
+    (their stdout)."""
     det = runs[("adamw", "det")]
     finals = {u: t2_final(data, tmp_path, det, u, "adamw") for u in (10, 16)}
     copy_dir = tmp_path / "copy"
@@ -380,6 +381,12 @@ def test_the_analysis_reads_a_real_copy(runs, data, tmp_path, monkeypatch, capsy
             shutil.copy(f, copy_dir / "rows")
         shutil.copy(job.out / f"process{p}.json", copy_dir)
         (copy_dir / f"process{p}.log").write_text(capsys.readouterr().out)
+    return copy_dir
+
+
+def test_the_analysis_reads_a_real_copy(runs, data, tmp_path, monkeypatch, capsys):
+    """Both processes on the CPU, laid out as probe_9a_runs.py files lists a copy, then probe_9a_analysis.py."""
+    copy_dir = real_copy(runs, data, tmp_path, monkeypatch, capsys)
     out = tmp_path / "result.json"
     assert H.AN.main([str(copy_dir), "--out", str(out), "--n-boot", "50", "--figures", str(tmp_path / "fig")]) == 0
     res = json.loads(out.read_text())
@@ -394,6 +401,56 @@ def test_the_analysis_reads_a_real_copy(runs, data, tmp_path, monkeypatch, capsy
     dets = [v for v in res["checkpoints"].values() if v["deterministic"]]
     assert len(dets) == 2 and all(v["analysis"]["noise_floor"] == {"E_sel": dict(bf16=0.0, fp32=0.0)} for v in dets)
     assert len(res["figures"]) == 1 and Path(res["figures"][0]).is_file()
+
+
+def read_names(res):
+    return sorted(k for k, v in res["checkpoints"].items() if "analysis" in v)
+
+
+def test_s_a_the_analysis_reports_what_a_real_process_left_out(runs, data, tmp_path, monkeypatch, capsys):
+    """Spec 9-1 sec. 15 S-a on real copies: (a) process 1 refused at its start (no process1.json, no rows): the
+    checkpoints of process 2 are read, process 1 is reported, exit 3; (b) the cap stopped process 1 in its first
+    checkpoint: that one is not read, the timing checkpoint of not_run is reported as never started, exit 3."""
+    real = real_copy(runs, data, tmp_path, monkeypatch, capsys)
+    p2 = sorted(f.stem for f in (real / "rows").glob("*_jp2.jsonl"))
+    assert len(p2) == 2
+    a = tmp_path / "a"
+    shutil.copytree(real, a)
+    (a / "process1.json").unlink()
+    for f in (a / "rows").glob("*_jp1.jsonl"):
+        f.unlink()
+    (a / "process1.log").write_text("ERROR: --checkpoints: x.pt: not a file; nothing was run\n")
+    out = tmp_path / "a.json"
+    capsys.readouterr()
+    assert H.AN.main([str(a), "--out", str(out), "--n-boot", "10"]) == 3
+    res = json.loads(out.read_text())
+    assert read_names(res) == p2 and res["not_read"] == {}
+    assert res["missing_processes"] == {str(a): ["process1.json is missing: the process did not start or did not end"]}
+    assert "process1.json is missing" in capsys.readouterr().err
+    nd = runs[("adamw", "nd")]
+    job = Job(tmp_path / "cap", monkeypatch)
+    monkeypatch.setattr(T, "run_id_suffix", lambda tag: "_jp1")
+    assert job.main("--process", "1", "--checkpoints", H.ckpt(nd, 10), "--timing", H.ckpt(nd, 16), *SMALL,
+                    "--cap-gpu-hours", "0.001", "--job-start", str(int(time.time()) - 3600)) == 3
+    summary = job.summary(1)
+    assert summary["status"] == "stopped_cap" and summary["not_run"] == [str(H.ckpt(nd, 16))]
+    b = tmp_path / "b"
+    shutil.copytree(a, b)
+    (full,) = job.out.glob("*.jsonl")
+    shutil.copy(full, b / "rows")
+    shutil.copy(job.out / "process1.json", b)
+    (b / "process1.log").write_text(capsys.readouterr().out)
+    out = tmp_path / "b.json"
+    assert H.AN.main([str(b), "--out", str(out), "--n-boot", "10"]) == 3
+    res = json.loads(out.read_text())
+    never = f"{H.ckpt(nd, 16)} (process 1, {b})"
+    assert sorted(res["not_read"]) == sorted([full.stem, never]) and read_names(res) == p2
+    assert summary["failure_reason"].startswith("the job's cap of 0.001 GPU-h reached")
+    assert res["not_read"][full.stem] == [f"checkpoint stopped_cap: {summary['failure_reason']}"]
+    assert res["not_read"][never] == [
+        f"never started: in not_run of process1.json (the process ended stopped_cap: {summary['failure_reason']})"]
+    assert res["checkpoints"][never]["deterministic"] is False and res["missing_processes"] == {}
+    assert res["processes"][str(b)]["1"]["not_run"] == [str(H.ckpt(nd, 16))]
 
 
 def raising_hvp(monkeypatch, message="double backward is not implemented for this kernel"):
@@ -703,6 +760,8 @@ case "$1" in
     scripts/train.py) [ -n "$FAKE_T2_FAIL" ] && [ "$tag" = "$FAKE_T2_FAIL" ] && exit 7; echo "train $tag"; exit 0 ;;
     *probe_9a.py)
         echo "probe process $p"
+        # the output of a real process again, for the analysis of a job log (FAKE_REPLAY: a directory of processN.log)
+        [ -n "$FAKE_REPLAY" ] && cat "$FAKE_REPLAY/process$p.log"
         [ -n "$FAKE_HIT" ] && [ "$p" = "$FAKE_HIT" ] && \
             echo "W1022 21:00:00.000000 1 torch/_dynamo/convert_frame.py:2008] [1/8] torch._dynamo hit config.recompile_limit (8)"
         [ "$p" = 2 ] && exit ${FAKE_P2_EXIT:-0}
@@ -883,6 +942,55 @@ def test_sbatch_failures(tmp_path, env, code, present, absent):
         assert not any("--process 1" in c for c in t.calls())
     if absent == "p2":
         assert not any("--process" in c for c in t.calls())
+
+
+def lay_out(t, res, real, dest, method):
+    """A copy as probe_9a_runs.py files lists it: the job log (stdout and stderr: Slurm writes both to --output) and
+    the process and GPU T2 logs of the sbatch run in Tree t; the rows and process summaries of the CPU processes in
+    real (named after the CPU runs, not after this job)."""
+    for name, src in RUNS.files(JOB_ID, method):
+        if name.startswith("slurm/") or name.endswith(".log"):
+            (dest / name).parent.mkdir(parents=True, exist_ok=True)
+        if name.startswith("slurm/"):
+            (dest / name).write_text(res.stdout + res.stderr)
+        elif name.endswith(".log"):
+            shutil.copy(t.out / Path(src).name, dest / name)
+    shutil.copytree(real / "rows", dest / "rows")
+    for p in ("1", "2"):
+        shutil.copy(real / f"process{p}.json", dest)
+    return dest
+
+
+def test_m1_the_analysis_reads_the_job_log_of_the_real_sbatch(runs, data, tmp_path, monkeypatch, capsys):
+    """Spec 9-1 sec. 15 M1: probe_9a.sbatch's closing line "V8: <n> ..." is not a hit. The real sbatch runs with the
+    stand-ins, its probe_9a.py printing the logs of real CPU processes again; (a) no hit: every checkpoint is read,
+    exit 0; (b) one hit at the end of process 1 (FAKE_HIT=1): only its last checkpoint (timing) is not read (V8)."""
+    (tmp_path / "real").mkdir()
+    real = real_copy(runs, data, tmp_path / "real", monkeypatch, capsys)
+    names = sorted(f.stem for f in (real / "rows").glob("*.jsonl"))
+    timing = next(n for n in names if n.endswith("_jp1") and "_u16_" in n)
+    assert len(names) == 4
+    for case, hits in (("a", 0), ("b", 1)):
+        t = Tree(tmp_path / case)
+        res = t.run([SBATCH, "adamw"], dry=False, SLURM_JOB_NAME="exp02-probe-9A-adamw", FAKE_REPLAY=str(real),
+                    **(dict(FAKE_HIT="1") if hits else {}))
+        assert res.returncode == hits, res.stdout + res.stderr
+        line = f"V8: {hits} 'torch._dynamo hit config' line(s) in the logs of this job's processes"
+        assert res.stdout.splitlines()[-1] == line and H.AN.SBATCH_V8.fullmatch(line)
+        replayed = "probe process 1\n" + (real / "process1.log").read_text()
+        assert (t.out / "process1.log").read_text().startswith(replayed)
+        copy_dir = lay_out(t, res, real, tmp_path / f"copy_{case}", "adamw")
+        out = tmp_path / f"{case}.json"
+        capsys.readouterr()
+        code = H.AN.main([str(copy_dir), "--out", str(out), "--n-boot", "10"])
+        result = json.loads(out.read_text())
+        assert result["job_failures"] == {} and result["missing_processes"] == {}
+        if hits:
+            assert code == 3 and read_names(result) == [n for n in names if n != timing]
+            assert result["not_read"] == {
+                timing: ["V8: 1 'torch._dynamo hit config' line(s) in process1.log during this checkpoint"]}
+        else:
+            assert code == 0 and read_names(result) == names and result["not_read"] == {}
 
 
 @pytest.mark.parametrize("args, env, code, message", [

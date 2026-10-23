@@ -191,17 +191,28 @@ def row(role, **kw):
     return dict(run_id="r", u=10, role=role, **kw)
 
 
-def write_copy(root, rows, det_rows=None, p1="complete", p2="complete", log="", p1_log="", t2_log=""):
+def summary(p, status, run_ids, not_run=(), reason=None):
+    """processN.json as probe_9a.py writes it (the fields the analysis reads)."""
+    return dict(process=int(p), status=status, failure_reason=reason, deterministic=p == "2", checkpoints=[
+        dict(path=f"/x/{r}.pt", kind="full", run_id=r, status="complete") for r in run_ids], not_run=list(not_run))
+
+
+def write_copy(root, rows, det_rows=None, p1="complete", p2="complete", log="", p1_log="", t2_log="", not_run1=(),
+               reason1=None, more2=()):
+    """rows or det_rows None: no rows file; p1 or p2 None: no processN.json; more2: run ids process 2 also lists."""
     (root / "rows").mkdir(parents=True)
     (root / "slurm").mkdir()
     (root / "t2").mkdir()
-    (root / "rows" / "full.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-    p2_cks = []
+    if rows is not None:
+        (root / "rows" / "full.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     if det_rows is not None:
         (root / "rows" / "det.jsonl").write_text("".join(json.dumps(r) + "\n" for r in det_rows))
-        p2_cks = [dict(run_id="det")]
-    (root / "process1.json").write_text(json.dumps(dict(status=p1, checkpoints=[dict(run_id="full")])))
-    (root / "process2.json").write_text(json.dumps(dict(status=p2, checkpoints=p2_cks)))
+    if p1 is not None:
+        (root / "process1.json").write_text(json.dumps(summary("1", p1, ["full"] if rows is not None else [],
+                                                               not_run1, reason1)))
+    if p2 is not None:
+        (root / "process2.json").write_text(json.dumps(summary(
+            "2", p2, (["det"] if det_rows is not None else []) + list(more2))))
     (root / "slurm" / "job.out").write_text(log)
     (root / "process1.log").write_text(p1_log)
     (root / "t2" / "t2u350.log").write_text(t2_log)
@@ -268,6 +279,63 @@ def test_analysis_hit_lines_are_counted_once_although_the_job_log_repeats_them(t
     assert sorted(res["not_read"]) == ["full"] and res["job_failures"] == {}
 
 
+CLOSING = "V8: 0 'torch._dynamo hit config' line(s) in the logs of this job's processes"
+
+
+@pytest.mark.parametrize("log, code", [
+    (f"job 4243\n{CLOSING}\n", 0),
+    (f"{CLOSING.replace('V8: 0', 'V8: 12')}\n", 0),
+    # only a line of exactly that form is left out
+    (f"{CLOSING}.\n", 3),
+    (f" {CLOSING}\n", 3),
+    (f"{CLOSING.replace('V8: 0', 'V8: n')}\n", 3),
+    (f"{CLOSING}\n{HIT_LINE}", 3),
+])
+def test_m1_the_sbatch_closing_line_is_not_a_hit(tmp_path, log, code):
+    """Spec 9-1 sec. 15 M1 (the real sbatch's job log: tests/test_probe_9a_jobs.py)."""
+    copy_dir = write_copy(tmp_path / "copy", GOOD, DET, log=log)
+    out = tmp_path / "out.json"
+    assert AN.main([str(copy_dir), "--out", str(out), "--n-boot", "10"]) == code
+    res = json.loads(out.read_text())
+    assert sorted(res["not_read"]) == ([] if code == 0 else ["det", "full"])
+    if code:
+        assert res["job_failures"] == {str(copy_dir): [
+            "V8: 1 'torch._dynamo hit config' line(s) in the job log that no process or GPU T2 log holds"]}
+
+
+CAP = "the job's cap of 3.0 GPU-h reached (3.010 h since the job's start)"
+
+
+@pytest.mark.parametrize("change, not_read, missing, read", [
+    # (a) process 1 refused at its start: no process1.json, no rows
+    (dict(rows=None, p1=None), {}, ["process1.json is missing: the process did not start or did not end"], ["det"]),
+    # (b) the cap stopped process 1 in its first checkpoint; the timing checkpoint never started
+    (dict(rows=edit(GOOD, 3, status="stopped_cap", failure_reason=CAP), p1="stopped_cap", reason1=CAP,
+          not_run1=["/x/timing.pt"]),
+     {"full": [f"checkpoint stopped_cap: {CAP}"], "/x/timing.pt (process 1, COPY)": [
+         f"never started: in not_run of process1.json (the process ended stopped_cap: {CAP})"]}, [], ["det"]),
+    # a checkpoint that a summary lists without its rows in the copy
+    (dict(more2=["det2"]), {"det2": [
+        "no rows file: process2.json lists it (status complete) but rows/det2.jsonl is not in the copy"]}, [],
+     ["det", "full"]),
+])
+def test_s_a_missing_summaries_and_checkpoints_are_reported_on_their_own(tmp_path, capsys, change, not_read, missing,
+                                                                         read):
+    """Spec 9-1 sec. 15 S-a: reported with the reason, exit 3, and the other checkpoints are read."""
+    kw = dict(rows=GOOD, det_rows=DET)
+    kw.update(change)
+    copy_dir = write_copy(tmp_path / "copy", kw.pop("rows"), **kw)
+    out = tmp_path / "out.json"
+    assert AN.main([str(copy_dir), "--out", str(out), "--n-boot", "10"]) == 3
+    res = json.loads(out.read_text())
+    want = {k.replace("COPY", str(copy_dir)): v for k, v in not_read.items()}
+    assert res["not_read"] == want and res["job_failures"] == {}
+    assert res["missing_processes"] == ({str(copy_dir): missing} if missing else {})
+    assert {r for r, v in res["checkpoints"].items() if "analysis" in v} == set(read)
+    err = capsys.readouterr().err
+    assert "NOT READ" in err and all(x in err for x in missing + [r for v in want.values() for r in v]), err
+
+
 CS = ["0.5", "1", "2"]
 
 
@@ -275,15 +343,16 @@ def a_values(d):
     return dict(whole=dict(fp32={c: dict(A=d * f, loss=4.0, means=[4.0] * 4) for c, f in zip(CS, (0.5, 1.0, 0.5))}))
 
 
-def full_rows(ref_value=1.0, uhu=None):
+def full_rows(ref_value=1.0, uhu=None, n=4, ref_kind=None):
     """Rows of one full checkpoint as probe_9a.py writes them: grid 8 and 16 (micro-batch m_B 4 and 8), two selection
-    and two held-out probes each, references at 32 and 16, an evaluation micro-batch of 8 (4 means of E = 32)."""
+    and n - 2 held-out probes each, references at 32 and 16, an evaluation micro-batch of 8 (4 means of E = 32).
+    ref_kind: the held-out references at 32 carry u^T H u = 2 of this kind and inner products (D_q = 0.25)."""
     rows = [row("v1", differences=[], non_finite=[], deterministic=False)]
     base = dict(role="baseline", L=dict(E_sel=dict(fp32=dict(loss=4.0, means=[4.0] * 4)),
                                         E_eval=dict(fp32=dict(loss=4.0, means=[4.0] * 4))))
     rows.append(row(index=1, sample_ids=[], **base))
     for b, d in ((8, 0.5), (16, 0.8)):
-        for i in range(4):
+        for i in range(n):
             r = row("sel" if i < 2 else "held", B=b, i=i, micro=min(b, 8) // 2, eval_micro=8, sample_ids=[
                 ["probes", 241664 + 64 * b + 8 * i, b]], v2=[], non_finite=[], fired=False, refresh=False, eta0=0.01,
                 A=a_values(d + 0.01 * i), times=dict(load_s=0.1, gradient_s=0.2, step_s=0.01, eval_s=dict(fp32=0.64)),
@@ -300,6 +369,10 @@ def full_rows(ref_value=1.0, uhu=None):
                 ["ref", 45056 + 16384 * k + (0 if b == 32 else 131072), b]], v2=[], fired=False, eta0=0.01,
                 non_finite=[] if math.isfinite(v) else ["A.whole.fp32.1.A"], A=a_values(v + 0.01 * k),
                 times=dict(load_s=0.1, gradient_s=0.2, step_s=0.01, eval_s=dict(fp32=0.64))))
+            if ref_kind and b == 32 and k >= 2:
+                rows[-1].update(uHu=dict(value=2.0, kind=ref_kind, peak_gb=None, H=["H", 40960, 4], hvp_error=None),
+                                inner=dict(g1u=1.0, g2u=1.0))
+                rows[-1]["times"]["curvature_s"] = 0.5
     rows.append(row(index=2, sample_ids=[], **base))
     rows.append(row("checkpoint", status="complete"))
     return rows
@@ -319,18 +392,53 @@ def test_v5_a_non_finite_reference_stops_the_curves_with_its_reason():
     assert "curves_not_computed" not in good and set(good["curves"]) == {"whole/fp32"}
 
 
+HVP, FD = "hessian_hvp_fp32_math", "hessian_fd"
+
+
 def test_s1_curvature_missing_or_from_the_fallback_is_kept_apart():
+    """Spec 9-1 sec. 14 S1 and 15 S-b: a probe without a value is left out; with HVP and finite-difference values at
+    one B, e_B and D_q are given per kind and no value mixes the kinds."""
     rows = full_rows(uhu=[2.0, None])
     for r in rows:
         if r["role"] == "held" and r["i"] == 2:
-            r["uHu"].update(kind="hessian_fd", hvp_error="RuntimeError('no double backward')")
+            r["uHu"].update(kind=FD, hvp_error="RuntimeError('no double backward')")
     q = AN.analyse_checkpoint(rows, n_boot=10)["quadratic"]
     assert "8" not in q and "16" not in q  # one probe with a value is too few for the split product
-    rows = full_rows()
-    rows[5]["uHu"].update(kind="hessian_fd", hvp_error="RuntimeError('no double backward')")
+    # B = 8: the HVP for probes 2 and 3 (u^T H u 2), the fallback for 4 and 5 (6); B = 16: the HVP for all four
+    rows = full_rows(uhu=[2.0, 2.0, 6.0, 6.0], n=6, ref_kind=HVP)
+    for r in rows:
+        if r["role"] == "held" and r["B"] == 8 and r["i"] >= 4:
+            r["uHu"].update(kind=FD, hvp_error="RuntimeError('no double backward')")
+    out = AN.analyse_checkpoint(rows, n_boot=10)
+    q = out["quadratic"]["8"]
+    assert q["D_q"] == f"not defined: mixed curvature kinds {[FD, HVP]}" and q["curvature_kinds"] == [FD, HVP]
+    assert not {"e", "split_product", "a", "agreement_c/fp32"} & set(q)
+    held = [r for r in rows if r["role"] == "held" and r["B"] == 8]
+    for kind, sub, e in ((HVP, held[:2], 2.0), (FD, held[2:], 6.0)):
+        want = AN.quadratic([r["i"] for r in sub], [r["inner"]["g1u"] for r in sub],
+                            [r["inner"]["g2u"] for r in sub], [r["uHu"]["value"] for r in sub], 0.01)
+        assert {k: q["by_kind"][kind][k] for k in want} == want and want["e"] == e
+    assert q["hvp_errors"] == 2 and q["curvature_missing"] == 0
+    assert out["quadratic"]["16"]["e"] == 4.0 and "by_kind" not in out["quadratic"]["16"]
+    assert out["R_q"]["8"] == (f"not defined: curvature kinds {[FD, HVP]} at B = 8, {[HVP]} at B_ref = 32 (one kind "
+                               "for both is needed)")
+    assert isinstance(out["R_q"]["16"], float)
+    for r in held:  # one fallback probe alone at B = 8
+        r["uHu"].update(kind=FD if r["i"] == 5 else HVP)
     q = AN.analyse_checkpoint(rows, n_boot=10)["quadratic"]["8"]
-    assert q["curvature_kinds"] == ["hessian_fd", "hessian_hvp_fp32_math"] and q["hvp_errors"] == 1
-    assert q["curvature_missing"] == 0
+    assert q["by_kind"][FD] == "not defined: 1 probe of this kind" and q["by_kind"][HVP]["e"] == pytest.approx(10 / 3)
+
+
+def test_s_b_r_q_needs_one_curvature_kind_at_b_and_at_b_ref():
+    """Spec 9-1 sec. 15 S-b: R_q = D_q(B) / D_q(B_ref) only if both come from the same single kind."""
+    same = AN.analyse_checkpoint(full_rows(ref_kind=HVP), n_boot=10)
+    assert same["quadratic"]["32"]["D_q"] == 0.25 and set(same["R_q"]) == {"8", "16"}
+    assert all(same["R_q"][b] == same["quadratic"][b]["D_q"] / 0.25 for b in ("8", "16"))
+    other = AN.analyse_checkpoint(full_rows(ref_kind=FD), n_boot=10)
+    assert other["quadratic"]["32"]["curvature_kinds"] == [FD] and other["quadratic"]["32"]["D_q"] == 0.25
+    for b in ("8", "16"):
+        assert other["R_q"][b] == (f"not defined: curvature kinds {[HVP]} at B = {b}, {[FD]} at B_ref = 32 (one kind "
+                                   "for both is needed)")
 
 
 def test_analysis_reads_a_clean_input_and_v3_v4_are_records_in_the_run_mode(tmp_path):
