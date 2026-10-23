@@ -538,3 +538,193 @@ Labels (CLAUDE.md sec. 4.3, and 【推測】 as in the README): 【決定】, �
 - K2 (the times of a checkpoint that is not read) is not needed for this job (every process passed) and is not done.
 - Claude reads the copy (`logs/exp02_probe9A/`) except `rows/*.jsonl`, which only the analysis reads (the user's
   permission, 07:50 EDT).
+
+## 18. Reading of the cost job, and rules 1-3 at ĉ (2026-10-23 08:28-08:41 EDT)
+Basis labels in sec. 18-19: [data] a measured value (file and job), [calc] a calculation, [doc] the protocol, this
+spec or the README, [judgement] a choice without a derivation, 【推測】 an inference not measured.
+- The `--costs-only` analysis (main `8d6e93c`, `logs/exp02_probe9A/costs_only.json`, SHA-256 `8a3f699c…98b3`) read 20
+  of 20 checkpoints; `not_read`, `missing_processes`, `job_failures` and `nonfinite_fields` are empty. Claude read this
+  output and the copy without `rows/` (the user's permission, 07:50 EDT). Numbers: README "Cost and variance job:
+  results".
+- The README rules as registered (c in {1, 4}): rule 1 gives fp32; rule 2 gives no value (the standard error over E of
+  the probe-averaged A over D-infinity reaches 0.702 at 1,024 sequences; ~605,000 would be needed; the rule does not
+  say what follows when no listed size reaches σ_part); rule 3 gives 128 with a shortfall (se_at_128 / D-infinity up to
+  2.15); rules 4-8: n_ref = 8, s_max = 0.029, δ = 0.082, add 1/16 to C (ĉ = 1/4, the lower end, in 40 of 40
+  whole-model cells for each precision), V3 tolerance 0.242 (10 x Muon's 0.0242), HVP [data].
+- Cause: the rules evaluate the noise at c in {1, 4}, a stand-in chosen by Claude on the assumption that ĉ lies near
+  them. D_act(B) is A at ĉ_B (sec. 2) and the README error budget is that of R(B) [doc]; with ĉ at 1/4 in every
+  whole-model cell, A at c = 1 and 4 enters no whole-model D_act. The ratios grow faster than c: se_at_64 /
+  D-infinity reaches 0.0269 at c = 1/4, 0.152 at c = 1 and 3.03 at c = 4 (fp32, whole model) [data]. (Claude first
+  told the user "3.03 at c = 1, about 100 times c = 1/4"; the independent reviewer found the error and Claude
+  corrected it to the user.)
+- Decided by the user (08:41 EDT, as Claude recommended, after asking for the basis): rules 1-3 are evaluated at the ĉ
+  of each cell (B or reference size, target, precision) instead of at c in {1, 4}; a deviation from the registration
+  of `e788674` / `a5408c2`. Basis: the definition of D_act (sec. 2) and the README error budget [doc]; the registered
+  rule 6 output [data]; rule 2 having no value as written [doc]. Neither R(B), D_act, D-infinity nor a comparison of
+  methods was seen. Claude computed the values at c = 1/4 before the decision and showed them (fp32: se_at_64 /
+  D-infinity up to 0.0269, standard error over E up to 0.0417 at 1,024; bf16 fails rule 1 there too) [data]; recorded
+  as it happened. The change touches design numbers only (|E|, probe counts), not a target, hypothesis or criterion.
+  Rule 1 stays fp32 from the cost job (it fails for bf16 at c in {1, 4} and at 1/4) and is not re-evaluated.
+- Two inferences under the decision are not measured: (6) the true ĉ, if below 1/4, gives noise-to-D-infinity ratios
+  no larger than at 1/4 (quadratic model A(c) = c a − c² b / 2 【推測】); (7) 64 probes reach σ_part (0.0269 against
+  0.0289 from 7 df). Decided by the user (08:41, 08:44 EDT): a ĉ scan measures them before the scored
+  pre-registration (sec. 18.1). The user asked at 09:07 EDT that every decision carry its basis.
+
+### 18.1 The ĉ scan (decided 08:44-09:22 EDT, all as Claude recommended; README "ĉ scan: setup" is its pre-registration)
+| Setting | Value | Basis |
+|---|---|---|
+| Checkpoints | P5 8x B = 256, updates 5,110 and 10,220, four methods (one job per method) | rule 3's maximum at 1/4 is at u = 5,110 (SOAP, B = 16, 0.0269); the default-mode V3 spread differs strongly between the two (Muon B = 16: 0.024 at 10,220, 1.5e-5 at 5,110) [data] |
+| C | {1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1} | ĉ at the lower end 1/4 in every whole-model cell [data]; a factor-2 grid gives three points around the maximum, so the scan can check whether the quadratic model describes A(c) there (R-C4''), the premise of the worst-case grid losses (36% at factor 4, 11.1% at factor 2, 2.9% at factor √2) [calc 【推測】] |
+| B | 8, 16, 256, 4096; B_ref 16,384 and 8,192, n_ref = 8 | B = 8 is a spec sec. 3 grid value and appears in P6 E5 [doc]; rule 3 binds at the smallest B [data], the between-probe spread growing as B falls 【推測】 |
+| Probes | 16 selection (i < 16) + 16 held-out (16 ≤ i < 32) per B | 15 df instead of 7: the 95% interval of a variance shrinks from 0.44-4.1x to 0.55-2.4x [calc]; i < 16 repeats the cost job's probes 0-15 in the selection role [doc, sec. 3] |
+| Evaluation | fp32, whole model only, \|E_sel\| = \|E_eval\| = 1,024; `--big-eval 256 0.0625 8192 fp32` | rule 1 gave fp32 [data]; matrices are not decided for the scored runs (sec. 0) and `qkv` and `w1` would triple the evaluations (three targets instead of one) [doc, calc]; rule 2 checks its 1/√\|E\| projection at 8,192 [doc] |
+| Left out | G, HVP, `wd_off`, process 2 | not inputs of rules 1-6 [doc]; determinism is sec. 19 [decision 09:04] |
+
+- `probe_9a.py --process 1 --grid 8 16 256 4096 --n-sel 16 --n-held 16 --c 0.015625 0.03125 0.0625 0.125 0.25 0.5 1
+  --matrices --e-sel 1024 --e-eval 1024 --g 0 --h 0 --b-ref 16384 --n-ref 8 --precisions fp32 --wd-off-b --big-eval
+  256 0.0625 8192 fp32`, no `--timing`.
+- Names: Slurm job `exp02-probe-9A-scan-<method>`; W&B group `exp02-probe-9A-scan` and run
+  `exp02-probe-9A-scan_<method>_B256_ot8_s101_u<u>_j<job id>` (CLAUDE.md sec. 5); outputs
+  `$PROJECT/exp02/probe9A_scan/<job id>/`; ledger `experiment = exp02`, `role = probe`.
+- Estimate and caps from the code (cap 1.5 x, `--time` cap + 15 min); with the code's constants ~1.67 GPU-h per job,
+  ~13.4 SU for four, caps ~20.1 SU 【推測】 (the independent reviewer's run of the estimator; the cost job used 0.71 of
+  its estimate [data]). Charged to protocol sec. 13.1
+  "Checkpoint と state 介入" (11.30 SU used [data]).
+- Analysis `--costs-only --scan` over the four copies at once, pooled over all read checkpoints and cells (whole model,
+  fp32); nothing per B, per c or per checkpoint is written except the checks, the times and the V3 differences
+  (blinding: ĉ per B relates to R(B) under the quadratic model 【推測】; independent reviewer, 08:55 EDT):
+  - (i) the smallest and largest ĉ over all cells and the numbers of cells with ĉ at 1/64 and at 1;
+  - (ii) at the ĉ of each cell, the maxima over cells of se_at_64 / D-infinity and se_at_128 / D-infinity (grid B) and
+    of the standard error over E of the probe-averaged A at 1,024 / D-infinity (grid B and reference sizes);
+  - (iii) the largest ratio, over checkpoints, of the measured standard error over E at 8,192 (B = 256, c = 1/16) to
+    its 1/√|E| projection from 1,024;
+  - (iv) R-C3 counts: the cells where the value at ĉ is at most the value at c = 1/4, for se_at_64 and for the standard
+    error over E, and the cells with ĉ = 1/4 (not applicable);
+  - (v) R-C4'' (the shape of A(c) near its maximum; decided 09:31 EDT, replacing R-C4' of 09:22 and R-C4 of 09:07):
+    for each cell, the mean A over the held-out probes on E_eval as a function of c is fitted by least squares with
+    A(c) = α c − β c² / 2 (two parameters, no intercept, since A(0) = 0) on the grid maximum and its two neighbours.
+    A cell is "fit not available" if the maximum is at an end of C, if β ≤ 0, or if c* = α / β lies outside the two
+    neighbours. With three points and two parameters one degree of freedom is left, so the residuals are multiples of
+    one contrast k·Ā (k orthogonal to the two columns c and −c²/2 at the three grid values); the statistic of a cell
+    is z = k·Ā / SE(k·Ā). At three grid values in a factor-2 progression k is proportional to (8, −6, 1), the same in
+    every cell [calc]. SE(k·Ā) is the standard deviation of k·Ā over 2,000 bootstrap resamples (seed 20261023): the
+    three grid points and k stay as chosen on the original data; each resample draws the held-out probe indices and the
+    E_eval micro-batch indices independently with replacement and applies both to the matrix A_{i,m}(c) (the
+    micro-batch mean of the first baseline L_E(w) minus that of the probe at w + c Δ_i, the inputs of `se_over_e`),
+    because the three points share their probes and E. This two-way resampling counts the probe-by-micro-batch
+    interaction twice and so slightly overstates the standard error, which leans towards "supported" [calc; recorded].
+    z is counted only in the grid-B cells (16 held-out probes each); the reference cells (4 held-out batches, too few for
+    a bootstrap: it would understate the standard error by about sqrt(3/4) and inflate |z| [calc]) enter the fit counts
+    only. Written, pooled over cells: the numbers of cells with and without a fit (grid B and reference), the number of
+    fitted grid-B cells and of those with |z| > 2, and the largest loss_sel = 1 − A_eval(ĉ_sel) / A*, with
+    A* = α² / (2 β) and ĉ_sel the grid value chosen on E_sel (a ratio, so D_act is not readable).
+    [calc; the quadratic model 【推測】]
+  - Basis of the change (09:22 EDT): the R-C4 decided at 09:07 EDT compared the measured largest loss over cells with σ_part.
+    Under the quadratic model the loss of one cell depends only on where c* falls between grid points; a loss ≤ 0.0289
+    needs the best grid point within 0.83-1.17 x c*, about 49% of positions at factor 2 and 25% at factor 4, so over
+    48 cells the rule would almost surely answer "factor 2 with a shortfall" before any measurement, and the scored
+    checkpoints have their own c* [calc]. The spacing of the scored C is therefore decided in the sec. 9
+    pre-registration from the worst-case losses, with R-C4'' checking the model they rest on.
+  - R-C4'' criterion (09:31 EDT): the quadratic model is "supported" if at least 80% of the cells (grid B and reference)
+    have a fit and at most 10% of the fitted grid-B cells have |z| > 2 (about 5% expected under the model) [judgement:
+    80% and 10%; under a true quadratic about 14% chance of "not supported" by chance with ~40 cells, whose cost is only
+    the finer grid; the cells share E_eval, so the counts are not independent (final review, 09:33 EDT)]. Supported: the
+    sec. 9 pre-registration chooses the spacing from the worst-case losses (36% at factor 4, 11.1% at factor 2, 2.9% at
+    factor √2) and the cost. Not supported: the worst-case table does not apply and the sec. 9 C uses factor √2, the
+    finest candidate [judgement]. Basis of having a criterion now: without it the spacing would be chosen after seeing
+    the scan (CLAUDE.md sec. 4.1) [doc]; the residual statistic accounts for the one degree of freedom and the shared
+    probes and E of the three points [calc; second review, 09:25 EDT].
+  - Recorded for the sec. 9 pre-registration (the user, 09:31 EDT): a fit-based choice of c (fit the selection probes,
+    evaluate the held-out probes once at the fitted c*) would remove most of the grid loss for one evaluation more per
+    probe, but changes the definition of D_act (sec. 2) and rests on the same quadratic model; R-C4'' is its check.
+- Validity (sec. 5): V1, V2, V5 (flags its B), V7, V8; V3 within 0.242 (README rule 7) [doc]; a checkpoint failing
+  V1, V2, V7, V8 or V3 is not read.
+- Residual information: the pooled smallest and largest ĉ (i) show whether ĉ depends on B at all; R-C1 needs them, so
+  this is accepted and recorded [judgement].
+
+### 18.2 Implementation of the scan (Claude Code; together with sec. 19.2, decided 09:04 EDT)
+- `probe_9a_runs.py`: a scan configuration (settings, checkpoint list, process-1 command, estimate and plan, copy
+  list), the cost-job configuration unchanged.
+- New scripts `probe_9a_scan.sbatch` and `probe_9a_scan_submit.sh`, modelled on the cost-job scripts (unchanged): the
+  same refusals (clean tree, `scripts/` and `third_party/` equal to `f54abb7`, `probe_core.py` equal to `f1f4884`, the
+  checkpoints present, no `exp02-` job in the queue, the check-only mode, the row total ≤ 360 SU), process 1 only,
+  `TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES=0`, `CUBLAS_WORKSPACE_CONFIG` removed, `DRY_RUN`, and a closing V8 line that
+  the analysis recognises (sec. 15 M1).
+- `probe_9a_analysis.py`: `--scan` (with `--costs-only`) writes sec. 18.1 (i)-(v) and, per checkpoint, only its times,
+  checks and V3 differences: the per-checkpoint `costs` block of sec. 16 J4 and 17 (`variance`, `se_over_E`,
+  `c_hat_at_end`, `big_E`, `reference_rel_se` and the rest) is not written; a test asserts the exact set of output
+  keys. Copies with process 1 only are expected (no `missing_processes` for process 2); the default-mode V3 tolerance
+  is checked; a test passes a real scan job log through the analysis.
+- `probe_9a.py` / `probe_9a_runs.py`: the run-name prefix follows the W&B group (`exp02-probe-9A-scan_…`), so that the
+  run_id begins with its group (CLAUDE.md sec. 5); the cost-job names are unchanged.
+- The scan runs `probe_9a.py` as changed for sec. 19: the review of the diff records that the process-1 path is
+  unchanged, and the existing tests pass unchanged.
+
+## 19. Deterministic probing of default-mode checkpoints (E9-(ii)) (decided 2026-10-23 09:04 EDT)
+- Asked by the user (08:59 EDT) for P6 E9-(ii), before the sec. 9 pre-registration; charged to protocol sec. 13.1
+  "Checkpoint と state 介入". Decided as Claude recommended (Qa-Qd, 09:04 EDT).
+- Purpose: (a) whether probes on checkpoints made without `--deterministic`, computed in deterministic mode, repeat bit
+  for bit (V3) with V4 = 0; (b) whether the Δ of the same probe differs between deterministic and default mode by more
+  than the default mode's own run-to-run spread; (c) the time of each part in both modes on the same checkpoint.
+- Expectations, not criteria 【推測】: (a) yes (determinism depends on the computation, not on how the checkpoint was
+  made); (b) larger than the spread for SOAP, KL-SOAP and Muon, whose steps use fp32 matrix products that change with
+  TF32 off; (c) gradients ~1.8x, fp32 evaluation ~1.0x, as in the cost job [data, across checkpoints].
+- Facts: the cost job's default-mode V4 was exactly 0 at all 40 values (8 checkpoints, E_sel, E_eval, E_big, bf16 and
+  fp32), so the default-mode spread is in V3 (Δ), not in V4 [data]; `train.py` refuses to resume a checkpoint made
+  without `--deterministic` with `--deterministic` (train.py 80-83, 1087-1089), so there is no GPU T2 [doc].
+
+| Setting | Value | Basis |
+|---|---|---|
+| Checkpoints | P5 8x B = 256, updates 5,110 and 10,220, four methods (one job per method) | the default V3 spread depends on the checkpoint (Muon B = 16: 0.024 vs 1.5e-5; KL-SOAP B = 16: 4.4e-3 vs 7.3e-4) [data]; the same as sec. 18.1 |
+| Probes | B in {16, 256, 4096}, probes i = 0-3 of each B (sec. 3 spans), each computed twice in each mode | 12 repeat pairs per checkpoint and mode instead of 4 in the cost job [calc]; 4 probes per B [judgement: a systematic difference about twice the spread is expected to show 【推測】] |
+| Compared | relative difference ‖Δ_a − Δ_b‖ / ‖Δ_b‖ for the whole model and block 3 `qkv` and `w1` | the pre-specified matrices (sec. 8 Q1) and protocol sec. 9 [doc] |
+| Storage | the deterministic Δ of every probe (fp32, 33,460,992 parameters, 133.8 MB each; 96 files, 12.85 GB) on Ocean | ledger `model_parameters` [data]; Ocean 390 of 1,000 free on 2026-10-22 (`projects`, the unit probably GB 【推測】) [data] |
+
+- Two processes per job (deterministic mode is never switched inside a process, sec. 4.4):
+  - process D (deterministic: `CUBLAS_WORKSPACE_CONFIG=:4096:8`, `use_deterministic_algorithms(True)`, TF32 off,
+    compile as the run, train.bin by memmap): per checkpoint V1; warm-up; each probe twice (V2 at each load; V3 bitwise
+    recorded); the Δ of the first computation saved with its SHA-256; L_E(w) twice on the first 256 sequences of E_sel
+    in bf16 and fp32 (V4, timed as sec. 16 J1; the evaluation time per sequence is taken from the second, since the
+    first can include reading E from Ocean through memmap [data: in the cost job the first bf16 evaluation at u = 350
+    took 0.017-0.020 s per sequence against 0.00068 at the second; fp32 and u = 375 were not slowed]).
+    Batches are gathered before the timed gradient, as in process 1.
+  - process N (the run's mode: TF32 on, not deterministic, train.bin in memory), after D: the same probes twice each
+    (the default spread), L_E(w) twice as in D, and for each probe and each of its two computations the relative
+    difference ‖Δ_N − Δ_D‖ / ‖Δ_N‖ to D's saved Δ (24 values per checkpoint); the N spread is ‖Δ_N,2 − Δ_N,1‖ /
+    ‖Δ_N,1‖ (12 values per checkpoint). Whole model and block 3 `qkv` and `w1`.
+  - A V3 or V4 failure in D is an outcome, not a stop: D records it and N runs. V1, V2, a non-finite state, V7 and V8
+    stop as in sec. 5 and 13 E; a non-finite probe value flags its probe (V5). If D stops, N still runs its repeats and
+    times, and the D-against-N differences of the missing probes are reported as "no D".
+- Readings, fixed now:
+  - R-D1: "deterministic probing of default-mode checkpoints repeats" iff every D repeat is bitwise and V4 = 0 at
+    every checkpoint and method; otherwise the failing cases are listed.
+  - R-D2' (decided 09:22 EDT, replacing the R-D2 of 09:04; per B since 09:29 EDT): per method, checkpoint, B and
+    target (whole model, `qkv`, `w1`), ρ = (median of the 8 D-against-N differences of that B) / (median of its 4 N
+    repeat differences), and the implied b / s = sqrt(2 ρ² − 1) (bias over spread). Recorded as "within the default
+    spread" if ρ ≤ 1.2 (with b / s "not defined" if ρ < 1/√2), "undetermined" if 1.2 < ρ < 2, "systematic difference"
+    if ρ ≥ 2 (b about 2.6 s or more). A zero N spread: "identical" if the D-against-N median is also 0, otherwise
+    "systematic difference" (ρ = ∞). The summary per method and checkpoint is the most severe label over B and
+    targets, in the order identical < within < undetermined < systematic; "no D" is reported separately. The maxima are reported next to the medians. Per B because the default spread differs by orders of
+    magnitude between B (Muon u = 5,110: 1.5e-5 at B = 16, 1.9e-2 at B = 256; AdamW 5e-8 against 2.9e-4) [data]; the
+    4 N pairs per B make each median coarse [judgement, accepted]. Where D stopped, R-D1 is "not determined" for that
+    checkpoint and ρ uses the available pairs, with their count. Basis: if D were one more draw of N, ρ ≈ 1; if D
+    were the noise-free centre, ρ ≈ 0.71; a bias b gives ρ ≈ sqrt(b² + s²) / (√2 s), so b = s, 2 s, 3 s give ρ ≈
+    1.0, 1.6, 2.2 [calc, independent normal errors 【推測】]; the thresholds 1.2 and 2 are [judgement]. The R-D2 of
+    09:04 EDT split at ρ = 1, where no difference already gives ρ near 1. No setting follows from R-D1 or R-D2; P6 E9
+    decides.
+- Names: Slurm job `exp02-probe-9A-det-<method>`; W&B group `exp02-probe-9A-det`, run
+  `exp02-probe-9A-det_<method>_B256_ot8_s101_u<u>_<D|N>_j<job id>`; outputs `$PROJECT/exp02/probe9A_det/<job id>/`
+  (the Δ files under `delta/`; kept until the record is committed; deleting them would be an exception to CLAUDE.md
+  sec. 3 and needs the user's decision; otherwise they move to an `archive_*` folder).
+- Estimate and caps from the code; Claude's estimate ~0.6 GPU-h per job, ~5 SU for four, caps ~7 SU 【推測】.
+- Reading rule: only Δ differences, V3, V4 and times are read; no mean of A, D_act, R(B) or D-infinity is computed.
+
+### 19.2 Implementation (Claude Code; together with sec. 18.2)
+- `probe_9a.py`: a deterministic process for checkpoints made without `--deterministic` (without GPU T2), the saving of
+  each probe's Δ, and a default-mode process that compares with saved Δ; existing paths unchanged (the existing tests
+  pass unchanged). `probe_core.py` stays equal to `f1f4884`; if that proves impossible, the report proposes the change
+  instead of making it.
+- `probe_9a_runs.py`: the configuration of this job; new `probe_9a_det.sbatch` and `probe_9a_det_submit.sh` (D then N,
+  N also when D records a V3 / V4 failure; the refusals of sec. 18.2).
+- `probe_9a_analysis.py --det`: R-D1, R-D2' and the time ratios per part (same checkpoint and B), and the checks.
+- The run-name prefix follows the W&B group (`exp02-probe-9A-det_…_<D|N>_…`).

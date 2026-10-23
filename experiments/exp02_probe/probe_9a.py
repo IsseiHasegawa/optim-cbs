@@ -1,8 +1,10 @@
-"""exp02 probe 9A (spec 9-1 sec. 4.4-4.5, 6 and 13): one process of the cost and variance job.
+"""exp02 probe 9A (spec 9-1 sec. 4.4-4.5, 6, 13, 18 and 19): one process of the cost and variance job, of the c-hat scan
+or of the deterministic-probe check.
 
   probe_9a.py --process 2 --checkpoints <R1 u=350> <R1 u=375> --t2-final 350=<final.pt> 375=<final.pt> --out DIR ...
   probe_9a.py --process 1 --timing <P3 1> --checkpoints <P5 5> <P5 10> [measurement arguments] --out DIR ...
-(the job's commands come from probe_9a_runs.py argv).
+  probe_9a.py --process D|N --checkpoints <P5 5> <P5 10> --delta-dir DIR [--grid --n-probes --e-sel --matrices] ...
+(the jobs' commands come from probe_9a_runs.py argv, scan argv and det argv; the scan is process 1 without --timing).
 
 Process 2, deterministic mode, train.bin by memmap (spec sec. 6, 7, 13 C, 14). Per checkpoint: V1; warm-up; the GPU T2
 batch (the run's own next batch, order[cursor:cursor + B]), whose weights after the step must equal bit for bit those of
@@ -17,6 +19,13 @@ of the checkpoint's first probe; L_E(w) again. An HVP that raises is recorded (h
 comes from the finite difference instead (hessian_fd, sec. 14 S1); the job goes on.
 Every L_E(w) is timed per E and precision between GPU synchronisations, with the number of sequences of E (sec. 16
 J1).
+Processes D and N (sec. 19) read checkpoints made without --deterministic. D runs in deterministic mode (train.bin by
+memmap, no GPU T2), N in the run's mode (train.bin in memory). Per checkpoint: V1; warm-up; probes 0..n-probes-1 of
+each B, each computed twice (V3 recorded, never a stop); L_E(w) twice on the first --e-sel sequences of E_sel in bf16
+and fp32 (V4 recorded, never a stop). D saves the Delta of each probe's first computation under --delta-dir with its
+SHA-256 (<name>.sha256, as shasum writes it); N compares each of its two computations with it, ||Delta_N - Delta_D|| /
+||Delta_N|| for the whole model and the --matrices, or records "no D: <reason>" when the file is missing or its
+SHA-256 differs.
 --check-only (sec. 14 S2, on a login node, no GPU work): every check that needs no GPU (the arguments of every listed
 checkpoint against train.py's, the pool and the data amount, the data manifest, the planned names), each failure
 listed; nothing is written. The GPU T2 final.pt files do not exist yet and are not checked.
@@ -24,8 +33,8 @@ listed; nothing is written. The GPU T2 final.pt files do not exist yet and are n
 Every probe loads the state again (V2) and appends one strict-JSON row at once. Each checkpoint gets one ledger record
 (protocol sec. 13.2; every required field is checked before the first probe of the process) and, unless --no-wandb,
 one W&B run (job_type probe). A cap check (the job's cap, counted from --job-start) comes before every probe.
-Exit 0: done; 2: refused before any GPU work; 3: stopped by V1, V2, GPU T2, V3 or V4 in deterministic mode or a
-non-finite state, or by the cap (stopped_cap); 1: another error (the ledger records it as failed).
+Exit 0: done; 2: refused before any GPU work; 3: stopped by V1, V2, GPU T2, V3 or V4 in process 2 or a non-finite
+state, or by the cap (stopped_cap); 1: another error (the ledger records it as failed).
 """
 import time
 
@@ -68,7 +77,7 @@ class Stop(Exception):
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                 allow_abbrev=False)
-    p.add_argument("--process", required=True, choices=["1", "2"])
+    p.add_argument("--process", required=True, choices=["1", "2", "D", "N"])
     p.add_argument("--checkpoints", nargs="+", required=True)
     p.add_argument("--timing", default=None, help="process 1: the checkpoint of the timing probe")
     p.add_argument("--timing-b", type=int, default=RUNS.COST["timing_b"])
@@ -103,16 +112,22 @@ def parse_args(argv=None):
     p.add_argument("--big-eval", nargs="*", default=[str(x) for x in s["big_eval"]],
                    help="B c N precision: the held-out probes of B also on the first N sequences of E_eval at c "
                         "(nothing: none)")
+    p.add_argument("--n-probes", type=int, default=RUNS.DET["n_probes"], help="processes D and N: probes per B")
+    p.add_argument("--delta-dir", default=None, help="processes D and N: the Delta files (D writes, N reads)")
     return p.parse_args(argv)
 
 
 def check_settings(a):
     """The measurement settings (spec 9-1 sec. 3, 6, 8): refused before any GPU work."""
     bad = []
-    if a.process == "2" and a.timing:
+    if a.process != "1" and a.timing:
         bad.append("--timing belongs to process 1")
-    if a.process == "1" and a.t2_final:
+    if a.process != "2" and a.t2_final:
         bad.append("--t2-final belongs to process 2")
+    if (a.process in ("D", "N")) != bool(a.delta_dir):
+        bad.append("--delta-dir belongs to processes D and N, which need it")
+    if not 1 <= a.n_probes <= C.PROBES_PER_B:
+        bad.append(f"--n-probes must be 1 to {C.PROBES_PER_B}")
     if not a.wandb_group.startswith("exp02-"):
         bad.append("--wandb-group must start with exp02-")
     if not (math.isfinite(a.cap_gpu_hours) and a.cap_gpu_hours > 0):
@@ -152,9 +167,11 @@ def check_settings(a):
         if not a.precisions or len(set(a.precisions)) != len(a.precisions) or not set(a.precisions) <= {"bf16",
                                                                                                          "fp32"}:
             bad.append("--precisions: bf16 and / or fp32, each once")
-        if not set(a.wd_off_b) <= set(a.grid):
+        if a.process in ("D", "N"):  # wd_off and the 8,192-sequence term belong to process 1 (spec 9-1 sec. 19)
+            pass
+        elif not set(a.wd_off_b) <= set(a.grid):
             bad.append("--wd-off-b must be grid values")
-        if a.big_eval:
+        if a.big_eval and a.process not in ("D", "N"):
             if len(a.big_eval) != 4:
                 bad.append("--big-eval takes B c N precision")
             else:
@@ -231,6 +248,16 @@ class Plan:
                 self.grad_seqs += RUNS.P2_HVP_TRIALS * RUNS.P2_HVP
             self.eval_seqs = 2 * 2 * RUNS.P2_E
             self.eval_warm = 2 * micro
+        elif kind in ("D", "N"):  # spec 9-1 sec. 19
+            for b in a.grid:
+                for i in range(a.n_probes):
+                    self.spans.append(("probe", C.probe_span(b, i)))
+            self.spans.append(("E_sel", C.block_span("E_sel", a.e_sel)))
+            e_sizes.append(a.e_sel)
+            self.shapes = sorted({C.micro_for(b, micro) for b in a.grid})
+            self.grad_seqs = RUNS.DET_REPEATS * a.n_probes * sum(a.grid)
+            self.eval_seqs = 2 * 2 * a.e_sel
+            self.eval_warm = 2 * micro
         else:  # timing
             self.spans.append(("sel", C.probe_span(a.timing_b, 0)))
             self.shapes = [C.micro_for(a.timing_b, micro)]
@@ -269,8 +296,8 @@ class Process:
         self.out = Path(a.out)
         self.ledger_dir = Path(a.ledger_dir)
         # process 1: the timing checkpoint first (spec 9-1 sec. 16 J3)
-        kinds = ([("timing", a.timing)] if a.timing else []) + [
-            ("deterministic" if a.process == "2" else "full", p) for p in a.checkpoints]
+        kind = dict(zip("12DN", ("full", "deterministic", "D", "N")))[a.process]
+        kinds = ([("timing", a.timing)] if a.timing else []) + [(kind, p) for p in a.checkpoints]
         t2 = {}
         for item in a.t2_final:
             u, sep, path = item.partition("=")
@@ -285,10 +312,11 @@ class Process:
                 if not self.check_only:
                     raise
                 errors.append(str(e))  # --check-only lists every failure
-        want = a.process == "2"
+        # D is the one process whose mode differs from its checkpoints' (spec 9-1 sec. 19, without GPU T2)
+        need, want = a.process == "2", a.process in ("2", "D")
         for it in self.items:
-            if it["saved"]["deterministic"] is not want:
-                errors.append(f"{it['path']}: process {a.process} needs checkpoints made {'with' if want else 'without'}"
+            if it["saved"]["deterministic"] is not need:
+                errors.append(f"{it['path']}: process {a.process} needs checkpoints made {'with' if need else 'without'}"
                               " --deterministic (spec 9-1 sec. 4.4: the mode is never switched inside a process)")
         names = [it["record"]["run_id"] for it in self.items]
         if len(set(names)) != len(names):
@@ -340,10 +368,11 @@ class Process:
             final = t2.get(u)
             if final is None or not Path(final).is_file():
                 raise Refused(f"GPU T2: no final.pt for u = {u} ({final})")
-        if kind == "full" and a.matrices and saved["n_layer"] <= C.MATRIX_BLOCK:
+        if kind in ("full", "D", "N") and a.matrices and saved["n_layer"] <= C.MATRIX_BLOCK:
             raise Refused(f"{path}: the model has {saved['n_layer']} blocks, the matrices are in block {C.MATRIX_BLOCK}")
         run_id = RUNS.probe_run_name(saved["optimizer"], RUNS.Ckpt(kind, path, u, saved["global_batch"],
-                                                                   saved["horizon_ot"], saved["seed"]))
+                                                                   saved["horizon_ot"], saved["seed"]),
+                                     a.wandb_group, a.process if a.process in ("D", "N") else None)
         run_id += f"_j{a.job_id}" if a.job_id else T.run_id_suffix(None)  # _j<job id> in Slurm (spec 9-1 sec. 4.5)
         S, K = T.horizon_steps(n_params, args.global_batch, args.seq_len, args.horizon_ot, args.decay_frac)
         estimates = RUNS.checkpoint_estimates()
@@ -365,11 +394,13 @@ class Process:
             lr_schedule_hash=T.sha256_json(T.schedule_block(args, S, K)),
             failure_reason=None, artifact_paths=[], experiment="exp02",
             # Not in protocol sec. 13.2:
-            kind=kind, process=int(a.process), cap_scope="job", job_estimated_gpu_hours=a.est_gpu_hours,
+            kind=kind, process=int(a.process) if a.process.isdigit() else a.process, cap_scope="job",
+            job_estimated_gpu_hours=a.est_gpu_hours,
             parent_run_id=saved["run_id"], parent_update=u, probe_update=u + 1, planned_sequences=plan.sequences,
             deterministic=saved["deterministic"], rng_restored=True, wandb_group=a.wandb_group,
             slurm_job_id=os.environ.get("SLURM_JOB_ID"), host=socket.gethostname().split(".")[0],
-            started_at=None, ended_at=None, checkpoint_wall_s=None, actual_su=None)
+            started_at=None, ended_at=None, checkpoint_wall_s=None, actual_su=None,
+            **(dict(mode_deterministic=a.process == "D") if a.process in ("D", "N") else {}))
         try:
             T.check_required_fields(record)
         except RuntimeError as e:
@@ -386,7 +417,7 @@ class Process:
         key = (str(it["train_bin"]), it["saved"]["seq_len"], it["saved"]["seed"])
         if key not in self.streams:
             s = T.TokenStream(it["train_bin"], it["saved"]["seq_len"], it["saved"]["seed"],
-                              in_memory=self.a.process == "1")  # spec 9-1 sec. 3 and 6: process 2 by memmap
+                              in_memory=self.a.process in ("1", "N"))  # spec 9-1 sec. 6, 19: 2 and D by memmap
             if s.n_seq != it["n_seq"]:
                 raise RuntimeError(f"{it['train_bin']}: {s.n_seq} sequences read, {it['n_seq']} from its size")
             self.streams[key] = s
@@ -459,9 +490,12 @@ class Process:
 
     def v1(self, it, state):
         diffs, bad = state.v1()
+        # the analysis reads the process's mode here; in D it differs from the checkpoint's (spec 9-1 sec. 19)
+        mode = dict(deterministic=self.deterministic, checkpoint_deterministic=state.args.deterministic) if \
+            self.a.process in ("D", "N") else dict(deterministic=state.args.deterministic)
         self.write(it, dict(role="v1", differences=diffs, non_finite=bad, multiplier=state.multiplier, eta0=state.eta0,
-                            base_lrs=state.base_lrs, n_params=state.n_params,
-                            deterministic=state.args.deterministic, micro_batch=state.args.micro_batch))
+                            base_lrs=state.base_lrs, n_params=state.n_params, **mode,
+                            micro_batch=state.args.micro_batch))
         if state.n_params != it["record"]["model_parameters"]:
             raise Stop("failed", f"V1: the model has {state.n_params} parameters, the checkpoint "
                                  f"{it['record']['model_parameters']}")
@@ -696,6 +730,98 @@ class Process:
             checks["fired"].setdefault(str(b), []).append(i)
         self.write(it, row)
 
+    # --- processes D and N (spec 9-1 sec. 19)
+
+    def det(self, it, state, stream):
+        """Each probe twice (V3 recorded), D saving the first Delta, N comparing both with it; L_E(w) twice (V4
+        recorded). Neither V3 nor V4 stops the process."""
+        a = self.a
+        self.v1(it, state)
+        self.warm_up(it, state, stream, ("bf16", "fp32"))
+        targets = [(m, state.matrix_index(m)) for m in a.matrices]
+        checks = dict(v3={}, non_finite={}, fired={})
+        if a.process == "N":
+            checks.update(vs_D={}, no_D={})
+        for b in a.grid:
+            for i in range(a.n_probes):
+                key = f"{b}/{i}"
+                span = C.probe_span(b, i)
+                x, y = C.PoolView(stream, span).batch()
+                first = self.probe(it, state, span, x, y, "probe", b, i)
+                row = self.base_row(it, state, first, "probe", b, i, span)
+                row.update(computation=1, delta_norm=self.delta_norms(first.delta, targets),
+                           non_finite=self.finite_flags(first, {}))
+                if a.process == "D":
+                    row.update(self.save_delta(it, b, i, first.delta, state.names))
+                self.write(it, row)
+                second = self.probe(it, state, span, x, y, "repeat", b, i)
+                bitwise, rel = relative(first.delta, second.delta, targets)
+                rep = self.base_row(it, state, second, "repeat", b, i, span)
+                rep.update(computation=2, repeat_of=key, bitwise=bitwise, rel_diff=rel["whole"], rel_diff_parts=rel,
+                           non_finite=self.finite_flags(second, {}))
+                checks["v3"][key] = dict(bitwise=bitwise, rel_diff=rel["whole"])
+                if a.process == "N":
+                    delta_d, reason = self.load_delta(it, b, i, state.names, state.device)
+                    if delta_d is None:
+                        rep["vs_D"] = checks["no_D"][key] = reason
+                    else:
+                        # spec 9-1 sec. 19: ||Delta_N - Delta_D|| / ||Delta_N|| (Delta_N the reference)
+                        rep["vs_D"] = checks["vs_D"][key] = [relative(d, delta_d, targets)[1]
+                                                             for d in (first.delta, second.delta)]
+                    del delta_d
+                self.write(it, rep)
+                for step in (first, second):
+                    if step.fired:
+                        checks["fired"].setdefault(str(b), []).append(i)
+                if row["non_finite"] or rep["non_finite"]:
+                    checks["non_finite"].setdefault(str(b), []).append(i)
+                del first, second
+        view = C.PoolView(stream, C.block_span("E_sel", a.e_sel))
+        rows = [self.baseline(state, {"E_sel": (view, ("bf16", "fp32"))}, k) for k in (1, 2)]
+        for r in rows:
+            self.write(it, r)
+        checks["v4"] = {p: abs(rows[0]["L"]["E_sel"][p]["loss"] - rows[1]["L"]["E_sel"][p]["loss"]) for p in
+                        ("bf16", "fp32")}
+        return checks
+
+    @staticmethod
+    def delta_norms(delta, targets):
+        total, per = C.norms(delta, [ix for _, ix in targets])
+        return dict(total=total, **{n: per[ix] for n, ix in targets})
+
+    def delta_path(self, it, b, i):
+        return Path(self.a.delta_dir) / f"u{it['u']}_B{b}_i{i}.pt"
+
+    def save_delta(self, it, b, i, delta, names):
+        """D: the Delta as {parameter name: fp32 CPU tensor}, written under a temporary name, hashed, renamed, and its
+        SHA-256 next to it as <name>.sha256 (shasum -c reads it)."""
+        path = self.delta_path(it, b, i)
+        if path.exists():
+            raise RuntimeError(f"{path} exists: a Delta file is never overwritten")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        t = time.time()
+        tmp = path.with_name(path.name + ".tmp")
+        torch.save({n: d.detach().cpu() for n, d in zip(names, delta)}, tmp)
+        sha = sha256_file(tmp)
+        tmp.rename(path)
+        path.with_name(path.name + ".sha256").write_text(f"{sha}  {path.name}\n")
+        return dict(delta_file=str(path), delta_sha256=sha, delta_save_s=time.time() - t)
+
+    def load_delta(self, it, b, i, names, device):
+        """N: (D's Delta on the device, None), or (None, "no D: <reason>") if the file or its .sha256 is missing, the
+        SHA-256 differs or the parameters do not match."""
+        path = self.delta_path(it, b, i)
+        side = path.with_name(path.name + ".sha256")
+        if not path.is_file() or not side.is_file():
+            return None, f"no D: {path.name} or its .sha256 is not in {path.parent}"
+        want, have = side.read_text().split()[0], sha256_file(path)
+        if want != have:
+            return None, f"no D: the SHA-256 of {path.name} is {have}, its .sha256 says {want}"
+        saved = torch.load(path, map_location=device, weights_only=True)
+        if list(saved) != list(names):
+            return None, f"no D: the parameters of {path.name} differ from the model's"
+        return [saved[n] for n in names], None
+
     def timing(self, it, state, stream):
         self.v1(it, state)
         self.warm_up(it, state, stream, ())
@@ -718,9 +844,10 @@ class Process:
         signal.signal(signal.SIGTERM, T.raise_on_sigterm)
         self.out.mkdir(parents=True, exist_ok=True)
         self.ledger_dir.mkdir(parents=True, exist_ok=True)
-        self.summary = dict(process=int(self.a.process), status="running", dynamo=self.dynamo,
-                            deterministic=self.deterministic, checkpoints=[], started_at=T.iso_time(START),
-                            device=str(self.device), torch=torch.__version__,
+        process = int(self.a.process) if self.a.process.isdigit() else self.a.process
+        self.summary = dict(process=process, status="running", dynamo=self.dynamo, deterministic=self.deterministic,
+                            checkpoints=[], started_at=T.iso_time(START), device=str(self.device),
+                            torch=torch.__version__,
                             CUBLAS_WORKSPACE_CONFIG=os.environ.get("CUBLAS_WORKSPACE_CONFIG"))
         try:
             for it in self.items:
@@ -757,7 +884,7 @@ class Process:
             print(f"checkpoint {it['kind']} {it['path']} u {it['u']}: run {rec['run_id']}", flush=True)
             stream = self.stream(it)
             state = C.State(it["path"], self.device)
-            work = dict(full=self.full, deterministic=self.p2, timing=self.timing)[it["kind"]]
+            work = dict(full=self.full, deterministic=self.p2, timing=self.timing, D=self.det, N=self.det)[it["kind"]]
             checks = work(it, state, stream)
             del state
             entry.update(status="complete", checks=checks)
@@ -807,6 +934,21 @@ class Process:
         clean = T.finite_or_null(self.summary, "", found)
         clean["nonfinite_fields"] = found
         path.write_text(json.dumps(clean, indent=2, default=str, allow_nan=False) + "\n")
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 24), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def relative(ref, other, targets):
+    """(bitwise equal, {whole, <matrix>: ||other - ref|| / ||ref||}), C.same_delta's direction: ref is the reference
+    (spec 9-1 sec. 19: ||Delta_N - Delta_D|| / ||Delta_N|| is relative(Delta_N, Delta_D))."""
+    bitwise, whole = C.same_delta(ref, other)
+    return bitwise, dict(whole=whole, **{n: C.same_delta([ref[ix]], [other[ix]])[1] for n, ix in targets})
 
 
 def main(argv=None):

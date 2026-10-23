@@ -1,7 +1,8 @@
 # exp02 probe: one-step probes from a fixed checkpoint state (protocol sec. 9A)
 
-Status: the cost and variance job is set up (2026-10-23; revised before any submission by spec 9-1 sec. 16); not
-submitted yet.
+Status: the cost and variance job ran (2026-10-23, jobs 49668578-49668581) and is read with `--costs-only`; rules 1-3
+are revised to be evaluated at ĉ (spec 9-1 sec. 18); the ĉ scan (sec. 18.1) and the deterministic-probe check (sec. 19)
+are set up, not submitted yet.
 
 - Spec: `specs/exp02/9-1_probe_core_9a.md` (track B T1; decided 2026-10-22; reviews in sec. 10-16).
 - Code: this folder (`probe_core.py`, `probe_9a.py`, `probe_9a_runs.py`, `probe_9a.sbatch`, `probe_9a_submit.sh`,
@@ -164,6 +165,16 @@ probes (7 df) a variance is known to about 0.4-4x, with 4 held-out reference bat
    out of the scored runs (it is secondary). The 20% and the 60 GB are margins chosen without a derivation.
 - The numbers that these rules give are written into the scored pre-registration with their inputs (file, job id,
   commit) and recomputed independently before that commit.
+- Revision 2026-10-23 08:41-09:31 EDT (spec 9-1 sec. 18; the text above is kept as registered):
+  - Rules 1-3 are evaluated at the ĉ of each cell (B or reference size, target, precision) instead of at c in {1, 4}.
+    Basis: D_act(B) is A at ĉ_B (spec sec. 2) and the error budget above is that of R(B) [doc]; the registered rule 6
+    output put ĉ at 1/4 in every whole-model cell [data]; rule 2 as written gave no value [doc]. Claude saw the values at
+    c = 1/4 before the decision (spec sec. 18). Rule 1 stays fp32 from the cost job and is not re-evaluated.
+  - Rule 2's sizes are 1,024, 2,048, 4,096 and 8,192 (E_sel holds 8,192 sequences, spec sec. 3 [doc]); if none
+    reaches σ_part, |E| = 8,192 and the shortfall is recorded.
+  - Rule 6 is replaced, for the scored runs, by the ĉ scan's R-C1 (the range of C) and by the sec. 9 pre-registration
+    (the spacing of C, from the worst-case losses checked by R-C4''; spec sec. 18.1).
+  - Rules 4, 5, 7 and 8 are unchanged.
 
 ### Cost
 - Per job: estimate 2.00 GPU-h (1.9916 rounded up), cap 3.00 GPU-h (1.5 x), `--time 03:15:00`; four jobs: estimate
@@ -188,5 +199,143 @@ probes (7 df) a variance is known to about 0.4-4x, with 4 held-out reference bat
 - [ ] no null in the required ledger fields (checked by `probe_9a.py` before the first probe)
 - [ ] budget layer 1 in the chat
 
-## Cost and variance job: results
+## Cost and variance job: results (commit `f1f4884`; analysis at `8d6e93c`)
+
+Sources: sacct and the copy `logs/exp02_probe9A/j49668578`-`j49668581` (Mac; MANIFEST SHA-256 `ff701fe2…`,
+`da448c90…`, `163f2845…`, `14bf4402…`, equal to Bridges-2); `logs/exp02_probe9A/costs_only.json` (SHA-256
+`8a3f699c…98b3`, `--costs-only`). The rows were read only through the analysis (reading rule). Numbers checked by an
+independent reviewer (agentId `aa226099c485c8f5c`) against the JSON.
+
+### Runs and checks
+| Job | Method | State | Elapsed | Node |
+|---|---|---|---|---|
+| 49668578 | AdamW | COMPLETED 0:0 | 01:25:14 | w005 |
+| 49668579 | SOAP | COMPLETED 0:0 | 01:25:14 | w010 |
+| 49668580 | Muon | COMPLETED 0:0 | 01:24:16 | w010 |
+| 49668581 | KL-SOAP | COMPLETED 0:0 | 01:24:21 | w010 |
+
+- 5.651 GPU-h = 11.30 SU (sacct, elapsed x 2), 0.71 of the estimate 16.00 SU; no cap reached.
+- Every step exited 0 (GPU T2 at 350 and 375, process 2, process 1); V8 0 lines; 20 of 20 checkpoints read; no
+  non-finite value; 224 HVPs, none failed.
+- Validity criterion 1 (process 2): GPU T2, V3 and V4 bitwise for all four methods. Criteria 2-4: met.
+- V4 in the default mode (process 1): exactly 0 at all 40 values (8 checkpoints; E_sel, E_eval in bf16 and fp32, E_big
+  in fp32); so no B is flagged `below_noise_floor` (the flag needs |mean A| < 2 x the floor, impossible at 0).
+
+### Deterministic against default mode (for P6 E9; medians, process 2 / process 1; different checkpoints of one model)
+- Gradient, refresh-matched (R1 u = 350 against P5): B = 16 1.55-1.75x, B = 256 1.81-1.83x; without a refresh (R1
+  u = 375 against P3 u = 128, B = 256): 1.74-1.85x.
+- Optimizer step at a refresh (SOAP, KL-SOAP): 1.07x (0.247 vs 0.230 s, 0.243 vs 0.227 s); without a refresh: SOAP
+  1.27x, KL-SOAP 1.17x, AdamW and Muon 1.0x.
+- Gradient + step: B = 16 1.12-1.71x and B = 256 1.45-1.81x refresh-matched; B = 256 without a refresh 1.73-1.83x.
+- Baseline evaluation per sequence (E_sel; process 2 index 2, process 1 both indices): bf16 2.20-2.23x
+  (0.00068-0.00069 vs 0.00031 s), fp32 0.98-0.99x (0.00182-0.00183 vs 0.00184-0.00186 s).
+- HVP on 16 sequences: 1.01-1.02x (0.480-0.483 vs 0.474-0.476 s; the first call 2.59-2.64 s).
+- V3 in the default mode (largest relative difference of Δ per method): AdamW 4.3e-4, SOAP 9.7e-4, KL-SOAP 4.4e-3,
+  Muon 2.4e-2, varying by checkpoint (Muon B = 16: 0.024 at u = 10,220, 1.5e-5 at u = 5,110); 0 in deterministic mode.
+
+### Times and memory (process 1, per full checkpoint)
+- Wall 2,226-2,276 s (estimate 45 min); evaluation per sequence bf16 0.00031 s, fp32 0.00184-0.00186 s; gradient at
+  B = 16,384 15.3-15.5 s; HVP 0.474-0.476 s per probe; peak GPU memory 11.8-12.6 GB.
+
+### README rules as registered (c in {1, 4})
+| Rule | Result |
+|---|---|
+| 1 precision | bf16 fails (a) (up to 0.715 > 0.0125) and (b) (up to 0.668 > 0.25): fp32 |
+| 2 \|E\| | standard error over E / D-infinity up to 0.702 at 1,024; no listed size reaches 0.0289: no value |
+| 3 probes | se_at_128 / D-infinity up to 2.15: 128 with a shortfall |
+| 4 n_ref | relative standard error up to 0.0043 (whole model, fp32): 8 |
+| 5 s_max, δ | 0.029, 0.082 |
+| 6 C | whole model: ĉ = 1/4 (lower end) in 40 of 40 cells per precision: add 1/16. w1: ĉ = 16 (upper end) in 22 of 40; qkv: at neither end |
+| 7 V3 tolerance | 10 x 0.0242 (Muon) = 0.242 |
+| 8 curvature | 0 HVP failures, 0.6-0.8% of a checkpoint, peak 12.1 GB: HVP |
+
+- At c = 1/4 (= ĉ), shown before the decision of 08:41 EDT: bf16 fails rule 1 there too; standard error over E up to
+  0.0417 at 1,024 (2,048 projects to 0.0295 > 0.0289, so 4,096); se_at_64 / D-infinity up to 0.0269 (SOAP u = 5,110,
+  B = 16).
+
+### What the results show and do not show
+- Show: the code ran on the GPU as checked on the CPU (bitwise in deterministic mode, all checks passed); the cost of
+  each part; that deterministic mode slows gradients ~1.8x and bf16 evaluation ~2.2x but not fp32 evaluation or the
+  HVP; that the default mode repeats L_E(w) exactly within a process and Δ to within 4e-4 (AdamW) to 2.4e-2 (Muon);
+  that for the whole model, in every cell, the mean A of the selection probes on E_sel is largest at c = 1/4, the
+  lowest value of C.
+- Do not show: anything about H1-H3 (R(B), D_act and D-infinity were not read); where ĉ lies below 1/4 (under a
+  concave quadratic, A(1/4) > A(1) only implies c* < 0.625); the noise at the true ĉ; the costs at 1x or at 90% of
+  the horizon; the deterministic cost of probing a checkpoint made without `--deterministic` (sec. 19 measures it).
+
+## ĉ scan (spec 9-1 sec. 18.1): setup
+
+Committed before the submission (CLAUDE.md sec. 4.1). Every setting with its basis: spec 9-1 sec. 18.1.
+
+- Purpose: measure the two inferences of the decision of 08:41 EDT: (6) where ĉ (whole model, fp32) lies and whether
+  the noise-to-D-infinity ratios at the true ĉ are no larger than at c = 1/4; (7) the between-probe spread at ĉ with
+  15 df instead of 7 (a re-estimate, not a test).
+- Expectations, not criteria 【推測】: ĉ between 1/16 and 1/4; the ratios at ĉ at most those at 1/4.
+- Changed: C = {1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1}; B in {8, 16, 256, 4096}; 16 + 16 probes per B. Fixed: P5 8x
+  B = 256 checkpoints at updates 5,110 and 10,220 of each method; B_ref 16,384 and 8,192 with n_ref = 8; fp32; whole
+  model only; |E_sel| = |E_eval| = 1,024 and the held-out probes of B = 256 at c = 1/16 also on 8,192 sequences; no
+  G, no HVP, no `wd_off`; process 1 only (the run's mode); `scripts/` and `third_party/` equal to `f54abb7`,
+  `probe_core.py` equal to `f1f4884`; one H100 per job.
+- Metrics: the pooled outputs (i)-(v) of spec sec. 18.1 (no value per B, per c or per checkpoint), times, checks.
+- Reading rules, fixed now (σ_part = 0.0289):
+  - R-C1 (the range of the scored C, whole model): powers of 2 from min ĉ / 4 to max ĉ x 4 over all read cells; the
+    spacing within it is set in the sec. 9 pre-registration. If a cell has ĉ at 1/64, the range extends two factors of
+    4 further down and "ĉ not located" is recorded; at 1, the same upwards. [judgement: one factor of 4 of margin;
+    ĉ also moves with the learning-rate multiplier of the scored checkpoint 【推測】]
+  - R-C2 (|E| and probes): README rules 2 and 3 as revised, evaluated with the scan at the ĉ of each cell; the
+    1/√|E| projection is multiplied by max(1, the largest measured / projected ratio at 8,192). Rule 3: 64 if
+    se_at_64 / D-infinity ≤ σ_part at every cell, otherwise 128 if se_at_128 / D-infinity ≤ σ_part at every cell,
+    otherwise 128 with the shortfall. The cost job's c = 1/4
+    values are kept for comparison only. [doc, calc]
+  - R-C3 (inference 6): "supported" if, in every cell with ĉ ≠ 1/4, the value at ĉ is at most the value at c = 1/4 (the
+    same probes, E and D-infinity) for se_at_64 and for the standard error over E; otherwise "not supported", with the
+    counts; "not applicable" if no cell has ĉ ≠ 1/4. No setting follows from R-C3. [doc]
+  - R-C4'' (decided 09:31 EDT; it replaces an R-C4 of 09:07 that would almost surely have given one answer before any
+    measurement, and an R-C4' of 09:22 without a criterion; spec sec. 18.1): per cell, a quadratic A(c) = α c − β c² / 2
+    is fitted to the grid maximum and its two neighbours, and the one remaining degree of freedom gives
+    z = (residual contrast) / (its bootstrap standard error over probes and E together; grid-B cells only). The
+    quadratic model is "supported" if at least 80% of the cells have a fit and at most 10% of the fitted grid-B cells
+    have |z| > 2 [judgement].
+    Supported: the sec. 9 pre-registration chooses the spacing of C from the worst-case losses (36% at factor 4, 11.1%
+    at factor 2, 2.9% at factor √2; a relative loss δ in D changes R by about R (δ_ref − δ_B)) and the cost. Not
+    supported: factor √2. Also reported: the largest loss of the grid value selected on E_sel against the fitted
+    maximum. A fit-based choice of c is recorded as a candidate for the sec. 9 pre-registration. [calc 【推測】]
+- Validity: V1, V2, V5 (flags its B), V7, V8; V3 within 0.242 (rule 7). A failed V1, V2, V7, V8 or V3: that checkpoint
+  is not read.
+- Cost: from `probe_9a_runs.py` (cap = 1.5 x the estimate); with the code's constants ~1.67 GPU-h per job, ~13.4 SU in
+  all, caps ~20.1 SU 【推測】 (independent reviewer's run of the estimator); charged to protocol sec. 13.1 "Checkpoint と state 介入" (11.30 SU used). Budget layer 1 in the chat.
+- Cannot show: anything about H1-H3; ĉ for the matrix targets (w1 had ĉ at the upper end in 22 of 40 cells of the cost
+  job: if the scored runs measure matrices, their C is extended upwards from that, unmeasured); ĉ at 1x or at 90% of the
+  horizon.
+
+## Deterministic-probe check (spec 9-1 sec. 19, for P6 E9-(ii)): setup
+
+Committed before the submission. Every setting with its basis: spec 9-1 sec. 19.
+
+- Purpose: (a) whether probes on default-mode checkpoints, computed in deterministic mode, repeat bit for bit with V4 =
+  0; (b) whether the Δ of the same probe differs between the two modes by more than the default mode's own spread;
+  (c) the time of each part in both modes on the same checkpoint.
+- Expectations, not criteria 【推測】: (a) yes; (b) larger than the spread for SOAP, KL-SOAP and Muon (TF32 off changes
+  fp32 matrix products in their steps); (c) gradients ~1.8x, fp32 evaluation ~1.0x.
+- Fixed: P5 8x B = 256 checkpoints at updates 5,110 and 10,220 of each method; B in {16, 256, 4096}, probes 0-3 of each
+  B, each computed twice per mode; L_E(w) twice on 256 sequences of E_sel in bf16 and fp32; process D (deterministic)
+  then process N (the run's mode); no GPU T2.
+- Metrics: per method and checkpoint: D's V3 (bitwise or not) and V4; N's repeat differences; the D-against-N relative
+  difference of Δ (whole model, block 3 `qkv`, `w1`); the time of the gradient, the step and the evaluation per
+  sequence in each mode.
+- Readings, fixed now: R-D1 (every D repeat bitwise and V4 = 0) and R-D2' of spec sec. 19, per B (ρ = median of the
+  8 D-against-N differences / median of the 4 N repeat differences of that B, with b / s = sqrt(2 ρ² − 1); ρ ≤ 1.2
+  "within the default spread", 1.2 < ρ < 2 "undetermined", ρ ≥ 2 "systematic difference"; a zero N spread gives
+  "identical" or "systematic difference"; the summary is the most severe label over B and targets). No setting
+  follows; P6 E9 decides.
+- Validity: V1, V2, V7, V8 as in spec sec. 5 (V5 flags its probe); a V3 or V4 failure in D is an outcome, not a stop.
+- Storage: 96 Δ files of 133.8 MB (12.85 GB) on Ocean under the job's output folder; kept until the record is
+  committed; deleting them would need the user's decision (CLAUDE.md sec. 3), otherwise they are archived.
+- Cost: from the code; Claude's estimate ~0.6 GPU-h per job, ~5 SU in all, caps ~7 SU 【推測】; the same row.
+- Cannot show: anything about H1-H3; whether a deterministic probe changes D_act or R(B) (only Δ is compared).
+
+## ĉ scan: results
+(after the job)
+
+## Deterministic-probe check: results
 (after the job)

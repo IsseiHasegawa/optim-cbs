@@ -4,6 +4,8 @@ sec. 6, figures.
 
   python probe_9a_analysis.py <copy> [<copy> ...] --out <json> [--figures <dir>] [--delta D --s-max S]
   python probe_9a_analysis.py <copy> [<copy> ...] --out <json> --costs-only
+  python probe_9a_analysis.py <copy> [<copy> ...] --out <json> --costs-only --scan   (the c-hat scan, sec. 18.1)
+  python probe_9a_analysis.py <copy> [<copy> ...] --out <json> --det                 (the deterministic-probe check)
 
 A copy is a directory laid out as probe_9a_runs.py files lists it (rows/, ledger/, process1.json, process2.json, the
 process logs, t2/, slurm/). Each checkpoint is judged on its own (spec 9-1 sec. 5 and 14 S3 B): it is read if its rows
@@ -27,8 +29,18 @@ agreement ranges is written or printed, and every quantity in units of loss exce
 divided by D-infinity of its target and precision, never next to its plain value, so that D-infinity cannot be
 computed from the output (sec. 17 K1). The output is written in every case; exit 0 if every checkpoint was read and
 both process summaries are there, 3 otherwise. numpy only (matplotlib for --figures).
+
+--costs-only --scan (spec 9-1 sec. 18.1, 18.2): copies of process 1 only; a checkpoint whose repeats differ by more
+than the V3 tolerance 0.242 (README rule 7) is not read. Per checkpoint only its times, checks and V3 differences; over
+all copies, read checkpoints and cells (grid B and the two reference sizes; whole model, fp32) only the pooled values
+(i)-(v) of sec. 18.1 and the readings R-C1 to R-C4'' computed from them: no value per B, per c or per checkpoint.
+--det (sec. 19): copies of processes D and N; a V3 or V4 failure in D is an outcome (R-D1), not a reason against the
+checkpoint. Per method and checkpoint: D's V3 and V4, R-D2' per B and target, the time ratios D / N per part (the
+evaluation from the second L_E(w)); a probe without D's Delta is "no D" with the reason (a D checkpoint that is not read
+gives "no D: D not read").
 """
 import argparse
+import collections
 import json
 import math
 import re
@@ -44,6 +56,13 @@ START = re.compile(r"^checkpoint \S+ .* u \d+: run (\S+)$")  # probe_9a.py's lin
 # probe_9a.sbatch's own closing line holds HIT too; it reports the hits, it is not one (spec 9-1 sec. 15 M1)
 SBATCH_V8 = re.compile(r"V8: \d+ 'torch\._dynamo hit config' line\(s\) in the logs of this job's processes")
 SE_PROBES = (64, 128)  # protocol sec. 9A: 64 independent probes per B, 128 if the paired differences are coarse
+V3_TOLERANCE = 0.242  # README rule 7: 10 x Muon's largest default-mode V3 difference in the cost job (spec 9-1 sec. 18)
+SIGMA_PART = 0.0289  # README error budget (spec 9-1 sec. 18.1)
+RC4_BOOT, RC4_SEED = 2000, 20261023  # spec 9-1 sec. 18.1 (v); a new generator per cell
+E_SIZES = (1024, 2048, 4096, 8192)  # README rule 2 as revised (spec 9-1 sec. 18)
+DET_NAME = re.compile(r"_u(\d+)_([DN])_(j|local)")  # the run name of process D or N (spec 9-1 sec. 19)
+STEP = re.compile(r"step_(\d+)\.pt$")  # a checkpoint path: its update
+SEVERITY = ("identical", "within the default spread", "undetermined", "systematic difference")
 
 
 # ----------------------------------------------------------------------------- estimators (spec 9-1 sec. 2)
@@ -208,9 +227,10 @@ def deterministic_of(rows):
     return any(r["role"] == "t2" for r in rows)
 
 
-def checkpoint_failures(rows, deterministic):
-    """The failed checks of one checkpoint's rows (V1, V2, GPU T2, V7, and V3 / V4 in deterministic mode), and rows
-    that stop before the checkpoint's end."""
+def checkpoint_failures(rows, deterministic, v3_tolerance=None, v3v4_outcome=False):
+    """The failed checks of one checkpoint's rows (V1, V2, GPU T2, V7, and V3 / V4 in deterministic mode unless they are
+    an outcome, as in process D, sec. 19), the V3 tolerance where it is given (the scan, README rule 7), and rows that
+    stop before the checkpoint's end."""
     bad = [] if any(r["role"] == "checkpoint" for r in rows) else [
         "incomplete: no checkpoint row (the process stopped during this checkpoint)"]
     for r in rows:
@@ -222,9 +242,12 @@ def checkpoint_failures(rows, deterministic):
             bad.append("GPU T2: the weights differ from train.py's final.pt")
         if r["role"] == "checkpoint" and r["status"] != "complete":
             bad.append(f"checkpoint {r['status']}: {r.get('failure_reason')}")
-        if deterministic and r["role"] == "repeat" and not r["bitwise"]:
+        if deterministic and not v3v4_outcome and r["role"] == "repeat" and not r["bitwise"]:
             bad.append(f"V3: repeat of {r['repeat_of']} not bitwise equal in deterministic mode")
-    if deterministic:
+        if v3_tolerance is not None and r["role"] == "repeat" and not r["rel_diff"] <= v3_tolerance:
+            bad.append(f"V3: the repeat of {r['repeat_of']} differs by {r['rel_diff']:.4g} > {v3_tolerance} "
+                       "(README rule 7)")
+    if deterministic and not v3v4_outcome:
         base = [r for r in rows if r["role"] == "baseline"]
         if len(base) == 2 and base[0]["L"] != base[1]["L"]:
             bad.append("V4: L_E(w) differs between its two evaluations in deterministic mode")
@@ -238,6 +261,10 @@ def checkpoint_failures(rows, deterministic):
             spans += [(s[0], tuple(s)) for s in r["sample_ids"]]
         if r["role"] in ("held", "ref_held") and "uHu" in r:
             spans.append(("H", tuple(r["uHu"]["H"])))
+        if r["role"] == "probe":  # processes D and N: the probes and the E of their L_E(w)
+            spans += [("probe", tuple(s)) for s in r["sample_ids"]]
+    if any(r["role"] == "probe" for r in rows):
+        spans += [(s[0], tuple(s)) for r in rows if r["role"] == "baseline" for s in r["sample_ids"]]
     spans = sorted(set(spans))
     for i, (ra, a) in enumerate(spans):
         for rb, b in spans[i + 1:]:
@@ -259,14 +286,15 @@ def hit_sections(text):
     return out
 
 
-def read_copy(path):
+def read_copy(path, expected=("1", "2"), v3_tolerance=None, v3v4_outcome=False):
     """({run_id: dict(rows, deterministic, failures)}, process summaries, failures that concern every checkpoint, the
     checkpoints a process summary names without rows in the copy [dict(process, run_id, path, deterministic, reason)],
     the missing process summaries). A missing summary or checkpoint is reported on its own and is no reason against
-    the checkpoints whose rows are there (spec 9-1 sec. 15 S-a)."""
+    the checkpoints whose rows are there (spec 9-1 sec. 15 S-a). expected: the processes of the job (1 and 2; 1 for
+    the scan; D and N for the deterministic-probe check)."""
     path = Path(path)
     procs, missing = {}, []
-    for p in ("1", "2"):
+    for p in expected:
         f = path / f"process{p}.json"
         if f.is_file():
             procs[p] = json.loads(f.read_text())
@@ -276,22 +304,24 @@ def read_copy(path):
     for f in sorted((path / "rows").glob("*.jsonl")):
         rows = read_jsonl(f)
         det = deterministic_of(rows)
-        checkpoints[f.stem] = dict(rows=rows, deterministic=det, failures=checkpoint_failures(rows, det))
+        checkpoints[f.stem] = dict(rows=rows, deterministic=det, failures=checkpoint_failures(
+            rows, det, v3_tolerance, v3v4_outcome))
     absent = []
     for p, s in procs.items():
-        det = bool(s.get("deterministic", p == "2"))
+        det = bool(s.get("deterministic", p in ("2", "D")))
+        pid = int(p) if p.isdigit() else p  # processes 1 and 2 as numbers, D and N as letters
         for e in s.get("checkpoints") or []:
             if e["run_id"] not in checkpoints:
-                absent.append(dict(process=int(p), run_id=e["run_id"], path=e.get("path"), deterministic=det, reason=(
+                absent.append(dict(process=pid, run_id=e["run_id"], path=e.get("path"), deterministic=det, reason=(
                     f"no rows file: process{p}.json lists it (status {e.get('status')}) but rows/{e['run_id']}.jsonl "
                     "is not in the copy")))
         for ck in s.get("not_run") or []:
-            absent.append(dict(process=int(p), run_id=None, path=ck, deterministic=det, reason=(
+            absent.append(dict(process=pid, run_id=None, path=ck, deterministic=det, reason=(
                 f"never started: in not_run of process{p}.json (the process ended {s.get('status')}: "
                 f"{s.get('failure_reason')})")))
     job, attributed = [], 0
     for f in sorted(path.glob("process*.log")):
-        det = f.stem == "process2"
+        det = f.stem in ("process2", "processD")
         for rid, n in hit_sections(f.read_text(errors="replace")).items():
             attributed += n
             hit = [rid] if rid in checkpoints else [r for r, ck in checkpoints.items() if ck["deterministic"] is det]
@@ -609,6 +639,323 @@ def times(rows):
     return out
 
 
+# ----------------------------------------------------------------------------- the c-hat scan (spec 9-1 sec. 18.1)
+
+def micro_matrix(rows, base_means, cs, key="A", target="whole", prec="fp32"):
+    """A_{i,m}(c): the micro-batch mean of the first baseline L_E(w) minus that of probe i at w + c delta, as an array
+    (probes, micro-batches, c) (the inputs of se_over_e)."""
+    return np.array([[np.asarray(base_means) - np.asarray(r[key][target][prec][c]["means"]) for c in cs]
+                     for r in rows]).transpose(0, 2, 1)
+
+
+def residual_contrast(c3):
+    """k orthogonal to the columns c and c^2 at three grid values: proportional to (8, -6, 1) for c, 2c, 4c."""
+    c3 = np.asarray(c3, dtype=float)
+    return np.cross(c3, c3 ** 2)
+
+
+def rc4_cell(m, cv, k_sel, grid_cell, n_boot=RC4_BOOT, seed=RC4_SEED):
+    """R-C4'' of one cell (spec 9-1 sec. 18.1 (v)): A(c) = alpha c - beta c^2 / 2 fitted by least squares to the mean
+    over the held-out probes and E at the grid maximum and its two neighbours; "fit not available" (reason) at an end
+    of C, with beta <= 0 or with c* = alpha / beta outside the two neighbours. In grid-B cells z = k.A / SE(k.A), the
+    SE over n_boot resamples that draw the probes and the micro-batches independently with replacement (a new
+    generator with seed per cell; the three points and k stay as chosen on the data). loss_sel = 1 - A(c_sel) / A*."""
+    abar = m.mean(axis=(0, 1))
+    j = int(np.argmax(abar))
+    if j in (0, len(cv) - 1):
+        return dict(fit=False, reason="edge")
+    c3, a3 = np.asarray(cv[j - 1:j + 2], dtype=float), abar[j - 1:j + 2]
+    (alpha, beta), *_ = np.linalg.lstsq(np.column_stack([c3, -c3 ** 2 / 2]), a3, rcond=None)
+    if not beta > 0:
+        return dict(fit=False, reason="beta_not_positive")
+    if not c3[0] <= alpha / beta <= c3[2]:
+        return dict(fit=False, reason="c_star_outside")
+    a_star = alpha ** 2 / (2 * beta)
+    out = dict(fit=True, alpha=float(alpha), beta=float(beta), c_star=float(alpha / beta), a_star=float(a_star),
+               loss_sel=float(1 - abar[k_sel] / a_star), z=None)
+    if grid_cell:
+        k = residual_contrast(c3)
+        sub = m[:, :, j - 1:j + 2]
+        n_i, n_m = sub.shape[:2]
+        rng = np.random.default_rng(seed)
+        boots = np.empty(n_boot)
+        for t in range(n_boot):
+            ii, mm = rng.integers(0, n_i, n_i), rng.integers(0, n_m, n_m)
+            boots[t] = k @ sub[np.ix_(ii, mm)].mean(axis=(0, 1))
+        se = float(boots.std(ddof=1))
+        out["z"] = float(k @ a3 / se) if se > 0 else math.nan
+    return out
+
+
+def scan_cells(rows, n_boot=RC4_BOOT):
+    """The cells of one checkpoint of the scan (whole model, fp32): per grid B (V5-flagged B left out) and reference
+    size, c-hat from the selection probes and, at every c, the between-probe SD and the standard error over E of the
+    probe-averaged A on E_eval; R-C4''; D-infinity (the held-out mean at the c-hat of the B_ref selection batches) or
+    why it is not there; the measured / projected standard error over E at the 8,192-sequence term. Internal: only
+    scan_pool's pooled values leave the analysis."""
+    probes = [r for r in rows if r["role"] in ("sel", "held") and "A" in r]
+    refs = [r for r in rows if r["role"] in ("ref_sel", "ref_held")]
+    base = [r for r in rows if r["role"] == "baseline"]
+    cs = sorted(probes[0]["A"]["whole"]["fp32"], key=float)
+    cv = [float(c) for c in cs]
+    flagged = {r["B"] for r in probes + refs if r.get("non_finite")}
+    of = lambda group, role, b: [r for r in group if r["role"] == role and r["B"] == b]
+    b_ref = max((r["B"] for r in refs), default=None)
+    grid_b = sorted({r["B"] for r in probes})
+    sizes = [("grid", b, of(probes, "sel", b), of(probes, "held", b)) for b in grid_b if b not in flagged]
+    excluded = [("V5: a non-finite probe value at its B", sum(b in flagged for b in grid_b))]
+    ref_bad = any(r["B"] in flagged for r in refs)
+    if b_ref and ref_bad:  # V5: the reference cells are left out as a flagged B is (spec 9-1 sec. 18.1 Validity)
+        excluded.append(("V5: a non-finite reference batch", 2))
+    elif b_ref:
+        sizes += [("reference", n, of(refs, "ref_sel", n), of(refs, "ref_held", n)) for n in (b_ref, b_ref // 2)]
+    if b_ref is None:
+        d_inf = "no reference batches"
+    elif ref_bad:
+        d_inf = "V5: a non-finite reference batch"
+    else:
+        d = d_act(a_matrix(of(refs, "ref_sel", b_ref), "whole", "fp32", cs),
+                  a_matrix(of(refs, "ref_held", b_ref), "whole", "fp32", cs))["D"]
+        d_inf = d if d > 0 else "D-infinity not positive"
+    base_l = base[0]["L"]
+    cells = []
+    for kind, b, sel, held in sizes:
+        if not sel or not held:
+            continue
+        k, _ = choose_c(a_matrix(sel, "whole", "fp32", cs))
+        m = micro_matrix(held, base_l["E_eval"]["fp32"]["means"], cs)
+        per_m = m.mean(axis=0)  # (micro-batches, c)
+        se_e = per_m.std(axis=0, ddof=1) / math.sqrt(per_m.shape[0])
+        sd = a_matrix(held, "whole", "fp32", cs).std(axis=0, ddof=1)
+        q = cv.index(0.25) if 0.25 in cv else None
+        cells.append(dict(kind=kind, B=b, c_hat=cv[k], k=k, quarter=q, sd=sd, se_e=se_e, d_inf=d_inf,
+                          rc4=rc4_cell(m, cv, k, kind == "grid", n_boot)))
+    big = [r for r in probes if "A_big" in r]
+    ratio = None
+    if big:
+        (prec, d), = big[0]["A_big"]["whole"].items()
+        (c, _), = d.items()
+        se_big, _ = se_over_e(big, base_l, "E_big", "whole", prec, c, "A_big")
+        held = of(probes, "held", big[0]["B"])
+        se_small, _ = se_over_e(held, base_l, "E_eval", "whole", prec, c)
+        n_seq = base[0]["n_seq"]
+        ratio = se_big / (se_small * math.sqrt(n_seq["E_eval"] / n_seq["E_big"]))
+    return dict(cells=cells, cv=cv, d_inf=d_inf, big_ratio=ratio, excluded=[(r, n) for r, n in excluded if n])
+
+
+def scan_pool(per_checkpoint):
+    """Spec 9-1 sec. 18.1 (i)-(v) over every cell of every read checkpoint, and the readings R-C1 to R-C4'' computed
+    from these pooled values alone (the README "c-hat scan: setup")."""
+    cells = [c for ck in per_checkpoint for c in ck["cells"]]
+    cv = per_checkpoint[0]["cv"]
+    with_dinf = [c for c in cells if not isinstance(c["d_inf"], str)]
+    grid = [c for c in cells if c["kind"] == "grid"]
+    ref = [c for c in cells if c["kind"] == "reference"]
+    mx = lambda xs: float(max(xs)) if xs else None
+    left = collections.Counter()
+    for ck in per_checkpoint:
+        for reason, n in ck.get("excluded", []):
+            left[f"left out ({reason})"] += n
+    for c in cells:
+        if isinstance(c["d_inf"], str):
+            left[f"left out of the ratios to D-infinity only ({c['d_inf']})"] += 1
+    out = dict(n_checkpoints_read=len(per_checkpoint), n_cells=dict(grid_B=len(grid), reference=len(ref)),
+               cells_excluded=dict(n=sum(left.values()),
+                                   reasons=[f"{k}: {v} cell(s)" for k, v in sorted(left.items())]))
+    hats = [c["c_hat"] for c in cells]
+    out["c_hat_range"] = dict(min=float(min(hats)) if hats else None, max=mx(hats),
+                        n_at_lowest=sum(x == cv[0] for x in hats), n_at_highest=sum(x == cv[-1] for x in hats))
+    out["at_c_hat"] = dict(
+        max_se_at_64_over_dinf=mx([c["sd"][c["k"]] / 8 / c["d_inf"] for c in with_dinf if c["kind"] == "grid"]),
+        max_se_at_128_over_dinf=mx([c["sd"][c["k"]] / math.sqrt(128) / c["d_inf"] for c in with_dinf
+                                    if c["kind"] == "grid"]),
+        max_se_over_E_1024_over_dinf=mx([c["se_e"][c["k"]] / c["d_inf"] for c in with_dinf]))
+    ratios = [ck["big_ratio"] for ck in per_checkpoint if ck["big_ratio"] is not None]
+    out["big_E"] = dict(max_measured_over_projected=mx(ratios), n_checkpoints=len(ratios))
+    off = [c for c in cells if c["quarter"] is not None and c["k"] != c["quarter"]]
+    out["r_c3"] = dict(n_c_hat_quarter=sum(c["quarter"] is not None and c["k"] == c["quarter"] for c in cells),
+                       n_c_hat_not_quarter=len(off),
+                       n_se_at_64_cells=sum(c["kind"] == "grid" for c in off),
+                       se_at_64_at_most_quarter=sum(bool(c["sd"][c["k"]] <= c["sd"][c["quarter"]]) for c in off
+                                                    if c["kind"] == "grid"),
+                       n_se_over_E_cells=len(off),
+                       se_over_E_at_most_quarter=sum(bool(c["se_e"][c["k"]] <= c["se_e"][c["quarter"]]) for c in off))
+    fits = lambda group: sum(c["rc4"]["fit"] for c in group)
+    fitted_grid = [c for c in grid if c["rc4"]["fit"]]
+    reasons = [c["rc4"]["reason"] for c in cells if not c["rc4"]["fit"]]
+    out["r_c4"] = dict(grid_B=dict(n_fit=fits(grid), n_no_fit=len(grid) - fits(grid)),
+                       reference=dict(n_fit=fits(ref), n_no_fit=len(ref) - fits(ref)),
+                       no_fit_reasons={k: reasons.count(k) for k in ("edge", "beta_not_positive", "c_star_outside")},
+                       n_fitted_grid_B=len(fitted_grid),
+                       n_abs_z_above_2=sum(c["rc4"]["z"] is not None and abs(c["rc4"]["z"]) > 2 for c in fitted_grid),
+                       max_loss_sel=mx([c["rc4"]["loss_sel"] for c in cells if c["rc4"]["fit"]]),
+                       n_boot=RC4_BOOT, boot_seed=RC4_SEED)
+    out["readings"] = scan_readings(out, cv)
+    return out
+
+
+def scan_readings(pool, cv):
+    """R-C1 to R-C4'' (README "c-hat scan: setup", fixed before the job) from the pooled values only."""
+    sigma = SIGMA_PART
+    lo, hi = pool["c_hat_range"]["min"], pool["c_hat_range"]["max"]
+    not_located = []
+    low, high = lo / 4, hi * 4
+    if pool["c_hat_range"]["n_at_lowest"]:  # two factors of 4 further down, and recorded
+        low /= 16
+        not_located.append(f"c-hat at the lowest c of C ({cv[0]:g}) in {pool['c_hat_range']['n_at_lowest']} cell(s)")
+    if pool["c_hat_range"]["n_at_highest"]:
+        high *= 16
+        not_located.append(f"c-hat at the highest c of C ({cv[-1]:g}) in {pool['c_hat_range']['n_at_highest']} cell(s)")
+    values = [low * 2 ** k for k in range(int(round(math.log2(high / low))) + 1)]
+    r_c1 = dict(low=low, high=high, powers_of_2=values, not_located=not_located or None)
+    at = pool["at_c_hat"]
+    factor = max(1.0, pool["big_E"]["max_measured_over_projected"] or 1.0)
+    # 1,024 is measured; the factor multiplies the 1/sqrt(|E|) projections only (README R-C2)
+    proj = {n: at["max_se_over_E_1024_over_dinf"] * math.sqrt(1024 / n) * (factor if n > 1024 else 1.0)
+            for n in E_SIZES} if at["max_se_over_E_1024_over_dinf"] is not None else None
+    if proj is None:
+        rule2 = "not defined: no cell with a positive D-infinity"
+    else:
+        size = next((n for n in E_SIZES if proj[n] <= sigma), None)
+        rule2 = dict(E=size or E_SIZES[-1], projected=proj, shortfall=None if size else proj[E_SIZES[-1]])
+    if at["max_se_at_64_over_dinf"] is None:
+        rule3 = "not defined: no grid-B cell with a positive D-infinity"
+    elif at["max_se_at_64_over_dinf"] <= sigma:
+        rule3 = dict(probes=64, shortfall=None)
+    else:
+        rule3 = dict(probes=128, shortfall=None if at["max_se_at_128_over_dinf"] <= sigma
+                     else at["max_se_at_128_over_dinf"])
+    c3 = pool["r_c3"]
+    if not c3["n_c_hat_not_quarter"]:
+        r_c3 = "not applicable"
+    else:
+        r_c3 = "supported" if (c3["se_at_64_at_most_quarter"] == c3["n_se_at_64_cells"]
+                               and c3["se_over_E_at_most_quarter"] == c3["n_se_over_E_cells"]) else "not supported"
+    c4 = pool["r_c4"]
+    n_cells = sum(pool["n_cells"].values())
+    n_fit = c4["grid_B"]["n_fit"] + c4["reference"]["n_fit"]
+    ok = n_cells and n_fit >= 0.8 * n_cells and c4["n_fitted_grid_B"] and \
+        c4["n_abs_z_above_2"] <= 0.1 * c4["n_fitted_grid_B"]
+    return dict(sigma_part=sigma, R_C1=r_c1, R_C2=dict(rule_2=rule2, rule_3=rule3), R_C3=r_c3,
+                R_C4=dict(result="supported" if ok else "not supported", fit_fraction=n_fit / n_cells if n_cells
+                          else None, z_fraction=c4["n_abs_z_above_2"] / c4["n_fitted_grid_B"]
+                          if c4["n_fitted_grid_B"] else None))
+
+
+def scan_checks(rows):
+    """The checks of one scan checkpoint as the process recorded them (V3, V4, clipping, non-finite probes)."""
+    last = next((r for r in rows if r["role"] == "checkpoint"), None)
+    checks = (last or {}).get("checks") or {}
+    return {k: checks[k] for k in ("v3", "v4", "fired", "non_finite") if k in checks}
+
+
+# ----------------------------------------------------------------------------- the deterministic-probe check (sec. 19)
+
+def rho_label(d_vs_n, spread):
+    """R-D2' of one B and target: rho = median D-against-N / median N repeat difference, b / s = sqrt(2 rho^2 - 1), the
+    label (rho <= 1.2 within the default spread, < 2 undetermined, else systematic difference; a zero N spread gives
+    identical or systematic difference)."""
+    md, ms = float(np.median(d_vs_n)), float(np.median(spread))
+    out = dict(median_D_vs_N=md, max_D_vs_N=float(np.max(d_vs_n)), n_D_vs_N=len(d_vs_n), median_N_spread=ms,
+               max_N_spread=float(np.max(spread)), n_N_spread=len(spread))
+    if ms == 0:
+        same = md == 0
+        return dict(out, rho="not defined: zero N spread" if same else "infinite", b_over_s="not defined",
+                    label="identical" if same else "systematic difference")
+    rho = md / ms
+    b_s = math.sqrt(2 * rho ** 2 - 1) if rho >= 1 / math.sqrt(2) else "not defined"
+    label = ("within the default spread" if rho <= 1.2 else "undetermined" if rho < 2 else "systematic difference")
+    return dict(out, rho=rho, b_over_s=b_s, label=label)
+
+
+def det_times(d_rows, n_rows):
+    """Medians of D and of N per B and part (both computations of every probe) and their ratio D / N; the evaluation
+    per sequence from the second L_E(w) of each (spec 9-1 sec. 19)."""
+    out = {}
+    pick = lambda rows: [r for r in rows if r["role"] in ("probe", "repeat")]
+    for b in sorted({r["B"] for r in pick(n_rows)}):
+        part = {}
+        for k in ("load_s", "gradient_s", "step_s", "gradient_plus_step_s"):
+            get = (lambda r: r["times"]["gradient_s"] + r["times"]["step_s"]) if k == "gradient_plus_step_s" else (
+                lambda r, k=k: r["times"][k])
+            med = {m: float(np.median([get(r) for r in pick(rows) if r["B"] == b])) if rows else None
+                   for m, rows in (("D", d_rows), ("N", n_rows))}
+            part[k] = dict(med, ratio=med["D"] / med["N"] if med["D"] is not None and med["N"] else None)
+        out[str(b)] = part
+    ev = {}
+    second = {m: next((r for r in rows if r["role"] == "baseline" and r["index"] == 2), None)
+              for m, rows in (("D", d_rows), ("N", n_rows))}
+    for p in ("bf16", "fp32"):
+        per = {m: (r["times"]["eval_s"]["E_sel"][p] / r["n_seq"]["E_sel"] if r else None) for m, r in second.items()}
+        ev[p] = dict(per, ratio=per["D"] / per["N"] if per["D"] is not None and per["N"] else None)
+    out["eval_s_per_sequence"] = ev
+    return out
+
+
+def det_checkpoint(d, n, no_d_reason):
+    """One method and checkpoint: D (rows or why there is none), N (rows or None), R-D2' per B and target."""
+    out = {}
+    targets = None
+    if d is not None:
+        reps = [r for r in d if r["role"] == "repeat"]
+        base = [r for r in d if r["role"] == "baseline"]
+        targets = list(reps[0]["rel_diff_parts"]) if reps else ["whole"]
+        out["D"] = dict(run_id=d[0]["run_id"], status=next((r["status"] for r in d if r["role"] == "checkpoint"), None),
+                        v3=dict(all_bitwise=all(r["bitwise"] for r in reps),
+                                not_bitwise=[r["repeat_of"] for r in reps if not r["bitwise"]],
+                                max_rel_diff={t: max(r["rel_diff_parts"][t] for r in reps) for t in targets} if reps
+                                else None),
+                        v4={p: abs(base[0]["L"]["E_sel"][p]["loss"] - base[1]["L"]["E_sel"][p]["loss"])
+                            for p in ("bf16", "fp32")} if len(base) == 2 else None,
+                        non_finite=sorted({f"{r['B']}/{r['i']}" for r in d if r.get("non_finite")}))
+    else:
+        out["D"] = no_d_reason
+    if n is None:
+        out.update(N="not read", R_D2=None, summary_label=None, no_D=None, times=None)
+        return out
+    reps = [r for r in n if r["role"] == "repeat"]
+    bad = {f"{r['B']}/{r['i']}" for r in n + (d or []) if r.get("non_finite")}
+    out["N"] = dict(run_id=n[0]["run_id"], status=next((r["status"] for r in n if r["role"] == "checkpoint"), None),
+                    non_finite=sorted({f"{r['B']}/{r['i']}" for r in n if r.get("non_finite")}))
+    no_d = {}
+    r_d2 = {}
+    targets = list(reps[0]["rel_diff_parts"]) if reps else (targets or ["whole"])
+    for b in sorted({r["B"] for r in reps}):
+        rs = [r for r in reps if r["B"] == b and r["repeat_of"] not in bad]
+        cell = {}
+        for t in targets:
+            vs = [x[t] for r in rs if d is not None and isinstance(r["vs_D"], list) for x in r["vs_D"]]
+            spread = [r["rel_diff_parts"][t] for r in rs]
+            cell[t] = rho_label(vs, spread) if vs and spread else "no D"
+        r_d2[str(b)] = cell
+        for r in reps:
+            if r["B"] == b and (d is None or not isinstance(r["vs_D"], list)):
+                no_d[r["repeat_of"]] = no_d_reason if d is None else r["vs_D"]
+    labels = [c["label"] for cell in r_d2.values() for c in cell.values() if isinstance(c, dict)]
+    out.update(R_D2=r_d2, summary_label=max(labels, key=SEVERITY.index) if labels else "no D", no_D=no_d,
+               times=det_times(d or [], n))
+    return out
+
+
+def det_analysis(read):
+    """read: {(method, u): dict(D=rows or None, N=rows or None, no_D=reason)}. R-D1 over every method and checkpoint
+    and the per-checkpoint blocks."""
+    methods, failing, undetermined = {}, [], []
+    for (method, u), x in sorted(read.items()):
+        block = det_checkpoint(x["D"], x["N"], x["no_D"])
+        methods.setdefault(method, {})[f"u{u}"] = block
+        if x["D"] is None:
+            undetermined.append(f"{method} u{u}: {x['no_D']}")
+        else:
+            v3, v4 = block["D"]["v3"], block["D"]["v4"] or {}
+            why = ([f"V3 not bitwise at {v3['not_bitwise']}"] if not v3["all_bitwise"] else []) + (
+                [f"V4 not 0 in {[p for p, v in v4.items() if v != 0]}"] if any(v != 0 for v in v4.values()) else [])
+            if why:
+                failing.append(f"{method} u{u}: {'; '.join(why)}")
+    result = "does not repeat" if failing else "not determined" if undetermined else "repeats"
+    return dict(R_D1=dict(result=result, failing=failing, not_determined=undetermined), methods=methods)
+
+
 # ----------------------------------------------------------------------------- figures
 
 def figures(result, out_dir, source):
@@ -649,18 +996,33 @@ def main(argv=None):
     p.add_argument("--n-boot", type=int, default=N_BOOT)
     p.add_argument("--costs-only", action="store_true",
                    help="only the costs, checks and variance components (spec 9-1 sec. 16 J4, the README reading rule)")
+    p.add_argument("--scan", action="store_true", help="with --costs-only: the c-hat scan's pooled values (sec. 18.1)")
+    p.add_argument("--det", action="store_true", help="alone: the deterministic-probe check (spec 9-1 sec. 19)")
     a = p.parse_args(argv)
     if (a.delta is None) != (a.s_max is None):
         print("ERROR: --delta and --s-max go together", file=sys.stderr)
         return 1
+    if a.det and (a.scan or a.figures or a.costs_only):
+        print("ERROR: --det is used alone (not with --scan, --figures or --costs-only)", file=sys.stderr)
+        return 1
     if a.costs_only and a.figures:
         print("ERROR: --costs-only writes no figures (the figures show R(B))", file=sys.stderr)
         return 1
+    if a.scan and not a.costs_only:
+        print("ERROR: --scan goes with --costs-only (spec 9-1 sec. 18.1)", file=sys.stderr)
+        return 1
+    if a.det:
+        return main_det(a)
     result = dict(inputs=a.copies, costs_only=a.costs_only, delta=a.delta, s_max=a.s_max, checkpoints={},
                   not_read={}, processes={}, missing_processes={}, job_failures={}, baseline_eval_s_per_sequence={})
+    if a.scan:
+        result = dict(inputs=a.copies, costs_only=True, scan=True, checkpoints={}, not_read={}, processes={},
+                      missing_processes={}, job_failures={}, baseline_eval_s_per_sequence={})
+        pooled = []
     field = "costs" if a.costs_only else "analysis"
     for copy in a.copies:
-        checkpoints, procs, job, absent, missing_procs = read_copy(copy)
+        checkpoints, procs, job, absent, missing_procs = read_copy(
+            copy, ("1",) if a.scan else ("1", "2"), V3_TOLERANCE if a.scan else None)
         result["processes"][copy] = {p: dict(status=v.get("status"), failure_reason=v.get("failure_reason"),
                                              not_run=v.get("not_run") or []) for p, v in procs.items()}
         if missing_procs:
@@ -669,6 +1031,14 @@ def main(argv=None):
             result["job_failures"][copy] = job
         for rid, ck in checkpoints.items():
             reasons = job + ck["failures"]
+            if a.scan:  # per checkpoint only its times, checks and V3 differences (spec 9-1 sec. 18.2)
+                result["checkpoints"][rid] = dict(copy=copy, deterministic=ck["deterministic"],
+                                                  times=times(ck["rows"]), checks=scan_checks(ck["rows"]))
+                if reasons:
+                    result["not_read"][rid] = reasons
+                else:
+                    pooled.append(scan_cells(ck["rows"]))
+                continue
             result["checkpoints"][rid] = dict(copy=copy, deterministic=ck["deterministic"],
                                               summary=[r for r in ck["rows"] if r["role"] == "checkpoint"])
             if reasons:
@@ -680,15 +1050,16 @@ def main(argv=None):
             # a checkpoint that never started has no run_id in the summary, only its path
             key = ck["run_id"] or f"{ck['path']} (process {ck['process']}, {copy})"
             result["checkpoints"][key] = dict(copy=copy, deterministic=ck["deterministic"], process=ck["process"],
-                                              path=ck["path"], summary=[])
+                                              path=ck["path"], **({} if a.scan else dict(summary=[])))
             result["not_read"][key] = [ck["reason"]]
         # the baseline evaluations per process mode (spec 9-1 sec. 16 J1; the README E9 ratio 2), over read checkpoints
         modes = {}
-        for ck in result["checkpoints"].values():
-            if ck["copy"] != copy:
+        for rid, ck in result["checkpoints"].items():
+            if ck["copy"] != copy or rid in result["not_read"]:
                 continue
             mode = "deterministic" if ck["deterministic"] else "default"
-            for index, d in ck.get(field, {}).get("times", {}).get("baseline_eval_s_per_sequence", {}).items():
+            ck_times = ck.get("times", {}) if a.scan else ck.get(field, {}).get("times", {})
+            for index, d in ck_times.get("baseline_eval_s_per_sequence", {}).items():
                 for prec, x in d.items():
                     modes.setdefault(mode, {}).setdefault(index, {}).setdefault(prec, []).append(x)
         result["baseline_eval_s_per_sequence"][copy] = {
@@ -701,6 +1072,13 @@ def main(argv=None):
             + [f"{c}: {m}" for c, ms in result["missing_processes"].items() for m in ms]), file=sys.stderr)
     if a.figures:
         result["figures"] = figures(result, a.figures, ", ".join(a.copies))
+    if a.scan:
+        result["scan_pooled"] = scan_pool(pooled) if pooled else "not defined: no checkpoint was read"
+    return write_result(result, a.out, 3 if result["not_read"] or missing or result["missing_processes"] else 0)
+
+
+def write_result(result, out_path, code):
+    """The result as strict JSON (a non-finite number becomes null and its path is listed), and the line on screen."""
     found = []
 
     def clean(obj, path=""):
@@ -714,10 +1092,63 @@ def main(argv=None):
         return obj
     out = clean(result)
     out["nonfinite_fields"] = found
-    Path(a.out).write_text(json.dumps(out, indent=1, allow_nan=False) + "\n")
-    print(f"wrote {a.out} ({len(result['checkpoints']) - len(result['not_read'])} of {len(result['checkpoints'])} "
+    Path(out_path).write_text(json.dumps(out, indent=1, allow_nan=False) + "\n")
+    print(f"wrote {out_path} ({len(result['checkpoints']) - len(result['not_read'])} of {len(result['checkpoints'])} "
           "checkpoints read)")
-    return 3 if result["not_read"] or missing or result["missing_processes"] else 0
+    return code
+
+
+def main_det(a):
+    """--det (spec 9-1 sec. 19): the copies of processes D and N, R-D1 and R-D2' per method and checkpoint."""
+    result = dict(inputs=a.copies, det=True, checkpoints={}, not_read={}, processes={}, missing_processes={},
+                  job_failures={})
+    read, absent_d = {}, {}
+    for copy in a.copies:
+        checkpoints, procs, job, absent, missing_procs = read_copy(copy, ("D", "N"), None, v3v4_outcome=True)
+        result["processes"][copy] = {p: dict(status=v.get("status"), failure_reason=v.get("failure_reason"),
+                                             not_run=v.get("not_run") or []) for p, v in procs.items()}
+        if missing_procs:
+            result["missing_processes"][copy] = missing_procs
+        if job:
+            result["job_failures"][copy] = job
+        for rid, ck in checkpoints.items():
+            m = DET_NAME.search(rid)
+            reasons = job + ck["failures"] + ([] if m else [f"{rid}: not the run name of process D or N"])
+            result["checkpoints"][rid] = dict(copy=copy, deterministic=ck["deterministic"],
+                                              process=m.group(2) if m else None)
+            if not m:
+                result["not_read"][rid] = reasons
+                continue
+            x = read.setdefault((ck["rows"][0]["method"], int(m.group(1))), dict(D=None, N=None, no_D=None, copy=copy))
+            if reasons:
+                result["not_read"][rid] = reasons
+                if m.group(2) == "D":
+                    x["no_D"] = f"no D: D not read ({'; '.join(reasons)})"
+            else:
+                x[m.group(2)] = ck["rows"]
+        for ck in absent:
+            key = ck["run_id"] or f"{ck['path']} (process {ck['process']}, {copy})"
+            result["checkpoints"][key] = dict(copy=copy, deterministic=ck["deterministic"], process=ck["process"],
+                                              path=ck["path"])
+            result["not_read"][key] = [ck["reason"]]
+            if ck["process"] == "D":  # the reason goes with N's rows of the same update
+                u = STEP.search(ck["path"] or "") or DET_NAME.search(ck["run_id"] or "")
+                if u:
+                    absent_d[(copy, int(u.group(1)))] = f"no D: {ck['reason']}"
+        for (method, u), x in read.items():
+            if x["copy"] == copy and x["D"] is None and x["no_D"] is None and (copy, u) in absent_d:
+                x["no_D"] = absent_d[(copy, u)]
+    for x in read.values():
+        if x["D"] is None and x["no_D"] is None:
+            x["no_D"] = "no D: process D has no rows of this checkpoint"
+    result.update(det_analysis(read))
+    if result["not_read"] or result["missing_processes"]:
+        print("NOT READ (failed checks or no rows; these are not read):\n  " + "\n  ".join(
+            [f"{rid}: {'; '.join(r)}" for rid, r in result["not_read"].items()]
+            + [f"{c}: {m}" for c, ms in result["missing_processes"].items() for m in ms]), file=sys.stderr)
+    bad = (result["not_read"] or result["missing_processes"]
+           or any("no rows" in j for j in result["job_failures"].values()))
+    return write_result(result, a.out, 3 if bad else 0)
 
 
 if __name__ == "__main__":
