@@ -685,3 +685,446 @@ def test_k1_d_infinity_not_positive_gives_the_reason_only():
         rest = {k: v for k, v in cell.items() if k not in counts}
         assert rest and rest == {k: reason(key) for k in rest if k.endswith("_over_dinf")}
     assert H.giving(H.numbers(out), d_inf.values()) == []
+
+
+# ----------------------------------------------------------------------------- spec 9-1 sec. 18.1: --costs-only --scan
+
+C7 = ["0.015625", "0.03125", "0.0625", "0.125", "0.25", "0.5", "1"]
+BASE4 = [4.0, 4.1, 3.9, 4.0]  # L_E(w) per micro-batch of 8 on E_sel and E_eval
+BIG8 = [4.2, 4.0, 4.1, 3.9, 4.05, 3.95, 4.0, 4.1]  # on E_big
+C_STAR = {8: 0.1, 16: 0.4, 64: 0.03, 32: 2.0}  # the maximum of A(c) per B (32: beyond C, so A peaks at its end)
+
+
+def quad(c, c_star, a_star=0.5):
+    return a_star * (2 * c / c_star - (c / c_star) ** 2)
+
+
+def scan_rows(seed=1, v3=0.01, swap=False):
+    """One scan checkpoint, whole model, fp32: grid 8 and 16 (3 selection, 4 held-out probes), references at 64 and 32
+    (2 + 2), E_sel and E_eval of 4 micro-batches of 8; A_{i,m}(c) = quad(c, C_STAR[B]) + a probe effect per c + a
+    micro-batch effect; the held-out probes at 16 also on E_big (8 micro-batches) at c = 1/16; repeats differing by
+    v3; swap: the grid B labels 8 and 16 exchanged."""
+    rng = np.random.default_rng(seed)
+    base_l = dict(E_sel=dict(fp32=dict(loss=float(np.mean(BASE4)), means=BASE4)),
+                  E_eval=dict(fp32=dict(loss=float(np.mean(BASE4)), means=BASE4)),
+                  E_big=dict(fp32=dict(loss=float(np.mean(BIG8)), means=BIG8)))
+    timed = dict(n_seq=dict(E_sel=32, E_eval=32, E_big=64),
+                 times=dict(eval_s=dict(E_sel=dict(fp32=0.06), E_eval=dict(fp32=0.06), E_big=dict(fp32=0.12))))
+    label = (lambda b: {8: 16, 16: 8}.get(b, b)) if swap else (lambda b: b)
+    rows = [row("v1", differences=[], non_finite=[], deterministic=False),
+            row("baseline", index=1, sample_ids=[], L=base_l, **timed)]
+
+    def probe(role, b, i, span, big=False):
+        eff = rng.normal(0, 0.01, len(C7))
+        a = dict(whole=dict(fp32={c: entry(BASE4, [quad(float(c), C_STAR[b]) + eff[k] + rng.normal(0, 0.005)
+                                                   for _ in range(4)]) for k, c in enumerate(C7)}))
+        more = {}
+        if big:
+            more = dict(E_big=["E_big", 0, 64], A_big=dict(whole=dict(fp32={"0.0625": entry(
+                BIG8, [quad(0.0625, C_STAR[b]) + eff[2] + rng.normal(0, 0.005) for _ in range(8)])})))
+        return row(role, B=label(b), i=i, micro=4, eval_micro=8, sample_ids=[list(span)], v2=[], non_finite=[],
+                   fired=False, refresh=False, A=a, times=dict(load_s=0.1, gradient_s=0.2, step_s=0.01,
+                                                               eval_s=dict(fp32=0.6)), **more)
+    for b in (8, 16):
+        for i in range(7):
+            rows.append(probe("sel" if i < 3 else "held", b, i, H.C.probe_span(b, i), big=b == 16 and i >= 3))
+        rows.append(row("repeat", B=label(b), i=0, repeat_of=str(label(b)), bitwise=False, rel_diff=v3, v2=[],
+                        sample_ids=[list(H.C.probe_span(b, 0))]))
+    for b in (64, 32):
+        for k in range(4):
+            rows.append(probe("ref_sel" if k < 2 else "ref_held", b, k, H.C.ref_span(k, 64, b == 32)))
+    rows.append(row("baseline", index=2, sample_ids=[], L=copy.deepcopy(base_l), **copy.deepcopy(timed)))
+    rows.append(row("checkpoint", status="complete", checks=dict(
+        v3={str(label(b)): dict(bitwise=False, rel_diff=v3) for b in (8, 16)}, v4=dict(E_eval=dict(fp32=0.0)),
+        fired={}, non_finite={})))
+    return rows
+
+
+def scan_copy(root, rows, name="full"):
+    """A copy of the scan: process1.json and the rows of one checkpoint (no process 2)."""
+    (root / "rows").mkdir(parents=True)
+    (root / "slurm").mkdir()
+    (root / "rows" / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (root / "process1.json").write_text(json.dumps(summary("1", "complete", [name])))
+    return root
+
+
+def hand_scan(rows, n_boot=AN.RC4_BOOT):
+    """The cells of one checkpoint by hand (statistics and plain loops), and the big-E ratio."""
+    cv = [float(c) for c in C7]
+    of = lambda role, b: [r for r in rows if r["role"] == role and r["B"] == b]
+    a = lambda r, c: r["A"]["whole"]["fp32"][c]["A"]
+    pick = lambda sel: max(range(7), key=lambda k: (statistics.mean(a(r, C7[k]) for r in sel), -k))
+    k_ref = pick(of("ref_sel", 64))
+    d_inf = statistics.mean(a(r, C7[k_ref]) for r in of("ref_held", 64))
+    cells = []
+    for kind, b, sel, held in [("grid", b, of("sel", b), of("held", b)) for b in (8, 16)] + [
+            ("reference", b, of("ref_sel", b), of("ref_held", b)) for b in (64, 32)]:
+        k = pick(sel)
+        per = lambda c: [statistics.mean(BASE4[m] - r["A"]["whole"]["fp32"][c]["means"][m] for r in held)
+                         for m in range(4)]
+        sd = [statistics.stdev(a(r, c) for r in held) for c in C7]
+        se_e = [statistics.stdev(per(c)) / 2 for c in C7]
+        abar = [statistics.mean(per(c)) for c in C7]
+        j = max(range(7), key=lambda x: (abar[x], -x))
+        fit = None
+        if 0 < j < 6:
+            c3, a3 = cv[j - 1:j + 2], abar[j - 1:j + 2]
+            s11 = sum(c * c for c in c3)
+            s12 = sum(-c ** 3 / 2 for c in c3)
+            s22 = sum(c ** 4 / 4 for c in c3)
+            t1, t2 = sum(c * y for c, y in zip(c3, a3)), sum(-c * c / 2 * y for c, y in zip(c3, a3))
+            det = s11 * s22 - s12 * s12
+            alpha, beta = (s22 * t1 - s12 * t2) / det, (s11 * t2 - s12 * t1) / det
+            if beta > 0 and c3[0] <= alpha / beta <= c3[2]:
+                fit = dict(a_star=alpha ** 2 / (2 * beta), loss=1 - abar[k] / (alpha ** 2 / (2 * beta)))
+                if kind == "grid":
+                    kk = (8, -6, 1)
+                    m_ = np.array([[[BASE4[m] - r["A"]["whole"]["fp32"][C7[x]]["means"][m] for x in range(j - 1, j + 2)]
+                                    for m in range(4)] for r in held])
+                    rng = np.random.default_rng(AN.RC4_SEED)
+                    boots = []
+                    for _ in range(n_boot):
+                        ii, mm = rng.integers(0, len(held), len(held)), rng.integers(0, 4, 4)
+                        mean3 = m_[np.ix_(ii, mm)].mean(axis=(0, 1))
+                        boots.append(sum(w * v for w, v in zip(kk, mean3)))
+                    fit["z"] = sum(w * v for w, v in zip(kk, a3)) / statistics.stdev(boots)
+        cells.append(dict(kind=kind, k=k, c_hat=cv[k], sd=sd, se_e=se_e, fit=fit, abar=abar))
+    big = [r for r in of("held", 16)]
+    se_big = statistics.stdev([statistics.mean(BIG8[m] - r["A_big"]["whole"]["fp32"]["0.0625"]["means"][m]
+                                               for r in big) for m in range(8)]) / math.sqrt(8)
+    se_small = statistics.stdev([statistics.mean(BASE4[m] - r["A"]["whole"]["fp32"]["0.0625"]["means"][m]
+                                                 for r in big) for m in range(4)]) / 2
+    return dict(cells=cells, d_inf=d_inf, ratio=se_big / (se_small * math.sqrt(32 / 64)))
+
+
+def test_scan_pooled_values_and_readings_against_a_hand_calculation(tmp_path):
+    """Spec 9-1 sec. 18.1 (i)-(v) and the readings R-C1 to R-C4'' over two copies (one checkpoint each), from the
+    synthetic micro-batch means by hand: c-hat range, the maxima at c-hat over D-infinity, the big-E ratio, the R-C3
+    counts, the R-C4'' fits, |z| > 2 and the largest loss_sel."""
+    copies = [scan_copy(tmp_path / f"c{s}", scan_rows(seed=s)) for s in (1, 2)]
+    out = tmp_path / "scan.json"
+    assert AN.main([*map(str, copies), "--out", str(out), "--costs-only", "--scan"]) == 0
+    pooled = json.loads(out.read_text())["scan_pooled"]
+    hand = [hand_scan(scan_rows(seed=s)) for s in (1, 2)]
+    cells = [dict(c, d_inf=h["d_inf"]) for h in hand for c in h["cells"]]
+    grid = [c for c in cells if c["kind"] == "grid"]
+    hats = [c["c_hat"] for c in cells]
+    assert pooled["n_checkpoints_read"] == 2 and pooled["n_cells"] == dict(grid_B=4, reference=4)
+    assert pooled["cells_excluded"] == dict(n=0, reasons=[])
+    assert pooled["c_hat_range"] == dict(min=min(hats), max=max(hats), n_at_lowest=hats.count(1 / 64),
+                                         n_at_highest=hats.count(1.0))
+    assert pooled["c_hat_range"]["n_at_highest"] == 2  # the reference size 32, whose A peaks beyond C
+    assert pooled["at_c_hat"] == dict(
+        max_se_at_64_over_dinf=pytest.approx(max(c["sd"][c["k"]] / 8 / c["d_inf"] for c in grid), rel=1e-12),
+        max_se_at_128_over_dinf=pytest.approx(max(c["sd"][c["k"]] / math.sqrt(128) / c["d_inf"] for c in grid),
+                                              rel=1e-12),
+        max_se_over_E_1024_over_dinf=pytest.approx(max(c["se_e"][c["k"]] / c["d_inf"] for c in cells), rel=1e-12))
+    assert pooled["big_E"] == dict(max_measured_over_projected=pytest.approx(max(h["ratio"] for h in hand), rel=1e-12),
+                                   n_checkpoints=2)
+    off = [c for c in cells if c["k"] != 4]
+    assert pooled["r_c3"] == dict(
+        n_c_hat_quarter=len(cells) - len(off), n_c_hat_not_quarter=len(off),
+        n_se_at_64_cells=sum(c["kind"] == "grid" for c in off),
+        se_at_64_at_most_quarter=sum(c["sd"][c["k"]] <= c["sd"][4] for c in off if c["kind"] == "grid"),
+        n_se_over_E_cells=len(off), se_over_E_at_most_quarter=sum(c["se_e"][c["k"]] <= c["se_e"][4] for c in off))
+    fitted = [c for c in cells if c["fit"]]
+    rc4 = pooled["r_c4"]
+    assert rc4["grid_B"] == dict(n_fit=sum(bool(c["fit"]) for c in grid), n_no_fit=sum(not c["fit"] for c in grid))
+    assert rc4["reference"]["n_fit"] + rc4["reference"]["n_no_fit"] == 4 and rc4["no_fit_reasons"]["edge"] >= 2
+    assert rc4["n_fitted_grid_B"] == sum(bool(c["fit"]) for c in grid) == 4
+    assert rc4["n_abs_z_above_2"] == sum(abs(c["fit"]["z"]) > 2 for c in grid if c["fit"])
+    assert rc4["max_loss_sel"] == pytest.approx(max(c["fit"]["loss"] for c in fitted), rel=1e-9)
+    assert (rc4["n_boot"], rc4["boot_seed"]) == (2000, 20261023)
+    r = pooled["readings"]
+    low, high = min(hats) / 4, max(hats) * 4 * 16  # c-hat at the upper end: two factors of 4 further up
+    assert r["R_C1"]["low"] == low and r["R_C1"]["high"] == high and r["R_C1"]["powers_of_2"][0] == low
+    assert r["R_C1"]["powers_of_2"][-1] == high and all(y == 2 * x for x, y in zip(r["R_C1"]["powers_of_2"],
+                                                                                   r["R_C1"]["powers_of_2"][1:]))
+    assert r["R_C1"]["not_located"] == ["c-hat at the highest c of C (1) in 2 cell(s)"]
+    at = pooled["at_c_hat"]
+    factor = max(1.0, pooled["big_E"]["max_measured_over_projected"])
+    proj = {n: at["max_se_over_E_1024_over_dinf"] * math.sqrt(1024 / n) * factor for n in (1024, 2048, 4096, 8192)}
+    size = next((n for n in proj if proj[n] <= 0.0289), None)
+    assert r["R_C2"]["rule_2"] == dict(E=size or 8192, projected={str(n): pytest.approx(v) for n, v in proj.items()},
+                                       shortfall=None if size else pytest.approx(proj[8192]))
+    want3 = (dict(probes=64, shortfall=None) if at["max_se_at_64_over_dinf"] <= 0.0289 else dict(
+        probes=128, shortfall=None if at["max_se_at_128_over_dinf"] <= 0.0289 else at["max_se_at_128_over_dinf"]))
+    assert r["R_C2"]["rule_3"] == want3
+    c3 = pooled["r_c3"]
+    assert r["R_C3"] == ("supported" if c3["se_at_64_at_most_quarter"] == c3["n_se_at_64_cells"] and
+                         c3["se_over_E_at_most_quarter"] == c3["n_se_over_E_cells"] else "not supported")
+    n_fit = rc4["grid_B"]["n_fit"] + rc4["reference"]["n_fit"]
+    assert r["R_C4"] == dict(result="supported" if n_fit >= 0.8 * 8 and rc4["n_abs_z_above_2"] <= 0.4
+                             else "not supported", fit_fraction=n_fit / 8, z_fraction=rc4["n_abs_z_above_2"] / 4)
+
+
+def test_scan_rc4_cell_contrast_branches_and_bootstrap():
+    """R-C4'' of one cell: k proportional to (8, -6, 1) on a factor-2 grid; "fit not available" at an end of C, with
+    beta <= 0 and with c* outside the two neighbours; z from a bootstrap over probes and micro-batches drawn
+    independently (a new generator with seed 20261023 per cell), the same in two calls; no z in a reference cell."""
+    k = AN.residual_contrast([0.0625, 0.125, 0.25])
+    assert list(k / k[2]) == [8.0, -6.0, 1.0]
+    cv = [float(c) for c in C7]
+    flat = lambda ab: np.tile(np.asarray(ab, dtype=float), (2, 2, 1))
+    assert AN.rc4_cell(flat([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]), cv, 3, True) == dict(fit=False, reason="edge")
+    assert AN.rc4_cell(flat([0.7, 0.2, 0.1, 0, 0, 0, 0]), cv, 3, True) == dict(fit=False, reason="edge")
+    assert AN.rc4_cell(flat([0, 0, -0.5, 0.01, 0.0, -1, -1]), cv, 3, True)["reason"] == "beta_not_positive"
+    assert AN.rc4_cell(flat([0, 0, 0.01, 0.3, 0.2999, 0, 0]), cv, 3, True)["reason"] == "c_star_outside"
+    rows = scan_rows(seed=3)
+    held = [r for r in rows if r["role"] == "held" and r["B"] == 8]
+    m = AN.micro_matrix(held, BASE4, C7)
+    assert m.shape == (4, 4, 7)
+    one, two = AN.rc4_cell(m, cv, 3, True), AN.rc4_cell(m, cv, 3, True)
+    hand = next(c for c in hand_scan(rows)["cells"] if c["kind"] == "grid")
+    assert one == two and one["fit"] and one["z"] == pytest.approx(hand["fit"]["z"], rel=1e-9)
+    assert one["a_star"] == pytest.approx(hand["fit"]["a_star"], rel=1e-9)
+    assert AN.rc4_cell(m, cv, 3, False)["z"] is None
+    # loss_sel takes A at the c chosen on E_sel, which need not be the maximum of the held-out mean
+    abar = m.mean(axis=(0, 1))
+    for k_sel in (0, 6):
+        assert AN.rc4_cell(m, cv, k_sel, False)["loss_sel"] == pytest.approx(1 - abar[k_sel] / one["a_star"], rel=1e-12)
+    # resampling the probes only would give another standard error
+    rng = np.random.default_rng(AN.RC4_SEED)
+    j = int(np.argmax(m.mean(axis=(0, 1))))
+    sub, kk = m[:, :, j - 1:j + 2], AN.residual_contrast(cv[j - 1:j + 2])
+    probes_only = np.std([kk @ sub[rng.integers(0, 4, 4)].mean(axis=(0, 1)) for _ in range(2000)], ddof=1)
+    assert abs(kk @ sub.mean(axis=(0, 1)) / probes_only - one["z"]) > 1e-6
+
+
+def test_scan_writes_no_value_per_b_c_or_checkpoint(tmp_path, capsys):
+    """Spec 9-1 sec. 18.1-18.2: the exact keys; per checkpoint only times, checks and V3; no numeric leaf of the output
+    is a per-cell value (c-hat aside, the grid values) other than the pooled maxima, which are one cell's value by
+    definition; no leaf or ratio of two leaves is D-infinity (sec. 17); none of the J4 / K1 names."""
+    rows = [scan_rows(seed=s) for s in (1, 2)]
+    copies = [scan_copy(tmp_path / f"c{s}", r) for s, r in zip((1, 2), rows)]
+    out = tmp_path / "scan.json"
+    capsys.readouterr()
+    assert AN.main([*map(str, copies), "--out", str(out), "--costs-only", "--scan"]) == 0
+    res = json.loads(out.read_text())
+    assert set(res) == {"inputs", "costs_only", "scan", "checkpoints", "not_read", "processes", "missing_processes",
+                        "job_failures", "baseline_eval_s_per_sequence", "scan_pooled", "nonfinite_fields"}
+    assert set(res["checkpoints"]) == {"full"} or len(res["checkpoints"]) == 1  # both copies name it "full"
+    for ck in res["checkpoints"].values():
+        assert set(ck) == {"copy", "deterministic", "times", "checks"} and set(ck["checks"]) == {"v3", "v4", "fired",
+                                                                                                  "non_finite"}
+    pooled = res["scan_pooled"]
+    assert set(pooled) == {"n_checkpoints_read", "n_cells", "cells_excluded", "c_hat_range", "at_c_hat", "big_E",
+                           "r_c3", "r_c4", "readings"}
+    assert set(pooled["r_c4"]) == {"grid_B", "reference", "no_fit_reasons", "n_fitted_grid_B", "n_abs_z_above_2",
+                                   "max_loss_sel", "n_boot", "boot_seed"}
+    assert set(pooled["readings"]) == {"sigma_part", "R_C1", "R_C2", "R_C3", "R_C4"}
+    parts = ("n_cells", "cells_excluded", "c_hat_range", "at_c_hat", "big_E", "r_c3")
+    assert {k: set(pooled[k]) for k in parts} == dict(
+        n_cells={"grid_B", "reference"}, cells_excluded={"n", "reasons"},
+        c_hat_range={"min", "max", "n_at_lowest", "n_at_highest"},
+        at_c_hat={"max_se_at_64_over_dinf", "max_se_at_128_over_dinf", "max_se_over_E_1024_over_dinf"},
+        big_E={"max_measured_over_projected", "n_checkpoints"},
+        r_c3={"n_c_hat_quarter", "n_c_hat_not_quarter", "n_se_at_64_cells", "se_at_64_at_most_quarter",
+              "n_se_over_E_cells", "se_over_E_at_most_quarter"})
+    assert all(not isinstance(v, (dict, list)) for k in ("c_hat_range", "at_c_hat", "big_E", "r_c3")
+               for v in pooled[k].values())
+    leaves = H.numbers(res)
+    internal = [AN.scan_cells(r) for r in rows]
+    per_cell = []
+    for ck in internal:
+        per_cell.append(ck["d_inf"])
+        for c in ck["cells"]:
+            per_cell += [*c["sd"], *c["se_e"], *(c["sd"] / 8 / ck["d_inf"]), *(c["se_e"] / ck["d_inf"]),
+                         *(c["sd"] / math.sqrt(128) / ck["d_inf"])]
+            per_cell += [v for k, v in c["rc4"].items() if k in ("alpha", "beta", "c_star", "a_star", "loss_sel", "z")
+                         and v is not None]
+        per_cell.append(ck["big_ratio"])
+    allowed = [pooled["at_c_hat"][k] for k in pooled["at_c_hat"]] + [pooled["r_c4"]["max_loss_sel"],
+                                                                     pooled["big_E"]["max_measured_over_projected"]]
+    close = lambda x, y: abs(x - y) <= 1e-12 * max(abs(x), abs(y))
+    leaked = [x for x in per_cell if any(close(x, y) for y in leaves) and not any(close(x, y) for y in allowed)]
+    assert leaked == []
+    assert H.giving(leaves, [ck["d_inf"] for ck in internal]) == [] and H.forbidden_in(res) == []
+    printed = capsys.readouterr()
+    assert not any(f"{x:.6g}" in printed.out + printed.err for x in per_cell if abs(x) > 1e-3)
+
+
+def test_scan_pooled_is_the_same_when_cells_change_places(tmp_path):
+    """The pooled block does not depend on which grid B or which copy a cell belongs to (nothing per B or per
+    checkpoint is in it): the B labels 8 and 16 exchanged and the copies in the other order give the same block."""
+    blocks = []
+    for case, swap, order in (("a", False, (1, 2)), ("b", True, (2, 1))):
+        copies = [scan_copy(tmp_path / case / f"c{s}", scan_rows(seed=s, swap=swap)) for s in order]
+        out = tmp_path / f"{case}.json"
+        assert AN.main([*map(str, copies), "--out", str(out), "--costs-only", "--scan"]) == 0
+        blocks.append(json.loads(out.read_text())["scan_pooled"])
+    assert blocks[0] == blocks[1]
+
+
+def test_scan_v3_tolerance_process1_only_and_refusals(tmp_path, capsys):
+    """V3 within 0.242 (README rule 7) is read, above it the checkpoint is not; a copy of process 1 only is complete;
+    without process1.json it is reported; --scan needs --costs-only and writes no figures."""
+    ok = scan_copy(tmp_path / "ok", scan_rows(v3=0.242))
+    bad = scan_copy(tmp_path / "bad", scan_rows(v3=0.25), name="bad")
+    out = tmp_path / "o.json"
+    assert AN.main([str(ok), "--out", str(out), "--costs-only", "--scan"]) == 0
+    assert json.loads(out.read_text())["missing_processes"] == {}
+    assert AN.main([str(ok), str(bad), "--out", str(out), "--costs-only", "--scan"]) == 3
+    res = json.loads(out.read_text())
+    assert res["not_read"] == {"bad": [f"V3: the repeat of {b} differs by 0.25 > 0.242 (README rule 7)"
+                                       for b in ("8", "16")]}
+    assert res["scan_pooled"]["n_checkpoints_read"] == 1 and "times" in res["checkpoints"]["bad"]
+    (ok / "process1.json").unlink()
+    assert AN.main([str(ok), "--out", str(out), "--costs-only", "--scan"]) == 3
+    assert list(json.loads(out.read_text())["missing_processes"].values()) == [
+        ["process1.json is missing: the process did not start or did not end"]]
+    capsys.readouterr()
+    assert AN.main([str(bad), "--out", str(tmp_path / "x.json"), "--scan"]) == 1
+    assert "--scan goes with --costs-only" in capsys.readouterr().err
+    assert AN.main([str(bad), "--out", str(tmp_path / "x.json"), "--scan", "--costs-only", "--figures", "f"]) == 1
+    capsys.readouterr()
+    for extra in (["--scan"], ["--costs-only"], ["--figures", "f"]):
+        assert AN.main([str(bad), "--out", str(tmp_path / "x.json"), "--det", *extra]) == 1
+        assert "--det is used alone" in capsys.readouterr().err
+    assert not (tmp_path / "x.json").exists()
+
+
+# ----------------------------------------------------------------------------- spec 9-1 sec. 19: --det
+
+def test_det_rho_labels_at_their_bounds():
+    """R-D2': rho = median D-against-N / median N spread; <= 1.2 within, < 2 undetermined, >= 2 systematic; b / s =
+    sqrt(2 rho^2 - 1), not defined below 1 / sqrt(2); a zero N spread gives identical or systematic (rho infinite)."""
+    s = [1e-4] * 4
+    lab = lambda rho: AN.rho_label([rho * 1e-4] * 8, s)
+    assert lab(1.2)["label"] == "within the default spread" and lab(1.2)["b_over_s"] == pytest.approx(math.sqrt(1.88))
+    assert lab(1.2 * (1 + 1e-9))["label"] == "undetermined" and lab(1.99)["label"] == "undetermined"
+    assert lab(2.0)["label"] == "systematic difference" and lab(0.6)["b_over_s"] == "not defined"
+    assert lab(1.6)["b_over_s"] == pytest.approx(math.sqrt(2 * 2.56 - 1))
+    x = AN.rho_label([1.0, 2.0, 3.0, 10.0], [1.0, 1.0, 2.0, 4.0])
+    assert (x["rho"], x["median_D_vs_N"], x["max_D_vs_N"], x["median_N_spread"], x["max_N_spread"],
+            x["n_D_vs_N"], x["n_N_spread"]) == (2.5 / 1.5, 2.5, 10.0, 1.5, 4.0, 4, 4)
+    assert AN.rho_label([0.0] * 8, [0.0] * 4)["label"] == "identical"
+    z = AN.rho_label([0.0] * 3 + [1e-9] * 5, [0.0] * 4)
+    assert z["label"] == "systematic difference" and z["rho"] == "infinite"
+
+
+def det_rows(process, spread, vs, bitwise=True, v4=0.0, bad=()):
+    """Rows of one checkpoint of process D or N: B 16 and 256, probes 0-3 twice; spread[B]: the repeat differences;
+    vs[key]: D-against-N of N's two computations ([x1, x2] or "no D: ..."); bad: probes with a non-finite value."""
+    d = process == "D"
+    rows = [row("v1", differences=[], non_finite=[], deterministic=d, method="m")]
+    for b in (16, 256):
+        for i in range(4):
+            key = f"{b}/{i}"
+            times = dict(load_s=0.1, gradient_s=0.4 if d else 0.2, step_s=0.01)
+            rows.append(row("probe", B=b, i=i, computation=1, non_finite=["delta"] if key in bad else [],
+                            times=times, sample_ids=[list(H.C.probe_span(b, i))]))
+            rep = row("repeat", B=b, i=i, computation=2, repeat_of=key, bitwise=bitwise or b == 16,
+                      rel_diff=spread[b], rel_diff_parts=dict(whole=spread[b], qkv=2 * spread[b]), non_finite=[],
+                      times=times, sample_ids=[list(H.C.probe_span(b, i))])
+            if not d:
+                v = vs[key]
+                rep["vs_D"] = v if isinstance(v, str) else [dict(whole=x, qkv=2 * x) for x in v]
+            rows.append(rep)
+    for index, ev in ((1, 9.0), (2, 0.5 if d else 0.25)):
+        rows.append(row("baseline", index=index, sample_ids=[["E_sel", 0, 256]], n_seq=dict(E_sel=256),
+                        L=dict(E_sel={p: dict(loss=4.0 + (v4 if index == 2 else 0.0), means=[4.0]) for p in
+                                      ("bf16", "fp32")}),
+                        times=dict(eval_s=dict(E_sel=dict(bf16=ev, fp32=2 * ev)))))
+    rows.append(row("checkpoint", status="complete"))
+    return rows
+
+
+def test_det_labels_summary_no_d_non_finite_times_and_r_d1():
+    """--det on synthetic rows: per B the label from rho (B 16 within, B 256 systematic), the summary the most severe;
+    a probe whose D file was missing is "no D" with N's reason and its pairs are left out; a non-finite probe leaves
+    the medians; the time ratios D / N (gradient 2x; evaluation from the second L_E(w): 2x); R-D1."""
+    vs = {f"16/{i}": [1.0e-4, 1.0e-4] for i in range(4)}
+    vs.update({f"256/{i}": [3.0e-3, 3.0e-3] for i in range(4)})
+    vs["256/3"] = "no D: u10_B256_i3.pt or its .sha256 is not in /d"
+    read = {("m", 10): dict(D=det_rows("D", {16: 0.0, 256: 0.0}, None, bitwise=False, v4=1e-7),
+                            N=det_rows("N", {16: 1e-4, 256: 1e-3}, vs, bad=("16/0",)), no_D=None),
+            ("m", 20): dict(D=None, N=det_rows("N", {16: 1e-4, 256: 1e-3}, vs), no_D="no D: D not read (V8: x)")}
+    res = AN.det_analysis(read)
+    u10 = res["methods"]["m"]["u10"]
+    assert u10["R_D2"]["16"]["whole"]["label"] == "within the default spread" and u10["R_D2"]["16"]["whole"][
+        "n_D_vs_N"] == 6 and u10["R_D2"]["16"]["whole"]["n_N_spread"] == 3
+    assert u10["R_D2"]["256"]["qkv"]["rho"] == pytest.approx(3.0) and u10["R_D2"]["256"]["whole"]["n_D_vs_N"] == 6
+    assert u10["summary_label"] == "systematic difference" and u10["no_D"] == {"256/3": vs["256/3"]}
+    assert u10["D"]["v3"]["not_bitwise"] == ["256/0", "256/1", "256/2", "256/3"]
+    assert u10["D"]["v4"] == dict(bf16=pytest.approx(1e-7), fp32=pytest.approx(1e-7))
+    assert u10["times"]["16"]["gradient_s"] == dict(D=0.4, N=0.2, ratio=2.0)
+    assert u10["times"]["eval_s_per_sequence"]["fp32"] == dict(D=1.0 / 256, N=0.5 / 256, ratio=2.0)
+    u20 = res["methods"]["m"]["u20"]
+    assert u20["D"] == "no D: D not read (V8: x)" and u20["summary_label"] == "no D"
+    assert set(u20["no_D"]) == {f"{b}/{i}" for b in (16, 256) for i in range(4)}
+    assert res["R_D1"] == dict(result="does not repeat", failing=[
+        "m u10: V3 not bitwise at ['256/0', '256/1', '256/2', '256/3']; V4 not 0 in ['bf16', 'fp32']"],
+        not_determined=["m u20: no D: D not read (V8: x)"])
+    vs30 = {f"16/{i}": [1.5e-4, 1.5e-4] for i in range(4)}
+    vs30.update({f"256/{i}": [2.5e-3, 2.5e-3] for i in range(4)})
+    mixed = AN.det_analysis({("m", 30): dict(D=det_rows("D", {16: 0.0, 256: 0.0}, None),
+                                             N=det_rows("N", {16: 1e-4, 256: 1e-3}, vs30), no_D=None)})
+    block = mixed["methods"]["m"]["u30"]
+    assert block["R_D2"]["16"]["whole"]["label"] == "undetermined" and block["summary_label"] == "systematic difference"
+    good = {("m", 10): dict(D=det_rows("D", {16: 0.0, 256: 0.0}, None), N=read[("m", 10)]["N"], no_D=None)}
+    assert AN.det_analysis(good)["R_D1"] == dict(result="repeats", failing=[], not_determined=[])
+
+
+def test_scan_readings_at_their_ends():
+    """R-C1 to R-C4'' from given pooled values: c-hat at the lowest c (two factors of 4 further down, recorded); rule 2
+    with the big-E factor and with a shortfall at 8,192; rule 3 at 64, at 128, and 128 with the shortfall; R-C3 not
+    applicable; R-C4'' at its bounds (80% of the cells fitted, 10% of the fitted grid-B cells with |z| > 2)."""
+    cv = [float(c) for c in C7]
+
+    def pool(lo=1 / 64, hi=0.25, n_lo=1, n_hi=0, se_e=0.02, ratio=1.1, se64=0.02, se128=0.01, off=0, fit=(8, 2),
+             z=(10, 1)):
+        return dict(c_hat_range=dict(min=lo, max=hi, n_at_lowest=n_lo, n_at_highest=n_hi),
+                    at_c_hat=dict(max_se_at_64_over_dinf=se64, max_se_at_128_over_dinf=se128,
+                                  max_se_over_E_1024_over_dinf=se_e),
+                    big_E=dict(max_measured_over_projected=ratio, n_checkpoints=8),
+                    n_cells=dict(grid_B=10, reference=0),
+                    r_c3=dict(n_c_hat_not_quarter=off, se_at_64_at_most_quarter=0, n_se_at_64_cells=0,
+                              se_over_E_at_most_quarter=0, n_se_over_E_cells=0),
+                    r_c4=dict(grid_B=dict(n_fit=fit[0]), reference=dict(n_fit=fit[1] - 2), n_fitted_grid_B=z[0],
+                              n_abs_z_above_2=z[1]))
+    r = AN.scan_readings(pool(), cv)
+    assert r["R_C1"] == dict(low=1 / 64 / 4 / 16, high=1.0, powers_of_2=[2.0 ** -k for k in range(12, -1, -1)],
+                             not_located=["c-hat at the lowest c of C (0.015625) in 1 cell(s)"])
+    proj = {n: 0.02 * math.sqrt(1024 / n) * 1.1 for n in (1024, 2048, 4096, 8192)}
+    assert r["R_C2"]["rule_2"] == dict(E=1024, projected=pytest.approx(proj), shortfall=None)
+    r = AN.scan_readings(pool(se_e=0.03, ratio=0.9), cv)  # the factor is at least 1
+    assert r["R_C2"]["rule_2"]["E"] == 2048 and r["R_C2"]["rule_2"]["projected"][2048] == pytest.approx(
+        0.03 / math.sqrt(2))
+    r = AN.scan_readings(pool(se_e=0.1, se64=0.05, se128=0.04), cv)
+    assert r["R_C2"]["rule_2"] == dict(E=8192, projected=pytest.approx({n: 0.1 * math.sqrt(1024 / n) * 1.1 for n in
+                                                                       (1024, 2048, 4096, 8192)}),
+                                       shortfall=pytest.approx(0.1 / math.sqrt(8) * 1.1))
+    assert r["R_C2"]["rule_3"] == dict(probes=128, shortfall=0.04)
+    assert AN.scan_readings(pool(se64=0.0289), cv)["R_C2"]["rule_3"] == dict(probes=64, shortfall=None)
+    assert AN.scan_readings(pool(se64=0.03, se128=0.0289), cv)["R_C2"]["rule_3"] == dict(probes=128, shortfall=None)
+    assert r["R_C3"] == "not applicable"
+    assert AN.scan_readings(pool(fit=(8, 2), z=(10, 1)), cv)["R_C4"] == dict(result="supported", fit_fraction=0.8,
+                                                                           z_fraction=0.1)
+    assert AN.scan_readings(pool(fit=(7, 2), z=(10, 1)), cv)["R_C4"]["result"] == "not supported"
+    assert AN.scan_readings(pool(fit=(8, 2), z=(10, 2)), cv)["R_C4"]["result"] == "not supported"
+    r = AN.scan_readings(pool(lo=0.0625, hi=1.0, n_lo=0, n_hi=3), cv)
+    assert (r["R_C1"]["low"], r["R_C1"]["high"]) == (0.0625 / 4, 64.0) and r["R_C1"]["not_located"] == [
+        "c-hat at the highest c of C (1) in 3 cell(s)"]
+
+
+def test_scan_pool_counts_on_given_cells():
+    """R-C3 counts (the value at c-hat at most the value at c = 1/4, for se_at_64 in grid-B cells and for the standard
+    error over E in all cells; c-hat = 1/4 counted apart) and the exclusion of cells without a positive D-infinity, on
+    cells given by hand."""
+    def cell(kind, k, sd_k, sd_q, se_k, se_q, d_inf=1.0):
+        sd, se = np.full(7, 9.0), np.full(7, 9.0)
+        sd[k], sd[4], se[k], se[4] = sd_k, sd_q, se_k, se_q
+        return dict(kind=kind, B=8, c_hat=float(C7[k]), k=k, quarter=4, sd=sd, se_e=se, d_inf=d_inf,
+                    rc4=dict(fit=False, reason="edge"))
+    cells = [cell("grid", 2, 1.0, 2.0, 1.0, 2.0), cell("grid", 3, 3.0, 2.0, 1.0, 2.0),
+             cell("grid", 5, 1.0, 2.0, 3.0, 2.0),
+             cell("reference", 1, 9.0, 9.0, 1.0, 2.0), cell("grid", 4, 1.0, 1.0, 1.0, 1.0),
+             cell("grid", 2, 0.5, 2.0, 0.5, 2.0, d_inf="D-infinity not positive")]
+    pool = AN.scan_pool([dict(cells=cells, cv=[float(c) for c in C7], d_inf=1.0, big_ratio=None)])
+    assert pool["r_c3"] == dict(n_c_hat_quarter=1, n_c_hat_not_quarter=5, n_se_at_64_cells=4,
+                                se_at_64_at_most_quarter=3, n_se_over_E_cells=5, se_over_E_at_most_quarter=4)
+    assert pool["cells_excluded"] == dict(n=1, reasons=["D-infinity not positive"])
+    assert pool["at_c_hat"]["max_se_at_64_over_dinf"] == 3.0 / 8 and pool["big_E"] == dict(
+        max_measured_over_projected=None, n_checkpoints=0)
