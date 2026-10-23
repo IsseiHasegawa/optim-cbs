@@ -844,7 +844,8 @@ def test_scan_pooled_values_and_readings_against_a_hand_calculation(tmp_path):
     assert r["R_C1"]["not_located"] == ["c-hat at the highest c of C (1) in 2 cell(s)"]
     at = pooled["at_c_hat"]
     factor = max(1.0, pooled["big_E"]["max_measured_over_projected"])
-    proj = {n: at["max_se_over_E_1024_over_dinf"] * math.sqrt(1024 / n) * factor for n in (1024, 2048, 4096, 8192)}
+    proj = {n: at["max_se_over_E_1024_over_dinf"] * math.sqrt(1024 / n) * (factor if n > 1024 else 1)
+            for n in (1024, 2048, 4096, 8192)}
     size = next((n for n in proj if proj[n] <= 0.0289), None)
     assert r["R_C2"]["rule_2"] == dict(E=size or 8192, projected={str(n): pytest.approx(v) for n, v in proj.items()},
                                        shortfall=None if size else pytest.approx(proj[8192]))
@@ -1087,14 +1088,19 @@ def test_scan_readings_at_their_ends():
     r = AN.scan_readings(pool(), cv)
     assert r["R_C1"] == dict(low=1 / 64 / 4 / 16, high=1.0, powers_of_2=[2.0 ** -k for k in range(12, -1, -1)],
                              not_located=["c-hat at the lowest c of C (0.015625) in 1 cell(s)"])
-    proj = {n: 0.02 * math.sqrt(1024 / n) * 1.1 for n in (1024, 2048, 4096, 8192)}
+    # 1,024 is measured: the big-E factor multiplies the projections to 2,048-8,192 only (README R-C2)
+    proj = {n: 0.02 * math.sqrt(1024 / n) * (1.1 if n > 1024 else 1) for n in (1024, 2048, 4096, 8192)}
     assert r["R_C2"]["rule_2"] == dict(E=1024, projected=pytest.approx(proj), shortfall=None)
+    r = AN.scan_readings(pool(se_e=0.0285, ratio=1.1), cv)  # 0.0285 x 1.1 would be above sigma_part
+    assert r["R_C2"]["rule_2"]["E"] == 1024 and r["R_C2"]["rule_2"]["projected"][1024] == 0.0285
+    assert r["R_C2"]["rule_2"]["projected"][2048] == pytest.approx(0.0285 / math.sqrt(2) * 1.1)
+    r = AN.scan_readings(pool(), cv)
     r = AN.scan_readings(pool(se_e=0.03, ratio=0.9), cv)  # the factor is at least 1
     assert r["R_C2"]["rule_2"]["E"] == 2048 and r["R_C2"]["rule_2"]["projected"][2048] == pytest.approx(
         0.03 / math.sqrt(2))
     r = AN.scan_readings(pool(se_e=0.1, se64=0.05, se128=0.04), cv)
-    assert r["R_C2"]["rule_2"] == dict(E=8192, projected=pytest.approx({n: 0.1 * math.sqrt(1024 / n) * 1.1 for n in
-                                                                       (1024, 2048, 4096, 8192)}),
+    assert r["R_C2"]["rule_2"] == dict(E=8192, projected=pytest.approx({n: 0.1 * math.sqrt(1024 / n) * (
+                                           1.1 if n > 1024 else 1) for n in (1024, 2048, 4096, 8192)}),
                                        shortfall=pytest.approx(0.1 / math.sqrt(8) * 1.1))
     assert r["R_C2"]["rule_3"] == dict(probes=128, shortfall=0.04)
     assert AN.scan_readings(pool(se64=0.0289), cv)["R_C2"]["rule_3"] == dict(probes=64, shortfall=None)
@@ -1125,6 +1131,43 @@ def test_scan_pool_counts_on_given_cells():
     pool = AN.scan_pool([dict(cells=cells, cv=[float(c) for c in C7], d_inf=1.0, big_ratio=None)])
     assert pool["r_c3"] == dict(n_c_hat_quarter=1, n_c_hat_not_quarter=5, n_se_at_64_cells=4,
                                 se_at_64_at_most_quarter=3, n_se_over_E_cells=5, se_over_E_at_most_quarter=4)
-    assert pool["cells_excluded"] == dict(n=1, reasons=["D-infinity not positive"])
+    assert pool["cells_excluded"] == dict(n=1, reasons=[
+        "left out of the ratios to D-infinity only (D-infinity not positive): 1 cell(s)"])
     assert pool["at_c_hat"]["max_se_at_64_over_dinf"] == 3.0 / 8 and pool["big_E"] == dict(
         max_measured_over_projected=None, n_checkpoints=0)
+
+
+def test_scan_a_non_finite_reference_batch_leaves_out_the_reference_cells(tmp_path):
+    """Spec 9-1 sec. 18.1 Validity (review 2026-10-23 11:32 EDT, S4): a V5 reference batch leaves out the reference
+    cells of its checkpoint as a flagged B is left out (c-hat range, maxima, R-C3, R-C4''), with the reason in
+    cells_excluded; its grid cells stay in every count, out of the ratios to D-infinity only; the other copy is as it
+    was."""
+    clean, bad = scan_rows(seed=1), scan_rows(seed=2)
+    next(r for r in bad if r["role"] == "ref_held" and r["B"] == 64)["non_finite"] = ["delta"]
+    copies = [scan_copy(tmp_path / "c1", clean), scan_copy(tmp_path / "c2", bad)]
+    out = tmp_path / "scan.json"
+    assert AN.main([*map(str, copies), "--out", str(out), "--costs-only", "--scan"]) == 0
+    pooled = json.loads(out.read_text())["scan_pooled"]
+    cells = [dict(c, d_inf=h["d_inf"]) for h in [hand_scan(clean)] for c in h["cells"]]
+    grid2 = [c for c in hand_scan(bad)["cells"] if c["kind"] == "grid"]
+    every = cells + grid2
+    hats = [c["c_hat"] for c in every]
+    assert pooled["n_cells"] == dict(grid_B=4, reference=2)
+    assert pooled["cells_excluded"] == dict(n=4, reasons=[
+        "left out (V5: a non-finite reference batch): 2 cell(s)",
+        "left out of the ratios to D-infinity only (V5: a non-finite reference batch): 2 cell(s)"])
+    assert pooled["c_hat_range"] == dict(min=min(hats), max=max(hats), n_at_lowest=hats.count(1 / 64),
+                                         n_at_highest=hats.count(1.0))
+    assert pooled["at_c_hat"]["max_se_over_E_1024_over_dinf"] == pytest.approx(
+        max(c["se_e"][c["k"]] / c["d_inf"] for c in cells), rel=1e-12)
+    assert pooled["r_c3"]["n_c_hat_not_quarter"] == sum(c["k"] != 4 for c in every) == 6
+    rc4 = pooled["r_c4"]
+    assert rc4["reference"]["n_fit"] + rc4["reference"]["n_no_fit"] == 2 and rc4["n_fitted_grid_B"] == 4
+    internal = AN.scan_cells(bad)
+    assert [c["kind"] for c in internal["cells"]] == ["grid", "grid"]
+    assert internal["excluded"] == [("V5: a non-finite reference batch", 2)]
+    flagged = scan_rows(seed=2)
+    for r in flagged:
+        if r["role"] == "held" and r["B"] == 8 and r["i"] == 3:
+            r["non_finite"] = ["delta"]
+    assert AN.scan_cells(flagged)["excluded"] == [("V5: a non-finite probe value at its B", 1)]

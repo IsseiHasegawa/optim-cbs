@@ -34,16 +34,21 @@ def mode_back():
 # ----------------------------------------------------------------------------- probe_9a_runs.py det
 
 def test_det_runs_estimate_names_commands_and_files(capsys, monkeypatch):
-    """Spec 9-1 sec. 19: est 0.63 GPU-h (D 1,157.0 s + N 1,095.8 s), cap 0.95, --time 01:12:00; the P5 checkpoints;
+    """Spec 9-1 sec. 19: est 0.87 GPU-h (D 1,896.9 s + N 1,200.3 s; with D's memmap reads, 18,496 sequences x 0.020 s
+    per checkpoint, and N's reading of train.bin, 14.0 GB at 134 MB/s, review S1), cap 1.31, --time 01:34:00; the P5
+    checkpoints;
     run names exp02-probe-9A-det_<m>_B256_ot8_s101_u<u>_<D|N>_j<job>; commands of D and N; the copy list."""
     terms, seconds = RUNS.det_job_seconds()
     d, _ = RUNS.det_checkpoint_seconds("D")
     n, _ = RUNS.det_checkpoint_seconds("N")
     assert d["gradients"] == pytest.approx(34_944 * 1024 / 1e6 * 1.85) and n["gradients"] == pytest.approx(35.782656)
     assert d["delta_files"] == n["delta_files"] == 12 * 3.0 and d["loads_steps"] == 120
+    assert d["memmap_reads"] == pytest.approx((4 * (16 + 256 + 4096) + 2 * 2 * 256) * 0.020) and "memmap_reads" not in n
     assert terms["D"] == pytest.approx(644 + 2 * (33 + sum(d.values())))
-    assert round(terms["D"], 1) == 1157.0 and round(terms["N"], 1) == 1095.8 and round(seconds / 3600, 4) == 0.6258
-    assert RUNS.estimate("det") == (0.63, 0.95) and RUNS.time_text(0.95) == "01:12:00"
+    assert terms["N"] == pytest.approx(644 + 2 * (33 + sum(n.values())) + 7_000_000_695 * 2 / 134e6)
+    assert round(terms["D"], 1) == 1896.9 and round(terms["N"], 1) == 1200.3 and round(seconds / 3600, 4) == 0.8603
+    assert RUNS.estimate("det") == (0.87, 1.31) and RUNS.time_text(1.31) == "01:34:00"
+    assert RUNS.estimate("scan") == (1.67, 2.51)  # the scan's estimate unchanged
     e = RUNS.checkpoint_estimates()
     assert 2 * (e["D"] + e["N"]) == pytest.approx(seconds / 3600)
     cks = RUNS.scan_checkpoints("muon", "/P")
@@ -58,7 +63,7 @@ def test_det_runs_estimate_names_commands_and_files(capsys, monkeypatch):
         assert (a.process, a.grid, a.n_probes, a.e_sel, a.matrices, a.delta_dir, a.wandb_group) == (
             p, [16, 256, 4096], 4, 256, ["qkv", "w1"], "/P/exp02/probe9A_det/777/delta", "exp02-probe-9A-det")
         assert (a.out, a.est_gpu_hours, a.cap_gpu_hours, a.timing, a.t2_final) == (
-            "/P/exp02/probe9A_det/777", 0.63, 0.95, None, [])
+            "/P/exp02/probe9A_det/777", 0.87, 1.31, None, [])
         assert a.checkpoints == [c.path for c in cks]
     with pytest.raises(RUNS.RunsError):
         RUNS.det_argv("1", "soap", "777", "1", "/P")
@@ -70,9 +75,9 @@ def test_det_runs_estimate_names_commands_and_files(capsys, monkeypatch):
     assert sum(x.startswith("delta/") and x.endswith(".pt.sha256") for x in names) == 24
     assert not any(x.endswith(".pt") for x in names)
     lines, submits = RUNS.plan("11|exp02-probe-9A-adamw|COMPLETED|01:00:00", list(H.METHODS), "det")
-    assert "total: spent 2.00 SU (exp02- rows since 2026-10-22) + planned caps 7.60 SU = 9.60 SU (limit 360 SU)" \
+    assert "total: spent 2.00 SU (exp02- rows since 2026-10-22) + planned caps 10.48 SU = 12.48 SU (limit 360 SU)" \
         in lines
-    assert submits == [f"submit exp02-probe-9A-det-{m} 01:12:00" for m in H.METHODS]
+    assert submits == [f"submit exp02-probe-9A-det-{m} 01:34:00" for m in H.METHODS]
     monkeypatch.setenv("PROJECT", "/P")
     assert RUNS.main(["det", "checkargv", "N", "muon"]) == 0
     assert capsys.readouterr().out.split("\n")[:-1] == RUNS.det_argv("N", "muon", "<jobid>", "0", "/P") + [
@@ -429,9 +434,10 @@ def test_det_submit_dry_run_and_refusals(tmp_path):
     assert res.returncode == 0, res.stderr
     out = res.stdout.splitlines()
     assert sum(x.startswith("checkpoint ") for x in out) == 8
-    assert "total: spent 0.00 SU (exp02- rows since 2026-10-22) + planned caps 7.60 SU = 7.60 SU (limit 360 SU)" in out
+    assert "total: spent 0.00 SU (exp02- rows since 2026-10-22) + planned caps 10.48 SU = 10.48 SU (limit 360 SU)" \
+        in out
     dry = [shlex.split(x[len("DRY_RUN: "):]) for x in out if x.startswith("DRY_RUN: ") and "nothing" not in x]
-    assert dry == [["sbatch", "--job-name", f"exp02-probe-9A-det-{m}", "--time", "01:12:00", t.sbatch, m]
+    assert dry == [["sbatch", "--job-name", f"exp02-probe-9A-det-{m}", "--time", "01:34:00", t.sbatch, m]
                    for m in H.METHODS]
     calls = (t.project / "check_calls.txt").read_text().splitlines()
     assert [c.split(" ", 2)[2] for c in calls] == [" ".join(RUNS.job_check_argv("det", p, m, str(t.project))[1:])
@@ -477,3 +483,57 @@ def test_det_the_analysis_reads_the_job_log_of_the_real_sbatch(runs, data, tmp_p
             assert result["methods"]["klsoap"]["u16"]["N"] == "not read"
         else:
             assert code == 0 and result["not_read"] == {}
+
+
+def test_the_analysis_det_when_d_stopped_at_its_first_checkpoint_or_a_rows_file_is_missing(runs, data, tmp_path,
+                                                                                            monkeypatch, capsys):
+    """Review 2026-10-23 11:32 EDT, M1: (a) D stops at its first checkpoint, so processD.json lists the second in
+    not_run;
+    (b) one rows file of D, (c) one of N, is not in the copy. --det reports each with its reason ("no D: ..." or "N
+    not read") and not_read, and exits 3; no error."""
+    run = runs[("muon", "nd")]
+    cks = [H.ckpt(run, 10), H.ckpt(run, 16)]
+    copy_a, delta = tmp_path / "a", tmp_path / "delta_a"
+    (copy_a / "rows").mkdir(parents=True)
+    monkeypatch.setattr(T, "run_id_suffix", lambda tag: "_j7")
+    for p in ("D", "N"):
+        job = J.Job(tmp_path / f"a{p}", monkeypatch)
+        if p == "D":
+            with monkeypatch.context() as m:
+                real_v1 = C.State.v1
+                m.setattr(C.State, "v1", lambda self: (real_v1(self)[0] + ["optimizer.state.0: values differ"], []))
+                assert run_d(job, monkeypatch, cks, delta) == 3
+        else:
+            assert job.main("--process", "N", "--checkpoints", *cks, "--delta-dir", delta, *SMALL_DET) == 0
+        for f in job.out.glob("*.jsonl"):
+            shutil.copy(f, copy_a / "rows")
+        shutil.copy(job.out / f"process{p}.json", copy_a)
+    assert json.loads((copy_a / "processD.json").read_text())["not_run"] == [str(cks[1])]
+    out = tmp_path / "a.json"
+    assert AN.main([str(copy_a), "--out", str(out), "--det"]) == 3
+    res = json.loads(out.read_text())
+    m = res["methods"]["muon"]
+    assert m["u10"]["D"].startswith("no D: D not read (V1: ") and m["u10"]["summary_label"] == "no D"
+    assert m["u16"]["D"] == ("no D: never started: in not_run of processD.json (the process ended failed: V1: "
+                             "['optimizer.state.0: values differ'])")
+    assert res["not_read"][f"{cks[1]} (process D, {copy_a})"] == [m["u16"]["D"][len("no D: "):]]
+    assert res["checkpoints"][f"{cks[1]} (process D, {copy_a})"]["process"] == "D"
+    assert res["R_D1"]["result"] == "not determined" and len(res["R_D1"]["not_determined"]) == 2
+    copy_b = det_copy(runs, tmp_path / "b", monkeypatch, capsys, method="soap")
+    for p, case in (("D", "b"), ("N", "c")):
+        dest = tmp_path / f"copy_{case}"
+        shutil.copytree(copy_b, dest)
+        gone = f"exp02-probe-9A-det_soap_B8_ot0.01122_s7_u16_{p}_j7"
+        (dest / "rows" / f"{gone}.jsonl").unlink()
+        out = tmp_path / f"{case}.json"
+        assert AN.main([str(dest), "--out", str(out), "--det"]) == 3
+        res = json.loads(out.read_text())
+        reason = (f"no rows file: process{p}.json lists it (status complete) but rows/{gone}.jsonl is not in the copy")
+        assert res["not_read"] == {gone: [reason]} and res["checkpoints"][gone]["process"] == p
+        u16 = res["methods"]["soap"]["u16"]
+        if p == "D":
+            assert u16["D"] == f"no D: {reason}" and set(u16["no_D"]) == set(PROBES)
+            assert res["R_D1"]["not_determined"] == [f"soap u16: no D: {reason}"]
+        else:
+            assert u16["N"] == "not read" and u16["D"]["v3"]["all_bitwise"] is True
+        assert res["methods"]["soap"]["u10"]["summary_label"] == "identical"

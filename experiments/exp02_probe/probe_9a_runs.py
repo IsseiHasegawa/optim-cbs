@@ -77,6 +77,10 @@ PROCESS2_H = 0.25  # process 2 with its two train.py runs (sec. 13 I)
 # job, README "Deterministic against default mode": 1.55-1.85x and 2.20-2.23x); one Delta file written (D) or read and
 # hashed (N) per probe, 133.8 MB 【推測】.
 DET_GRAD_FACTOR, DET_BF16_EVAL_FACTOR, DELTA_IO_S = 1.85, 2.25, 3.0
+# D reads every sequence it gathers through memmap at the first slow rate of the cost job (process 2, the first bf16
+# evaluation: 0.017-0.020 s per sequence), no page cache assumed; N reads train.bin into memory once per process at the
+# lower sequential rate of notebook 2026-09-25 (134-169 MB/s) (spec 9-1 sec. 19; review 2026-10-23 11:32 EDT, S1).
+MEMMAP_S_PER_SEQ, TRAIN_TOKENS, READ_BYTES_PER_S = 0.020, 7_000_000_695, 134e6
 CAP_FACTOR, MARGIN_MIN = 1.5, 15  # cap = 1.5 x estimate, --time = cap + 15 min (sec. 4.7)
 SU_PER_GPU_HOUR = 2.0  # H100 (CLAUDE.md sec. 10)
 LIMIT_SU = 360.0  # protocol sec. 13.1 "Checkpoint と state 介入", 180 GPU-h
@@ -263,23 +267,27 @@ def scan_job_seconds():
 def det_checkpoint_seconds(mode):
     """One checkpoint of process D or N (spec 9-1 sec. 19), in seconds: the gradients of every probe computation
     (x DET_GRAD_FACTOR in D), L_E(w) twice in bf16 and fp32 (bf16 x DET_BF16_EVAL_FACTOR in D), the loads and steps,
-    one Delta file per probe."""
+    one Delta file per probe; in D the memmap reads of every gathered sequence (each probe's batch once, each
+    evaluation of L_E(w) in full)."""
     s = DET
     grad = DET_REPEATS * s["n_probes"] * sum(s["grid"]) * SEQ_LEN / TOKENS_PER_S
     bf16 = PER_SEQ_S["bf16"] * (DET_BF16_EVAL_FACTOR if mode == "D" else 1.0)
     terms = dict(gradients=grad * (DET_GRAD_FACTOR if mode == "D" else 1.0),
                  evaluations=2 * s["e_sel"] * (bf16 + PER_SEQ_S["fp32"]), loads_steps=LOAD_S,
                  delta_files=s["n_probes"] * len(s["grid"]) * DELTA_IO_S)
+    if mode == "D":
+        terms["memmap_reads"] = (s["n_probes"] * sum(s["grid"]) + 2 * 2 * s["e_sel"]) * MEMMAP_S_PER_SEQ
     return terms, sum(terms.values())
 
 
 def det_job_seconds():
     """One deterministic-probe job: process D, then process N, each with its first compile and one later compile per
-    checkpoint."""
+    checkpoint; N also reads train.bin into memory once."""
     terms = {}
     for mode in ("D", "N"):
         _, ck = det_checkpoint_seconds(mode)
         terms[mode] = COLD_S + len(P5_STEPS) * (WARM_S + ck)
+    terms["N"] += TRAIN_TOKENS * 2 / READ_BYTES_PER_S
     return terms, sum(terms.values())
 
 
