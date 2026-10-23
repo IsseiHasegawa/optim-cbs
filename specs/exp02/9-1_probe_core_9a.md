@@ -352,3 +352,108 @@ Labels (CLAUDE.md sec. 4.3, and 【推測】 as in the README): 【決定】, �
   the block table and the cost (~45 min per checkpoint, ~7.4 GPU-h, ~14.8 SU) were recomputed and agree.
 - Added after this check, not reviewed: sec. 4.7 (the job script and the submission), modelled on the P3-C7 job-3
   scripts; it is checked in the review of the implementation plan.
+
+## 13. Implementation-plan review (2026-10-22 20:22-20:35 EDT)
+- Claude Code's plan (reported 20:22 EDT; worktree `~/Documents/soap-cbs-probe9a` on `feat/9-1-probe-core` at
+  `ad88fdd`; pytest baseline 1097 passed, 1 skipped, the skip `tests/test_klsoap.py:212`). Claude checked it against
+  this spec: F1-F18 hold (line ends differ by 1-2 lines); F11, F12, the block table of sec. 3 and the estimate of
+  sec. 6 recomputed and equal (4 jobs 14.72 SU, caps 22.08 SU before the changes below). New fact (Claude Code's reading of
+  the installed package): Muon writes `p.grad` in its step (`grad.lerp_`, muon.py 36) and fills a None gradient with
+  zeros (261-263).
+- The F3 facts of the P6 list (the user's Bridges-2 output, 20:10-20:11 EDT): every checkpoint of sec. 6 exists (P5
+  8x B = 256 `step_0005110.pt` and `step_0010220.pt` of jobs 49564985, 49564989, 49564998, 49565006; P3 1x B = 256
+  `step_0000128.pt` of jobs 49499450-49499453; P3-C7 job 49578771 R1 `step_0000350.pt` and `step_0000375.pt`, four
+  methods); Ocean 390 of 1,000 free.
+- Decided by the user (20:35 EDT, all as Claude recommended):
+  - Q1 (Claude Code's finding): the compiled KL-SOAP functions guard on the optimizer instance, so a new optimizer per
+    checkpoint recompiles and reaches the recompile limit (V8) at the second or third checkpoint of a process
+    (shown on the Mac with the eager backend). **`torch._dynamo.reset()` before each checkpoint is built**, so that
+    each checkpoint starts from the compile state of a new process (~33 s each, `WARM_S`, added to the estimate). Not
+    chosen: one optimizer reused across the checkpoints of a process (it carries the previous checkpoint's compile
+    state).
+  - Q2 (protocol sec. 9A copies the RNG state; sec. 2 of this spec said it is not needed): **the RNG state of the
+    checkpoint is restored with `T.set_rng_state(ckpt["rng"])` before every probe and recorded** (`rng_restored`).
+    The computation does not use it.
+  - C-L as proposed, except I: C (process 2: the GPU T2 batch and its repeat, a repeat of probe 0 at B = 16 and 256,
+    L_E(w) twice in bf16 and fp32 on the first 256 sequences of E_sel); D (probe ledgers in the standard ledger
+    directory with `experiment = exp02`; the GPU T2 `train.py` ledgers in `$OUT/ledger/`, outside the exp01 totals);
+    E (V1, V2, GPU T2 or a non-finite state stop the process with exit 3, protocol sec. 13.3); F (a cap check before
+    each probe, `stopped_cap`); G (the checkpoint list from the README values, checked by the submit script); H (the
+    estimate includes the resets); J (one W&B run per checkpoint, summary metrics, the JSONL saved); K (`--matrices`
+    only from the four of Q1; the cost job uses `qkv` and `w1`); L (compiled evaluation only where the run compiled).
+  - I changed: the two GPU T2 `train.py` runs use `--no-data-in-memory` (in `RESUME_MAY_DIFFER`, train.py 80-83; no
+    change to what is computed; avoids reading 14 GB), `--est-gpu-hours 0.1 --cap-gpu-hours 0.5`. Reason: the cap
+    counts from the process start (`elapsed_gpu_hours`, train.py 1242-1243) and stops the run with `stopped_cap`
+    (1351-1354), and the first run of a P2 job needed 506-511 s to start (README 518-519); 0.15 GPU-h (540 s) could
+    stop the check and then process 1 would not start. Process 2 is estimated at ~0.25 h instead of 0.12 h; the job
+    estimate and caps grow accordingly (~8 GPU-h, ~16 SU, caps ~24 SU for four jobs; Claude's computation 【推測】,
+    recomputed by the code).
+  - Also accepted from the plan: the sbatch refuses a difference from `f54abb7` (exit 2) as the job-3 sbatch does;
+    the exit codes 0 / 1 / 2 / 3 of the plan; the copy list without the GPU T2 `final.pt`.
+
+## 14. Implementation review (2026-10-22 21:45-22:15 EDT)
+- Reviewed: `669b81f` (code and tests, on `53da9d1`, the spec with sec. 13), from a `git archive` on the Mac
+  (`logs/drafts_2026-10-22/t1_code_669b81f/src_669b81f.tar`, SHA-256 `8ab2ffa1…52b6`). Claude Code's report: pytest
+  1242 passed, 1 skipped (145 new tests); 54 deliberate breakages each caught; `scripts/` and `third_party/` equal
+  `f54abb7`. Claude read the state, step and data code; an independent reviewer (agentId `ad021c82dcdc23bce`) read
+  all of it against this spec and the protocol and ran the shell scripts and the analysis with stub commands (no
+  torch in its container).
+- No must-fix. Should-fix, all to be fixed before the merge (user, 22:14 EDT, as Claude recommended):
+  - S1: the HVP (double backward) is tried only on the CPU; a CUDA kernel without a second derivative would stop
+    process 1 at its first held-out probe 【未確認】. Fix: process 2 runs one HVP (4 sequences) on an R1 checkpoint and
+    records the result; in process 1 a failed HVP is recorded (`hvp_error`) and that probe's curvature is computed with
+    the finite-difference fallback (`curvature_kind = "hessian_fd"`), and the job continues.
+  - S2: the checkpoint-argument check (`check_args`) and the other header checks run only on the GPU node, after the
+    GPU T2 runs and process 2. Fix: a CPU check-only mode of `probe_9a.py` (no GPU work: the arguments of every listed
+    checkpoint against `train_arg_keys()`, the pool and data amount, the data manifest, ledger-name collisions), run
+    by the submit script under `DRY_RUN` on the login node and before each real submission.
+  - S3 (A and B, user's choice): (A) with `--deterministic`, a failed V3 (not bitwise) or V4 (≠ 0) makes process 2 exit
+    3, so process 1 does not start; (B) the analysis decides per checkpoint: it reads a checkpoint whose own rows are
+    complete and whose checks passed, and reports the others (sec. 5, "the affected rows are not read"), also when the
+    cap stops a later checkpoint.
+  - S4: `eval_s_per_sequence` used the gradient micro-batch m_B (2x too high at B = 16). Fix: the number of
+    micro-batch means x the evaluation micro-batch.
+  - S5: the GPU T2 arguments come from `p3c7_runs.train_argv` at HEAD. Fix: the sbatch and the submit script refuse a
+    `p3c7_runs.py` that differs from `5aa8058`, as the job-3 scripts did.
+  - Small: the per-checkpoint `peak_vram_gb` (reset per checkpoint, not by the HVP); process 1 runs with
+    `CUBLAS_WORKSPACE_CONFIG` explicitly unset; the W&B summary holds the counts and times of the checkpoint; the copy
+    list includes the GPU T2 logs; a non-finite reference value is flagged (V5) instead of giving NaN silently; the
+    sbatch usage notes that a hand DRY_RUN needs `SLURM_SUBMIT_DIR`; two tests: a probe B different from the run's B
+    gets the run's lr (S and K of the run's B), and process 1 reads train.bin in memory while process 2 uses memmap.
+- Recorded, not changed (S6): the estimate counts one cold compile per job; process 1 runs in another global mode
+  (TF32 on, not deterministic) and may compile again (~0.1-0.2 h 【推測】); the cap (1.5 x the estimate) covers it, and
+  the cost job measures it.
+
+## 15. Review of the fixes (2026-10-22 23:55 - 2026-10-23 00:15 EDT)
+- Reviewed: `0e8268c` (sec. 14) and `cee5fac` (the fixes), read with git on the Mac (`git archive` of `cee5fac`:
+  `logs/drafts_2026-10-22/t1_code_cee5fac/src_cee5fac.tar`, SHA-256 `e63cb773…3900`). Claude Code's report: pytest 1259
+  passed, 1 skipped (162 new tests in all); 77 deliberate breakages each caught; the estimate unchanged (per job est 2.00,
+  cap 3.00 GPU-h, `--time 03:15:00`; four jobs 16.00 SU, caps 24.00 SU). Claude checked: sec. 14 is the only change of
+  the spec (`git diff --numstat` "33 0"), `scripts/` and `third_party/` equal `f54abb7`, and every item of sec. 14 is in
+  the code. The pytest numbers were not rerun by Claude 【未確認】. An independent reviewer (agentId
+  `a7105b96634b21966`) read the code against sec. 14 and the fix request.
+- Must-fix (in the code since `669b81f`; missed by the review of sec. 14):
+  - M1: the sbatch's own closing line `V8: <n> 'torch._dynamo hit config' line(s) in the logs of this job's processes`
+    (`probe_9a.sbatch` 156) is in the job log; the analysis counts every job-log line holding that string and
+    subtracts only the hits of the process and GPU T2 logs (`probe_9a_analysis.py` 273-276). One hit is always left
+    over, so every checkpoint of a real job is not read (V8) and the analysis exits 3.
+- Should-fix:
+  - S-a: the analysis no longer requires `process1.json` and `process2.json` and does not read their `not_run`; a
+    process 1 refused at its start (exit 2) leaves the process 2 checkpoints read and exit 0, and a checkpoint that
+    never started is not mentioned.
+  - S-b: after a per-probe fallback (sec. 14 S1) the HVP and the finite-difference values are averaged into one e_B, and
+    R_q can divide D_q of different kinds; sec. 4.3 uses one curvature method.
+- Decided by the user (2026-10-23 00:13 EDT, all as Claude recommended):
+  - M1, S-a and S-b are fixed before the merge, on `feat/9-1-probe-core`, in the analysis and its tests only; the job
+    side (`probe_core.py`, `probe_9a.py`, `probe_9a.sbatch`, `probe_9a_submit.sh`, `probe_9a_runs.py`) is not changed.
+    M1 is fixed in the analysis (the sbatch's own closing line is not counted), not by rewording the sbatch.
+  - The default `--fd-eps 1.0` of `cee5fac` (it was 1e-3) is accepted and recorded: `fd_quad` takes the central
+    difference of the gradients at w ± eps Δ along Δ, so eps = 1 gives the mean curvature over one step on each side of
+    w (exact for a quadratic); every row records `fd_eps` and the kind. The curvature method and step of the scored
+    experiments are chosen in the pre-registration.
+- Recorded, not changed: the HVP trial of process 2 runs in deterministic mode, so its exception text tells a missing
+  second derivative from a deterministic-mode refusal; a non-finite `uHu` (secondary) also removes its B from D_act (V5
+  as written); the flags are keyed by B only, so a B_ref / 2 equal to a grid B would share them (not in the cost job:
+  8,192 and 4,096); the GPU T2 stop carries no `checks`; the W&B time sums do not split the precisions; the check-only
+  test does not assert that no state is built and no train.bin is read; the real `check_argv` command first runs in the
+  Bridges-2 DRY_RUN.

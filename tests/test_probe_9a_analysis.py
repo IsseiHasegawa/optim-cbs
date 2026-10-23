@@ -1,0 +1,450 @@
+"""Spec 9-1 sec. 7, T8 (and the analysis half of T5): synthetic curves for every outcome class and their precedence, the
+B90 bracket, the split-sample product against the plain square, c-hat from E_sel only, and the refusal of an input whose
+validity checks failed (experiments/exp02_probe/probe_9a_analysis.py)."""
+import copy
+import json
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import probe_9a_helpers as H  # noqa: E402
+
+AN = H.AN
+GRID = [16, 256, 4096]
+
+
+def arrays(d, n=8, n_c=3, peak=1, noise=0.0, seed=0):
+    """(sel, held): A over C with its maximum at index `peak`; the means are exactly d x shape (the noise is centred),
+    so the held-out mean at the peak is d and the spread sets the standard errors."""
+    rng = np.random.default_rng(seed)
+    shape = np.array([0.5 if k != peak else 1.0 for k in range(n_c)])
+
+    def make():
+        z = rng.standard_normal((n, n_c))
+        return d * shape + noise * (z - z.mean(axis=0))
+    return make(), make()
+
+
+def synthetic(ds, d_inf=1.0, d_half=0.95, noise=1e-3, n=8, seed=0):
+    sel, held = {}, {}
+    for k, (b, d) in enumerate(zip(GRID, ds)):
+        sel[b], held[b] = arrays(d, n, noise=noise, seed=seed + k)
+    return sel, held, arrays(d_inf, 4, noise=noise, seed=seed + 10), arrays(d_half, 4, noise=noise, seed=seed + 11)
+
+
+def classify(ds, d_inf=1.0, d_half=0.95, noise=1e-3, delta=None, s_max=None, n=8, seed=0):
+    sel, held, ref, half = synthetic(ds, d_inf, d_half, noise, n, seed)
+    return AN.curve(GRID, sel, held, ref, half, 16_384, delta, s_max, n_boot=300)
+
+
+# ----------------------------------------------------------------------------- outcome classes and precedence
+
+@pytest.mark.parametrize("ds, kw, want", [
+    ([0.3, 0.6, 0.95], {}, "crossing"),
+    ([0.95, 0.97, 1.0], {}, "all_above"),
+    ([0.2, 0.5, 0.8], {}, "all_below"),
+    ([0.3, 0.95, 0.5], {}, "non_monotone"),
+    ([0.92, 0.89, 0.91], dict(noise=0.05), "above_then_below"),
+    ([0.3, 0.6, 0.95], dict(d_inf=-0.1), "dinf_not_positive"),
+    ([0.3, 0.6, 0.95], dict(d_inf=0.01, noise=0.2), "zero_signal"),
+    ([0.3, 0.6, 0.95], dict(d_half=0.5, delta=0.1, s_max=0.5), "reference_unstable"),
+    ([0.3, 0.6, 0.95], dict(d_half=0.97, delta=0.1, s_max=0.5), "crossing"),
+])
+def test_t8_every_class_from_synthetic_curves(ds, kw, want):
+    cur = classify(ds, **kw)
+    assert cur["outcome"] == want, (cur["outcome"], cur["R"], cur["se_R_diff"])
+
+
+def test_t8_precedence():
+    o = lambda d_inf=1.0, se_inf=0.01, d=(0.3, 0.6, 0.95), se=(0.01,) * 3, r=(0.3, 0.6, 0.95), sd=(0.01, 0.01), \
+        stable=True: AN.outcome(GRID, list(d), list(se), d_inf, se_inf, list(r), list(sd), stable)
+    assert o() == "crossing"
+    assert o(d_inf=0.0, se_inf=1.0, stable=False) == "dinf_not_positive"  # before zero_signal and reference_unstable
+    assert o(se_inf=0.6, stable=False) == "zero_signal"  # before reference_unstable
+    assert o(d=(0.01,) * 3, se=(0.01,) * 3) == "zero_signal"  # D <= 2 SE at every grid B
+    assert o(d=(0.01, 0.6, 0.01), se=(0.01,) * 3) == "crossing"  # not at every B
+    assert o(stable=False, r=(0.3, 0.95, 0.5)) == "reference_unstable"  # before non_monotone
+    assert o(r=(0.3, 0.95, 0.5)) == "non_monotone"  # before crossing
+    assert o(r=(0.95, 0.85, 0.99), sd=(0.1, 0.1)) == "above_then_below"  # the drop is not significant
+    assert o(r=(0.95, 0.85, 0.99), sd=(0.01, 0.01)) == "non_monotone"
+    assert o(r=(0.3, float("nan"), 0.95)) == "other"
+    assert o(stable=None) == "crossing"  # not judged: never reference_unstable
+
+
+def test_t8_non_monotone_curve_keeps_its_first_crossing_bracket():
+    cur = classify([0.3, 0.95, 0.5])
+    assert cur["outcome"] == "non_monotone" and cur["B90_bracket"] == [16, 256]
+
+
+def test_t8_bracket_is_never_interpolated():
+    assert AN.b90_bracket(GRID, [0.5, 0.95, 0.99]) == [16, 256]
+    assert AN.b90_bracket(GRID, [0.5, 0.89, 0.9]) == [256, 4096]
+    assert AN.b90_bracket(GRID, [0.91, 0.95, 0.99]) == [None, 16]
+    assert AN.b90_bracket(GRID, [0.1, 0.2, 0.3]) is None
+    cur = classify([0.3, 0.6, 0.95])
+    assert cur["B90_bracket"] == [256, 4096] and all(x in GRID + [None] for x in cur["B90_bracket"])
+
+
+def test_t8_reference_and_residual_noise():
+    d_inf, b_n, b = 1.0, 100.0, 1000
+    d_ref, d_half = d_inf / (1 + b_n / b), d_inf / (1 + 2 * b_n / b)
+    out = AN.residual_noise(d_ref, d_half, b)
+    assert math.isclose(out["B_n"], b_n) and math.isclose(out["D_inf_extrapolated"], d_inf)
+    assert AN.residual_noise(1.0, 1.0, b) is None and AN.residual_noise(1.0, 0.4, b) is None
+    assert AN.reference_stable(1.0, 0.1, 0.95, None, None) is None
+    assert AN.reference_stable(1.0, 0.1, 0.95, 0.1, 0.2) is True
+    assert AN.reference_stable(1.0, 0.3, 0.95, 0.1, 0.2) is False
+    assert AN.reference_stable(1.0, 0.1, 0.8, 0.1, 0.2) is False
+    cur = classify([0.3, 0.6, 0.95])
+    assert cur["reference_stable"].startswith("not judged") and cur["finite_reference"] == dict(B_ref=16_384)
+
+
+# ----------------------------------------------------------------------------- the split-sample product
+
+def test_t8_split_product_is_unbiased_where_the_plain_square_is_not():
+    """g^T u_i = m + noise: the split product of two independent halves averages to m^2; the plain [mean]_+^2 has an
+    upward bias of about var / n."""
+    rng = np.random.default_rng(5)
+    m, sd, n, reps = 0.2, 1.0, 16, 4000
+    split, plain = [], []
+    for _ in range(reps):
+        g1u, g2u = m + sd * rng.standard_normal(n), m + sd * rng.standard_normal(n)
+        idx = np.arange(n)
+        q = AN.quadratic(idx, g1u, g2u, np.ones(n), 1.0)
+        split.append(q["split_product"])
+        plain.append(q["plain_square"])
+    se = np.std(split) / math.sqrt(reps)
+    assert abs(np.mean(split) - m ** 2) < 3 * se
+    assert np.mean(plain) - m ** 2 > 10 * np.std(plain) / math.sqrt(reps)
+
+
+def test_t8_halves_are_the_even_and_odd_probe_indices():
+    idx = np.array([8, 9, 10, 11])
+    g1u, g2u = np.array([1.0, 100.0, 3.0, 100.0]), np.array([-50.0, 2.0, -50.0, 4.0])
+    q = AN.quadratic(idx, g1u, g2u, np.array([1.0, 1.0, 1.0, 1.0]), 0.5)
+    assert q["split_product"] == 2.0 * 3.0  # mean of g1u over 8, 10 times mean of g2u over 9, 11
+    assert q["D_q"] == 6.0 / 2 and q["e"] == 1.0
+    assert AN.quadratic(idx, g1u, g2u, np.array([1.0, -1.0, -1.0, 0.5]), 0.5)["D_q"] == "curvature not positive"
+
+
+def test_v4_below_the_noise_floor():
+    held = np.array([[1e-6, 0.01, -3e-6], [3e-6, 0.03, -1e-6]])  # means 2e-6, 0.02, -2e-6
+    assert AN.below_floor(held, [0.25, 1.0, 4.0], 1.5e-6) == [0.25, 4.0]
+    assert AN.below_floor(held, [0.25, 1.0, 4.0], 0.5e-6) == []
+    assert AN.below_floor(held, [0.25, 1.0, 4.0], 0.02) == [0.25, 1.0, 4.0]
+
+
+def test_t8_agreement_range():
+    q = dict(eta0=0.1, a=1.0, e=4.0)
+    cs = [0.25, 1.0, 4.0]
+    pred = [AN.predicted(q, c) for c in cs]
+    held = np.array([[pred[0], pred[1], pred[2] + 1.0]] * 4) + np.array([[1e-4], [-1e-4], [2e-4], [-2e-4]])
+    assert AN.agreement(q, cs, held) == [0.25, 1.0]
+
+
+# ----------------------------------------------------------------------------- c-hat and the bootstrap
+
+def test_t5_c_hat_depends_on_e_sel_only():
+    sel, held = arrays(1.0, peak=1)
+    base = AN.d_act(sel, held)
+    held2 = held.copy()
+    held2[:, 2] += 10.0  # the held-out values at another c
+    assert AN.d_act(sel, held2)["c_index"] == base["c_index"] == 1
+    sel2 = sel.copy()
+    sel2[:, 2] += 10.0
+    assert AN.d_act(sel2, held)["c_index"] == 2
+    assert base["c_at_edge"] is False and AN.d_act(sel2, held)["c_at_edge"] is True
+
+
+def test_t8_bootstrap_chooses_c_hat_again_in_each_resample():
+    """Two c nearly tied on E_sel, far apart on E_eval: choosing c-hat again in each resample widens the SE."""
+    rng = np.random.default_rng(2)
+    n = 8
+    sel = {b: np.column_stack([1.0 + 0.3 * rng.standard_normal(n), 1.0 + 0.3 * rng.standard_normal(n),
+                               np.zeros(n)]) for b in GRID}
+    held = {b: np.column_stack([np.full(n, 0.2), np.full(n, 0.9), np.zeros(n)]) + 1e-3 * rng.standard_normal((n, 3))
+            for b in GRID}
+    ref, half = arrays(1.0, 4, noise=1e-3, seed=3), arrays(0.95, 4, noise=1e-3, seed=4)
+    cur = AN.curve(GRID, sel, held, ref, half, 16_384, n_boot=400)
+    fixed = []
+    rng2 = np.random.default_rng(0)
+    for _ in range(400):
+        pick = lambda a: a[rng2.integers(0, len(a), len(a))]
+        d_inf = AN.d_act(pick(ref[0]), pick(ref[1]))["D"]
+        fixed.append(pick(held[16])[:, AN.choose_c(sel[16])[0]].mean() / d_inf)
+    assert cur["se_R"][0] > 5 * np.std(fixed, ddof=1)
+    assert cur["n_boot"] == 400 and cur["boot_seed"] == AN.BOOT_SEED
+
+
+def test_t8_bootstrap_is_reproducible():
+    a, b = classify([0.3, 0.6, 0.95], noise=0.05), classify([0.3, 0.6, 0.95], noise=0.05)
+    assert a["se_R"] == b["se_R"] and a["se_R_diff"] == b["se_R_diff"]
+
+
+# ----------------------------------------------------------------------------- the input and its refusal
+
+def row(role, **kw):
+    return dict(run_id="r", u=10, role=role, **kw)
+
+
+def summary(p, status, run_ids, not_run=(), reason=None):
+    """processN.json as probe_9a.py writes it (the fields the analysis reads)."""
+    return dict(process=int(p), status=status, failure_reason=reason, deterministic=p == "2", checkpoints=[
+        dict(path=f"/x/{r}.pt", kind="full", run_id=r, status="complete") for r in run_ids], not_run=list(not_run))
+
+
+def write_copy(root, rows, det_rows=None, p1="complete", p2="complete", log="", p1_log="", t2_log="", not_run1=(),
+               reason1=None, more2=()):
+    """rows or det_rows None: no rows file; p1 or p2 None: no processN.json; more2: run ids process 2 also lists."""
+    (root / "rows").mkdir(parents=True)
+    (root / "slurm").mkdir()
+    (root / "t2").mkdir()
+    if rows is not None:
+        (root / "rows" / "full.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    if det_rows is not None:
+        (root / "rows" / "det.jsonl").write_text("".join(json.dumps(r) + "\n" for r in det_rows))
+    if p1 is not None:
+        (root / "process1.json").write_text(json.dumps(summary("1", p1, ["full"] if rows is not None else [],
+                                                               not_run1, reason1)))
+    if p2 is not None:
+        (root / "process2.json").write_text(json.dumps(summary(
+            "2", p2, (["det"] if det_rows is not None else []) + list(more2))))
+    (root / "slurm" / "job.out").write_text(log)
+    (root / "process1.log").write_text(p1_log)
+    (root / "t2" / "t2u350.log").write_text(t2_log)
+    return root
+
+
+GOOD = [row("v1", differences=[], non_finite=[]),
+        row("sel", B=8, i=0, sample_ids=[["probes", 241664, 8]], v2=[], E=["E_sel", ["E_sel", 0, 16]]),
+        row("held", B=8, i=1, sample_ids=[["probes", 241672, 8]], v2=[], E=["E_eval", ["E_eval", 8192, 16]]),
+        row("checkpoint", status="complete")]
+DET = [row("v1", differences=[], non_finite=[]), row("t2", t2_equal=True, v2=[]),
+       row("repeat", repeat_of="t2", bitwise=True, rel_diff=0.0, v2=[]),
+       row("baseline", index=1, L=dict(E_sel=dict(bf16=dict(loss=1.0)))),
+       row("baseline", index=2, L=dict(E_sel=dict(bf16=dict(loss=1.0)))), row("checkpoint", status="complete")]
+
+
+def edit(rows, k, **kw):
+    rows = copy.deepcopy(rows)
+    rows[k].update(kw)
+    return rows
+
+
+HIT_LINE = "W1022 x torch/_dynamo/convert_frame.py:2008] [1/8] torch._dynamo hit config.recompile_limit (8)\n"
+
+
+@pytest.mark.parametrize("change, message, not_read", [
+    (dict(rows=edit(GOOD, 0, differences=["optimizer.state.0.exp_avg: values differ"])), "V1", ["full"]),
+    (dict(rows=edit(GOOD, 2, v2=["x"])), "V2", ["full"]),
+    (dict(rows=edit(GOOD, 2, sample_ids=[["probes", 241660, 8]])), "V7", ["full"]),
+    (dict(rows=edit(GOOD, 3, status="failed", failure_reason="V2")), "checkpoint failed", ["full"]),
+    (dict(det_rows=edit(DET, 1, t2_equal=False)), "GPU T2", ["det"]),
+    (dict(det_rows=edit(DET, 2, bitwise=False)), "V3", ["det"]),
+    (dict(det_rows=edit(DET, 4, L=dict(E_sel=dict(bf16=dict(loss=1.5))))), "V4", ["det"]),
+    # the cap stopped the process during a later checkpoint: its rows have no checkpoint row; the earlier one is read
+    (dict(det_rows=DET[:-1], p2="stopped_cap"), "incomplete", ["det"]),
+    (dict(p1_log="checkpoint full /x.pt u 10: run full\n" + HIT_LINE), "in process1.log during this checkpoint",
+     ["full"]),
+    (dict(t2_log=HIT_LINE), "in the GPU T2 log t2u350.log", ["det"]),
+    (dict(log=HIT_LINE), "no process or GPU T2 log holds", ["det", "full"]),
+])
+def test_analysis_reads_each_checkpoint_on_its_own(tmp_path, capsys, change, message, not_read):
+    """Spec 9-1 sec. 5 and 14 S3 B: a checkpoint whose checks failed is listed with its reasons, the others are read;
+    the output is written and the exit is 3."""
+    kw = dict(rows=GOOD, det_rows=DET)
+    kw.update(change)
+    copy_dir = write_copy(tmp_path / "copy", kw.pop("rows"), **kw)
+    out = tmp_path / "out.json"
+    assert AN.main([str(copy_dir), "--out", str(out), "--n-boot", "10"]) == 3
+    err = capsys.readouterr().err
+    assert "NOT READ" in err and message in err, err
+    res = json.loads(out.read_text())
+    assert sorted(res["not_read"]) == not_read and all(message in " ".join(res["not_read"][r]) for r in not_read)
+    read = {"det", "full"} - set(not_read)
+    assert {r for r, v in res["checkpoints"].items() if "analysis" in v} == read
+
+
+def test_analysis_hit_lines_are_counted_once_although_the_job_log_repeats_them(tmp_path):
+    """The job log holds the process logs again (tee): a line seen in both goes against its checkpoint only."""
+    log = "checkpoint full /x.pt u 10: run full\n" + HIT_LINE
+    copy_dir = write_copy(tmp_path / "copy", GOOD, DET, p1_log=log, log=log)
+    out = tmp_path / "out.json"
+    assert AN.main([str(copy_dir), "--out", str(out), "--n-boot", "10"]) == 3
+    res = json.loads(out.read_text())
+    assert sorted(res["not_read"]) == ["full"] and res["job_failures"] == {}
+
+
+CLOSING = "V8: 0 'torch._dynamo hit config' line(s) in the logs of this job's processes"
+
+
+@pytest.mark.parametrize("log, code", [
+    (f"job 4243\n{CLOSING}\n", 0),
+    (f"{CLOSING.replace('V8: 0', 'V8: 12')}\n", 0),
+    # only a line of exactly that form is left out
+    (f"{CLOSING}.\n", 3),
+    (f" {CLOSING}\n", 3),
+    (f"{CLOSING.replace('V8: 0', 'V8: n')}\n", 3),
+    (f"{CLOSING}\n{HIT_LINE}", 3),
+])
+def test_m1_the_sbatch_closing_line_is_not_a_hit(tmp_path, log, code):
+    """Spec 9-1 sec. 15 M1 (the real sbatch's job log: tests/test_probe_9a_jobs.py)."""
+    copy_dir = write_copy(tmp_path / "copy", GOOD, DET, log=log)
+    out = tmp_path / "out.json"
+    assert AN.main([str(copy_dir), "--out", str(out), "--n-boot", "10"]) == code
+    res = json.loads(out.read_text())
+    assert sorted(res["not_read"]) == ([] if code == 0 else ["det", "full"])
+    if code:
+        assert res["job_failures"] == {str(copy_dir): [
+            "V8: 1 'torch._dynamo hit config' line(s) in the job log that no process or GPU T2 log holds"]}
+
+
+CAP = "the job's cap of 3.0 GPU-h reached (3.010 h since the job's start)"
+
+
+@pytest.mark.parametrize("change, not_read, missing, read", [
+    # (a) process 1 refused at its start: no process1.json, no rows
+    (dict(rows=None, p1=None), {}, ["process1.json is missing: the process did not start or did not end"], ["det"]),
+    # (b) the cap stopped process 1 in its first checkpoint; the timing checkpoint never started
+    (dict(rows=edit(GOOD, 3, status="stopped_cap", failure_reason=CAP), p1="stopped_cap", reason1=CAP,
+          not_run1=["/x/timing.pt"]),
+     {"full": [f"checkpoint stopped_cap: {CAP}"], "/x/timing.pt (process 1, COPY)": [
+         f"never started: in not_run of process1.json (the process ended stopped_cap: {CAP})"]}, [], ["det"]),
+    # a checkpoint that a summary lists without its rows in the copy
+    (dict(more2=["det2"]), {"det2": [
+        "no rows file: process2.json lists it (status complete) but rows/det2.jsonl is not in the copy"]}, [],
+     ["det", "full"]),
+])
+def test_s_a_missing_summaries_and_checkpoints_are_reported_on_their_own(tmp_path, capsys, change, not_read, missing,
+                                                                         read):
+    """Spec 9-1 sec. 15 S-a: reported with the reason, exit 3, and the other checkpoints are read."""
+    kw = dict(rows=GOOD, det_rows=DET)
+    kw.update(change)
+    copy_dir = write_copy(tmp_path / "copy", kw.pop("rows"), **kw)
+    out = tmp_path / "out.json"
+    assert AN.main([str(copy_dir), "--out", str(out), "--n-boot", "10"]) == 3
+    res = json.loads(out.read_text())
+    want = {k.replace("COPY", str(copy_dir)): v for k, v in not_read.items()}
+    assert res["not_read"] == want and res["job_failures"] == {}
+    assert res["missing_processes"] == ({str(copy_dir): missing} if missing else {})
+    assert {r for r, v in res["checkpoints"].items() if "analysis" in v} == set(read)
+    err = capsys.readouterr().err
+    assert "NOT READ" in err and all(x in err for x in missing + [r for v in want.values() for r in v]), err
+
+
+CS = ["0.5", "1", "2"]
+
+
+def a_values(d):
+    return dict(whole=dict(fp32={c: dict(A=d * f, loss=4.0, means=[4.0] * 4) for c, f in zip(CS, (0.5, 1.0, 0.5))}))
+
+
+def full_rows(ref_value=1.0, uhu=None, n=4, ref_kind=None):
+    """Rows of one full checkpoint as probe_9a.py writes them: grid 8 and 16 (micro-batch m_B 4 and 8), two selection
+    and n - 2 held-out probes each, references at 32 and 16, an evaluation micro-batch of 8 (4 means of E = 32).
+    ref_kind: the held-out references at 32 carry u^T H u = 2 of this kind and inner products (D_q = 0.25)."""
+    rows = [row("v1", differences=[], non_finite=[], deterministic=False)]
+    base = dict(role="baseline", L=dict(E_sel=dict(fp32=dict(loss=4.0, means=[4.0] * 4)),
+                                        E_eval=dict(fp32=dict(loss=4.0, means=[4.0] * 4))))
+    rows.append(row(index=1, sample_ids=[], **base))
+    for b, d in ((8, 0.5), (16, 0.8)):
+        for i in range(n):
+            r = row("sel" if i < 2 else "held", B=b, i=i, micro=min(b, 8) // 2, eval_micro=8, sample_ids=[
+                ["probes", 241664 + 64 * b + 8 * i, b]], v2=[], non_finite=[], fired=False, refresh=False, eta0=0.01,
+                A=a_values(d + 0.01 * i), times=dict(load_s=0.1, gradient_s=0.2, step_s=0.01, eval_s=dict(fp32=0.64)),
+                inner=dict(g1u=1.0 + i, g2u=1.0 - i))
+            if i >= 2:
+                r["uHu"] = dict(value=uhu[i - 2] if uhu else 2.0, kind="hessian_hvp_fp32_math", peak_gb=None,
+                                H=["H", 40960, 4], hvp_error=None)
+                r["times"]["curvature_s"] = 0.5
+            rows.append(r)
+    for b in (32, 16):
+        for k in range(4):
+            v = ref_value
+            rows.append(row("ref_sel" if k < 2 else "ref_held", B=b, i=k, micro=8, eval_micro=8, sample_ids=[
+                ["ref", 45056 + 16384 * k + (0 if b == 32 else 131072), b]], v2=[], fired=False, eta0=0.01,
+                non_finite=[] if math.isfinite(v) else ["A.whole.fp32.1.A"], A=a_values(v + 0.01 * k),
+                times=dict(load_s=0.1, gradient_s=0.2, step_s=0.01, eval_s=dict(fp32=0.64))))
+            if ref_kind and b == 32 and k >= 2:
+                rows[-1].update(uHu=dict(value=2.0, kind=ref_kind, peak_gb=None, H=["H", 40960, 4], hvp_error=None),
+                                inner=dict(g1u=1.0, g2u=1.0))
+                rows[-1]["times"]["curvature_s"] = 0.5
+    rows.append(row(index=2, sample_ids=[], **base))
+    rows.append(row("checkpoint", status="complete"))
+    return rows
+
+
+def test_s4_evaluation_seconds_per_sequence_use_the_evaluation_micro_batch():
+    """0.64 s for 3 c x 4 micro-batch means x 8 sequences = 96 sequences, at m_B 4 or 8 alike."""
+    out = AN.analyse_checkpoint(full_rows(), n_boot=10)
+    assert out["times"]["eval_s_per_sequence/fp32"] == pytest.approx(0.64 / 96)
+
+
+def test_v5_a_non_finite_reference_stops_the_curves_with_its_reason():
+    out = AN.analyse_checkpoint(full_rows(ref_value=float("nan")), n_boot=10)
+    assert out["curves"] == {} and out["curves_not_computed"] == "V5: a non-finite reference batch at B = [16, 32]"
+    assert 32 in out["flagged"]["non_finite"] and "R_q" not in out
+    good = AN.analyse_checkpoint(full_rows(), n_boot=10)
+    assert "curves_not_computed" not in good and set(good["curves"]) == {"whole/fp32"}
+
+
+HVP, FD = "hessian_hvp_fp32_math", "hessian_fd"
+
+
+def test_s1_curvature_missing_or_from_the_fallback_is_kept_apart():
+    """Spec 9-1 sec. 14 S1 and 15 S-b: a probe without a value is left out; with HVP and finite-difference values at
+    one B, e_B and D_q are given per kind and no value mixes the kinds."""
+    rows = full_rows(uhu=[2.0, None])
+    for r in rows:
+        if r["role"] == "held" and r["i"] == 2:
+            r["uHu"].update(kind=FD, hvp_error="RuntimeError('no double backward')")
+    q = AN.analyse_checkpoint(rows, n_boot=10)["quadratic"]
+    assert "8" not in q and "16" not in q  # one probe with a value is too few for the split product
+    # B = 8: the HVP for probes 2 and 3 (u^T H u 2), the fallback for 4 and 5 (6); B = 16: the HVP for all four
+    rows = full_rows(uhu=[2.0, 2.0, 6.0, 6.0], n=6, ref_kind=HVP)
+    for r in rows:
+        if r["role"] == "held" and r["B"] == 8 and r["i"] >= 4:
+            r["uHu"].update(kind=FD, hvp_error="RuntimeError('no double backward')")
+    out = AN.analyse_checkpoint(rows, n_boot=10)
+    q = out["quadratic"]["8"]
+    assert q["D_q"] == f"not defined: mixed curvature kinds {[FD, HVP]}" and q["curvature_kinds"] == [FD, HVP]
+    assert not {"e", "split_product", "a", "agreement_c/fp32"} & set(q)
+    held = [r for r in rows if r["role"] == "held" and r["B"] == 8]
+    for kind, sub, e in ((HVP, held[:2], 2.0), (FD, held[2:], 6.0)):
+        want = AN.quadratic([r["i"] for r in sub], [r["inner"]["g1u"] for r in sub],
+                            [r["inner"]["g2u"] for r in sub], [r["uHu"]["value"] for r in sub], 0.01)
+        assert {k: q["by_kind"][kind][k] for k in want} == want and want["e"] == e
+    assert q["hvp_errors"] == 2 and q["curvature_missing"] == 0
+    assert out["quadratic"]["16"]["e"] == 4.0 and "by_kind" not in out["quadratic"]["16"]
+    assert out["R_q"]["8"] == (f"not defined: curvature kinds {[FD, HVP]} at B = 8, {[HVP]} at B_ref = 32 (one kind "
+                               "for both is needed)")
+    assert isinstance(out["R_q"]["16"], float)
+    for r in held:  # one fallback probe alone at B = 8
+        r["uHu"].update(kind=FD if r["i"] == 5 else HVP)
+    q = AN.analyse_checkpoint(rows, n_boot=10)["quadratic"]["8"]
+    assert q["by_kind"][FD] == "not defined: 1 probe of this kind" and q["by_kind"][HVP]["e"] == pytest.approx(10 / 3)
+
+
+def test_s_b_r_q_needs_one_curvature_kind_at_b_and_at_b_ref():
+    """Spec 9-1 sec. 15 S-b: R_q = D_q(B) / D_q(B_ref) only if both come from the same single kind."""
+    same = AN.analyse_checkpoint(full_rows(ref_kind=HVP), n_boot=10)
+    assert same["quadratic"]["32"]["D_q"] == 0.25 and set(same["R_q"]) == {"8", "16"}
+    assert all(same["R_q"][b] == same["quadratic"][b]["D_q"] / 0.25 for b in ("8", "16"))
+    other = AN.analyse_checkpoint(full_rows(ref_kind=FD), n_boot=10)
+    assert other["quadratic"]["32"]["curvature_kinds"] == [FD] and other["quadratic"]["32"]["D_q"] == 0.25
+    for b in ("8", "16"):
+        assert other["R_q"][b] == (f"not defined: curvature kinds {[HVP]} at B = {b}, {[FD]} at B_ref = 32 (one kind "
+                                   "for both is needed)")
+
+
+def test_analysis_reads_a_clean_input_and_v3_v4_are_records_in_the_run_mode(tmp_path):
+    rows = GOOD + [row("repeat", repeat_of="8", bitwise=False, rel_diff=1e-6, v2=[])]
+    copy_dir = write_copy(tmp_path / "copy", rows, DET)
+    assert AN.main([str(copy_dir), "--out", str(tmp_path / "out.json"), "--n-boot", "10"]) == 0
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert set(out["checkpoints"]) == {"full", "det"} and out["checkpoints"]["det"]["deterministic"] is True
+    assert AN.main([str(copy_dir), "--out", str(tmp_path / "x.json"), "--delta", "0.1"]) == 1
