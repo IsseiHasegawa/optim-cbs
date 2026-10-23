@@ -59,7 +59,7 @@ V3_TOLERANCE = 0.242  # README rule 7: 10 x Muon's largest default-mode V3 diffe
 SIGMA_PART = 0.0289  # README error budget (spec 9-1 sec. 18.1)
 RC4_BOOT, RC4_SEED = 2000, 20261023  # spec 9-1 sec. 18.1 (v); a new generator per cell
 E_SIZES = (1024, 2048, 4096, 8192)  # README rule 2 as revised (spec 9-1 sec. 18)
-DET_NAME = re.compile(r"_u(\d+)_([DN])_j")  # the run name of process D or N (spec 9-1 sec. 19)
+DET_NAME = re.compile(r"_u(\d+)_([DN])_(j|local)")  # the run name of process D or N (spec 9-1 sec. 19)
 SEVERITY = ("identical", "within the default spread", "undetermined", "systematic difference")
 
 
