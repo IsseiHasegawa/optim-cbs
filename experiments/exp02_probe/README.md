@@ -1,8 +1,8 @@
 # exp02 probe: one-step probes from a fixed checkpoint state (protocol sec. 9A)
 
-Status: the cost and variance job ran (2026-10-23, jobs 49668578-49668581) and is read with `--costs-only`; rules 1-3
-are revised to be evaluated at ĉ (spec 9-1 sec. 18); the ĉ scan (sec. 18.1) and the deterministic-probe check (sec. 19)
-are set up, not submitted yet.
+Status: the cost and variance job (2026-10-23, jobs 49668578-49668581), the deterministic-probe check (spec 9-1 sec. 19,
+jobs 49692885-49692889) and the ĉ scan (sec. 18.1, jobs 49697033-49697038) ran and are recorded below; rules 1-3 are
+revised to be evaluated at ĉ (sec. 18). Next: the sec. 9 pre-registration (not on this page).
 
 - Spec: `specs/exp02/9-1_probe_core_9a.md` (track B T1; decided 2026-10-22; reviews in sec. 10-16).
 - Code: this folder (`probe_core.py`, `probe_9a.py`, `probe_9a_runs.py`, `probe_9a.sbatch`, `probe_9a_submit.sh`,
@@ -12,7 +12,7 @@ are set up, not submitted yet.
   `exp02-probe-9A_<method>_B<run B>_ot<OT>_s<seed>_u<u>_j<job id>`; Slurm job `exp02-probe-9A-<method>`; outputs
   `$PROJECT/exp02/probe9A/<job id>/`.
 - The scored sec. 9 / 10 experiments are pre-registered separately (after P6 E8-E10 and the H2 wording). This page
-  holds the cost and variance job only.
+  holds the cost and variance job, the ĉ scan and the deterministic-probe check.
 
 ## Cost and variance job (spec 9-1 sec. 6): setup
 
