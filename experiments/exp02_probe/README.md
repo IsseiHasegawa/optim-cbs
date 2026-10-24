@@ -335,7 +335,62 @@ Committed before the submission. Every setting with its basis: spec 9-1 sec. 19.
 - Cannot show: anything about H1-H3; whether a deterministic probe changes D_act or R(B) (only Δ is compared).
 
 ## ĉ scan: results
-(after the job)
+
+Jobs 49697033 (adamw, w005), 49697035 (soap, w002), 49697036 (muon, w002), 49697038 (klsoap, w005), commit `d4adbfa`,
+2026-10-23 16:42-18:34 EDT; all COMPLETED 0:0; `checks passed`, process 1 exit 0, `complete`, `not_run` empty in
+every job; V8 0. Elapsed 5,537 + 5,620 + 5,380 + 5,266 = 21,803 s = 6.056 GPU-h = 12.11 SU (sacct, elapsed x 2;
+estimate 4 x 1.6664 GPU-h = 13.33 SU, 0.91 of it; caps 20.08 SU, none reached). Row "Checkpoint と state 介入":
+12.78 + 12.11 = 24.89 SU. Copy `logs/exp02_probe9A_scan/j<jobid>/` (8 files each: sacct, Slurm log, process 1 json
+and log, 2 ledgers, 2 rows; MANIFEST SHA-256 daee5e96…6f57, b279fc17…f32b, ac61694a…53cc, d2b766f8…20c9, equal on
+Bridges-2, in the Mac's temporary folder and in `logs/`). `--costs-only --scan` at main `3ea722c` (analysis code equal
+to `d4adbfa`): 8 of 8 checkpoints read, exit 0; `logs/exp02_probe9A_scan/scan.json` SHA-256 `df76ffde…1fa8`. The rows
+were read only through the analysis (reading rule); without them the numbers were checked for internal consistency,
+not recomputed. The readings were recomputed from `scan.json` by an independent reviewer (agentId
+`adbf5b234d40ec2c4`): no difference.
+
+- Checks: `not_read`, `missing_processes`, `job_failures`, `nonfinite_fields` empty; 32 grid-B cells (8 checkpoints x
+  B in {8, 16, 256, 4096}) and 16 reference cells (8 x 2 sizes), `cells_excluded` 0 (no V5 exclusion); V3 largest
+  0.0304 (Muon u5110, B = 8 and the checkpoint repeat; the cost job's largest was 0.0242), within 0.242; V4 0 on E_sel,
+  E_eval and E_big at all 8 checkpoints; no clip fired, no non-finite value.
+
+| Output or reading (σ_part = 0.0289) | Value | Result |
+|---|---|---|
+| (i) ĉ over all 48 cells | smallest 1/16, largest 1/2; 0 cells at 1/64, 0 at 1 | ĉ located inside C |
+| R-C1 range of C | 1/16 / 4 to 1/2 x 4 | **1/64 to 2** (8 powers of 2); "ĉ not located" not recorded |
+| (ii) at ĉ: se_over_E (1,024) / D-infinity, max over grid B and reference | 0.0601 | |
+| (iii) measured / projected at 8,192 (B = 256, c = 1/16), max over 8 checkpoints | 1.184 | |
+| R-C2 rule 2, \|E\| | projected with the factor 1.184: 0.0504 (2,048), 0.0356 (4,096), 0.0252 (8,192) | **8,192**, no shortfall (0.0252 / 0.0289 = 0.87; without the factor 4,096 still fails, 0.0301) |
+| R-C2 rule 3, probes | at ĉ: se_at_64 / D-infinity max 0.0120 (se_at_128 0.0085) | **64** held-out (and 64 selection), no shortfall |
+| R-C3 (inference 6) | 1 cell with ĉ = 1/4, 47 without; value at ĉ ≤ value at 1/4: se_at_64 in 11 of 31 grid-B cells, standard error over E in 11 of 47 cells | **not supported** (no setting follows) |
+| R-C4'' (quadratic model) | fit in 48 of 48 cells (32 grid B + 16 reference; no end, β ≤ 0 or c* outside); \|z\| > 2 in 24 of 32 fitted grid-B cells (75%); largest loss_sel 0.209; 2,000 resamples, seed 20261023 | **not supported** (≥ 80% fitted holds, ≤ 10% with \|z\| > 2 fails) |
+
+- What follows for the sec. 9 pre-registration, as registered (README rules as revised, R-C1, R-C2, R-C4''): C from
+  1/64 to 2 with factor √2 between values (15 values [calc]); |E_sel| = |E_eval| = 8,192; 64 selection and 64 held-out
+  probes per B; fp32 (rule 1, cost job); the worst-case loss table (36%, 11.1%, 2.9%) does not apply. The cost of these
+  settings is not yet estimated; against this scan, each evaluation has 8 x the sequences and C has 15 values instead
+  of 7 【推測: larger, not computed】.
+- Times (ledger, per checkpoint, process 1; the u = 5,110 checkpoint ran first in every job): wall 2,536-2,875 s
+  against the code's 2,677.5 s (0.95-1.07); evaluation (`eval_s` + `big_eval_s`) 2,189-2,237 s against 2,175 s
+  (1.01-1.03; 77-87% of the wall); gradient 323-328 s at the second checkpoint against 349 s, 354-426 s at the first
+  (the excess equals the extra warm-up gradient time of the first checkpoint 【推測: the compile】); load + step 11-14 s
+  (AdamW, Muon) and 63-66 s (SOAP, KL-SOAP) against 120 s; outside the checkpoints plus the untimed rest 46-342 s per
+  job against the code's 710 s (first compile 644 + 2 x 33). The first job on each node (adamw w005, soap w002) was
+  slow in the untimed rest (185-188 s at the first checkpoint) and the later ones fast (16-73 s), as in the
+  deterministic-probe check 【推測: node-local caches, not measured】. Peak GPU memory 11.6-12.4 GB.
+
+What the results show and do not show:
+- Shown: on the P5 8x B = 256 checkpoints (updates 5,110 and 10,220), whole model, fp32, the selected ĉ lies between
+  1/16 and 1/2 in every grid-B and reference cell, not at an end of C; at ĉ, |E| = 8,192 and 64 probes per B reach
+  σ_part; the quadratic A(c) = α c − β c² / 2 fitted to the grid maximum and its two neighbours departs significantly
+  from the data in 75% of the grid-B cells; the evaluation term of the cost estimate matches the measured time.
+- Not shown: anything about H1-H3 (R(B), D_act and D-infinity were not read); ĉ per B, per c or per checkpoint (not
+  written, blinding); whether inference (6) fails for cells with ĉ below 1/4 in particular (R-C3 pools cells above and
+  below 1/4, and the split is not written); how large the departure from the quadratic is in loss (R-C4'' tests its
+  significance; the largest loss_sel 0.209 mixes the departure with the selection noise on E_sel, which this output
+  does not separate); ĉ for the matrix targets, at 1x or at 90% of the horizon; the cost of the sec. 9 settings.
+  Not checked by Claude (the rows were not opened): that every micro-batch of E has the same size and that the E_big
+  probes are the held-out probes of B = 256 (the code assumes both, `probe_9a_analysis.py` 663 and 739-742; noted by
+  the independent reviewer).
 
 ## Deterministic-probe check: results
 
