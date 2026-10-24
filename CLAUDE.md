@@ -58,6 +58,7 @@ variable changed, conditions held fixed, metrics, pass criteria, cost cap — an
 **before** the run. The commit date is the evidence that the criteria predate the result
 (protocol sec. 6, 7.2, 12.2). Never switch between final loss, steps-to-target and wall-clock
 after seeing the result.
+For exp03, the pre-registration of each TODO is written in `experiments/exp03_track3_baseline/todo/todoN.md` and linked from the TODO list in that README; the linked file counts as the README for this rule (decided 2026-10-24).
 
 ### 4.2 Every number carries its source
 Write the unit and the origin with the value: measurement date, Slurm job id, commit, and whether
@@ -97,6 +98,8 @@ The experiment id appears in four places and must match:
 | Ledger fields | `experiment=exp01`, `role=pilot` |
 | Branch | suffix is the work item, e.g. `feat/0-1-...` |
 
+Exception for exp03 TODO1 (Track 3 reproduction, decided 2026-10-24, spec 10-1): Track 3 has no overtraining multiple and the #12 code has no seed, so the runs are named `exp03-baseline-todo1_muonw12_t<k>_j<jobid>` and `exp03-baseline-todo1_klsoaph19_s<seed>_j<jobid>`.
+
 W&B: entity `hasegawa01-allegheny-college`, project `soap-cbs`. `job_type` carries the ledger role.
 The W&B run name is the `run_id` = run name + `_j<jobid>` (+ `_a<task>` in an array job), so a rerun of the same
 configuration gets its own name (decided 2026-10-12, spec 0-2).
@@ -115,11 +118,14 @@ experiments/archive_2026-09/  superseded job scripts (kept, not used)
 notebook/                     YYYY-MM-DD.md, TEMPLATE.md
 checks/                       the 2026-09-29 cluster-readiness checks (kept as they are)
 third_party/                  soap.py (pinned); kl_opt.py is gitignored, fetched by script
+                              modded_nanogpt/: Track 3 code taken unchanged from the record logs of
+                              Modded-NanoGPT 4ea6b93, checked with its SHA256SUMS (spec 10-1)
 ```
 
 Large files never enter git. They live on Ocean:
 `$PROJECT/data/`, `$PROJECT/checkpoints/<run_id>/`, `$PROJECT/ledger/runs/<run_id>.json` (one file per run),
 `$PROJECT/wandb/`.
+Track 3 jobs (exp03) use `$PROJECT/runs/exp03/<job name>_j<jobid>/` as their working directory (one job may hold several runs), since the Track 3 code writes its logs relative to it (decided 2026-10-24, spec 10-1).
 
 ## 7. Commands and output to the user
 
