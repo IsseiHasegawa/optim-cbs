@@ -2259,3 +2259,393 @@ state, C5 and C6 Y at 376 and 381, C7 S, C8 the S1-R1 record. Records: notebook 
   - That (a) changes KL-SOAP's computation: S1 differs from R1 from update 143 (C8). So runs under (a) are not
     bit-comparable with KL-SOAP runs made with the default setting 【推測 for the production setting】.
   - The other inputs of P3-C7, as in "P3-C7: what the results show and do not show (jobs 0-2)".
+
+## P6: setup (the execution decision, protocol sec. 6 item 6, and the production plan)
+Status: pre-registration. Each item below was decided by the user in the chat (AskUserQuestion; every item as Claude
+recommended) after Claude's written recommendation and an independent reviewer (two to six passes each; the last pass
+of E1, E2-E3, E4-E7 and E19 found a must-fix that was fixed in the version the user saw, and that version was not
+reviewed again). The decision documents are Mac files under `logs/drafts_2026-10-2x/` (not in git) or project documents
+(claude.ai); this section is the pre-registration and is committed, with the notebook setup section (notebook
+2026-10-23), before any production job (tuning, confirmation or the GPU check; CLAUDE.md sec. 4.1). The inputs were the
+pilot results (P1-P5, P3-C7) and the exp02 cost, variance and deterministic-probe jobs (T1); no tuning or confirmation
+run exists. E1-E11 are also recorded in notebook 2026-10-23 ("P6 decisions E1-E8", "P6 decisions E9-E11").
+
+### Decision documents
+SHA-256 of the current file, which includes the amendments appended after the decision; older versions (`_v*.md`) sit
+in the same folders.
+| Item | Decided (EDT) | Document (decision section) | SHA-256 | Reviewer |
+|---|---|---|---|---|
+| F1-F3 | 2026-10-22 20:10-20:55 | project `claude/p6_f2_cost_update_2026-10-22.md` (created 2026-10-22) | — | — |
+| E1 | 10-22 22:43 | project `claude/p6_e1_grid_recommendation_2026-10-22.md` sec. 9 | — | `af5d64e2b3618f1ae` |
+| E2, E3 | 10-22 23:13 | project `claude/p6_e2_e3_recommendation_2026-10-22.md` sec. 7 | — | `aad934d61d2aa6aea` |
+| E4-E7 | 10-22 23:47 | Mac `drafts_2026-10-22/p6_e4_e7_2345/p6_e4_e7_recommendation_2026-10-22.md` (no decision section; the decision is notebook 2026-10-23 "P6 decisions E1-E8", item E4-E7, with the rules of that document's sec. 3 for option (A)) | `1848d6ad…140e` | `a55eb5b61e055f4c2` |
+| E8 | 10-23 00:20 | Mac `drafts_2026-10-23/p6_e8_0005/p6_e8_recommendation_2026-10-23.md` sec. 9 | `59bd7606…3871` | `a25a5ddd2878f5d49` |
+| E10 | 02:49 | `p6_e10_0230/p6_e10_recommendation_2026-10-23.md` sec. 9 | `18fb41b5…eb2f` | `af9722f46597d5c99` |
+| E11 | 08:25 | `p6_e11_0820/p6_e11_recommendation_2026-10-23.md` sec. 9 | `58493832…f61d` | `aa685d6014acbdf23` |
+| E9 (i), (iii) | 08:48 | `p6_e9_0850/p6_e9_recommendation_2026-10-23.md` sec. 9 | `495bf7a5…c520` | `a6aa7937e878b39b4` |
+| E12 | 12:33 | `p6_e12_1230/p6_e12_recommendation_2026-10-23.md` sec. 9 | `dc9162e7…ceaf` | `afcf9e8063d249803` |
+| E13 | 13:01 | `p6_e13_1245/p6_e13_recommendation_2026-10-23.md` sec. 9 | `56784dc1…5a3c` | `ae1625907eca6140e` |
+| E14 | 13:38 | `p6_e14_1310/p6_e14_recommendation_2026-10-23.md` sec. 9 | `134e4fe8…778d` | `a3d523733c498f6df` |
+| E15 | 14:04 | `p6_e15_1345/p6_e15_recommendation_2026-10-23.md` sec. 9 | `77c29c03…30ff` | `af9510feb1e49dc34` |
+| E16 | 14:32 | `p6_e16_1410/p6_e16_recommendation_2026-10-23.md` sec. 9 | `5c0278c3…d477` | `acd5e83834c12a8b8` |
+| E17 | 15:02 | `p6_e17_1445/p6_e17_recommendation_2026-10-23.md` sec. 9 | `e28c1f76…3d5d` | `a8b15a6bfc088d73d` |
+| E18 | 15:28 | `p6_e18_1515/p6_e18_recommendation_2026-10-23.md` sec. 9 | `989f3b63…927f` | `a36899ebe52126b08` |
+| E18b | 16:07 | `p6_e18b_1535/p6_e18b_recommendation_2026-10-23.md` sec. 9 | `6cc9ad69…934a` | `a76260ae309a40fe5` |
+| E19 | 16:35 | `p6_e19_1620/p6_e19_recommendation_2026-10-23.md` sec. 9 | `94e976de…f2de` | `a4530e9f494b0e767` |
+| E20 | 17:44, 21:03 | `p6_e20_1640/p6_e20_recommendation_2026-10-23.md` sec. 10 and the addition at its end | `ecb06bc6…6db2` | `aa49034308edce29d`; the 21:03 addition from the review `aaaa078e6ce621e7b` of this section |
+| E21 | 18:10 | `p6_e21_1755/p6_e21_recommendation_2026-10-23.md` sec. 9 | `731644af…f0dc` | `a765f843cd1e49efe` |
+| E9-(ii) | 18:35 | `p6_e9ii_1825/p6_e9ii_recommendation_2026-10-23.md` sec. 9 | `ffbd73f2…e654` | `ad1c3a8758ee26633` |
+
+Where this section and a decision section differ, the decision section governs and the difference is recorded as an
+error of this section.
+
+### What had been seen before these decisions
+- The pilot results: P3 centres and curves (256 bf16), P4 (1x targets, V1 failing for 5 of 8 reference runs, U = 1024,
+  the knee check: Muon passes, AdamW, SOAP and KL-SOAP undetermined), P4-d (exploratory 16 -> 256 e of 0.29-0.70 from
+  P3 curves), P5 (8x targets, U8 = 1024, the recorded-only 256 -> 1024 e: AdamW [0.50, 0.52], SOAP [0.86, 0.90], Muon
+  [0.81, 0.83], KL-SOAP [0.71, 0.75]; the 8x reaches at 256, 1024, 4096), P3-C7 (the KL-SOAP resume difference), the
+  P3 warmup gradient norms (`grad_norms.npy`, E16), the pilot ledgers (actual against estimated SU, start times, E19,
+  E20), and the exp02 jobs (times, V3, V4, the D-against-N differences of Δ, the between-probe SD / D-infinity
+  `sd_between_probes_over_dinf` of the cost job; D_act, R(B) and B90 were not computed by the `--costs-only` and
+  `--det` analyses (their reading rules, exp02 README) and not read).
+- Choices made after seeing related values are disclosed where they are made (Departures 4, 5).
+- The exp02 ĉ scan results (jobs 49697033-49697038, 12.11 SU by sacct; README exp02 "ĉ scan: results", main
+  `78beac6`, as reported by the T1 chat) arrived at 2026-10-23 21:17 EDT, after every P6 decision, and changed none.
+  They are inputs to the sec. 9 pre-registration (C from 1/64 to 2 at spacing √2, 15 points; |E_sel| = |E_eval| =
+  8,192; 64 + 64 probes per B); the sec. 9 cost at these settings is not yet estimated and is settled inside its frame
+  (E19 sec. 5).
+
+### 1. Grid, targets, evaluation (E1-E7)
+- **Grid (E1).** 1x: B = 16, 64, 256, 512, 1024. 8x: the same five points; B = 2048 is run for all four methods as an
+  auxiliary end point (tuned like the others; not in the main fit, the knee judgement or the method comparison; a
+  sensitivity fit with 2048 for the methods whose selected run passes the revision-1 time margin, last allowed update
+  1,564). 8x B = 16 and 64 stay in the grid even if they do not reach the target by S (right-censored); a sensitivity
+  fit with 8x B >= 64 only; no point is removed afterwards to build the main fit.
+- **Upper-end re-check after tuning (E1 sec. 5 item 3, E18-1).** On the selected runs (clipped, LR tuned per B), before
+  the confirmation runs: 1x by the P4 step-4 loss margin m_m at 512 and 1024, 8x by the revision-1 time margin at 512
+  and 1024 (2048 recorded only), monotone rule. If B = 1024 fails for a method, that horizon's upper end is 512 for all
+  methods (common, monotone) and 1024 is recorded above the upper end; its confirmation runs are not submitted.
+- **Targets (E2).** The pilot targets unchanged, fixed now (nats/token, whole dev, all bf16), read at full precision
+  from
+  the committed JSON (`experiments/exp01_pilot/results/p4_verdict.json` stage1.steps_2_3.targets["all bf16"];
+  `experiments/exp01_pilot/results/p5_stage1.json` values.step3.targets_used): 1x p = 0.15 / 0.25 (primary) / 0.5:
+  5.704090433805794 / **5.118305660772239** / 4.24207841610951; 8x: 3.7756193807011655 / **3.6326768524086774** (the
+  rule
+  value lowered by the depth condition) / 3.5691891601396857. Not rebuilt from tuning or confirmation runs. Reach = the
+  first point evaluation at or below the target, with its bracket; reaches in the decay counted and flagged; right
+  censoring only at S (a non-reaching run is never given its last step); S - K and S(B) - W only in sensitivity fits
+  ("decay-dependent", "warmup-dependent"). The fraction of the horizon tokens at the first reach of each target is
+  recorded. If E4 were not all bf16, E2 would be reopened (it is all bf16).
+- **1x knee gap (E3).** No extra 1x experiment before the main runs. At 1x B = 16 and 256 the P3 runs are not tuning
+  candidates. Stated: "1x knee: AdamW, SOAP and KL-SOAP not confirmed before the tuning".
+- **Evaluation (E4-E7).** Point evaluations in all bf16 (whole dev, 11,791 sequences), compiled (E6). 200 divisions,
+  800 at 1x B = 16 and 64 (E5; an added B = 8 gets the interval of B = 16); the division counts are fixed. Every run
+  whose reach enters a cell has that cell's division count. The estimates, `--cap-gpu-hours` and `--time` are computed
+  with the division count (required). No smoothing; the loss drop across each reach bracket is recorded. Interpolated
+  reaches may be reported as point estimates (protocol sec. 12.2) but are never called observed reaches. Protocol
+  sec. 12.2 "constant token intervals" is read as constant within a run (reading 1); every result is also reported on
+  the common 200 points (the nested division counts share them) as a sensitivity result. No P4-c (E7).
+
+### 2. Checkpoints, compile and deterministic mode (E8-E10, E9-(ii))
+- **Compile and resume (E8).** All tuning and confirmation runs use the default compile, as P3-P5
+  (`TORCH_DYNAMO_AUTOMATIC_DYNAMIC_SHAPES` not set). A resumed process is compared only with processes resumed from the
+  same checkpoint, never with the continuation of the run that wrote it (all four methods). The compile settings inside
+  sec. 9 / 10 processes belong to their specs. A state-restore mismatch at any checkpoint is an immediate stop
+  (sec. 13.3). Option (a) is not checked at another checkpoint (E8-2). A run that stops before S (`failed`,
+  `stopped_cap`) is rerun from scratch with a new run_id after the user's approval, with the same seed, linked to the
+  failed run (E8-3, E17-2). Amended: a tuning run whose only failure is the final evaluation is recorded "valid (no
+  final evaluation)" and not rerun (E12); a confirmation run whose only failure is the final evaluation (complete with
+  `final_eval_error`, or `failed` by SIGTERM during the final evaluation after training reached S, with `final.pt`) is
+  re-evaluated from `final.pt` with `eval_checkpoint.py --sizes all --precisions fp32 --compile on`, not retrained; the
+  test evaluation then is the user's decision; without `final.pt`, E8-3 (E17-4).
+- **Deterministic mode (E9).** Training runs (tuning, confirmation) in the default mode, no `--deterministic` (E9-(i));
+  separate deterministic parent runs for sec. 9 (about 21-24 SU 【推測】) are considered in the sec. 9 pre-registration
+  if needed. The sec. 9A probes (E9-(ii); sec. 9B and 10 are decided in T2, sec. 9C in T3, E9-(iii)): scored in the
+  default mode (the run's TF32 and kernel settings); every scored checkpoint also gets a separate deterministic check
+  process, run before the scoring process: probe 0 of each B twice (bitwise V3), L_E(w) on the first 256 sequences of
+  E_sel in bf16 and fp32 twice (V4), and the D-against-N relative difference of Δ (whole, `qkv`, `w1`) recorded only;
+  about 0.02-0.25 SU per checkpoint 【推測】, charged to the "Checkpoint と state 介入" (checkpoint and state
+  intervention) row. The checks do not catch an error on the N-only path (D reads train.bin by memmap, N in memory).
+  - A checkpoint whose default-mode V3 exceeds the rule-7 tolerance 0.242 is not read and not replaced (by a default-
+    or deterministic-mode recomputation). The tolerance is not changed after any V3 is seen (a change needs a
+    value-independent reason).
+  - A failed deterministic check (V3 or V4 not bitwise, or V2 failing): the checkpoint is not read and its scores are
+    not looked at; new sec. 9 submissions stop, queued sec. 9 jobs are cancelled, running jobs end (their N processes
+    run after D, as in the deterministic-probe check); checkpoints read before are kept out of the analysis output
+    until the cause is known. Cause: a new D process on the same checkpoint; bitwise with V2 passing = "a mismatch not
+    reproduced in a new process" (node recorded), otherwise an implementation error (fixed code, N and D rerun, the
+    first results reported). Re-reading needs the decision and its value-independent reason recorded first.
+  - Every checkpoint with a V3 excess, a non-finite value or a V5 flag is diagnosed in a deterministic process (not a
+    score; node recorded). A mode change after any scored checkpoint means rerunning every checkpoint in the new mode
+    and reporting both.
+  - Recorded per probe process: the mode (`default` / `deterministic`), TF32, `deterministic`, GPU, driver and torch
+    versions, node, every default-mode V3 (per checkpoint, B, method), the probe index and batch ids; only the D Δ
+    files of the checks are kept.
+  - Limits: (a) the scored Δ do not repeat bit for bit (the default-mode spread, up to 2.6e-2 relative for Muon, enters
+    the probe values; if independent between probes, it is inside the between-probe variance used by rule 3); (b) D's Δ
+    differ systematically from N's (median 0.2-6.5 % relative; Muon 4-6.5 %) and which is closer to the run's own step
+    is not shown (a train.py one-update comparison is not done); (c) the conversion from Δ differences to A is not
+    measured; (d) offsets shared within a process or node are not measured; (e) the mode difference varies by method.
+  - The two sides of a difference (an intervention and its native) use one mode; a predictor-against-outcome
+    comparison in another mode (sec. 9A predictors against sec. 9C branches) carries the mode difference as a stated
+    limit. The deterministic GPU T2 at P3-C7 R1 continues as an implementation check.
+- **Checkpoints (E10, amended by E12).** The 120 main-grid confirmation runs keep the 25 / 50 / 90 % checkpoints
+  (200-division token points k = 50, 100, 180; a new train.py save option, its argument in `RESUME_MAY_DIFFER`) and
+  `final.pt`; the 8x B = 2048 confirmation runs keep `final.pt` only. E10-2's condition (the save option on Bridges-2
+  before the first tuning submission) is met when gate (7) is passed (E20-1 puts E10-4 in that commit); then the (D1)
+  runs (B = 256; 1x
+  centre x each memory, 8x a_m x each memory; 14 runs) keep 25 / 50 / 90 %; the 1x (D1) runs keep no `final.pt`. 8x
+  tuning runs keep `final.pt`; other 1x tuning runs keep none. About 338 GiB in all 【推測】. Nothing is deleted now;
+  before the first confirmation submission the user decides from `du` and the estimates, with the unit of the free 390
+  checked; label-free-ocr (31G) is counted as in use (E10-5). The pin of the T1 code is revised in the sec. 9
+  pre-registration (E10-4).
+
+### 3. Tuning (E11-E16)
+- **Memory candidates (E11).** L = (beta1, beta2) = (0.95, 0.99), memory about 100 updates, for SOAP and KL-SOAP
+  (`shampoo_beta = -1`; the SOAP side of KL-SOAP the same); AdamW also (0.9, 0.99); Muon upstream only (a limitation;
+  no `--beta1` / `--beta2` for Muon). Recorded with each run.
+- **Centres (E12-1).** The P3 measured centres at 16, 256, 4096; 64 and 1024 the geometric mean of the neighbours; 512
+  and 2048 = lr_256^(3/4) lr_4096^(1/4) and lr_256^(1/4) lr_4096^(3/4) (README lines 658-659, 1003-1005, 1693-1694).
+  Shown rounded (B = 16, 64, 256, 512, 1024, 2048): AdamW 1e-3, 1e-3, 1e-3, 7.40e-4, 5.48e-4, 4.05e-4; SOAP 1e-3,
+  1.73e-3, 3e-3, 3e-3, 3e-3, 3e-3; Muon 0.006, 0.0110, 0.02, 0.0263, 0.0346, 0.0456; KL-SOAP 1e-3, 1.73e-3, 3e-3,
+  2.28e-3, 1.73e-3, 1.32e-3. The spec fixes each centre as the pilot's 6-digit string (e.g. 0.000547723) and passes
+  candidates "centre x 2^k" as `repr` strings (E15-2).
+- **1x (E12-2).** {1/4, 1/2, 1, 2} x centre x each memory, all full length (140 runs, seed 101, role `tune`, production
+  settings). Edge extension once per memory (one point outward if that memory's best is at an edge; at most 35 runs).
+  If every candidate of a memory diverges, one automatic point at 1/8 x centre (inside the extension budget, E16-3); if
+  that diverges too, that memory has no a_m in that cell and is not run at 8x there (nor at 8x B = 2048 when it is the
+  1x B = 1024 cell). F2's "screening at most 160 runs" is replaced by this design, and E11-3's "1x screening" is read as
+  this full-length tuning.
+- **8x (E12-3, E12-5, amended by E13-3 and E16-3).** After the 1x tuning, two stages: stage 1, per memory a_m and
+  a_m / 2 (84 runs; a_m = that memory's 1x best; B = 2048 uses the 1x B = 1024 a_m x centre(2048) / centre(1024));
+  stage 2, one point outside m* (24 runs; m* = the 8x memory chosen from stage 1 by E13-4), after stage 1 of that
+  method's five main-grid cells (held cells excepted); in a cell where no candidate reaches, stage 2 runs in the
+  direction given by E13-3; if both stage-1 points of m* diverge, stage 2 is a_m* / 4 automatically, and if that
+  diverges, "bounded by instability" to the user. If stage 2 is still at an edge: recorded "edge", any addition is the
+  user's decision. Muon the same number of LR points. Switching a cell to the centre-based design (8C) when its 1x
+  tuning is late is not pre-registered; if done, the user decides it and it is recorded as a departure (E12 sec. 5
+  item 3, decided 21:03).
+- **No short screen (E12-4).** A departure from the protocol's 8x starting design and from the sec. 13.1 allocation
+  (tuning about 708-804 SU against 210 GPUh = 420 SU; tuning and confirmation together inside the two rows' 840 GPUh);
+  revision 4 recorded only; the 1x-8x first-half comparison as a diagnostic.
+- **Selection (E13).** Score = the observed reach update of the primary target (reaches in the decay counted, flagged);
+  no score for non-reaching or diverged candidates ("bounded by instability" for a diverged extension point). Ties: the
+  interpolated reach, then the smaller LR, then upstream. A cell where no candidate reaches: the candidate with the
+  lowest point-evaluation loss up to S (diverged excluded), inside the selection only (the analysis target unchanged);
+  an exact tie of that loss goes to the earlier observed update of that level, then the E13-2 order. Memory once per
+  method and horizon over the five main-grid B: the number of reaching cells, then the geometric mean of the reach
+  ratios
+  L / upstream, then upstream; 8x m* from stage 1 only; not revisited if B = 1024 drops. A held cell is one with a run
+  of
+  either memory that is incomplete and waiting for an E8-3 rerun, or that went to the user under E13-1 (complete with a
+  missing or non-finite point evaluation); held cells are excluded from the memory comparison, which is made when every
+  non-held cell has ended; after the rerun the held cell selects its LR with the same memory (8x: stage 2 with the same
+  m*). A 1x memory without a_m is "not reaching" at 8x in that cell; if that memory becomes m*, the cell is held and
+  goes to the user ((a) the other memory's a_m and a_m / 2, (b) bounded by instability). The same rule for a_m,
+  extension, stage 2 and the final choice; no reselection on the confirmation seeds. Recorded only (E13-6): the
+  revision-4 table, the memory difference across horizons, the 8x B = 256 depth condition (u_c = 3,375.7), selections at
+  the sensitivity targets, on the common 200 points and at S - K.
+- **No 8x duplicate run (E14-1).** The 8x knee check uses delta_e from max_m sigma_m = 0.4689655 for every method and
+  segment (E14-5, U0b, decision H(d)); the same check with the per-method sigma_m recorded. Limit: the 8x check leans to
+  undetermined for every method.
+- **No reuse of pilot runs (E15-1).** Pairs of new runs with the same specification as a pilot run are recorded only:
+  not used for selection, sigma_m, delta_e or targets, and the 1x KL-SOAP and 8x B = 256 pairs are not called noise
+  pairs. Reuse may be reopened only before the 1x tuning submission.
+- **W and tau unchanged (E16-1, E16-2).** W = 20, tau = 19.785115694999902 for every method, B, horizon, memory and
+  auxiliary B. No probe before (E16-3 (P0)); warmup peaks, the peak just after, clipping and loss rises are recorded; a
+  tuning divergence is a recorded result, not a reason to revisit W or tau. If every L candidate (with its 1/8
+  extension) diverges, E13-4 selects upstream and the user decides whether to reopen E11. If every memory of a cell
+  lacks a_m, the user chooses (ii) unstable B (handled by E18-3) or (iii) a per-cell W review; either is recorded as a
+  departure. A non-finite value in a confirmation run is the sec. 13.3 immediate stop (the remaining seeds of that cell
+  stop; seeds not changed); the LR is not reselected. Clipping bias inside the warmup reported only (E16-4); 8x B = 2048
+  gets F3a recorded but no slice. Limits: W = 20 is shorter than L's memory (about 100) and KL-SOAP's beta2 = 0.98
+  (about 50); tau came from upstream-centre P3 runs.
+
+### 4. Confirmation runs and the analysis (E17, E18, E18b)
+- **Seeds (E17).** 3 confirmation seeds 211, 307, 419, the same for every method, B, horizon and auxiliary B; seed 101
+  for development. A fourth seed is considered only before the first confirmation submission, under the E19-3
+  admission rule, not for a reason from the knee re-check, and not changed after the confirmation submission; other
+  added seeds only as a new revision for a reason independent of results (after seeing confirmation runs: a sensitivity
+  result). F3a slices: the same 3 seeds, no test, a separate group and flag, from the reserve. The test split is
+  evaluated at the end of each confirmation run (`--eval-test-at-end`), used for no decision, its fields not opened
+  until the E18b fits and the reported numbers are fixed; the analysis reads only `kind == "point"` rows of
+  `eval_curve.jsonl` (procedural blinding; limit: the test values are in the files).
+- **Post-tuning checks (E18).** Order: selection, then the upper-end re-check, then the knee re-check (segments 16 ->
+  256 and 256 -> U; delta_e per method from sigma_m at 1x, max_m sigma_m at 8x; counted as in P4 over (-inf, inf) for
+  censored, diverged and missing runs and for a reach at the first point evaluation, one-sided bounds recorded). Held
+  cells: a provisional re-check; remedies only after
+  the final re-check; while held, only confirmation runs of cells whose B cannot change the range are submitted. passes
+  and undetermined do not stop. All linear-scaling: "out of range (above)". All saturation: B = 8 for all four methods
+  (centre by log extrapolation, not in the main fit) only if the ledger admission rule (E19-3) admits it, in the order
+  1x B = 8, 8x B = 8, a fourth seed; not at a horizon whose lower end became 64; otherwise "out of range (below)".
+  Sec. 6
+  item 6 is read as "keep every point and cost and continue"; the re-check results do not stop the runs. Recorded: the
+  re-check on the common 200 points, the sensitivity targets, reaches in the decay, the pilot values side by side.
+- **Unstable B (E18-3 (c)).** Used only when a cell is "bounded by instability" and the user chooses E16-3 (ii): 512
+  or 1024 lower U by the upper-end rule; 16 raises the lower end to 64 for all methods; 64 or 256 drop for that method
+  only; the same across horizons and at 8x; if U = 512 at 8x, no 2048 confirmation runs.
+- **Recorded only after the confirmation runs (E18-4).** (U0a); (R1) the knee judgement with sigma_seed = the largest,
+  over cells in the range where all 3 seeds reached the primary target, of (max - min) / min of the 3 observed reaches
+  (1x per method, 8x the maximum over methods; cells with a missing or non-reaching seed excluded); (R2) per-seed e on
+  the E18-1 segments, censored, diverged or missing seeds (-inf, inf) for that seed, the union over the 3 seeds, partial
+  seeds listed per seed only.
+- **Main fit (E18b).** Per method x horizon: log S_{b,s} = log Sinf + log(1 + Bcrit / b) + eps, eps ~ N(0, sigma^2),
+  sigma >= 0.01; interval-censored maximum likelihood (bracket (lo, hi], lo = 0 for a reach at the first point, right
+  censoring at S_end). A diverged cell is dropped whole (a sensitivity fit keeps its completed seeds; if its cause is an
+  implementation error, a new revision); missing or partial seeds are not in the main fit; fewer than 3 B points:
+  "unidentified (too few points)". Seeds are not in the model; E17-2's block factor is read as paired resampling and
+  per-seed ratios. 95 % interval: profile likelihood of log Bcrit with the Bartlett-type threshold 3.84 x mean(LR*)
+  (999 parametric-bootstrap sets; search [B_min / 100, B_max x 100]); the 27 (10 distinct) paired seed-bootstrap fits
+  with sigma fixed and the per-seed fits recorded. Judgement order: too few points -> misfit (likelihood ratio against
+  the saturated model, Bartlett-calibrated, p < 0.05; 999 sets for main fits, 199 for sensitivity fits) -> unidentified
+  (above / below) -> Bcrit; flags "knee out of range" (point estimate outside [B_min, B_max]) and "interval reaching
+  outside the range"; diagnostics (a)-(d), (c) = seed-specific Sinf with seed-specific against common Bcrit
+  (df = seeds - 1, significant at p < 0.05).
+- **Comparisons (E18b-4).** 16 (6 method pairs per horizon, each method 1x -> 8x) of log(Bcrit_A / Bcrit_B); p from the
+  ratio-1 likelihood ratio simulated from the Bcrit-equal fit (Bartlett-calibrated); undetermined comparisons kept with
+  p = 1; Holm with m = 16 at alpha 0.05; a direction is claimed only if it passes Holm, every common-seed per-seed ratio
+  has the same sign (fewer than 2 common seeds: no claim; |log ratio| < 1e-9 counts as not agreeing) and diagnostic (c)
+  is not significant in either fit (these filters after Holm). A comparison with a fit that is misfit or unidentified
+  (too few
+  points) is undetermined (p = 1); with a fit unidentified (above / below) the direction may still be claimed, the
+  magnitude written as unidentified. Sensitivity fits 1-9 (S - W, S - K, the common 200 points, 8x B >= 64, the
+  auxiliary points, the sensitivity targets, sigma by B group, diverged cells' completed seeds, least squares on
+  interpolated points); a claimed direction is "warmup-dependent" / "decay-dependent" if in the S - W / S - K fit the
+  ratio's sign reverses, its calibrated 95 % interval (no Holm) contains 0, or either fit is misfit or unidentified.
+- **Simulation checks before the first confirmation submission (E18b-6, E20-3).** On the Mac, random seed fixed (e.g.
+  20261023), conditions, counts and results recorded before the first confirmation run is submitted: (A) coverage and
+  unidentified rate of the uncalibrated interval (48 conditions x 200, record only); (A') the production interval (8
+  conditions x 100; pooled coverage >= 0.90 and >= 0.85 in each condition with at least 50 identified fits); (B) the
+  misfit test level (12 conditions x 100; pooled 0.035-0.065, each <= 0.10); (C) the family-wise error of the
+  comparisons under the complete null (100 runs; <= 0.10). Remedies fixed now: (A') fails -> the 95 % point of LR* as
+  the threshold; (B) fails -> the full parametric-bootstrap p (N = 999); (C) fails -> alpha 0.025 and (C) rerun; if that
+  fails, the user decides before any confirmation result. About 120 CPU-hours 【推測】. The method is not changed after
+  any confirmation result (a change is a new protocol revision; earlier results kept as exploratory).
+
+### 5. Ledger and budget (E19)
+- **Rows (SU).** Before 2026-10-11 43 (2,500 - 2,457); pilot (exp01) 119.87; other 0.71 (exp00 data) plus the
+  reconciliation difference (tolerance +-2 SU; beyond it, the excess is taken from the main row); main comparison and
+  tuning 1,441.78 (= 2,324 - 20.08 queued caps - (600 - 12.78 - 20.08) - 295); "Checkpoint と state 介入" 360 (12.78
+  used by T1, 20.08 queued for the ĉ scan); Hyperball and matched Signum 240; reserve 295; Ocean and the Mac CPU in
+  separate columns.
+- **Plan (E19, amended by E20).** 419 runs (415 tuning, extension and confirmation runs, and 4 GPU-check runs): about
+  1,098-1,100 SU warm, 1,239-1,241 cold 【推測】 (F2/E12 formula: P2 speeds at the pilot micro-batch min(B, 32), 3.976 s
+  per point evaluation, 30 s final evaluation, 60 s for confirmation runs with test, 0.82 s per save, start 33 s warm /
+  643.9 s cold); cold remainder about 201-203 SU.
+- **Caps and the check before each job (E19-2 (K1)).** `estimated_gpu_hours` = the cold estimate; `hard_gpu_hour_cap`
+  = 1.3 x that (protocol line 278 "stop beyond the estimate" read as "beyond 1.3 x the estimate"); Slurm `--time` >= the
+  sum over the job of (cap + final evaluation and save) + KillWait 400 s + a margin. Before each submission: spent
+  (2,500 - `projects` remaining, reconciled with sacct per row) + the `--time` x GPUs x 2 of every running or queued job
+  + the cold estimates of the adopted, not yet submitted main-row runs + max(0, the sec. 9-11 frame remainder) + max(0,
+  the reserve remainder) <= 2,500. Runs funded by the reserve are not adopted main-row runs. Per group (horizon x
+  first or
+  later run in its job), once 3 runs have ended, a largest actual / cold above 1.0 multiplies the group's remaining
+  estimates and caps.
+- **Admission of optional additions (E19-3 (B-a)).** B = 8, a fourth seed, user-approved additions and the second scale
+  are added only if 1,441.78 - main-row spent (sacct; a run stopped at its cap included; reserve, sec. 9-11, pilot and
+  F3a
+  slices excluded) - main-row running caps - caps (1.3 x cold) of the adopted unsubmitted main-row runs >= the caps of
+  the addition. Expected 【推測】: 1x B = 8 and the fourth seed are not admitted, so decision G's lower auxiliary point
+  is not expected to run at either horizon.
+- **Reserve (E19-1).** Order: E17-4 re-evaluations, E8-3 reruns of confirmation runs, of tuning runs, reruns after an
+  implementation error, then F3a slices (only while the reserve remainder after the slice, at caps, stays >= 100 SU;
+  cells in ascending cost order, which leans to 1x and large B; otherwise the user decides; not running a frequent
+  cell's slice reopens decision F). The used part of a run stopped at its cap is charged to the main row, its rerun to
+  the reserve. A fourth seed comes from the main row, not the reserve (a reading of the sec. 13.1 reserve row, which
+  names "additional seeds"; the reserve keeps the confirmation reruns first).
+- **Conditions (E19 sec. 5).** If a check before a submission fails, submissions stop and the user decides in the
+  sec. 13.3 order (never by cutting seeds or one side's tuning); reserve use above 150 SU is reported to the user; Ocean
+  free below 338.2 + 20 GiB means the numbers are redone before E21's gates; a production micro-batch other than the
+  pilot's means the speeds are re-measured; sec. 9 or 10 estimates above their frames are settled in their own
+  pre-registrations, not from the main row.
+
+### 6. Schedule and job layout (E20)
+- One commit of `~/soap-cbs` from the first tuning submission to the last confirmation run (tuning driver, selection
+  scripts, ledger check, E10-4, production micro-batch, confirmation jobs, job script); sec. 9-11 run from a separate
+  clone; a third, job-free clone is used to run the selection scripts on Bridges-2 if the Mac cannot be reached; the
+  shared environment (`envs`, compile cache) is not changed during the main flow.
+- Per phase about 12 jobs, runs packed longest first; confirmation runs packed in seed layers (in each job the seed-211
+  runs first, then 307, then 419, longest first within a seed; decided 21:03); when two phases share jobs, the runs
+  needed first come first (stage-2 runs before 1x confirmation runs). The job script checks the remaining time before
+  each run (cap + final evaluation and save + 400 s), does not stop on one run's failure, wraps each run in `timeout`,
+  records each run's start and end, and ends after two consecutive GPU-fault failures. A job that stops: runs not
+  started go to a new job without approval; a run that had started is an E8-3 rerun (reserve, after approval).
+- A GPU check job before the tuning: 1x B = 256 x 4 methods, short horizon (e.g. `--horizon-ot 0.1`), role `check`, a
+  seed used neither for tuning nor confirmation (e.g. 7), loss not looked at; about 3-5 SU; pass criteria (saved files,
+  ledger fields, the production micro-batch, the job-script rules, targets and tau read at full precision, the W&B
+  record) and the path on failure (fix, review again, rerun the check) fixed in the spec.
+- Confirmation runs only after the E18b simulation record; 1x confirmation runs may go with the 8x stage 2; E10-5
+  before the first confirmation submission; held cells and E8-3 reruns as later phases. sec. 9-11 jobs are not
+  submitted while a main job waits on a per-user limit; on days when they share the GPUs, the main phases are planned
+  with 8 concurrent jobs.
+- Expected 【推測】: tuning submitted about 10/26, confirmation done about 10/30; sec. 9 pre-registration by 10/27,
+  T2/T3 specs reviewed by 10/27 and code by 10/30, sec. 9-11 GPU by 11/03; results frozen 11/05 (at the latest 11/08).
+  Reopened if the tuning is submitted after 10/27, T2/T3 code is not in its clone by 10/30, fewer than 8 jobs run
+  concurrently, two or more extra 8x phases occur, or the E18b checks are not recorded by the end of the 8x stage 2.
+
+### 7. The execution decision (E21)
+- **Budget**: met under the E19-2 counting (main comparison and tuning expanded per run; sec. 9-11 as frames only;
+  reruns as the reserve frame); sec. 6 item 6's "expand every cost into the ledger" is read in this sense. At caps the
+  plan (about 1,610-1,613 SU) would not fit the 1,441.78.
+- **Targets**: met (E2 values); limits (E2 sec. 2 item 7): V1 failed for 5 of 8 1x reference runs (accepted), the
+  shallow 1x primary target, 1x targets from unclipped and 8x targets from clipped runs, cross-horizon claims limited to
+  differences at each horizon's target (README lines 901-905), 8x B = 16 and 64 untested (may be censored).
+- **Range**: upper ends 1x U = 1024 and 8x U8 = 1024 (a lower bound), one run per cell with interpolated or untuned LRs,
+  1x unclipped. Bracketing of the knee (README lines 1010-1011): before the tuning confirmed only for Muon at 1x, and
+  that pass rests on sigma_m = 0 (README lines 1460-1461); AdamW, SOAP and KL-SOAP undetermined at 1x; 8x unconfirmed
+  (the P5 e values are not used); the 8x delta_e scale was chosen after the P5 e values (E14-5).
+- **Decision: proceed** with the range unconfirmed, a **departure from sec. 6 item 6, which requires both conditions to
+  be met before proceeding**. Reasons: (1) the pre-registration places the decisive check after the tuning (README
+  lines 1033-1034, 1098); (2) none of the conditions pre-registered for a P6 judgement occurred (U = 256, all
+  saturation, all linear-scaling, U8 not obtained; README 1010-1012, 1030-1031, 1095-1096); (3) an extra pilot would
+  not settle it (E3 candidate 2 gives no tuned-LR value and cannot decide AdamW or KL-SOAP); (4) protocol sec. 13.3, no
+  unlimited pilot. Proceeding while undetermined is a decision taken after the P4 results (E18-2, E21).
+- **Gates before the first production job (E21-2)**, each failing gate reopening its item: (1) no job queued or running
+  from `~/soap-cbs`; (2) `projects` remaining = 2,324 - every job's sacct use since 2026-10-23 15:11 EDT, +-2 SU; (3)
+  Ocean free >= 358.2 GiB with the unit of the 390 checked (if 10^9-byte GB, 363.2 GiB: tight; if not met, the E10-5
+  clean-up decision comes before the first job); (4) partition MaxTime above the jobs' `--time` (about 24 h) and a
+  per-user concurrency limit >= 8 (8-12: the C = 8 schedule); (5) the production micro-batch decided; (6) this section
+  and the notebook committed after an independent review, with main's HEAD checked with the user; (7) the main clone's
+  commit reviewed and DRY_RUN passed, `~/soap-cbs` clean at that commit, the GPU-check criteria in the spec. Before the
+  1x tuning submission: the GPU check passed, and if the micro-batch differs from min(B, 32), E19 and E20 recomputed
+  with the speed ratio measured at 1x B = 256 (training tokens/s against P2; applied to other B: 【推測】). From the
+  first submission, the E19-2 check before every job.
+- **sec. 13.3 record (pilot end)**: item 1, the second scale (240 SU) is deferred (not in the plan; decided after the
+  confirmation runs by E19-3, unlikely to be admitted 【推測】; the 2026-10-22 estimate for the mentor said it fitted,
+  changed by the E12 design; to be told in the next mentor report); Hyperball's paired-slice scope in its own
+  pre-registration within its 240 SU; items 2-4 not chosen for knee-identifiability reasons (for budget reasons, the
+  sec. 13.3 order with the user); item 5 entered by a rule fixed now: from the E18b **main fit only** (no sensitivity
+  fit, no fourth-seed fit, no E18-2 re-check label), a method x horizon flagged "unidentified" (too few points, above,
+  below), "misfit" or "knee out of range" gets no claim of its Bcrit value, interval or position; "interval reaching
+  outside the range" alone may be claimed with its flag; E18b-4 directions are unchanged; if all eight method x horizon
+  fits are so flagged, the training-knee results are reported within sec. 13.3 item 5 (a local stateful batch response
+  paper) and sec. 15; claims other than the knee are outside this rule. Which cells enter a main fit follows their own
+  rules (E13, E16-3, E18-3), which keep some user decisions during the confirmation runs. This makes E18-2's reading
+  ("report within sec. 13.3 item 5 and sec. 15") concrete per method x horizon. E1 sec. 5 item 5 ("if 8x cannot bracket
+  the knee, sec. 6.6 and sec. 13.3 item 4 decide") is amended: this rule decides, and item 4 is not chosen for
+  identifiability reasons.
+
+### Departures recorded with this pre-registration
+1. Sec. 6 item 6: proceeding with the range (knee bracketing) unconfirmed (E21).
+2. Sec. 13.2, handoff 2026-10-11 sec. 3.2, CLAUDE.md sec. 4.4 item 3: planned runs counted at their cold estimates
+   (E19-2). Readings recorded with it: the caps as 1.3 x the estimate; a fourth seed taken from the main row although
+   the sec. 13.1 reserve row names "additional seeds" (E19-1); sec. 13.3 item 1 split, its first half chosen (E19-4).
+3. Sec. 13.1: tuning above its 210 GPUh row; no short screen; the 8x starting design changed (E12).
+4. 8x B = 2048 added as an auxiliary point after P5 (E1); what had been seen: the P5 reaches.
+5. The 8x delta_e scale (max_m sigma_m) chosen after the P5 e values were seen (E14-5).
+6. Amendments of earlier decisions: E1 sec. 5 item 5 (E21-3); E8-3 for tuning and confirmation runs (E12, E17-4);
+   E10-2 / E10-3 ((D1) scope and `final.pt`, E12-6); E12-3 stage 2 (E13-3, then E16-3); E13-3's held stage 2 and
+   E13-4's rule for a 1x memory without a_m (E16-3);
+   E16-4's F3a slices (E19-1); E17 sec. 5 item 1, the fourth-seed counting (E19-3); E18-2's terms (E19); E19's plan
+   (+4 GPU-check runs, E20); E20 additions of 21:03 (no (8C) switch pre-registered; seed layers).
+7. D9-2 extended to AdamW (E11-2).
+8. Protocol sec. 6 end, decision G: the auxiliary lower end point is expected not to run at either horizon (E14,
+   E19-3); E16-3 (ii) or (iii), if chosen, recorded as departures.
+
+### Not decided in P6 (open)
+- The production micro-batch (tuning spec; gate (5)), the Muon package commit (pilot `f98f1ca`), the analysis spec of
+  E18b, the sec. 9 pre-registration, the T2 and T3 specs (sec. 9B, 10, 9C modes included).
+
+### What this setup cannot show
+- Whether each method's knee lies inside 16-1024 (except Muon at 1x), whether 8x B = 16 and 64 reach the target,
+  whether the production costs stay inside the estimates, the sec. 9-11 costs, and anything about H1-H3.
