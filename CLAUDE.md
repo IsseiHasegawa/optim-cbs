@@ -9,7 +9,7 @@ Reply to the user in Japanese. Accuracy before speed.
 
 | File | Role |
 |---|---|
-| `paper/GPU_EXPERIMENT_PROTOCOL_JA.md` | The experiment protocol (2026-09-15). All experiments follow it. Cite as "protocol sec. X.Y". |
+| `paper/GPU_EXPERIMENT_PROTOCOL_JA.md` | The experiment protocol (2026-09-15). The research design follows it: measured quantities, estimation, forbidden practices and stop conditions. Items it calls a starting proposal or candidate (the workload: model, data, horizon, batch range, how targets are chosen) may be changed to match related work or standard benchmarks (decided 2026-10-24). Cite as "protocol sec. X.Y". |
 | `paper/MANUSCRIPT_DESIGN_JA.md` | The manuscript design: the central question and what may be claimed. |
 | `specs/expNN/N-M.md` | The implementation spec for one work item. This is what you implement. |
 | `notebook/YYYY-MM-DD.md` | Dated record of what was done and why. Template: `notebook/TEMPLATE.md`. |
@@ -18,6 +18,7 @@ Reply to the user in Japanese. Accuracy before speed.
 `Experiment_plan.md` was deleted on 2026-10-11. Do not look for it and do not reinstate it.
 
 If a spec and the protocol disagree, stop and ask. Do not resolve the conflict yourself.
+If the protocol and related work or a standard benchmark disagree, stop and ask: the chat lays out the evidence and the user decides.
 
 ## 2. Division of work
 
@@ -40,7 +41,7 @@ No job is submitted before step 4 passes. Claude Code's part is step 3.
 - One work item = one branch, merged into `main` with `git merge --no-ff` (no pull request: single-person
   repository, the review is step 4 in the chat; decided 2026-10-12). Never squash or rebase a merged branch:
   the notebook cites its commit hashes. Branch name `feat/<item>-<short-name>`, e.g. `feat/0-1-split-soapcbs`.
-- Change one thing at a time, so cause and effect stay traceable.
+- Change one thing at a time in any comparison that claims a cause, so cause and effect stay traceable. Adopting or switching a baseline setup is done as one package and recorded with a diff table against the old setup; the old-versus-new difference is not attributed to any single factor (decided 2026-10-24).
 - Run the spec's acceptance tests and report their output in the chat; the results are recorded in the
   experiment README or the notebook.
 - Never edit files on Bridges-2. Edit on the Mac, commit, push, then pull on Bridges-2.
