@@ -98,7 +98,7 @@ The experiment id appears in four places and must match:
 | Ledger fields | `experiment=exp01`, `role=pilot` |
 | Branch | suffix is the work item, e.g. `feat/0-1-...` |
 
-Exception for exp03 TODO1 (Track 3 reproduction, decided 2026-10-24, spec 10-1): Track 3 has no overtraining multiple and the #12 code has no seed, so the runs are named `exp03-baseline-todo1_muonw12_t<k>_j<jobid>` and `exp03-baseline-todo1_klsoaph19_s<seed>_j<jobid>`.
+Exception for exp03 TODO1 (Track 3 reproduction, decided 2026-10-24, spec 10-1 revision 1): Track 3 has no overtraining multiple and the #36 code has no seed, so the runs are named `exp03-baseline-todo1_muon36_r<rep>_j<jobid>`.
 
 W&B: entity `hasegawa01-allegheny-college`, project `soap-cbs`. `job_type` carries the ledger role.
 The W&B run name is the `run_id` = run name + `_j<jobid>` (+ `_a<task>` in an array job), so a rerun of the same

@@ -1,7 +1,15 @@
 """Extract the Track 3 training code of records #12 (MuonW) and #19 (KL-SOAP-H) from their public logs, with the data
-script and the license, into third_party/modded_nanogpt/ (spec 10-1 sec. 3; exp03 TODO1).
+script and the license, into third_party/modded_nanogpt/ (spec 10-1 sec. 3; exp03 TODO1), and add the code of #36
+(spec 10-1 revision 1, R2).
 
     python scripts/extract_track3_code.py --repo <clone of KellerJordan/modded-nanogpt at 4ea6b93>
+    python scripts/extract_track3_code.py --repo <clone> --add-36
+
+--add-36 adds track3_36_muon.py, the repository file records/track_3_optimization/train_gpt_simple.py taken as it is
+(not from a log), and appends one line to SHA256SUMS and one section to SOURCE.md; the files already there are not
+changed. It writes nothing unless the file has the line count and SHA-256 of revision 1 R1, the same file at 5abb306
+(the commit the mentor linked) is byte-identical, and the code part of each of the 10 #36 logs is the file plus one
+newline.
 
 Standard library only. Every file is read with `git show 4ea6b93:<path>`, so the bytes are those of the commit even if
 the clone's working tree was touched. A code file is the log from its first byte up to (not including) the first line
@@ -29,6 +37,13 @@ CODES = [
 ]
 WHOLE = [("cached_fineweb10B.py", "data/cached_fineweb10B.py"), ("LICENSE", "LICENSE")]
 SEPARATOR = b"===="
+# #36 (spec 10-1 revision 1, R1): (output name, path, lines, SHA-256); the code part of its logs is the file + "\n"
+CODE_36 = ("track3_36_muon.py", "records/track_3_optimization/train_gpt_simple.py", 372,
+           "d39470e5b0535baf9c6caf7dbcd15efa79d8eacc9badf6e7c45b536e8537deec")
+COMMIT_MENTOR = "5abb30686e5195c3266e25569f754b9c0e71437e"
+LOGS_36_DIR = f"{RESULTS}/20260610_tuned_baseline_3250"
+N_LOGS_36 = 10
+LOG_CODE_36 = (373, "43c45a8957136894c08076c5dff00b4b5537d617d83106dc5189816619a82093")
 
 
 class ExtractError(Exception):
@@ -64,11 +79,15 @@ def code_part(log, lines, digest, name):
     return code
 
 
-def collect(repo):
-    """{output name: (bytes, source description)}; raises ExtractError before anything is written."""
+def check_head(repo):
     head = git(repo, "rev-parse", "HEAD").decode().strip()
     if head != COMMIT:
         raise ExtractError(f"{repo}: HEAD is {head}, {COMMIT} expected")
+
+
+def collect(repo):
+    """{output name: (bytes, source description)}; raises ExtractError before anything is written."""
+    check_head(repo)
     files = {}
     for name, path, lines, digest in CODES:
         log = git(repo, "show", f"{COMMIT}:{path}")
@@ -123,13 +142,88 @@ def write(files, out, when):
         f.write(sha256sums(files))
 
 
+def log_paths_36(repo):
+    """The #36 logs: every entry of their directory, which must be exactly N_LOGS_36 .txt files."""
+    names = git(repo, "ls-tree", "--name-only", COMMIT, f"{LOGS_36_DIR}/").decode().splitlines()
+    if len(names) != N_LOGS_36 or not all(n.endswith(".txt") for n in names):
+        raise ExtractError(f"{LOGS_36_DIR}: {len(names)} entries {names}, {N_LOGS_36} .txt logs expected")
+    return sorted(names)
+
+
+def collect_36(repo):
+    """(bytes of track3_36_muon.py, source description); raises ExtractError before anything is written."""
+    check_head(repo)
+    name, path, lines, digest = CODE_36
+    data = git(repo, "show", f"{COMMIT}:{path}")
+    if len(data.splitlines(keepends=True)) != lines:
+        raise ExtractError(f"{name}: {len(data.splitlines(keepends=True))} lines, {lines} expected")
+    if sha256(data) != digest:
+        raise ExtractError(f"{name}: SHA-256 {sha256(data)}, {digest} expected")
+    if git(repo, "show", f"{COMMIT_MENTOR}:{path}") != data:
+        raise ExtractError(f"{name}: {path} differs between {COMMIT_MENTOR} and {COMMIT}")
+    logs = []
+    for log_path in log_paths_36(repo):
+        log = git(repo, "show", f"{COMMIT}:{log_path}")
+        # code_part checks the line count and SHA-256 of the log's code; equal to data + newline is what R2 states
+        if code_part(log, *LOG_CODE_36, f"{name} ({Path(log_path).name})") != data + b"\n":
+            raise ExtractError(f"{name}: the code part of {log_path} is not the file plus one newline")
+        logs.append((log_path, sha256(log)))
+    return data, dict(path=path, logs=logs)
+
+
+def source_md_36(data, src, when):
+    name = CODE_36[0]
+    rows = ["",
+            f"## {name}",
+            "",
+            f"Added by `scripts/extract_track3_code.py --add-36` (spec 10-1 revision 1, R2). Extracted: {when}.",
+            "",
+            f"- source: `{COMMIT}:{src['path']}`, the repository file itself (not taken from a log)",
+            f"- identical to `{COMMIT_MENTOR}:{src['path']}` (the commit the mentor linked)",
+            f"- lines: whole file ({CODE_36[2]} lines)",
+            f"- SHA-256 of this file: `{sha256(data)}` ({len(data)} bytes)",
+            f"- the code part of each of the {len(src['logs'])} #36 logs (lines 1-{LOG_CODE_36[0]}, before the first "
+            f"`====` line) has SHA-256 `{LOG_CODE_36[1]}` and equals this file plus one newline (the code prints itself "
+            "into its log):"]
+    rows += [f"  - `{p}` (SHA-256 of the whole log: `{d}`)" for p, d in src["logs"]]
+    return "\n".join(rows) + "\n"
+
+
+def add_36(data, src, out, when):
+    """Write track3_36_muon.py and append to SHA256SUMS and SOURCE.md; nothing already there is changed."""
+    name = CODE_36[0]
+    sums, source = out / "SHA256SUMS", out / "SOURCE.md"
+    missing = [n for n in [n for n, *_ in CODES] + [n for n, _ in WHOLE] + ["SHA256SUMS", "SOURCE.md"]
+               if not (out / n).is_file()]
+    if missing:
+        raise ExtractError(f"{out}: {missing} missing; run the extraction without --add-36 first")
+    if (out / name).exists() or name in sums.read_text() or f"## {name}" in source.read_text():
+        raise ExtractError(f"{out}: {name} was already added; nothing is replaced")
+    for path in (sums, source):
+        if not path.read_bytes().endswith(b"\n"):
+            raise ExtractError(f"{path} does not end with a newline; nothing is appended")
+    with open(out / name, "xb") as f:
+        f.write(data)
+    with open(sums, "a") as f:
+        f.write(f"{sha256(data)}  {OUT.relative_to(REPO) / name}\n")
+    with open(source, "a") as f:
+        f.write(source_md_36(data, src, when))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", required=True, help="local clone of KellerJordan/modded-nanogpt checked out at 4ea6b93")
+    ap.add_argument("--add-36", action="store_true", help="add the code of #36 to the existing files (revision 1)")
     args = ap.parse_args(argv)
+    when = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     try:
-        files = collect(Path(args.repo).expanduser())
-        write(files, OUT, datetime.datetime.now().astimezone().isoformat(timespec="seconds"))
+        if args.add_36:
+            data, src = collect_36(Path(args.repo).expanduser())
+            add_36(data, src, OUT, when)
+            files = {CODE_36[0]: (data, src)}
+        else:
+            files = collect(Path(args.repo).expanduser())
+            write(files, OUT, when)
     except ExtractError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1

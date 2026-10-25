@@ -1,19 +1,26 @@
-"""exp03 TODO1: the pass criteria of todo/todo1.md for the two Track 3 records (spec 10-1 sec. 9).
+"""exp03 TODO1: the condition to go on and the pass criterion of todo/todo1.md for the Track 3 record #36 (spec 10-1
+sec. 9 as changed by revision 1 R5).
 
     python experiments/exp03_track3_baseline/todo1_check.py --gate [--ledger-dir $PROJECT/ledger/runs]
-        Login node, standard library only. The condition to go on to KL-SOAP-H (spec 10-1 sec. 7): one muonw12 job
-        with all three trials complete, its code_in_log_matches true, one commit, and MuonW passing the criterion.
-        Exit 0 if it holds, 1 (with the reason) if not.
+        Login node, standard library only. The condition to submit reps 2 and 3: exactly one complete muon36 rep 1
+        run, its val losses all finite, its code_in_log_matches true, and |r1 - original mean| / sqrt(1/1 + 1/10)
+        < 0.004. Exit 0 if it holds, 1 (with the reason) if not.
     python experiments/exp03_track3_baseline/todo1_check.py --runs <dir> --repo <modded-nanogpt clone at 4ea6b93>
+            [--out <out dir>]
         Mac. <dir> holds the TODO1 ledgers and Track 3 logs copied from Ocean (any layout; a log is found by the
-        SHA-256 its ledger records). The original values are recomputed from the public logs and must equal the
-        constants. Writes results/todo1_runs.csv, results/todo1_verdict.json, figures/todo1_curves.png and
-        figures/todo1_curves.csv (an existing file is not replaced) and prints the comparison table of todo1.md.
+        SHA-256 its ledger records). The original mean is recomputed from the 10 public #36 logs and must equal the
+        constant. Writes results/todo1_runs.csv, results/todo1_verdict.json, figures/todo1_curves.png and
+        figures/todo1_curves.csv, or these four files in <out dir> with --out (an existing file is not replaced),
+        and prints the tables of todo1.md. --out is for the check after r1 (curves against the public band, the
+        condition to go on, no verdict), so that results/ and figures/ stay free for the verdict after r3.
 
-The criterion (todo1.md, no other judgement is added): |our mean - original mean| / sqrt(1/3 + 1/n) < 0.004 means
-no significant difference (pass); n is the number of original runs; the original means are not rounded. Recorded
-only: the coefficient-2 variant |diff| <= 2 x 0.0013 x sqrt(1/3 + 1/n) and the Track 3 significance rule
-(3.28 - our mean) x sqrt(3) >= 0.004. With fewer than three usable runs of a record there is no verdict.
+The criterion (todo1.md, no other judgement is added): |our mean - original mean| / sqrt(1/3 + 1/10) < 0.004 means
+no significant difference (pass); the original mean is not rounded. Recorded only: the coefficient-2 variant
+|diff| <= 2 x 0.0013 x sqrt(1/3 + 1/10) and the Track 3 significance rule (3.28 - our mean) x sqrt(3) >= 0.004.
+Without one complete run for each of reps 1-3 there is no verdict.
+Observation only (never a judgement): the val loss of each run used at steps 125 and 250, and whether the runs agree
+to 5 decimals, as a clue to whether separate processes start from the same initialization (todo1.md, unverified; the
+10 public runs differ at step 125).
 """
 import argparse
 import csv
@@ -40,15 +47,15 @@ THRESHOLD = 0.004  # Track 3 README: 3.08 sigma of sigma = 0.0013, one-sided p <
 SIGMA = 0.0013
 TARGET = 3.28
 N_OURS = 3
+N_GATE = 1  # the condition to go on puts r1 into the same rule as one run (todo1.md)
 STEP_LOSS_PER_100 = 0.0045  # Track 3 README, Pairwise statistical significance
-# Original means, unrounded (todo1.md; spec 10-1 sec. 9): #12 the 20 runs at step 3325, #19 seeds 1-6 at step 3125
-ORIGINAL = dict(
-    muonw12=dict(name="MuonW", mean=Fraction(3279047, 1000000), n=20, compare_step=3325, train_steps=3350),
-    klsoaph19=dict(name="KL-SOAP-H", mean=Fraction(983401, 300000), n=6, compare_step=3125, train_steps=3125),
-)
-SEEDS = L.RECORDS["klsoaph19"]["seeds"]
+RECORD = "muon36"
+REPS = L.RECORDS[RECORD]["reps"]
+# The original mean, unrounded (todo1.md; revision 1 R1): the 10 #36 runs at step 3250
+ORIGINAL = dict(name="#36", mean=Fraction(3278659, 1000000), n=10, compare_step=3250, train_steps=3250)
 OUTPUTS = dict(runs=HERE / "results" / "todo1_runs.csv", verdict=HERE / "results" / "todo1_verdict.json",
                png=HERE / "figures" / "todo1_curves.png", curves=HERE / "figures" / "todo1_curves.csv")
+OBSERVED_STEPS = (125, 250)
 PASS, FAIL = "no significant difference (pass)", "significant difference (fail)"
 STOPPED, MISSING = "no verdict (stopped)", "no verdict (fewer than 3 runs)"
 JA = {PASS: "有意な差なし（合格）", FAIL: "有意な差あり（不合格）", STOPPED: "判定なし（停止）",
@@ -64,9 +71,9 @@ def pairwise(loss_diff, step_diff, n1, n2):
     return (loss_diff + step_diff / 100 * STEP_LOSS_PER_100) / math.sqrt(1 / n1 + 1 / n2)
 
 
-def tolerance(n):
-    """The largest |difference of means| that passes: 0.004 x sqrt(1/3 + 1/n)."""
-    return THRESHOLD * math.sqrt(1 / N_OURS + 1 / n)
+def tolerance(n, n_ours=N_OURS):
+    """The largest |difference of means| that passes: 0.004 x sqrt(1/n_ours + 1/n)."""
+    return THRESHOLD * math.sqrt(1 / n_ours + 1 / n)
 
 
 def exact(value):
@@ -74,11 +81,19 @@ def exact(value):
     return Fraction(Decimal(repr(value)))
 
 
-def verdict(values, record):
-    """Every number of todo1.md's criterion for three values of one record."""
-    o = ORIGINAL[record]
+def gate_value(value):
+    """The numbers of the condition to go on for the r1 value."""
+    diff = exact(value) - ORIGINAL["mean"]
+    stat = abs(float(diff)) / math.sqrt(1 / N_GATE + 1 / ORIGINAL["n"])
+    return dict(value=value, diff=float(diff), statistic=stat, threshold=THRESHOLD,
+                tolerance=tolerance(ORIGINAL["n"], N_GATE), holds=stat < THRESHOLD)
+
+
+def verdict(values):
+    """Every number of todo1.md's criterion for the three values."""
+    o = ORIGINAL
     if len(values) != N_OURS or not all(math.isfinite(v) for v in values):
-        raise CheckError(f"{record}: {len(values)} values, {N_OURS} finite values expected")
+        raise CheckError(f"{len(values)} values, {N_OURS} finite values expected")
     mean = sum(exact(v) for v in values) / N_OURS
     diff = mean - o["mean"]
     stat = abs(float(diff)) / math.sqrt(1 / N_OURS + 1 / o["n"])
@@ -114,23 +129,22 @@ def compare_value(rec, log):
     return value
 
 
+def of_rep(recs, rep):
+    return [r for r in recs if r["record"] == RECORD and r["rep"] == rep]
+
+
 def select(recs):
-    """(used runs per record, listed-only runs, notes) by spec 10-1 sec. 9; raises CheckError where it must stop."""
+    """({rep: run used}, listed-only runs, notes) by revision 1 R5; raises CheckError where it must stop."""
     used, notes = {}, {}
-    complete = [rs for rs in L.jobs(recs, "muonw12").values()
-                if len(rs) == N_OURS and all(r["status"] == "complete" for r in rs)]
-    if len(complete) > 1:
-        raise CheckError(f"{len(complete)} muonw12 jobs have all three trials complete: "
-                         f"{[rs[0]['job_id'] for rs in complete]}")
-    used["muonw12"] = complete[0] if complete else []
-    k_used = []
-    for seed in SEEDS:
-        done = [r for r in recs if r["record"] == "klsoaph19" and r["seed"] == seed and r["status"] == "complete"]
+    for rep in REPS:
+        done = [r for r in of_rep(recs, rep) if r["status"] == "complete"]
         if len(done) > 1:
-            raise CheckError(f"klsoaph19 seed {seed}: {len(done)} complete runs {[r['run_id'] for r in done]}")
-        k_used += done
-    used["klsoaph19"] = k_used
-    chosen = [r for rs in used.values() for r in rs]
+            raise CheckError(f"{RECORD} rep {rep}: {len(done)} complete runs {[r['run_id'] for r in done]}")
+        if done:
+            used[rep] = done[0]
+        else:
+            notes[f"r{rep}"] = f"no complete {RECORD} rep {rep} run"
+    chosen = list(used.values())
     commits = {r["protocol_revision"] for r in chosen}
     if len(commits) > 1:
         raise CheckError(f"the runs used were run from different commits: {sorted(commits)}")
@@ -139,40 +153,60 @@ def select(recs):
         raise CheckError(f"code_in_log_matches is not true for {bad}")
     ids = {r["run_id"] for r in chosen}
     listed = [r for r in recs if r["run_id"] not in ids]
-    if not used["muonw12"]:
-        notes["muonw12"] = "no muonw12 job with all three trials complete"
     return used, listed, notes
 
 
-def gate(ledger_dir):
-    """(holds?, lines to print) of the condition to submit KL-SOAP-H."""
-    recs = [r for r in L.load_all(ledger_dir) if r["record"] == "muonw12"]
+def gate_runs(recs, load):
+    """(holds?, lines to print, numbers or None) of the condition to go on; load(rec) gives the run's Log or raises
+    CheckError."""
+    r1 = of_rep(recs, 1)
+    done = [r for r in r1 if r["status"] == "complete"]
+    if len(done) > 1:
+        return False, [f"STOP: {RECORD} rep 1: {len(done)} complete runs {[r['run_id'] for r in done]}"], None
+    if not done:
+        return False, [f"not met: no complete {RECORD} rep 1 run"] + [
+            f"  {r['run_id']}: {r['status']}" + (f" ({r['status_note']})" if r.get("status_note") else "")
+            for r in sorted(r1, key=lambda r: int(r["job_id"]))], None
+    r = done[0]
+    if r.get("code_in_log_matches") is not True:
+        return False, [f"not met: code_in_log_matches is not true for {r['run_id']}"], None
     try:
-        used, _, notes = select(recs)
-    except CheckError as e:
-        return False, [f"STOP: {e}"]
-    rs = used["muonw12"]
-    if not rs:
-        lines = [f"not met: {notes['muonw12']}"]
-        for job, runs in sorted(L.jobs(recs, "muonw12").items(), key=lambda x: int(x[0])):
-            lines.append(f"  job {job}: " + ", ".join(f"t{r['trial']} {r['status']}" for r in runs))
-        return False, lines
-    values = []
-    try:
-        for r in rs:
-            path = r.get("track3_log_path")
-            if not path or not Path(path).exists() or sha256_file(path) != r.get("track3_log_sha256"):
-                raise CheckError(f"{r['run_id']}: its Track 3 log {path} is missing or differs from its SHA-256")
-            values.append(compare_value(r, track3_log.read(path)))
-        v = verdict(values, "muonw12")
+        log = load(r)
+        trial = trial_of(log, r)
+        if not trial.finite():
+            return False, [f"not met: {r['run_id']} has a non-finite val loss"], None
+        value = compare_value(r, log)
     except (CheckError, track3_log.LogError) as e:
-        return False, [f"STOP: {e}"]
-    lines = [f"muonw12 job {rs[0]['job_id']}: step 3325 val loss {values}, mean {v['mean']:.6f}, diff {v['diff']:+.6f}, "
-             f"statistic {v['statistic']:.5f} (threshold {THRESHOLD}): {v['verdict']}"]
-    if v["verdict"] != PASS:
-        lines.append("not met: MuonW fails the criterion; follow the investigation order of todo1.md")
-        return False, lines
-    return True, lines + ["met: KL-SOAP-H may be submitted"]
+        return False, [f"STOP: {e}"], None
+    g = gate_value(value)
+    g.update(run_id=r["run_id"], job_id=r["job_id"], train_time_s=trial.last().train_time,
+             gpu_model=r.get("gpu_model"), gpu_memory_total=r.get("gpu_memory_total"),
+             gpu_memory_used_max_mib=r.get("gpu_memory_used_max_mib"), gpu_memory_samples=r.get("gpu_memory_samples"),
+             gpu_memory_note=r.get("gpu_memory_note"))
+    used_mib = g["gpu_memory_used_max_mib"]
+    memory = (f"largest memory.used {used_mib} MiB over {g['gpu_memory_samples']} nvidia-smi samples"
+              if used_mib is not None else f"largest memory.used unknown ({g['gpu_memory_note']})")
+    lines = [f"{r['run_id']} (job {r['job_id']}): step {ORIGINAL['compare_step']} val loss {value:.5f}, "
+             f"diff {g['diff']:+.6f} from {float(ORIGINAL['mean']):.6f}, statistic {g['statistic']:.5f} "
+             f"(|diff| / sqrt(1/1 + 1/{ORIGINAL['n']}), threshold {THRESHOLD}; |diff| < {g['tolerance']:.7f})",
+             f"  train_time {g['train_time_s']:.3f} s; GPU {g['gpu_model']} ({g['gpu_memory_total'] or '?'} in all), "
+             f"{memory} (recorded, not used by the condition)"]
+    if not g["holds"]:
+        lines.append("not met: r1 differs significantly from #36; reps 2 and 3 are not run. Follow the "
+                     "investigation order of todo1.md")
+        return False, lines, g
+    return True, lines + ["met: reps 2 and 3 may be submitted"], g
+
+
+def gate(ledger_dir):
+    """(holds?, lines to print) of the condition to go on, from the ledgers and the logs they name (login node)."""
+    def load(rec):
+        path = rec.get("track3_log_path")
+        if not path or not Path(path).exists() or sha256_file(path) != rec.get("track3_log_sha256"):
+            raise CheckError(f"{rec['run_id']}: its Track 3 log {path} is missing or differs from its SHA-256")
+        return track3_log.read(path)
+    ok, lines, _ = gate_runs(L.load_all(ledger_dir), load)
+    return ok, lines
 
 
 # ----------------------------------------------------------------------------- the full check (Mac)
@@ -185,27 +219,30 @@ def git_bytes(repo, path):
 
 
 def original_runs(repo):
-    """{record: (list of Trial, {log path: sha256})} of the public logs; their means must equal the constants."""
+    """(list of Trial, {log path: sha256}) of the 10 public #36 logs; their mean must equal the constant."""
     head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True)
     if head.returncode != 0 or head.stdout.strip() != X.COMMIT:
         raise CheckError(f"{repo}: HEAD is {head.stdout.strip() or '?'}, {X.COMMIT} expected")
-    out = {}
-    for record, paths in (("muonw12", [X.LOG_12]), ("klsoaph19", X.LOGS_19)):
-        trials, shas = [], {}
-        for path in paths:
-            data = git_bytes(repo, path)
-            shas[path] = hashlib.sha256(data).hexdigest()
-            trials += track3_log.parse(data).trials
-        o = ORIGINAL[record]
-        values = [t.val(o["compare_step"]) for t in trials]
-        if len(values) != o["n"] or None in values:
-            raise CheckError(f"{record}: {len(values)} original runs with step {o['compare_step']}, {o['n']} expected")
-        mean = sum(exact(v) for v in values) / len(values)
-        if mean != o["mean"]:
-            raise CheckError(f"{record}: the public logs give the mean {float(mean)!r}, the constant is "
-                             f"{float(o['mean'])!r}")
-        out[record] = (trials, shas)
-    return out
+    try:
+        paths = X.log_paths_36(repo)
+    except X.ExtractError as e:
+        raise CheckError(str(e)) from None
+    trials, shas = [], {}
+    for path in paths:
+        data = git_bytes(repo, path)
+        shas[path] = hashlib.sha256(data).hexdigest()
+        log = track3_log.parse(data)
+        if len(log.trials) != 1:  # each #36 run was its own process (revision 1 R1)
+            raise CheckError(f"{path}: {len(log.trials)} trials, 1 expected")
+        trials += log.trials
+    o = ORIGINAL
+    values = [t.val(o["compare_step"]) for t in trials]
+    if len(values) != o["n"] or None in values:
+        raise CheckError(f"{len(values)} original runs with step {o['compare_step']}, {o['n']} expected")
+    mean = sum(exact(v) for v in values) / len(values)
+    if mean != o["mean"]:
+        raise CheckError(f"the public logs give the mean {float(mean)!r}, the constant is {float(o['mean'])!r}")
+    return trials, shas
 
 
 def load_runs(runs_dir):
@@ -238,12 +275,12 @@ def run_row(rec, logs, used_ids):
     found = log_of(rec, logs)
     trial = None if found is None else (trial_of(found[1], rec) if rec["trial"] <= len(found[1].trials) else None)
     last = None if trial is None else trial.last()
-    return dict(record=ORIGINAL[rec["record"]]["name"], run_id=rec["run_id"],
-                trial_or_seed=f"t{rec['trial']}" if rec["record"] == "muonw12" else f"s{rec['seed']}",
-                job_id=rec["job_id"], status=rec["status"], used="yes" if rec["run_id"] in used_ids else "no",
+    return dict(record=ORIGINAL["name"], rep=f"r{rec['rep']}", run_id=rec["run_id"], job_id=rec["job_id"],
+                status=rec["status"], used="yes" if rec["run_id"] in used_ids else "no",
                 compare_step=rec["compare_step"],
                 compare_val_loss=None if trial is None else trial.val(rec["compare_step"]),
                 train_time_s=None if last is None else last.train_time,
+                gpu_memory_used_max_mib=rec.get("gpu_memory_used_max_mib"), gpu_memory_total=rec.get("gpu_memory_total"),
                 wandb_run=rec.get("wandb_url") or rec["run_id"])
 
 
@@ -252,54 +289,73 @@ def check(runs_dir, repo):
     originals = original_runs(repo)
     recs, logs = load_runs(runs_dir)
     used, listed, notes = select(recs)
-    results = {}
-    for record in ORIGINAL:
-        rs = used[record]
-        values = []
-        for r in rs:
-            found = log_of(r, logs)
-            if found is None:
-                raise CheckError(f"{r['run_id']}: no file under {runs_dir} has its log's SHA-256 "
-                                 f"{r.get('track3_log_sha256')}")
-            values.append(compare_value(r, found[1]))
-        if len(values) == N_OURS:
-            results[record] = verdict(values, record)
-        else:
-            results[record] = dict(values=values, verdict=MISSING)
-    if not used["klsoaph19"] and not any(r["record"] == "klsoaph19" for r in recs) \
-            and results["muonw12"]["verdict"] != PASS:
-        results["klsoaph19"]["verdict"] = STOPPED  # the condition to go on was not met (todo1.md step 6)
-    used_ids = {r["run_id"] for rs in used.values() for r in rs}
-    rows = [run_row(r, logs, used_ids) for r in sorted(recs, key=lambda r: (r["record"] != "muonw12", r["run_id"]))]
+
+    def load(rec):
+        found = log_of(rec, logs)
+        if found is None:
+            raise CheckError(f"{rec['run_id']}: no file under {runs_dir} has its log's SHA-256 "
+                             f"{rec.get('track3_log_sha256')}")
+        return found[1]
+    values = [compare_value(r, load(r)) for _, r in sorted(used.items())]
+    gate_ok, gate_lines, gate_numbers = gate_runs(recs, load)
+    if len(values) == N_OURS:
+        result = verdict(values)
+    else:
+        result = dict(values=values, verdict=MISSING)
+        if not gate_ok and not any(of_rep(recs, rep) for rep in REPS if rep != 1):
+            result["verdict"] = STOPPED  # reps 2 and 3 were not run: the condition to go on did not hold
+    used_ids = {r["run_id"] for r in used.values()}
+    rows = [run_row(r, logs, used_ids) for r in sorted(recs, key=lambda r: (r["rep"], int(r["job_id"])))]
     inputs = {str(r["_file"]): sha256_file(r["_file"]) for r in recs}
     for r in recs:
         found = log_of(r, logs)
         if found is not None:
             inputs[str(found[0])] = r["track3_log_sha256"]
-    for record, (_, shas) in originals.items():
-        inputs.update({f"{X.COMMIT}:{p}": s for p, s in shas.items()})
+    inputs.update({f"{X.COMMIT}:{p}": s for p, s in originals[1].items()})
     payload = dict(script="experiments/exp03_track3_baseline/todo1_check.py", script_commit=script_commit(),
-                   criterion="|mean - original mean| / sqrt(1/3 + 1/n) < 0.004 (todo/todo1.md)",
-                   results=results, notes=notes, used={k: [r["run_id"] for r in v] for k, v in used.items()},
+                   criterion="|mean - original mean| / sqrt(1/3 + 1/10) < 0.004 (todo/todo1.md)",
+                   gate=dict(criterion="|r1 - original mean| / sqrt(1/1 + 1/10) < 0.004 (todo/todo1.md)",
+                             holds=gate_ok, lines=gate_lines, numbers=gate_numbers),
+                   result=result, notes=notes, used={f"r{k}": r["run_id"] for k, r in sorted(used.items())},
                    listed_only=[r["run_id"] for r in listed], inputs=inputs)
-    curves = curve_rows(originals, used, logs)
+    payload["observations"] = observations(used, load)
+    curves = curve_rows(originals[0], used, logs)
     return rows, payload, curves
 
 
-def curve_rows(originals, used, logs):
+def observations(used, load):
+    """The val loss of each run used at OBSERVED_STEPS, and whether the runs agree to 5 decimals (None with fewer
+    than two runs or a missing value). Recorded only."""
+    out = dict(note="observation only, not used by any judgement: do separately started runs agree early on?",
+               steps={})
+    for step in OBSERVED_STEPS:
+        values = [dict(rep=rep, run_id=r["run_id"], val_loss=trial_of(load(r), r).val(step))
+                  for rep, r in sorted(used.items())]
+        known = [v["val_loss"] for v in values if v["val_loss"] is not None]
+        same = None if len(known) < 2 or len(known) != len(values) else len({f"{v:.5f}" for v in known}) == 1
+        out["steps"][str(step)] = dict(values=values, same_to_5_decimals=same)
+    return out
+
+
+def outputs(out_dir=None):
+    """The four output paths: results/ and figures/ by default, or all in out_dir."""
+    if out_dir is None:
+        return OUTPUTS
+    out_dir = Path(out_dir)
+    return {k: out_dir / p.name for k, p in OUTPUTS.items()}
+
+
+def curve_rows(trials, used, logs):
     """Rows of figures/todo1_curves.csv: our runs, and the mean, min and max of the original runs at each step."""
     rows = []
-    for record, (trials, _) in originals.items():
-        name = ORIGINAL[record]["name"]
-        steps = sorted({p.step for t in trials for p in t.points})
-        for s in steps:
-            vals = [v for v in (t.val(s) for t in trials) if v is not None]
-            for series, v in (("original_mean", statistics.fmean(vals)), ("original_min", min(vals)),
-                              ("original_max", max(vals))):
-                rows.append(dict(record=name, series=series, step=s, val_loss=v))
-        for r in used[record]:
-            trial = trial_of(log_of(r, logs)[1], r)
-            rows += [dict(record=name, series=r["run_id"], step=p.step, val_loss=p.val_loss) for p in trial.points]
+    for s in sorted({p.step for t in trials for p in t.points}):
+        vals = [v for v in (t.val(s) for t in trials) if v is not None]
+        for series, v in (("original_mean", statistics.fmean(vals)), ("original_min", min(vals)),
+                          ("original_max", max(vals))):
+            rows.append(dict(series=series, step=s, val_loss=v))
+    for _, r in sorted(used.items()):
+        trial = trial_of(log_of(r, logs)[1], r)
+        rows += [dict(series=r["run_id"], step=p.step, val_loss=p.val_loss) for p in trial.points]
     return rows
 
 
@@ -316,76 +372,89 @@ def plot(curves, path):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(2, 2, figsize=(12, 9), constrained_layout=True)
-    for row, record in zip(axes, ORIGINAL):
-        o = ORIGINAL[record]
-        mine = [c for c in curves if c["record"] == o["name"]]
-        band = {s: {} for s in sorted({c["step"] for c in mine if c["series"].startswith("original_")})}
-        for c in mine:
-            if c["series"].startswith("original_"):
-                band[c["step"]][c["series"]] = c["val_loss"]
-        ours = sorted({c["series"] for c in mine if not c["series"].startswith("original_")})
-        for ax, start in zip(row, (0, 0.9 * o["train_steps"])):
-            steps = [s for s in band if s >= start]
-            ax.fill_between(steps, [band[s]["original_min"] for s in steps], [band[s]["original_max"] for s in steps],
-                            color="0.85", label=f"original runs, min-max (n={o['n']})")
-            ax.plot(steps, [band[s]["original_mean"] for s in steps], color="0.2", lw=1.5,
-                    label="original runs, mean")
-            for series in ours:
-                pts = [(c["step"], c["val_loss"]) for c in mine if c["series"] == series and c["step"] >= start]
-                ax.plot([p[0] for p in pts], [p[1] for p in pts], lw=1.2, marker="o", ms=2.5,
-                        label=series.replace(f"{L.GROUP}_", ""))
-            ax.axvline(o["compare_step"], color="0.5", ls=":", lw=1)
-            ax.set_xlabel("step")
-            ax.set_ylabel("val loss")
-            if start == 0:
-                ax.set_ylim(3.2, 4.5)
-                ax.set_title(f"{o['name']}: val loss (y axis cut at 4.5)")
-            else:
-                ax.set_title(f"{o['name']}: last 10% of the steps (dotted: step {o['compare_step']})")
-            ax.legend(fontsize=8)
-            ax.grid(True, color="0.9")
+    o = ORIGINAL
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.8), constrained_layout=True)
+    band = {s: {} for s in sorted({c["step"] for c in curves if c["series"].startswith("original_")})}
+    for c in curves:
+        if c["series"].startswith("original_"):
+            band[c["step"]][c["series"]] = c["val_loss"]
+    ours = sorted({c["series"] for c in curves if not c["series"].startswith("original_")})
+    for ax, start in zip(axes, (0, 0.9 * o["train_steps"])):
+        steps = [s for s in band if s >= start]
+        ax.fill_between(steps, [band[s]["original_min"] for s in steps], [band[s]["original_max"] for s in steps],
+                        color="0.85", label=f"original runs, min-max (n={o['n']})")
+        ax.plot(steps, [band[s]["original_mean"] for s in steps], color="0.2", lw=1.5, label="original runs, mean")
+        for series in ours:
+            pts = [(c["step"], c["val_loss"]) for c in curves if c["series"] == series and c["step"] >= start]
+            ax.plot([p[0] for p in pts], [p[1] for p in pts], lw=1.2, marker="o", ms=2.5,
+                    label=series.replace(f"{L.GROUP}_", ""))
+        ax.axvline(o["compare_step"], color="0.5", ls=":", lw=1)
+        ax.set_xlabel("step")
+        ax.set_ylabel("val loss")
+        if start == 0:
+            ax.set_ylim(3.2, 4.5)
+            ax.set_title(f"{o['name']} Muon: val loss (y axis cut at 4.5)")
+        else:
+            ax.set_title(f"{o['name']} Muon: last 10% of the steps (dotted: step {o['compare_step']})")
+        ax.legend(fontsize=8)
+        ax.grid(True, color="0.9")
     fig.savefig(path, dpi=150)
     plt.close(fig)
 
 
-def markdown(results):
-    lines = ["| 記録 | 元の平均（n） | 自分たちの平均（n＝3） | 標準偏差 | 差 | 統計量 | 判定 |",
-             "|---|---|---|---|---|---|---|"]
-    for record, o in ORIGINAL.items():
-        r = results[record]
-        orig = f"{float(o['mean']):.6f}（{o['n']}）" if record == "muonw12" else f"{float(o['mean']):.7f}（{o['n']}）"
-        if "mean" in r:
-            lines.append(f"| {o['name']} | {orig} | {r['mean']:.6f} | {r['std']:.5f} | {r['diff']:+.6f} | "
-                         f"{r['statistic']:.5f} | {JA[r['verdict']]} |")
-        else:
-            lines.append(f"| {o['name']} | {orig} | | | | | {JA[r['verdict']]} |")
+def markdown(payload):
+    """The tables of todo1.md's results section: the condition to go on, the comparison and the reference rules."""
+    o, r, g = ORIGINAL, payload["result"], payload["gate"]
+    n = g["numbers"]
+    lines = ["| r1の値 | 差 | 統計量（n＝1） | 判定 |", "|---|---|---|---|"]
+    status = "続行" if g["holds"] else "停止"
+    lines.append(f"| {n['value']:.5f} | {n['diff']:+.6f} | {n['statistic']:.5f} | {status} |" if n
+                 else f"| | | | {status} |")
+    lines += ["", "| 記録 | 元の平均（n） | 自分たちの平均（n＝3） | 標準偏差 | 差 | 統計量 | 判定 |",
+              "|---|---|---|---|---|---|---|"]
+    orig = f"{float(o['mean']):.6f}（{o['n']}）"
+    if "mean" in r:
+        lines.append(f"| {o['name']} | {orig} | {r['mean']:.6f} | {r['std']:.5f} | {r['diff']:+.6f} | "
+                     f"{r['statistic']:.5f} | {JA[r['verdict']]} |")
+    else:
+        lines.append(f"| {o['name']} | {orig} | | | | | {JA[r['verdict']]} |")
     lines += ["", "| 記録 | 係数2の案 | Track 3の有意性の規則 |", "|---|---|---|"]
-    for record, o in ORIGINAL.items():
-        ref = results[record].get("reference")
-        if ref is None:
-            lines.append(f"| {o['name']} | | |")
-            continue
+    ref = r.get("reference")
+    if ref is None:
+        lines.append(f"| {o['name']} | | |")
+    else:
         c2, t3 = ref["coefficient_2"], ref["track3_significance"]
         lines.append(f"| {o['name']} | {'範囲内' if c2['passes'] else '範囲外'}（差の絶対値≤{c2['bound']:.5f}） | "
                      f"{'満たす' if t3['passes'] else '満たさない'}（{t3['lhs']:.5f}） |")
+    obs = payload.get("observations")
+    if obs:
+        lines += ["", "観察（判定には使わない）："]
+        for step, entry in obs["steps"].items():
+            vals = "、".join(f"r{v['rep']} " + ("なし" if v["val_loss"] is None else f"{v['val_loss']:.5f}")
+                            for v in entry["values"]) or "runなし"
+            same = entry["same_to_5_decimals"]
+            verdict_ja = ("runが2つ未満か値がないので比べられない" if same is None
+                          else "小数5桁まで同じ" if same else "小数5桁で違う")
+            lines.append(f"- step {step} のval loss：{vals}（{verdict_ja}）")
     return "\n".join(lines)
 
 
-def write_outputs(rows, payload, curves):
-    existing = [str(p) for p in OUTPUTS.values() if p.exists()]
+def write_outputs(rows, payload, curves, paths=None):
+    paths = OUTPUTS if paths is None else paths
+    existing = [str(p) for p in paths.values() if p.exists()]
     if existing:
         raise CheckError(f"output files exist and are not replaced: {existing}")
-    for p in OUTPUTS.values():
+    for p in paths.values():
         p.parent.mkdir(parents=True, exist_ok=True)
-    with open(OUTPUTS["runs"], "x") as f:
-        f.write(csv_text(rows, ["record", "trial_or_seed", "job_id", "run_id", "status", "used", "compare_step",
-                                "compare_val_loss", "train_time_s", "wandb_run"]))
-    with open(OUTPUTS["verdict"], "x") as f:
+    with open(paths["runs"], "x") as f:
+        f.write(csv_text(rows, ["record", "rep", "job_id", "run_id", "status", "used", "compare_step",
+                                "compare_val_loss", "train_time_s", "gpu_memory_used_max_mib", "gpu_memory_total",
+                                "wandb_run"]))
+    with open(paths["verdict"], "x") as f:
         f.write(json.dumps(payload, indent=1, sort_keys=True, allow_nan=False) + "\n")
-    with open(OUTPUTS["curves"], "x") as f:
-        f.write(csv_text(curves, ["record", "series", "step", "val_loss"]))
-    plot(curves, OUTPUTS["png"])
+    with open(paths["curves"], "x") as f:
+        f.write(csv_text(curves, ["series", "step", "val_loss"]))
+    plot(curves, paths["png"])
 
 
 def main(argv=None):
@@ -394,6 +463,7 @@ def main(argv=None):
     ap.add_argument("--ledger-dir", default=os.path.join(os.environ.get("PROJECT", ""), "ledger", "runs"))
     ap.add_argument("--runs")
     ap.add_argument("--repo")
+    ap.add_argument("--out", help="directory for the four output files (default: results/ and figures/)")
     args = ap.parse_args(argv)
     if args.gate:
         ok, lines = gate(args.ledger_dir)
@@ -403,11 +473,11 @@ def main(argv=None):
         ap.error("give --gate, or both --runs and --repo")
     try:
         rows, payload, curves = check(args.runs, Path(args.repo).expanduser())
-        write_outputs(rows, payload, curves)
+        write_outputs(rows, payload, curves, outputs(args.out))
     except (CheckError, track3_log.LogError) as e:
         print(f"STOP: {e}", file=sys.stderr)
         return 1
-    print(markdown(payload["results"]))
+    print(markdown(payload))
     return 0
 
 

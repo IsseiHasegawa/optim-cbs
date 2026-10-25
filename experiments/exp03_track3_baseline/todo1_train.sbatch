@@ -5,37 +5,38 @@
 #SBATCH --output=logs/%x-%j.out
 #SBATCH --no-requeue
 #SBATCH --signal=B:USR1@300
-# exp03 TODO1 (todo/todo1.md), spec 10-1 sec. 5: one Track 3 public record, its code unchanged.
-#   todo1_train.sbatch muonw12          #12 MuonW: one process, num_trials = 3 (trials t1-t3), the code sets no seed
-#   todo1_train.sbatch klsoaph19 <seed> #19 KL-SOAP-H: seed 7, 8 or 9 through KL_SOAP_SEED
+# exp03 TODO1 (todo/todo1.md), spec 10-1 sec. 5 as changed by revision 1 R3: one run of the Track 3 record #36, its
+# code unchanged.
+#   todo1_train.sbatch muon36 <rep>     rep 1, 2 or 3: one run per job, as each of the 10 #36 runs was one process
 # Submit with experiments/exp03_track3_baseline/todo1_submit.sh, which passes --time=<CAP_H>:00:00 and
 # --export=ALL,CAP_H=<h>,RETRY_OF=<run_id or empty>; the job stops if squeue's time limit is not CAP_H hours.
-# The only inputs given to the Track 3 code are the num_trials argument of #12 (3) and KL_SOAP_SEED of #19 (spec
-# 10-1 sec. 2). The code runs from the repository file itself, in $PROJECT/runs/exp03/<job name>_j<jobid>/, where it
-# writes logs/<uuid>.txt and reads data/fineweb10B (a symlink to $PROJECT/data/track3/fineweb10B).
+# Nothing is given to the Track 3 code: no num_trials argument (so it runs once) and no seed (it sets none). The code
+# runs from the repository file itself, in $PROJECT/runs/exp03/<job name>_j<jobid>/, where it writes logs/<uuid>.txt
+# and reads data/fineweb10B (a symlink to $PROJECT/data/track3/fineweb10B).
 # --signal=B:USR1@300: Slurm signals this shell 300 s before the time limit; torchrun runs in the background so that
-# the trap can stop it and the ledger records stopped_cap (a trial that had finished stays complete).
+# the trap can stop it and the ledger records stopped_cap.
+# GPU memory (todo1.md secondary metric; the Track 3 code does not log it): while torchrun runs, nvidia-smi writes a
+# sample every 30 s to <work dir>/gpu_memory.csv, and track3_ledger.py finish records the largest memory.used.
 # --no-requeue: a requeued job keeps its id, and its ledger files would already exist.
 # A failed W&B upload does not fail the job (wandb_status=failed in the ledger; upload again with
-# scripts/upload_track3_wandb.py). The exit code is 0 only if every run of the job is complete.
-# DRY_RUN=1 CAP_H=<h> SLURM_SUBMIT_DIR=$PWD bash experiments/exp03_track3_baseline/todo1_train.sbatch <record> [<seed>]
+# scripts/upload_track3_wandb.py). The exit code is 0 only if the run is complete.
+# DRY_RUN=1 CAP_H=<h> SLURM_SUBMIT_DIR=$PWD bash experiments/exp03_track3_baseline/todo1_train.sbatch muon36 <rep>
 # runs the checks and prints the commands; it makes no ledger, no directory and runs nothing.
 # logs/ is gitignored, so this log does not make the tree dirty.
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
 [ -f scripts/track3_ledger.py ] || { echo "submit from the repository root (~/soap-cbs)" >&2; exit 1; }
 usage() {
-    echo "usage: todo1_train.sbatch muonw12 | todo1_train.sbatch klsoaph19 <7|8|9>" >&2
+    echo "usage: todo1_train.sbatch muon36 <1|2|3>" >&2
     exit 1
 }
 RECORD=${1:-}
-SEED=${2:-}
+REP=${2:-}
 case "$RECORD" in
-    muonw12) [ $# -eq 1 ] || usage; CODE=track3_12_muonw.py; NAMES="t1 t2 t3" ;;
-    klsoaph19)
+    muon36)
         [ $# -eq 2 ] || usage
-        case "$SEED" in 7 | 8 | 9) ;; *) echo "ERROR: klsoaph19 seed must be 7, 8 or 9, not '$SEED'" >&2; exit 1 ;; esac
-        CODE=track3_19_klsoap_h.py; NAMES="s$SEED" ;;
+        case "$REP" in 1 | 2 | 3) ;; *) echo "ERROR: muon36 rep must be 1, 2 or 3, not '$REP'" >&2; exit 1 ;; esac
+        CODE=track3_36_muon.py ;;
     *) usage ;;
 esac
 CAP_H=${CAP_H:-}
@@ -46,12 +47,12 @@ TORCHRUN=$PROJECT/envs/soap/bin/torchrun
 MANIFEST=$PROJECT/data/track3/manifest.json
 LEDGER_DIR=$PROJECT/ledger/runs
 JOB=${SLURM_JOB_ID:-}
-JOB_NAME=${SLURM_JOB_NAME:-exp03-todo1-$RECORD}
+JOB_NAME=${SLURM_JOB_NAME:-exp03-todo1-$RECORD-r$REP}
 export WANDB_DIR=$PROJECT/wandb  # W&B working files outside the repository
 
 # Assigned first, so that a failing git stops the job (set -e) instead of passing the checks below.
 COMMIT=$(git --no-optional-locks rev-parse HEAD)
-echo "job ${JOB:-<jobid>} ($JOB_NAME) on $(hostname), commit $COMMIT, record $RECORD ${SEED:+seed $SEED}"
+echo "job ${JOB:-<jobid>} ($JOB_NAME) on $(hostname), commit $COMMIT, record $RECORD rep $REP"
 
 # 1. checks before anything is made (spec 10-1 sec. 5 step 1)
 STATUS=$(git --no-optional-locks status --porcelain)
@@ -82,10 +83,7 @@ else
     echo "ERROR: SLURM_JOB_ID is not set (submit with sbatch)" >&2
     exit 1
 fi
-RUN_IDS=()
-for n in $NAMES; do
-    RUN_IDS+=("exp03-baseline-todo1_${RECORD}_${n}_j${JOB:-<jobid>}")
-done
+RUN_IDS=("exp03-baseline-todo1_${RECORD}_r${REP}_j${JOB:-<jobid>}")
 for rid in "${RUN_IDS[@]}"; do
     if [ -e "$LEDGER_DIR/$rid.json" ]; then
         echo "ERROR: $LEDGER_DIR/$rid.json exists; refusing to run" >&2
@@ -133,23 +131,18 @@ else
 fi
 
 # 3. ledger (4. the working directory was made above)
-LEDGER=(--record "$RECORD" --ledger-dir "$LEDGER_DIR" --job-id "${JOB:-<jobid>}" --work-dir "$WORK")
-if [ "$RECORD" = klsoaph19 ]; then
-    LEDGER+=(--seed "$SEED")
-fi
+LEDGER=(--record "$RECORD" --rep "$REP" --ledger-dir "$LEDGER_DIR" --job-id "${JOB:-<jobid>}" --work-dir "$WORK")
 START=("$PY" scripts/track3_ledger.py start "${LEDGER[@]}" --commit "$COMMIT" --gpu-model "$GPU_NAME"
        --gpu-memory "$GPU_MEM" --gpu-driver "$GPU_DRIVER" --manifest "$MANIFEST" --versions "$VERSIONS"
        --pip-freeze "$WORK/pip_freeze.txt" --host "$(hostname)" --cap-h "$CAP_H" --retry-of "$RETRY_OF")
+# Nothing after the code's path: with no argument the code runs one trial (num_trials, line 257 of the code).
 CMD=("$TORCHRUN" --standalone --nproc_per_node=1 "$PWD/third_party/modded_nanogpt/$CODE")
-if [ "$RECORD" = muonw12 ]; then
-    CMD+=(3)  # num_trials (#12 line 257)
-else
-    CMD=(env "KL_SOAP_SEED=$SEED" "${CMD[@]}")  # #19 lines 338-341
-fi
+GPU_LOG=(nvidia-smi --query-gpu=timestamp,memory.used,memory.total,utilization.gpu --format=csv,noheader,nounits -l 30)
 if [ -n "${DRY_RUN:-}" ]; then
     printf 'DRY_RUN: ledger:'; printf ' %q' "${START[@]}"; echo
     echo "DRY_RUN: work dir: $WORK, data/fineweb10B -> $PROJECT/data/track3/fineweb10B"
     printf 'DRY_RUN: torchrun: cd %q &&' "$WORK"; printf ' %q' "${CMD[@]}"; echo
+    echo "DRY_RUN: gpu memory: ${GPU_LOG[*]} > $WORK/gpu_memory.csv (until torchrun ends)"  # no argument has a space
     echo "DRY_RUN: nothing was run"
     exit 0
 fi
@@ -168,12 +161,17 @@ on_usr1() {
 trap on_usr1 USR1
 (cd "$WORK" && exec "${CMD[@]}") &
 PID=$!
+"${GPU_LOG[@]}" > "$WORK/gpu_memory.csv" &
+GPU_PID=$!
 code=0
 wait "$PID" || code=$?
 if [ "$STOPPED" = 1 ]; then  # the trap ended the first wait; this one returns torchrun's own exit code
     code=0
     wait "$PID" || code=$?
 fi
+# Stopped after torchrun in every case, the time limit included; a sampler that already died is not an error.
+kill "$GPU_PID" 2> /dev/null || true
+wait "$GPU_PID" 2> /dev/null || true
 # Not the default action: a USR1 that comes after torchrun ended would kill this shell before the ledger is written.
 trap 'echo "USR1 after torchrun ended; ignored"' USR1
 echo "torchrun exit $code (stopped by the time limit: $STOPPED)"
