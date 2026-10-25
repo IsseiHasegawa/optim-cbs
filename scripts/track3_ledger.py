@@ -1,11 +1,13 @@
 """Ledger records of the exp03 TODO1 Track 3 runs (spec 10-1 sec. 6). Standard library only, so that the login node
 can read them too.
 
-    start  : make $PROJECT/ledger/runs/<run_id>.json with status=running for every run of the job (3 for muonw12, 1
-             for klsoaph19); refused if a file exists or a required field (scripts/train.py REQUIRED_AT_START) is empty
-    finish : split the job's Track 3 log into its trials (scripts/track3_log.py) and write each run's status:
-             complete, diverged, stopped_cap or failed; the required fields are not changed
-    latest : the latest job of a record (and seed), for todo1_submit.sh retry
+    start  : make $PROJECT/ledger/runs/<run_id>.json with status=running for the run of the job (one run per job:
+             muon36 rep 1, 2 or 3, spec 10-1 revision 1 R3); refused if the file exists or a required field
+             (scripts/train.py REQUIRED_AT_START) is empty
+    finish : read the job's Track 3 log (scripts/track3_log.py) and write the run's status: complete, diverged,
+             stopped_cap or failed; also the largest memory.used of <work dir>/gpu_memory.csv (the nvidia-smi
+             samples of todo1_train.sbatch), or null and the reason; the required fields are not changed
+    latest : the latest job of a record (and rep), for todo1_submit.sh
 
 Files are strict JSON (NaN and +-inf become null and are listed in nonfinite_fields), as scripts/train.py
 write_ledger.
@@ -35,14 +37,14 @@ REQUIRED_AT_START = (
     "seed_role", "seed", "model_parameters", "planned_tokens", "gpu_model", "gpu_count", "estimated_gpu_hours",
     "hard_gpu_hour_cap", "data_manifest_hash", "optimizer_config_hash", "lr_schedule_hash", "experiment",
 )
+# Spec 10-1 revision 1 R3: #36 only, one run per job (no num_trials argument), reps 1-3; the code sets no seed
 RECORDS = dict(
-    muonw12=dict(code="track3_12_muonw.py", method="muonw_track3_12", train_steps=3350, compare_step=3325,
-                 num_trials=3, estimated_gpu_hours=3.3, seeds=None),
-    klsoaph19=dict(code="track3_19_klsoap_h.py", method="klsoap_h_track3_19", train_steps=3125, compare_step=3125,
-                   num_trials=1, estimated_gpu_hours=2.5, seeds=(7, 8, 9)),
+    muon36=dict(code="track3_36_muon.py", method="muon_track3_36", train_steps=3250, compare_step=3250,
+                num_trials=1, estimated_gpu_hours=1.1, reps=(1, 2, 3)),
 )
 STATUSES = ("running", "complete", "diverged", "stopped_cap", "failed")
-RUN_ID = re.compile(rf"^{GROUP}_(?:muonw12_t(?P<trial>[1-3])|klsoaph19_s(?P<seed>[0-9]+))_j(?P<job>[0-9]+)$")
+GPU_MEMORY_CSV = "gpu_memory.csv"  # nvidia-smi --query-gpu=timestamp,memory.used,memory.total,utilization.gpu
+RUN_ID = re.compile(rf"^{GROUP}_(?P<record>muon36)_r(?P<rep>[0-9]+)_j(?P<job>[0-9]+)$")
 
 
 class LedgerError(Exception):
@@ -61,38 +63,27 @@ def now_text():
     return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def check_record(record, seed):
+def check_record(record, rep):
     if record not in RECORDS:
-        raise LedgerError(f"unknown record {record!r} (muonw12 or klsoaph19)")
-    seeds = RECORDS[record]["seeds"]
-    if seeds is None and seed is not None:
-        raise LedgerError(f"{record} takes no seed (its code sets none)")
-    if seeds is not None and seed not in seeds:
-        raise LedgerError(f"{record} seed must be one of {seeds}, not {seed}")
+        raise LedgerError(f"unknown record {record!r} (only {', '.join(RECORDS)})")
+    if rep not in RECORDS[record]["reps"]:
+        raise LedgerError(f"{record} rep must be one of {RECORDS[record]['reps']}, not {rep}")
 
 
-def run_ids(record, job_id, seed=None):
-    check_record(record, seed)
-    if record == "muonw12":
-        return [f"{GROUP}_muonw12_t{k}_j{job_id}" for k in range(1, 4)]
-    return [f"{GROUP}_klsoaph19_s{seed}_j{job_id}"]
+def run_ids(record, job_id, rep):
+    check_record(record, rep)
+    return [f"{GROUP}_{record}_r{rep}_j{job_id}"]
 
 
-def retry_targets(record, seed, retry_of):
-    """The run each new run retries: for muonw12 retry_of names trial 1 of the earlier job, and trial k of the new job
-    retries trial k of that job; for klsoaph19 it is the earlier run of the same seed."""
-    n = RECORDS[record]["num_trials"]
+def retry_targets(record, rep, retry_of):
+    """The run the new run retries: an earlier run of the same record and rep (protocol sec. 13.2)."""
     if not retry_of:
-        return [None] * n
+        return [None]
     m = RUN_ID.match(retry_of)
     if m is None:
         raise LedgerError(f"retry_of {retry_of!r} is not a TODO1 run_id")
-    if record == "muonw12":
-        if m["trial"] != "1":
-            raise LedgerError(f"retry_of {retry_of!r}: give trial 1 of the earlier muonw12 job")
-        return [f"{GROUP}_muonw12_t{k}_j{m['job']}" for k in range(1, 4)]
-    if m["seed"] is None or int(m["seed"]) != seed:
-        raise LedgerError(f"retry_of {retry_of!r} is not a klsoaph19 run of seed {seed}")
+    if m["record"] != record or int(m["rep"]) != rep:
+        raise LedgerError(f"retry_of {retry_of!r} is not a {record} run of rep {rep}")
     return [retry_of]
 
 
@@ -134,25 +125,25 @@ def check_required(rec):
         raise LedgerError(f"{rec.get('run_id')}: required ledger fields are empty: {empty} (CLAUDE.md 4.4)")
 
 
-def start_records(record, job_id, commit, gpu_model, cap_h, manifest, versions, pip_freeze, work_dir, host, seed=None,
+def start_records(record, job_id, commit, gpu_model, cap_h, manifest, versions, pip_freeze, work_dir, host, rep,
                   retry_of=None, gpu_memory=None, gpu_driver=None):
-    check_record(record, seed)
+    check_record(record, rep)
     spec = RECORDS[record]
     code = CODE_DIR / spec["code"]
     code_sha = sha256_file(code)
     manifest_sha = sha256_file(manifest)
     started = now_text()
     out = []
-    for k, (run_id, retry) in enumerate(zip(run_ids(record, job_id, seed), retry_targets(record, seed, retry_of)), 1):
+    for k, (run_id, retry) in enumerate(zip(run_ids(record, job_id, rep), retry_targets(record, rep, retry_of)), 1):
         rec = dict(
             run_id=run_id, protocol_revision=commit, role=ROLE, method=spec["method"], horizon_ot="track3_fixed",
             global_sequences=GLOBAL_SEQUENCES, tokens_per_update=TOKENS_PER_UPDATE,
-            seed_role="repro", seed="torch_default" if seed is None else seed, model_parameters=MODEL_PARAMETERS,
+            seed_role="repro", seed="torch_default", model_parameters=MODEL_PARAMETERS,
             planned_tokens=spec["train_steps"] * TOKENS_PER_UPDATE, gpu_model=gpu_model, gpu_count=1,
             estimated_gpu_hours=spec["estimated_gpu_hours"], hard_gpu_hour_cap=cap_h,
             data_manifest_hash=manifest_sha, optimizer_config_hash=code_sha, lr_schedule_hash=code_sha,
             experiment=EXPERIMENT,
-            record=record, trial=k, num_trials=spec["num_trials"], job_id=str(job_id), retry_of=retry,
+            record=record, rep=rep, trial=k, num_trials=spec["num_trials"], job_id=str(job_id), retry_of=retry,
             status="running", status_note=None, code_file=f"third_party/modded_nanogpt/{spec['code']}",
             code_sha256=code_sha, data_manifest_path=str(manifest), train_steps=spec["train_steps"],
             compare_step=spec["compare_step"], host=host, gpu_memory_total=gpu_memory, gpu_driver=gpu_driver,
@@ -161,6 +152,7 @@ def start_records(record, job_id, commit, gpu_model, cap_h, manifest, versions, 
             end_time=None, elapsed_s=None, track3_log_path=None, track3_log_sha256=None, torchrun_exit_code=None,
             stopped_cap=None, code_in_log_matches=None, compare_val_loss=None, final_step=None, final_val_loss=None,
             final_train_time_s=None, n_val_points=None, trials_in_log=None,
+            gpu_memory_used_max_mib=None, gpu_memory_samples=None, gpu_memory_note=None,
             wandb_run_name=run_id, wandb_group=GROUP, wandb_status="not_attempted", wandb_url=None,
         )
         check_required(rec)
@@ -200,15 +192,38 @@ def trial_status(trial, train_steps, stopped):
     return "failed", f"the log ends at step {last.step} of {train_steps}"
 
 
-def finish(ledger_dir, record, job_id, work_dir, torchrun_exit, stopped_cap, seed=None):
+def gpu_memory(work_dir):
+    """(largest memory.used in MiB, number of samples, None), or (None, None, reason) if the file is missing or a line
+    cannot be read; a reading problem is recorded, it never changes the run's status."""
+    path = Path(work_dir) / GPU_MEMORY_CSV
+    try:
+        lines = [x for x in path.read_text().splitlines() if x.strip()]
+    except (OSError, UnicodeDecodeError) as e:
+        return None, None, f"{path} cannot be read: {type(e).__name__}: {e}"
+    used = []
+    for n, line in enumerate(lines, 1):
+        fields = [f.strip() for f in line.split(",")]
+        try:
+            if len(fields) != 4:
+                raise ValueError(f"{len(fields)} fields, 4 expected")
+            used.append(int(fields[1]))  # MiB: the query uses nounits
+        except ValueError as e:
+            return None, None, f"{path} line {n} '{line}' cannot be read: {e}"
+    if not used:
+        return None, None, f"{path} has no samples"
+    return max(used), len(used), None
+
+
+def finish(ledger_dir, record, job_id, work_dir, torchrun_exit, stopped_cap, rep):
     """Write the end of every run of the job; returns {run_id: status}."""
     spec = RECORDS[record]
-    paths = [Path(ledger_dir) / f"{r}.json" for r in run_ids(record, job_id, seed)]
+    paths = [Path(ledger_dir) / f"{r}.json" for r in run_ids(record, job_id, rep)]
     recs = [read_ledger(p) for p in paths]
     for rec in recs:
         if rec["status"] != "running":
             raise LedgerError(f"{rec['run_id']} has status {rec['status']}, not running; it is not changed")
     end, end_epoch = now_text(), time.time()
+    mem_max, mem_samples, mem_note = gpu_memory(work_dir)
     logs = sorted((Path(work_dir) / "logs").glob("*.txt"))
     log, log_note, matches = None, None, None
     if len(logs) != 1:
@@ -243,7 +258,8 @@ def finish(ledger_dir, record, job_id, work_dir, torchrun_exit, stopped_cap, see
             rec.update(track3_log_path=str(logs[0]), track3_log_sha256=sha256_file(logs[0]))
         rec.update(status=status, status_note=note, end_time=end, elapsed_s=end_epoch - rec["start_epoch"],
                    torchrun_exit_code=torchrun_exit, stopped_cap=stopped_cap, code_in_log_matches=matches,
-                   trials_in_log=None if log is None else len(log.trials))
+                   trials_in_log=None if log is None else len(log.trials), gpu_memory_used_max_mib=mem_max,
+                   gpu_memory_samples=mem_samples, gpu_memory_note=mem_note)
         check_required(rec)
         write_ledger(path, rec)
         result[rec["run_id"]] = status
@@ -260,19 +276,23 @@ def load_all(ledger_dir):
     return out
 
 
-def jobs(recs, record, seed=None):
-    """{job id: [records sorted by trial]} of one record (and seed)."""
+def jobs(recs, record, rep=None):
+    """{job id: [records sorted by trial]} of one record (and rep)."""
     out = {}
     for r in recs:
-        if r["record"] == record and (seed is None or r["seed"] == seed):
+        if r["record"] == record and (rep is None or r["rep"] == rep):
             out.setdefault(r["job_id"], []).append(r)
     return {j: sorted(rs, key=lambda r: r["trial"]) for j, rs in out.items()}
 
 
-def latest(ledger_dir, record, seed=None):
-    """(job id, run_id to give as RETRY_OF, all complete?, statuses) of the latest job, or None."""
-    check_record(record, seed)
-    js = jobs(load_all(ledger_dir), record, seed)
+def latest(ledger_dir, record, rep=None):
+    """(job id, run_id to give as RETRY_OF, all complete?, statuses) of the latest job (of any rep if rep is None), or
+    None."""
+    if rep is not None:
+        check_record(record, rep)
+    elif record not in RECORDS:
+        raise LedgerError(f"unknown record {record!r} (only {', '.join(RECORDS)})")
+    js = jobs(load_all(ledger_dir), record, rep)
     if not js:
         return None
     job = max(js, key=int)
@@ -297,7 +317,7 @@ def main(argv=None):
     for name in ("start", "finish", "latest"):
         p = sub.add_parser(name)
         p.add_argument("--record", required=True)
-        p.add_argument("--seed", type=int)
+        p.add_argument("--rep", type=int, required=name != "latest")
         p.add_argument("--ledger-dir", required=True)
         if name in ("start", "finish"):
             p.add_argument("--job-id", required=True)
@@ -317,18 +337,18 @@ def main(argv=None):
         if args.cmd == "start":
             recs = start_records(args.record, args.job_id, args.commit, args.gpu_model, args.cap_h, args.manifest,
                                  parse_versions(args.versions), args.pip_freeze, args.work_dir, args.host,
-                                 seed=args.seed, retry_of=args.retry_of or None, gpu_memory=args.gpu_memory,
+                                 args.rep, retry_of=args.retry_of or None, gpu_memory=args.gpu_memory,
                                  gpu_driver=args.gpu_driver)
             for path in start(args.ledger_dir, recs):
                 print(f"ledger {path}")
         elif args.cmd == "finish":
             for run_id, status in finish(args.ledger_dir, args.record, args.job_id, args.work_dir,
-                                         args.torchrun_exit, args.stopped_cap, seed=args.seed).items():
+                                         args.torchrun_exit, args.stopped_cap, args.rep).items():
                 print(f"run {run_id} {status}")
         else:
-            found = latest(args.ledger_dir, args.record, args.seed)
+            found = latest(args.ledger_dir, args.record, args.rep)
             if found is None:
-                print(f"no {args.record} ledger in {args.ledger_dir}")
+                print(f"no {args.record}{'' if args.rep is None else f' rep {args.rep}'} ledger in {args.ledger_dir}")
                 return 2
             job, first, complete, statuses = found
             print(f"{job} {first} {'complete' if complete else 'incomplete'} {statuses}")

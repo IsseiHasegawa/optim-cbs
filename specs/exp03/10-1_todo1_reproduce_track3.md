@@ -1,9 +1,78 @@
 # spec 10-1：TODO1 Track 3の公開記録の再現（コードの取り込み、データ取得、学習ジョブ、ledger、W&B、判定）
 
-- 作成：2026-10-24（チャットのClaude）。同日、第三者レビュー（13節）を受けて改訂。読んだcommit：soap-cbs `8f1ff46`、Modded-NanoGPT `4ea6b93`
-- ブランチ：`feat/10-1-todo1-reproduction`
+- 作成：2026-10-24（チャットのClaude）。同日、第三者レビュー（13節）を受けて改訂。同日20:30 EDT、改定1（#36に変更。改定1の節が0〜13節より優先）。読んだcommit：soap-cbs `8f1ff46`、Modded-NanoGPT `4ea6b93`
+- ブランチ：`feat/10-1-todo1-reproduction`（改定1は`feat/10-1r1-todo1-muon36`）
 - 事前登録：`experiments/exp03_track3_baseline/todo/todo1.md`（目的・仮説・走らせ方・合格基準はそちらが正。このspecと食い違ったらtodo1.mdに従い、チャットに報告する）
 - ラベル：CLAUDE.md 4.3に従う。12節の項目は2026-10-24にユーザーが承認した（【決定】）
+
+## 改定1（2026-10-24 20:30 EDT、ユーザー承認）：再現する記録を#36に変更する。この節は0〜13節より優先する
+
+- 理由：メンターの指示（2026-10-24 20:05 EDT）。コードと結果がそろった1つの基準（Track 3の公式quickstartの#36、`train_gpt_simple.py`）に固定し、まず1回走らせて時間・メモリ・曲線を確かめてから回数を増やす。KL-SOAPやMuonHは再現を確かめてから1つずつ比べる。事前登録は`todo/todo1.md`（改定1）。改定前の計画の#12のジョブ49792172は開始前に取り消した（結果なし、SU使用なし）。
+- 0〜13節の、#12（muonw12）と#19（klsoaph19）の記述は、この改定で使わなくなった。ファイル（`third_party/modded_nanogpt/track3_12_muonw.py`、`track3_19_klsoap_h.py`）はcommit `3cbe787`の記録として残し、ジョブ・投入・判定からは外す。2節（変えてはいけないもの）、3節の取り出しの原則、4節（データ。取得済み）、5〜9節の仕組み（実行前の確認、版の記録、時間切れの処理、ledger、W&B、判定の出力）は、下の変更を除いてそのまま使う。
+
+### R1. 一次資料で照合した事実【決定】（2026-10-24、Modded-NanoGPT commit `4ea6b93`）
+| 事実 | 出典 |
+|---|---|
+| `records/track_3_optimization/train_gpt_simple.py`は372行、SHA-256 `d39470e5b0535baf9c6caf7dbcd15efa79d8eacc9badf6e7c45b536e8537deec`。commit `5abb306`（メンターが挙げたリンク、2026-06-20）の同じファイルと一致する（`git diff`が空） | `git show 4ea6b93:...`、`git diff 5abb306 4ea6b93 -- ...` |
+| #36の公開logは`results/20260610_tuned_baseline_3250/`の10個。どのlogもコード部分（最初の`====`の行の前）は373行で、SHA-256 `43c45a8957136894c08076c5dff00b4b5537d617d83106dc5189816619a82093`。これは上のファイル＋改行1つと一致する | 10個のlog |
+| #36の10回は、それぞれ別々のプロセスで走らせたもの（どのlogも`step:0/3250`が1回）。step 3,250の値は3.27722、3.27941、3.27699、3.28091、3.27822、3.28034、3.27873、3.27932、3.27720、3.27825。平均3278659/1000000＝3.278659、標本標準偏差0.00134。PyTorch 2.10.0+cu128、H100×8、train_time 503.0〜504.2秒 | 10個のlog |
+| コードは`num_trials = int(sys.argv[-1]) if len(sys.argv) > 1 else 1`（257行）で、引数がなければ1回。seedの設定はない。`train_steps = 3250`（267行） | `train_gpt_simple.py` |
+| step 0のval lossは10回とも10.82584で同じだが、出力層の重みが0で初期化されるので、初期化によらずln(50,304)になる。別々のプロセスで初期化が同じになるかは【未確認】 | 10個のlog、コードの初期化（270〜283行） |
+
+### R2. コードの取り込み（3節の変更）
+- `scripts/extract_track3_code.py`に、#36のコードを取り込む処理を足す。取り込むのは`git show 4ea6b93:records/track_3_optimization/train_gpt_simple.py`のバイト列で、`third_party/modded_nanogpt/track3_36_muon.py`として置く。
+- 次を確かめ、どれか1つでも違えば止める：SHA-256がR1の値と一致する。372行である。`results/20260610_tuned_baseline_3250/`の10個のlogのコード部分が、すべて「このファイル＋改行1つ」と一致する。
+- `SHA256SUMS`に1行足し、`SOURCE.md`に、元のパス、commit（4ea6b93、5abb306と同一であること）、#36の10個のlogとの照合結果を足す。既存の4ファイルの行は変えない。
+- 既存の`third_party/modded_nanogpt/`の6ファイル（4ファイル＋`SHA256SUMS`＋`SOURCE.md`）は上書きしない。足すのは`track3_36_muon.py`だけ（`SHA256SUMS`と`SOURCE.md`は追記）。
+
+### R3. 記録の種類（5〜9節の変更）
+- 記録の種類は`muon36`だけにする。`muonw12`と`klsoaph19`は、学習ジョブ・投入・ledger・判定の対象から外す（コードから消してよい。テストも合わせて直す）。
+- `muon36`の設定：コード`track3_36_muon.py`、method `muon_track3_36`、train_steps 3,250、比較するstep 3,250、1ジョブ1回（`num_trials`の引数を渡さない）、planned_tokens 3,250×524,288＝1,703,936,000、estimated_gpu_hours 1.1、時間の上限2時間（`CAP_H=2`）、seed `torch_default`、seed_role `repro`。
+- 学習ジョブ：`todo1_train.sbatch muon36 <rep>`（repは1・2・3。それ以外は止める）。torchrunの引数は`torchrun --standalone --nproc_per_node=1 <リポジトリの絶対パス>/third_party/modded_nanogpt/track3_36_muon.py`で、後ろに何も足さない。
+- run_id：`exp03-baseline-todo1_muon36_r<rep>_j<jobid>`。ジョブ名：`exp03-todo1-muon36-r<rep>`。作業ディレクトリ：`$PROJECT/runs/exp03/<ジョブ名>_j<jobid>/`。ledgerには`rep`を記録する（`trial`は1、`num_trials`は1）。
+- 時間切れの処理、版の記録、`code_in_log_matches`（logのコード部分＝取り込んだファイル＋改行1つ）、W&Bへの登録は、今の仕組みのまま使う。
+
+### R4. 投入（7節の変更）
+- 段階：
+  - `data`：変えない（取得済みなので、使わない）。
+  - `first`：`muon36 1`を投入する（`--time=02:00:00`、`CAP_H=2`）。muon36のledgerが既にあれば止める（retryを使う）。
+  - `rest`：`todo1_check.py --gate`（R5）が通ったときだけ、`muon36 2`と`muon36 3`を投入する。rep 2・3のledgerが既にあれば止める。
+  - `retry muon36 <rep>`：そのrepの最新のrunが`complete`でなく、実行中・待機中のジョブもないときだけ投入する。`RETRY_OF`に元のrun_idを渡す。val lossを見て再投入しないことを表示する。
+- 費用の表：データ0.75（使用済み約0.02）、r1 4、r2・r3 8、合計12.75 SU。
+
+### R5. 続行の条件と判定（9節の変更）
+- `--gate`（ログインノード、標準ライブラリだけ）：rep 1の`complete`のrunがちょうど1つあり、val lossがすべて有限で、`code_in_log_matches`が真で、|r1のstep 3,250の値−3278659/1000000|÷√(1/1＋1/10)<0.004のとき通す。表示：r1の値、差、統計量、train_time、GPUメモリ（ledgerにあれば）。
+- 判定（通常の使い方、Mac）：rep 1・2・3のそれぞれに`complete`のrunがちょうど1つあること（2つ以上なら止める）。使うrunのcommitがすべて同じで、`code_in_log_matches`がすべて真であること。3つの値の平均と、3278659/1000000（n＝10）を、|差|÷√(1/3＋1/10)<0.004で比べる（許容幅0.0026331、合格の範囲3.27603〜3.28129）。参考の判定：係数2の案（2×0.0013×√(1/3＋1/10)＝0.0017115）、Track 3の有意性の規則（(3.28−平均)×√3≥0.004）。runが3つそろっていなければ判定をしない。続行の条件で止まった場合は「判定なし（停止）」と出す。
+- 元の値の照合：通常の使い方では、`--repo`のcloneの#36の10個のlogからstep 3,250の値を読み直して平均を計算し、3278659/1000000と一致することを確かめる。
+- 図：x軸はstep、y軸はval loss。今回のrunの曲線と、#36の10回の平均・最小〜最大の帯を重ねる。最後の10%を拡大した図も添える。
+
+### R6. テスト（10節の変更）
+- 既存のテストのうち、muonw12・klsoaph19に固有のものは、muon36に合わせて直すか消す。READMEの計算例（#13と#11で0.00167、#12と#6で0.00648）の判定式のテストは残す。
+- 足すもの：
+  1. #36のコードの取り込み：合成したファイルとlogで、照合の失敗（SHA-256、行の数、logのコード部分の不一致）で止まること。`TRACK3_REPO`があるときは、実際のファイルのSHA-256がR1の値になり、10個のlogのコード部分と一致すること。
+  2. 元の値：`TRACK3_REPO`があるとき、`track3_log.py`で#36の10個のlogを読むと、step 3,250の平均が3278659/1000000になること。
+  3. 許容幅：n＝3で0.0026331、続行の条件（n＝1）で0.0041952になること。
+  4. 続行の条件：r1の差が0.0041なら通り、0.0043なら止まる。r1が`complete`でない、非有限の値がある、`code_in_log_matches`が偽のどれでも止まること。
+  5. ジョブスクリプトのDRY_RUN：`muon36 2`のtorchrunの引数がコードのパスで終わり（後ろに数字がない）、`muon36 4`が止まり、`muonw12`が止まること。投入スクリプトの`first`・`rest`・`retry`のsbatchのコマンド（`--job-name=exp03-todo1-muon36-r<rep>`、`--time=02:00:00`、`CAP_H=2`、`RETRY_OF`）が期待どおりで、`rest`は続行の条件を満たさなければ投入しないこと。
+
+### R7. 作業の順序（11節の変更）
+1. Claude Code（Mac）：ブランチ`feat/10-1r1-todo1-muon36`（ユーザーが作る）で、R2〜R6を実装する。cloneは`~/Documents/modded-nanogpt-4ea6b93`を使う。
+2. Claude Code：テストを2通り（`TRACK3_REPO`あり・なし）と、`pytest tests/`全体を実行して報告する。
+3. チャットのClaude：レビュー。
+4. ユーザー：commit、mainへ`--no-ff`でmerge、push。Bridges-2で実行中のジョブがないことを確かめてpull。
+5. ユーザー：`todo1_submit.sh first`。終わったら`todo1_submit.sh rest`（続行の条件を自動で判定）。
+6. ユーザー：すべて終わったら、logとledgerをMacにコピーして`todo1_check.py`を実行し、結果をtodo1.mdに書く（チャットのClaudeが下書きする）。
+
+### R8. GPUメモリの記録（追加、2026-10-24 21:00 EDT、ユーザー承認）
+- todo1.mdの副指標「GPUメモリの最大使用量」の測り方。Track 3のコードはメモリを出力しないので、コードを変えずにジョブスクリプト側で測る。
+- `todo1_train.sbatch`：torchrunの起動と同時に、バックグラウンドで`nvidia-smi --query-gpu=timestamp,memory.used,memory.total,utilization.gpu --format=csv,noheader,nounits -l 30`を作業ディレクトリの`gpu_memory.csv`に書き出し、torchrunが終わったら（時間切れの場合も）止める。DRY_RUNでは表示だけ。
+- `track3_ledger.py finish`：`gpu_memory.csv`から`memory.used`の最大値（MiB）と行数を読み、`gpu_memory_used_max_mib`、`gpu_memory_samples`、`gpu_memory_note`をledgerに書く。1行でも読めなければ値をnullにし、理由を書く。学習の状態は変えない。
+- `todo1_check.py`：`--gate`の表示と判定の出力に、train_timeと`gpu_memory_used_max_mib`を含める（判定には使わない）。
+- 値の意味：nvidia-smiの`memory.used`はGPU全体の使用量（CUDAの文脈やallocatorのキャッシュを含む）で、PyTorchの`max_memory_allocated`とは違う。記録には「nvidia-smiのmemory.used、30秒ごとのサンプルの最大値」と書く。
+
+### R9. r1のあとの図と、早いstepの観察（追加、2026-10-24 21:05 EDT、ユーザー承認）
+- `todo1_check.py --out <dir>`：指定した場所に`todo1_runs.csv`、`todo1_verdict.json`、`todo1_curves.png`、`todo1_curves.csv`を書く（既にあれば止める）。指定しなければ`results/`と`figures/`に書く。r1のあとは`--out experiments/exp03_track3_baseline/results/todo1_r1_check`で、r1のvalidation曲線を#36の10回の平均・最小〜最大の帯に重ねた図を作る（メンターの「学習・validation曲線と公開結果を照合する」。train lossは公開logにもコードの出力にもないので、validation曲線と時間で照合する）。
+- 観察（判定には使わない）：使うrunごとのstep 125とstep 250のval lossと、runどうしが小数5桁まで同じかを、`verdict.json`の`observations`とMarkdownの表の下に出す。目的：別々のプロセスで初期化が同じになるか（【未確認】）の手がかり。#36の公開の10回は、step 125で4.56003〜4.60460、step 250で4.08980〜4.10531と、10回とも違う値（Claude Codeが一次資料で確認）。
 
 ## 0. 目的と範囲
 - 目的：Track 3の公開記録2つ（MuonW #12、KL-SOAP-H #19）を、公開コードを1文字も変えずにBridges-2のH100×1、PyTorch 2.14で各3回走らせ、todo1.mdの合格基準で判定するための道具一式を作る。

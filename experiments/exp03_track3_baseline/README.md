@@ -36,7 +36,7 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 ## TODO
 終わったら [ ] を [x] にし、行末に（完了：日付、記録の場所）を書き足す。
 
-- [ ] 1. データを取得し、ベースラインの論文の結果を、公開コードを変えずに再現する（KL-SOAP-H 3.2780とMuonW 3.2790を各3回）。事前登録：[todo/todo1.md](todo/todo1.md)
+- [ ] 1. データを取得し、Track 3の基準コード（#36、`train_gpt_simple.py`、3,250 step、3.2787 n＝10）を、コードを変えずに再現する（3回。2026-10-24改定1でKL-SOAP-H・MuonWから変更）。事前登録：[todo/todo1.md](todo/todo1.md)
 - [ ] 2. Modded-NanoGPTのコードに記録・途中経過の保存・LR scheduleの設定・seedを足し、計算が変わらないことを確かめる
 - [ ] 3. KL-SOAP-WとSOAP-Wを組み込み、テストで正しさを確かめる
 - [ ] 4. DangらのMuonW（3.2774）とKL-SOAP-W（3.2761）を再現し、SOAP-Wの出発点と1 runの時間を確かめる
