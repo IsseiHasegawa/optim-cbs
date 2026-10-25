@@ -12,7 +12,9 @@
 # (CLAUDE.md 4.4); this script does not compare them. It refuses if the tree is not clean, if a TODO2 job of the same
 # stage is in the queue, if det, diag or full would duplicate runs that already have ledgers (use retry), and, for
 # full, if a det job is in the queue or the condition does not hold. retry is only for a job that did not run to its
-# end (its latest ledgers are not all complete), never because of its values.
+# end (its latest ledgers are not all complete), never because of its values. A job whose ledgers were marked invalid
+# (scripts/track3_sweep_ledger.py invalidate, spec 10-2 revision 2, R11) is not counted: if every ledger of the stage is
+# invalid, det, diag or full submits a new job (not a retry).
 # DRY_RUN=1 prints the checks and the sbatch commands and submits nothing.
 # Run from the repository root (~/soap-cbs): the jobs run there, and Slurm writes their logs to logs/.
 # Do not pull on Bridges-2 until every TODO2 job has ended: a job reads the repository files when it starts.
@@ -95,6 +97,7 @@ if [ "$STAGE" != data ]; then
             echo "ERROR: $STAGE ledgers exist ($out); use: todo2_submit.sh retry $STAGE" >&2
             exit 1
         fi
+        echo "ledger check: $out"
     else
         if [ "$code" -ne 0 ]; then
             echo "ERROR: no earlier $STAGE job to retry ($out); nothing is submitted" >&2

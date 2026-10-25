@@ -15,6 +15,9 @@
 #                                            --check-records)
 # new, e25 and new0 get the same SWEEP_SAVE_STEPS=125,250 and SWEEP_SAVE_DIR=<run dir>/ckpt (spec 10-2 revision 1, R5),
 # so that two runs compared differ in one setting; orig and origrep get none (#36 has no saves).
+# Every run of det and diag gets the same PROBE_SEED=1 (spec 10-2 revision 2, R10): #36 sets no seed, and in det job
+# 49822575 the random initial weights differed between processes, so the runs compared must start from the same seed.
+# The seed is set by track3_probe.py only; #36 and the new code are not changed, and todo2_full.sbatch gets no seed.
 # Submit with experiments/exp03_track3_baseline/todo2_submit.sh, which passes --time=<CAP_H>:00:00 and
 # --export=ALL,CAP_H=<h>,RETRY_OF=<job id retried or empty>; the job stops if squeue's time limit is not CAP_H hours.
 # CUBLAS_WORKSPACE_CONFIG=:4096:8 is exported before any process starts; track3_probe.py checks it and turns on
@@ -68,6 +71,7 @@ K=3250
 EVAL_TOKENS=65536000
 RECORD_TOKENS=13107200
 SAVE_STEPS=125,250
+PROBE_SEED=1  # as scripts/track3_sweep_ledger.py PROBE_SEED, which refuses another value
 
 # Assigned first, so that a failing git stops the job (set -e) instead of passing the checks below.
 COMMIT=$(git --no-optional-locks rev-parse HEAD)
@@ -178,7 +182,7 @@ run_settings() {  # run_settings <check>: sets RUN, CODE, ENV and SWEEP_ARGS
             SWEEP_ENV+=(SWEEP_SAVE_STEPS=$SAVE_STEPS SWEEP_SAVE_DIR="$RUN/ckpt")
             SWEEP_ARGS+=(--save-steps "$SAVE_STEPS" --save-dir "$RUN/ckpt") ;;
     esac
-    ENV=(PROBE_TARGET="$CODE" PROBE_OUT="$RUN/probe" PROBE_DETERMINISTIC=1
+    ENV=(PROBE_TARGET="$CODE" PROBE_OUT="$RUN/probe" PROBE_DETERMINISTIC=1 PROBE_SEED=$PROBE_SEED
          TORCHINDUCTOR_CACHE_DIR="$RUN/inductor_cache" TRITON_CACHE_DIR="$RUN/triton_cache"
          ${SWEEP_ENV[@]+"${SWEEP_ENV[@]}"})
 }
@@ -206,7 +210,7 @@ start_cmd() {  # start_cmd <check>: sets START (after run_settings)
            --work-dir "$RUN" --commit "$COMMIT" --gpu-model "$GPU_NAME" --gpu-memory "$GPU_MEM"
            --gpu-driver "$GPU_DRIVER" --manifest "$MANIFEST" --versions "$VERSIONS" --pip-freeze "$WORK/pip_freeze.txt"
            --host "$(hostname)" --cap-h "$CAP_H" --retry-of-job "$RETRY_OF" --inductor-cache-dir "$RUN/inductor_cache"
-           --triton-cache-dir "$RUN/triton_cache")
+           --triton-cache-dir "$RUN/triton_cache" --probe-seed "$PROBE_SEED")
 }
 if [ -n "${DRY_RUN:-}" ]; then
     echo "DRY_RUN: exported before every process: CUBLAS_WORKSPACE_CONFIG=$CUBLAS_WORKSPACE_CONFIG"

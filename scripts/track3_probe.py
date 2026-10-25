@@ -1,6 +1,6 @@
 """Observation run of a Track 3 code (spec 10-2 sec. 7; exp03 TODO2).
 
-    PROBE_TARGET=<absolute path of the code> PROBE_OUT=<dir> PROBE_DETERMINISTIC=1|0 \
+    PROBE_TARGET=<absolute path of the code> PROBE_OUT=<dir> PROBE_DETERMINISTIC=1|0 [PROBE_SEED=<n>] \
         [PROBE_STEPS=0,1,2,3,10,50,125,250] [PROBE_STOP=250] \
         torchrun --standalone --nproc_per_node=1 scripts/track3_probe.py
 
@@ -13,7 +13,11 @@ entry, tensors and numbers) and each group's settings (every key but params) to 
 s = PROBE_STOP it writes PROBE_OUT/probe_meta.json, destroys the process group and exits 0.
 With PROBE_DETERMINISTIC=1, CUBLAS_WORKSPACE_CONFIG must already be :4096:8 (the job sets it before the process
 starts) and torch.use_deterministic_algorithms(True, warn_only=False) is called; TF32 and cuDNN settings are not
-touched. The saves only read: no tensor is written and no random number is drawn.
+touched. PROBE_SEED (an integer >= 0) is required with PROBE_DETERMINISTIC=1 and optional with 0; when it is given,
+torch.manual_seed(PROBE_SEED) is called after the deterministic settings and just before the code runs (spec 10-2
+revision 2, R9): #36 sets no seed, and in det job 49822575 its random initial weights differed between processes, so
+runs compared must start from the same seed. probe_meta.json records the seed (null if none was given). The saves only
+read: no tensor is written and no random number is drawn.
 """
 import functools
 import json
@@ -35,6 +39,7 @@ import track3_sweep_common as common  # noqa: E402
 DEFAULT_STEPS = (0, 1, 2, 3, 10, 50, 125, 250)
 DEFAULT_STOP = 250
 CUBLAS = ":4096:8"
+MAX_SEED = 2**64 - 1  # the largest seed torch.manual_seed takes
 
 
 @dataclass(frozen=True)
@@ -44,6 +49,7 @@ class Settings:
     stop: int
     out: Path
     deterministic: bool
+    seed: int | None
 
 
 def settings(env):
@@ -68,7 +74,14 @@ def settings(env):
     det = env.get("PROBE_DETERMINISTIC")
     if det not in ("0", "1"):
         raise SystemExit(f"probe: PROBE_DETERMINISTIC must be 1 or 0, not {det!r}")
-    return Settings(Path(target), tuple(sorted(steps)), int(stop_text), Path(out), det == "1")
+    seed = env.get("PROBE_SEED")
+    if seed is None and det == "1":
+        raise SystemExit("probe: PROBE_SEED is required with PROBE_DETERMINISTIC=1 (the runs compared must start from "
+                         "the same initial weights)")
+    if seed is not None and not (re.fullmatch(r"[0-9]+", seed) and int(seed) <= MAX_SEED):
+        raise SystemExit(f"probe: PROBE_SEED must be an integer from 0 to {MAX_SEED}, not {seed!r}")
+    return Settings(Path(target), tuple(sorted(steps)), int(stop_text), Path(out), det == "1",
+                    None if seed is None else int(seed))
 
 
 def to_cpu(v):
@@ -153,7 +166,7 @@ class Probe:
             return
         meta = dict(target=str(self.cfg.target), target_sha256=self.target_sha256, steps=list(self.cfg.steps),
                     stop=self.cfg.stop, saved=self.saved, stopped_at=stopped_at, updates=self.updates,
-                    deterministic=self.cfg.deterministic, backend=common.backend_settings(), torch=torch.__version__,
+                    deterministic=self.cfg.deterministic, seed=self.cfg.seed, backend=common.backend_settings(), torch=torch.__version__,
                     hostname=socket.gethostname(), start_time=self.start_time, end_time=common.now_text())
         with open(self.cfg.out / "probe_meta.json", "x") as f:
             f.write(json.dumps(meta, indent=1) + "\n")
@@ -176,6 +189,8 @@ def main():
     cfg.out.mkdir(parents=True)
     probe = Probe(cfg)
     probe.install()
+    if cfg.seed is not None:
+        torch.manual_seed(cfg.seed)
     sys.argv = [str(cfg.target)]
     runpy.run_path(str(cfg.target), run_name="__main__")
     # The code ended before PROBE_STOP: the meta says so, and the exit code is not 0.

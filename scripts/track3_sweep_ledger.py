@@ -10,7 +10,12 @@ login node can read them too.
                largest memory.used of <run dir>/gpu_memory.csv is recorded too;
              the path, bytes and SHA-256 of every save line of <run dir>/sweep/metrics.jsonl are copied into saves
              (they are checked against the files by track3_sweep_check.py and track3_probe_compare.py, not here)
-    latest : the latest job of a stage (det, diag, full), for todo2_submit.sh
+    latest : the latest job of a stage (det, diag, full), for todo2_submit.sh; a job made invalid is ignored
+    invalidate --job <jobid> --reason <text> : mark every ledger of a job that cannot be used (spec 10-2 revision 2,
+             R11): invalid=true, invalid_reason and invalidated_at are added and nothing else in the ledger changes, no
+             file is removed; refused if one of them is invalid already. Then the tag invalid is added to each of those
+             W&B runs (only the tag: config, summary and files are not sent); a W&B failure leaves the ledgers written
+             and prints a warning
 
 The record format and the shared helpers are those of scripts/track3_ledger.py (imported, not changed): strict JSON,
 NaN and +-inf become null and are listed in nonfinite_fields.
@@ -44,6 +49,11 @@ EVAL, RECORD = 65_536_000, 13_107_200  # scripts/track3_sweep_common.py defaults
 # (track3_sweep_common.save_steps_equal(3250, 8), written out here because this file uses the standard library only).
 DET_SAVE = (125, 250)
 FULL_SAVE = (407, 813, 1219, 1625, 2032, 2438, 2844, 3250)
+# Spec 10-2 revision 2, R10: every observation run starts from torch.manual_seed(PROBE_SEED) (scripts/track3_probe.py);
+# the full run gets no seed.
+PROBE_SEED = 1
+WANDB_ENTITY, WANDB_PROJECT = "hasegawa01-allegheny-college", "soap-cbs"  # as upload_track3_sweep_wandb.py
+INVALID_TAG = "invalid"
 # Spec 10-2 sec. 6.1 and 9: what each check runs. sweep: (eval tokens, record tokens, record on), None for #36 itself;
 # save: SWEEP_SAVE_STEPS, None for #36 itself (it has no saves).
 CHECKS = dict(
@@ -84,7 +94,7 @@ def code_hash(check):
 
 
 def check_settings(check, mode, batch, steps, eval_tokens, record_tokens, record_enabled, save_steps=None,
-                   save_dir=None):
+                   save_dir=None, probe_seed=None):
     if check not in CHECKS:
         raise LedgerError(f"unknown check {check!r} (only {', '.join(CHECKS)})")
     if mode != mode_of(check):
@@ -110,6 +120,11 @@ def check_settings(check, mode, batch, steps, eval_tokens, record_tokens, record
             raise LedgerError(f"check {check} saves at steps {list(save)}, not {list(save_steps or ())}")
         if not save_dir:
             raise LedgerError(f"check {check} saves, so the save directory is required")
+    if CHECKS[check]["probe"]:
+        if probe_seed != PROBE_SEED:
+            raise LedgerError(f"check {check} runs the probe with PROBE_SEED={PROBE_SEED}, not {probe_seed!r}")
+    elif probe_seed is not None:
+        raise LedgerError(f"check {check} does not run the probe, so it takes no probe seed")
 
 
 def check_save_dir(check, save_dir, work_dir, rid):
@@ -126,8 +141,9 @@ def check_save_dir(check, save_dir, work_dir, rid):
 def start_record(check, mode, batch, steps, job_id, commit, gpu_model, cap_h, manifest, versions, pip_freeze,
                  work_dir, host, eval_tokens=None, record_tokens=None, record_enabled=None, retry_of_job=None,
                  ledger_dir=None, gpu_memory_total=None, gpu_driver=None, inductor_cache=None, triton_cache=None,
-                 save_steps=None, save_dir=None):
-    check_settings(check, mode, batch, steps, eval_tokens, record_tokens, record_enabled, save_steps, save_dir)
+                 save_steps=None, save_dir=None, probe_seed=None):
+    check_settings(check, mode, batch, steps, eval_tokens, record_tokens, record_enabled, save_steps, save_dir,
+                   probe_seed)
     spec = CHECKS[check]
     rid = run_id(check, mode, batch, steps, job_id)
     check_save_dir(check, save_dir, work_dir, rid)
@@ -140,7 +156,8 @@ def start_record(check, mode, batch, steps, job_id, commit, gpu_model, cap_h, ma
     work_dir = Path(work_dir)
     rec = dict(
         run_id=rid, protocol_revision=commit, role=ROLE, method=METHOD, horizon_ot=f"sweep_K{steps}",
-        global_sequences=batch // 1024, tokens_per_update=batch, seed_role="verify", seed="torch_default",
+        global_sequences=batch // 1024, tokens_per_update=batch, seed_role="verify",
+        seed=f"probe:{probe_seed}" if spec["probe"] else "torch_default",
         model_parameters=MODEL_PARAMETERS, planned_tokens=steps * batch, gpu_model=gpu_model, gpu_count=1,
         estimated_gpu_hours=ESTIMATED_GPU_HOURS[mode], hard_gpu_hour_cap=cap_h,
         data_manifest_hash=sha256_file(manifest), optimizer_config_hash=digest, lr_schedule_hash=digest,
@@ -277,13 +294,23 @@ def load_all(ledger_dir):
     return out
 
 
+def is_invalid(rec):
+    return rec.get("invalid") is True
+
+
+def invalid_jobs(ledger_dir, stage):
+    """The job ids of the stage whose ledgers are marked invalid, in order."""
+    return sorted({r["job_id"] for r in load_all(ledger_dir) if r["check"] in STAGES[stage] and is_invalid(r)}, key=int)
+
+
 def latest(ledger_dir, stage):
-    """(job id, first run_id, every check of the stage complete?, statuses) of the stage's latest job, or None."""
+    """(job id, first run_id, every check of the stage complete?, statuses) of the stage's latest job that is not
+    invalid, or None."""
     if stage not in STAGES:
         raise LedgerError(f"unknown stage {stage!r} (only {', '.join(STAGES)})")
     jobs = {}
     for r in load_all(ledger_dir):
-        if r["check"] in STAGES[stage]:
+        if r["check"] in STAGES[stage] and not is_invalid(r):
             jobs.setdefault(r["job_id"], []).append(r)
     if not jobs:
         return None
@@ -291,6 +318,70 @@ def latest(ledger_dir, stage):
     rs = sorted(jobs[job], key=lambda r: STAGES[stage].index(r["check"]))
     complete = [r["check"] for r in rs] == list(STAGES[stage]) and all(r["status"] == "complete" for r in rs)
     return job, rs[0]["run_id"], complete, ",".join(f"{r['run_id']}={r['status']}" for r in rs)
+
+
+def add_wandb_tag(run_ids, entity=WANDB_ENTITY, project=WANDB_PROJECT):
+    """Add the tag invalid to each W&B run; returns the warnings (empty if every run has the tag now).
+
+    Run.update() of the public API would also send the run's config and summary again, so only the tags are sent, with
+    the upsertBucket mutation that Run.update() itself uses (wandb 0.30.0).
+    """
+    try:
+        import wandb
+        api = wandb.Api()
+    except Exception as e:  # noqa: BLE001 - no W&B (or no login) must not undo the ledgers already written
+        return [f"W&B is not reachable ({type(e).__name__}: {e}); add the tag {INVALID_TAG} to {', '.join(run_ids)} "
+                "by hand"]
+    mutation = """
+    mutation UpsertBucket($id: String!, $tags: [String!]) {
+        upsertBucket(input: {id: $id, tags: $tags}) { bucket { id tags } }
+    }
+    """
+    warnings = []
+    for rid in run_ids:
+        try:
+            run = api.run(f"{entity}/{project}/{rid}")
+            tags = list(run.tags or [])
+            if INVALID_TAG in tags:
+                print(f"W&B {rid}: has the tag {INVALID_TAG} already")
+                continue
+            run._exec(mutation, id=run.storage_id, tags=tags + [INVALID_TAG])
+            print(f"W&B {rid}: tag {INVALID_TAG} added")
+        except Exception as e:  # noqa: BLE001 - one run that fails does not stop the others
+            warnings.append(f"W&B {rid}: the tag was not added ({type(e).__name__}: {e}); add it by hand")
+    return warnings
+
+
+def invalidate(ledger_dir, job, reason):
+    """Mark every ledger of the job invalid; returns (paths, W&B warnings)."""
+    job = str(job)
+    if not re.fullmatch(r"[0-9]+", job):
+        raise LedgerError(f"--job must be a job id, not {job!r}")
+    if not reason or not reason.strip():
+        raise LedgerError("--reason must say why the job cannot be used")
+    found = [(p, read_ledger(p)) for p in sorted(Path(ledger_dir).glob(f"{GROUP}_*.json"))]
+    found = [(p, r) for p, r in found if r.get("experiment") == EXPERIMENT and r.get("job_id") == job]
+    if not found:
+        raise LedgerError(f"no ledger of job {job} in {ledger_dir}; nothing is written")
+    paths, recs = [p for p, _ in found], [r for _, r in found]
+    done = [r["run_id"] for r in recs if "invalid" in r]
+    if done:
+        raise LedgerError(f"already marked: {', '.join(done)}; nothing is written")
+    # Checked for all before the first write, so that a refusal leaves no ledger of the job half marked.
+    stale = [str(p.with_name(p.name + ".tmp")) for p in paths if p.with_name(p.name + ".tmp").exists()]
+    if stale:
+        raise LedgerError(f"{', '.join(stale)} exist; nothing is written")
+    when = now_text()
+    for path, rec in zip(paths, recs):
+        # The record as read, plus three keys at its end. write_ledger is not used: it would recompute
+        # nonfinite_fields from values that are already null, and so change a field that is there.
+        rec.update(invalid=True, invalid_reason=reason, invalidated_at=when)
+        tmp = path.with_name(path.name + ".tmp")
+        with open(tmp, "x") as f:
+            f.write(json.dumps(rec, indent=2, allow_nan=False) + "\n")
+        tmp.replace(path)
+        print(f"invalid: {path}")
+    return paths, add_wandb_tag([r["run_id"] for r in recs])
 
 
 def optional_int(text):
@@ -315,7 +406,7 @@ def main(argv=None):
     for name in ("--eval-tokens", "--record-tokens", "--record-enabled"):
         s.add_argument(name, default="")
     for name in ("--retry-of-job", "--gpu-memory", "--gpu-driver", "--inductor-cache-dir", "--triton-cache-dir",
-                 "--save-steps", "--save-dir"):
+                 "--save-steps", "--save-dir", "--probe-seed"):
         s.add_argument(name, default="")
     f = sub.choices["finish"]
     f.add_argument("--torchrun-exit", required=True, type=int)
@@ -323,6 +414,10 @@ def main(argv=None):
     la = sub.add_parser("latest")
     la.add_argument("--stage", required=True)
     la.add_argument("--ledger-dir", required=True)
+    inv = sub.add_parser("invalidate")
+    inv.add_argument("--job", required=True)
+    inv.add_argument("--reason", required=True)
+    inv.add_argument("--ledger-dir", required=True)
     args = ap.parse_args(argv)
     try:
         if args.cmd == "start":
@@ -335,16 +430,22 @@ def main(argv=None):
                 gpu_driver=args.gpu_driver or None, inductor_cache=args.inductor_cache_dir or None,
                 triton_cache=args.triton_cache_dir or None,
                 save_steps=tuple(int(x) for x in args.save_steps.split(",")) if args.save_steps else None,
-                save_dir=args.save_dir or None)
+                save_dir=args.save_dir or None, probe_seed=optional_int(args.probe_seed))
             print(f"ledger {start(args.ledger_dir, rec)}")
         elif args.cmd == "finish":
             rid, status = finish(args.ledger_dir, args.check, args.mode, args.batch_tokens, args.train_steps,
                                  args.job_id, args.torchrun_exit, args.stopped_cap)
             print(f"run {rid} {status}")
+        elif args.cmd == "invalidate":
+            _, warnings = invalidate(args.ledger_dir, args.job, args.reason)
+            for w in warnings:
+                print(f"WARNING: {w}", file=sys.stderr)
         else:
             found = latest(args.ledger_dir, args.stage)
             if found is None:
-                print(f"no {args.stage} ledger in {args.ledger_dir}")
+                ignored = invalid_jobs(args.ledger_dir, args.stage)
+                print(f"no {args.stage} ledger in {args.ledger_dir}"
+                      + (f" (invalid jobs ignored: {', '.join(ignored)})" if ignored else ""))
                 return 2
             job, first, complete, statuses = found
             print(f"{job} {first} {'complete' if complete else 'incomplete'} {statuses}")
