@@ -100,6 +100,8 @@ The experiment id appears in four places and must match:
 
 Exception for exp03 TODO1 (Track 3 reproduction, decided 2026-10-24, spec 10-1 revision 1): Track 3 has no overtraining multiple and the #36 code has no seed, so the runs are named `exp03-baseline-todo1_muon36_r<rep>_j<jobid>`.
 
+Exception for exp03 step 4 (batch sweep from TODO2 on, decided 2026-10-25, spec 10-2): the W&B group is `exp03-step4-todo<N>`; TODO2 runs are named `exp03-step4-todo2_muon36_<check>_<mode>_B<batch tokens>_K<steps>_j<jobid>` (`<check>`: orig, new, e25, origrep, new0, full; `<mode>`: det, prod). TODO3 onward keep `<method>`, `B<batch tokens>` and `K<steps>` and state the rest in their spec.
+
 W&B: entity `hasegawa01-allegheny-college`, project `soap-cbs`. `job_type` carries the ledger role.
 The W&B run name is the `run_id` = run name + `_j<jobid>` (+ `_a<task>` in an array job), so a rerun of the same
 configuration gets its own name (decided 2026-10-12, spec 0-2).
