@@ -1,0 +1,4 @@
+record,rep,job_id,run_id,status,used,compare_step,compare_val_loss,train_time_s,gpu_memory_used_max_mib,gpu_memory_total,wandb_run
+#36,r1,49795101,exp03-baseline-todo1_muon36_r1_j49795101,complete,yes,3250,3.27927,3577.015,36025,81559 MiB,https://wandb.ai/hasegawa01-allegheny-college/soap-cbs/runs/exp03-baseline-todo1_muon36_r1_j49795101
+#36,r2,49796706,exp03-baseline-todo1_muon36_r2_j49796706,complete,yes,3250,3.27869,3584.425,36025,81559 MiB,https://wandb.ai/hasegawa01-allegheny-college/soap-cbs/runs/exp03-baseline-todo1_muon36_r2_j49796706
+#36,r3,49796709,exp03-baseline-todo1_muon36_r3_j49796709,complete,yes,3250,3.27898,3568.253,36025,81559 MiB,https://wandb.ai/hasegawa01-allegheny-college/soap-cbs/runs/exp03-baseline-todo1_muon36_r3_j49796709

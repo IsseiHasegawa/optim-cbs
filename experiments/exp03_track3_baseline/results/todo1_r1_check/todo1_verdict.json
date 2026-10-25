@@ -1,0 +1,83 @@
+{
+ "criterion": "|mean - original mean| / sqrt(1/3 + 1/10) < 0.004 (todo/todo1.md)",
+ "gate": {
+  "criterion": "|r1 - original mean| / sqrt(1/1 + 1/10) < 0.004 (todo/todo1.md)",
+  "holds": true,
+  "lines": [
+   "exp03-baseline-todo1_muon36_r1_j49795101 (job 49795101): step 3250 val loss 3.27927, diff +0.000611 from 3.278659, statistic 0.00058 (|diff| / sqrt(1/1 + 1/10), threshold 0.004; |diff| < 0.0041952)",
+   "  train_time 3577.015 s; GPU NVIDIA H100 80GB HBM3 (81559 MiB in all), largest memory.used 36025 MiB over 135 nvidia-smi samples (recorded, not used by the condition)",
+   "met: reps 2 and 3 may be submitted"
+  ],
+  "numbers": {
+   "diff": 0.000611,
+   "gpu_memory_note": null,
+   "gpu_memory_samples": 135,
+   "gpu_memory_total": "81559 MiB",
+   "gpu_memory_used_max_mib": 36025,
+   "gpu_model": "NVIDIA H100 80GB HBM3",
+   "holds": true,
+   "job_id": "49795101",
+   "run_id": "exp03-baseline-todo1_muon36_r1_j49795101",
+   "statistic": 0.0005825656420290568,
+   "threshold": 0.004,
+   "tolerance": 0.004195235392680606,
+   "train_time_s": 3577.015,
+   "value": 3.27927
+  }
+ },
+ "inputs": {
+  "/Users/issei/Documents/exp03_todo1_runs/r1/cbb02818-1a21-47a8-b221-8d77dd2a7b85.txt": "502766ce71f4afa9f05ae3128a3d12614890be6507550576759af596e25aeb65",
+  "/Users/issei/Documents/exp03_todo1_runs/r1/exp03-baseline-todo1_muon36_r1_j49795101.json": "284a6cc65c27d23c1e0d5d10f29b2a54ec4e52bf1818f45e4547f1df10d42820",
+  "4ea6b937337a4889b8cfe3f38a93d120048d8f71:records/track_3_optimization/results/20260610_tuned_baseline_3250/263ea3c4-2b13-4adf-8a71-0410386b20e1.txt": "0755b91d9ac3ff993da40dedffa71515c644b2c0c61850d878e00713d0319646",
+  "4ea6b937337a4889b8cfe3f38a93d120048d8f71:records/track_3_optimization/results/20260610_tuned_baseline_3250/556e61b9-efe1-44af-a16c-58e4a3371aea.txt": "00ec5da65eb0854d19a811f383ee4d25408d4aeabec7f5087e1c7e9d2b87121e",
+  "4ea6b937337a4889b8cfe3f38a93d120048d8f71:records/track_3_optimization/results/20260610_tuned_baseline_3250/55cb8434-a6e6-4056-aeca-e105682c8ff7.txt": "539001bc238b672e130e29ba25737ef6efa0b6b9f5cc6b3bc11b859ebb2b70a4",
+  "4ea6b937337a4889b8cfe3f38a93d120048d8f71:records/track_3_optimization/results/20260610_tuned_baseline_3250/629ead24-9ba5-4853-b60f-2fc4344fe066.txt": "516bec49c3ae477cb3d33e10031c0f84fb8be08e636045c324a7460f31d2a974",
+  "4ea6b937337a4889b8cfe3f38a93d120048d8f71:records/track_3_optimization/results/20260610_tuned_baseline_3250/78db13a0-5ec8-46bd-871c-8a19e9f61015.txt": "3c4134269210ceb58f110f2a56d82ed584065b816360c3fdff0751d538ffb17f",
+  "4ea6b937337a4889b8cfe3f38a93d120048d8f71:records/track_3_optimization/results/20260610_tuned_baseline_3250/a7c375e8-c0f3-404b-8522-7b1fd91c7236.txt": "4dddba4f068e7d0eb625ca9f338f662dd8151fd98f4e4fafceb65b905202509f",
+  "4ea6b937337a4889b8cfe3f38a93d120048d8f71:records/track_3_optimization/results/20260610_tuned_baseline_3250/b199590f-f4a3-47a6-bc5a-aeef94b92000.txt": "b3cb9fb940c207076eae1f458f18bb4ede1f7875c85b87503aaf75c1cdbe96ff",
+  "4ea6b937337a4889b8cfe3f38a93d120048d8f71:records/track_3_optimization/results/20260610_tuned_baseline_3250/c67512ee-2070-4733-9769-573116e14ad5.txt": "0d6a2b69a55634f306463fa50226e75e2eb55efabbcc9f93af6117350f8bdbc1",
+  "4ea6b937337a4889b8cfe3f38a93d120048d8f71:records/track_3_optimization/results/20260610_tuned_baseline_3250/f0bcca7d-a146-4cf8-a7c3-ba36733928f4.txt": "0ea6ab1e0e057efff674f1b4c1c92577e66f78dcae04a14e59066a297a90c7b8",
+  "4ea6b937337a4889b8cfe3f38a93d120048d8f71:records/track_3_optimization/results/20260610_tuned_baseline_3250/fc5b73a0-d67d-4b00-a5dc-934fa01c1505.txt": "5628e7b555b80931b4384bbfd545b5838ecd709760fdfa5b15838b888433f57d"
+ },
+ "listed_only": [],
+ "notes": {
+  "r2": "no complete muon36 rep 2 run",
+  "r3": "no complete muon36 rep 3 run"
+ },
+ "observations": {
+  "note": "observation only, not used by any judgement: do separately started runs agree early on?",
+  "steps": {
+   "125": {
+    "same_to_5_decimals": null,
+    "values": [
+     {
+      "rep": 1,
+      "run_id": "exp03-baseline-todo1_muon36_r1_j49795101",
+      "val_loss": 4.58985
+     }
+    ]
+   },
+   "250": {
+    "same_to_5_decimals": null,
+    "values": [
+     {
+      "rep": 1,
+      "run_id": "exp03-baseline-todo1_muon36_r1_j49795101",
+      "val_loss": 4.09567
+     }
+    ]
+   }
+  }
+ },
+ "result": {
+  "values": [
+   3.27927
+  ],
+  "verdict": "no verdict (fewer than 3 runs)"
+ },
+ "script": "experiments/exp03_track3_baseline/todo1_check.py",
+ "script_commit": "a5afa3141f61c333fe9dafd81b18f2d6b128c96b",
+ "used": {
+  "r1": "exp03-baseline-todo1_muon36_r1_j49795101"
+ }
+}
