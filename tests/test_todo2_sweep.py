@@ -637,13 +637,13 @@ def test_probe_stops_on_another_step_order(tmp_path, order):
 
 
 def test_probe_deterministic_mode_and_settings(tmp_path):
-    run, res = run_probe(tmp_path, "a", PROBE_DETERMINISTIC="1", PROBE_STEPS="0,2", PROBE_STOP="2")
+    run, res = run_probe(tmp_path, "a", PROBE_DETERMINISTIC="1", PROBE_SEED="1", PROBE_STEPS="0,2", PROBE_STOP="2")
     assert res.returncode != 0 and "CUBLAS_WORKSPACE_CONFIG is None, :4096:8 expected" in res.stderr
-    run, res = run_probe(tmp_path, "b", PROBE_DETERMINISTIC="1", PROBE_STEPS="0,2", PROBE_STOP="2",
+    run, res = run_probe(tmp_path, "b", PROBE_DETERMINISTIC="1", PROBE_SEED="1", PROBE_STEPS="0,2", PROBE_STOP="2",
                          CUBLAS_WORKSPACE_CONFIG=":4096:8")
     assert res.returncode == 0, res.stderr
     meta = json.loads((run / "probe" / "probe_meta.json").read_text())
-    assert meta["deterministic"] is True and meta["backend"]["deterministic_algorithms"] is True
+    assert meta["deterministic"] is True and meta["backend"]["deterministic_algorithms"] is True and meta["seed"] == 1
     assert meta["backend"]["CUBLAS_WORKSPACE_CONFIG"] == ":4096:8"
     for env, message in ((dict(PROBE_STOP="3"), "PROBE_STOP must equal the largest"),
                          (dict(PROBE_STEPS="0,x"), "comma-separated"), (dict(PROBE_DETERMINISTIC="2"), "1 or 0"),
@@ -781,7 +781,8 @@ def save_dir_of(root, check, job):
 def make_record(root, check, job="12345678", **kw):
     manifest, pip = ledger_inputs(root)
     e, r, en = SWEEP_ARGS[check]
-    kw = dict(dict(save_steps=SAVE_ARGS[check], save_dir=save_dir_of(root, check, job)), **kw)
+    kw = dict(dict(save_steps=SAVE_ARGS[check], save_dir=save_dir_of(root, check, job),
+                   probe_seed=SL.PROBE_SEED if SL.CHECKS[check]["probe"] else None), **kw)
     return SL.start_record(check, SL.mode_of(check), B1, K1, job, COMMIT, "NVIDIA H100 80GB HBM3", 2, manifest,
                            {"torch": "2.14.0"}, pip, root / "runs" / f"{check}_{SL.mode_of(check)}", "host",
                            eval_tokens=e, record_tokens=r, record_enabled=en, **kw)
@@ -794,7 +795,7 @@ def test_ledger_required_fields_and_names(tmp_path):
         assert rec["run_id"] == f"exp03-step4-todo2_muon36_{check}_{SL.mode_of(check)}_B524288_K3250_j99999999"
         assert len(rec["run_id"]) <= 64 and SL.RUN_ID.match(rec["run_id"])
         assert (rec["role"], rec["method"], rec["horizon_ot"], rec["seed_role"], rec["seed"]) == (
-            "step4_verify", "muon_track3_36", "sweep_K3250", "verify", "torch_default")
+            "step4_verify", "muon_track3_36", "sweep_K3250", "verify", "torch_default" if check == "full" else "probe:1")
         assert (rec["global_sequences"], rec["tokens_per_update"], rec["planned_tokens"], rec["model_parameters"]) == (
             512, B1, K1 * B1, 162_354_816)
         assert rec["estimated_gpu_hours"] == (1.2 if check == "full" else 0.25)
@@ -825,6 +826,9 @@ def test_ledger_required_fields_and_names(tmp_path):
     (("new0", "det", B1, K1, 65_536_000, 13_107_200, 0, (125,), "/r/ckpt"), r"not \[125\]"),
     (("e25", "det", B1, K1, 13_107_200, 13_107_200, 1, (125, 250), None), "save directory is required"),
     (("full", "prod", B1, K1, 65_536_000, 13_107_200, 1, (125, 250), "/c/x/"), r"saves at steps \[407, 813"),
+    (("orig", "det", B1, K1, None, None, None), "with PROBE_SEED=1, not None"),
+    (("e25", "det", B1, K1, 13_107_200, 13_107_200, 1, (125, 250), "/r/ckpt", 0), "with PROBE_SEED=1, not 0"),
+    (("full", "prod", B1, K1, 65_536_000, 13_107_200, 1, SL.FULL_SAVE, "/c/x/", 1), "takes no probe seed"),
 ])
 def test_ledger_refuses_settings_of_another_check(args, message):
     with pytest.raises(L.LedgerError, match=message):
@@ -841,9 +845,10 @@ def test_ledger_refuses_another_save_directory(tmp_path):
                     "--commit", COMMIT, "--gpu-model", "g", "--manifest", str(tmp_path / "manifest_103.json"),
                     "--versions", '{"torch": "2.14.0"}', "--pip-freeze", str(tmp_path / "pip_freeze.txt"),
                     "--host", "h", "--cap-h", "2", "--eval-tokens", "65536000", "--record-tokens", "13107200",
-                    "--record-enabled", "1", "--save-steps", "125,250", "--save-dir", str(tmp_path / "w" / "ckpt")]) == 0
+                    "--record-enabled", "1", "--save-steps", "125,250", "--save-dir", str(tmp_path / "w" / "ckpt"),
+                    "--probe-seed", "1"]) == 0
     rec = SL.read_ledger(tmp_path / "l" / f"{SL.run_id('new', 'det', B1, K1, '5')}.json")
-    assert (rec["save_steps"], rec["save_dir"]) == ([125, 250], str(tmp_path / "w" / "ckpt"))
+    assert (rec["save_steps"], rec["save_dir"], rec["seed"]) == ([125, 250], str(tmp_path / "w" / "ckpt"), "probe:1")
 
 
 def test_ledger_start_refuses_an_existing_file_and_is_strict_json(tmp_path):
@@ -1337,8 +1342,8 @@ def test_det_real_run_writes_ledgers_compares_and_uploads(tree):
     assert [Path(c["cwd"]).name for c in calls] == ["orig_det", "new_det", "e25_det"]
     assert all(c["env"]["CUBLAS_WORKSPACE_CONFIG"] == ":4096:8" for c in calls)
     # only the job's own settings reach the runs: those of the submitting shell are dropped
-    assert sorted(calls[0]["env"]) == ["CUBLAS_WORKSPACE_CONFIG", "PROBE_DETERMINISTIC", "PROBE_OUT", "PROBE_TARGET",
-                                       "TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR"]
+    assert sorted(calls[0]["env"]) == ["CUBLAS_WORKSPACE_CONFIG", "PROBE_DETERMINISTIC", "PROBE_OUT", "PROBE_SEED",
+                                       "PROBE_TARGET", "TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR"]
     assert "SWEEP_EVAL_TOKENS" not in calls[1]["env"] and calls[2]["env"]["SWEEP_EVAL_TOKENS"] == "13107200"
     assert len({c["env"]["TORCHINDUCTOR_CACHE_DIR"] for c in calls}) == 3
     for c in ("orig", "new", "e25"):
@@ -1736,3 +1741,249 @@ def test_det_job_fails_the_comparison_if_a_save_is_missing(tree):
     ne = json.loads((work / "compare_new_e25.json").read_text())
     assert ne["verdict"] == "fail" and ne["records_b"]["save_lines_missing"] == [250]
     assert G.gate_full(tree.ledger)[0] is False
+
+
+# ----------------------------------------------------------------------------- 16. the probe seed (revision 2)
+
+# No seed of its own, as #36: the initial values come from whatever seed the process has.
+SEED_TARGET = """
+import torch
+w = torch.nn.Parameter(torch.randn(5, 4))
+b = torch.nn.Parameter(torch.empty(4).normal_(std=0.5))
+opt = torch.optim.AdamW([w, b], lr=0.01)
+for step in range(5):
+    ((w @ b).tanh() ** 2).sum().backward()
+    opt.step()
+    opt.zero_grad()
+"""
+
+
+def seeded_probe(tmp_path, name, **env):
+    (tmp_path / "target.py").parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "target.py").write_text(SEED_TARGET)
+    return run_probe(tmp_path, name, PROBE_DETERMINISTIC="1", CUBLAS_WORKSPACE_CONFIG=":4096:8", PROBE_STEPS="0,3",
+                     PROBE_STOP="3", **env)
+
+
+def probe_tensors(run, s):
+    groups = torch.load(run / "probe" / f"s{s:06d}.pt", weights_only=True)["optimizers"][0]["groups"]
+    return [p for g in groups for p in g["params"]]
+
+
+def test_probe_seed_fixes_the_initial_values(tmp_path):
+    runs = {}
+    for name, seed in (("a", "1"), ("b", "1"), ("c", "2")):
+        runs[name], res = seeded_probe(tmp_path, name, PROBE_SEED=seed)
+        assert res.returncode == 0, res.stderr
+        meta = json.loads((runs[name] / "probe" / "probe_meta.json").read_text())
+        assert meta["seed"] == int(seed) and meta["deterministic"] is True and meta["stopped_at"] == 3
+    a, b, c = (runs[n] / "probe" / "s000000.pt" for n in "abc")
+    assert a.read_bytes() == b.read_bytes()
+    xs, ys = probe_tensors(runs["a"], 0), probe_tensors(runs["b"], 0)
+    assert len(xs) == len(ys) == 2 and all(torch.equal(x.view(torch.uint8), y.view(torch.uint8)) for x, y in zip(xs, ys))
+    assert (runs["a"] / "probe" / "s000003.pt").read_bytes() == (runs["b"] / "probe" / "s000003.pt").read_bytes()
+    assert a.read_bytes() != c.read_bytes()
+    assert not any(torch.equal(x, y) for x, y in zip(probe_tensors(runs["a"], 0), probe_tensors(runs["c"], 0)))
+    # the seed is set just before the code: its first random numbers are those of torch.manual_seed(1)
+    torch.manual_seed(1)
+    w = torch.randn(5, 4)
+    assert torch.equal(probe_tensors(runs["a"], 0)[0], w)
+
+    run, res = seeded_probe(tmp_path, "d")
+    assert res.returncode != 0 and "PROBE_SEED is required with PROBE_DETERMINISTIC=1" in res.stderr
+    assert not (run / "probe").exists()
+    run, res = run_probe(tmp_path, "e", PROBE_STEPS="0,3", PROBE_STOP="3")  # PROBE_DETERMINISTIC=0: optional
+    assert res.returncode == 0, res.stderr
+    assert json.loads((run / "probe" / "probe_meta.json").read_text())["seed"] is None
+    base = dict(PROBE_TARGET=str(tmp_path / "target.py"), PROBE_OUT=str(tmp_path / "new"), PROBE_DETERMINISTIC="0")
+    assert P.settings(dict(base, PROBE_SEED="0")).seed == 0 and P.settings(base).seed is None
+    assert P.settings(dict(base, PROBE_SEED=str(2**64 - 1))).seed == 2**64 - 1
+    for bad in ("-1", "x", "1.0", "", str(2**64)):
+        with pytest.raises(SystemExit, match="PROBE_SEED must be an integer"):
+            P.settings(dict(base, PROBE_SEED=bad))
+
+
+# ----------------------------------------------------------------------------- 17. the seed of the jobs (revision 2)
+
+def test_probe_seed_reaches_every_observation_run_and_not_full(tree):
+    res = tree.run("todo2_det.sbatch", "det", CAP_H="2", PROBE_SEED="7")
+    assert res.returncode == 0, res.stderr
+    print(res.stdout)  # the commands of the report (pytest -s)
+    parsed = {r.split(":", 2)[1].split()[1]: run_line(r) for r in dry_lines(res.stdout, "DRY_RUN: run ")}
+    (tree.work(job="77") / "orig_det" / "probe").mkdir(parents=True)
+    res = tree.run("todo2_det.sbatch", "diag", "--ref-job", "77", CAP_H="2", PROBE_SEED="7")
+    assert res.returncode == 0, res.stderr
+    parsed.update({r.split(":", 2)[1].split()[1]: run_line(r) for r in dry_lines(res.stdout, "DRY_RUN: run ")})
+    assert sorted(parsed) == sorted(["orig", "new", "e25", "origrep", "new0"])
+    for c, (_, env, _) in parsed.items():
+        assert (env["PROBE_SEED"], env["PROBE_DETERMINISTIC"]) == ("1", "1"), c
+    ledgers = dry_lines(res.stdout, "DRY_RUN: ledger ")
+    assert len(ledgers) == 2 and all(" ".join(shlex.split(x)).endswith(" --probe-seed 1") for x in ledgers)
+
+    res = tree.run("todo2_full.sbatch", CAP_H="2", PROBE_SEED="7")
+    assert res.returncode == 0, res.stderr
+    print(res.stdout)
+    (line,) = dry_lines(res.stdout, "DRY_RUN: run full:")
+    assert "PROBE_" not in line and "--probe-seed" not in dry_lines(res.stdout, "DRY_RUN: ledger:")[0]
+
+    # a real det job: the runs get the seed, the ledgers say probe:1
+    res = tree.run("todo2_det.sbatch", "det", dry=False, CAP_H="2", PROBE_SEED="7")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert [c["env"]["PROBE_SEED"] for c in tree.torchrun_calls()] == ["1", "1", "1"]
+    for c in ("orig", "new", "e25"):
+        rec = SL.read_ledger(tree.ledger / f"{SL.run_id(c, 'det', B1, K1, JOB)}.json")
+        assert (rec["seed_role"], rec["seed"]) == ("verify", "probe:1")
+
+
+# ----------------------------------------------------------------------------- 18. invalid jobs (revision 2)
+
+REASON = ("probe without a fixed seed: the initial weights differ across processes, so the comparison could not test "
+          "the code (spec 10-2 revision 2)")
+
+
+class TagRun:
+    def __init__(self, rid, tags):
+        self.id, self.tags, self.storage_id, self.calls = rid, list(tags), f"storage-{rid}", []
+
+    def _exec(self, query, **kw):
+        self.calls.append((query, kw))
+        return {}
+
+
+class TagWandb:
+    """wandb with only Api().run(path), recording the tag mutations."""
+
+    def __init__(self, fail_run=None, tags=("exp03",)):
+        self.runs, self.fail_run, self.tags = {}, fail_run, tags
+
+    def Api(self):
+        return self
+
+    def run(self, path):
+        rid = path.rsplit("/", 1)[1]
+        if rid == self.fail_run:
+            raise RuntimeError("could not find run")
+        self.runs[path] = TagRun(rid, self.tags)
+        return self.runs[path]
+
+
+def det_job(root, ledger, job, checks=("orig", "new", "e25"), verdicts=None):
+    for c in checks:
+        SL.start(ledger, make_record(root / job, c, job=job))
+    for name, v in (verdicts or {}).items():  # the job's directory, the parent of the run directories
+        (root / job / "runs").mkdir(parents=True, exist_ok=True)
+        (root / job / "runs" / name).write_text(json.dumps(dict(verdict=v)))
+
+
+def files_of(d):
+    return {p.name: p.read_bytes() for p in sorted(Path(d).iterdir())}
+
+
+def test_invalidate_adds_three_fields_and_tags_wandb(tmp_path, monkeypatch, capsys):
+    d = tmp_path / "ledger"
+    det_job(tmp_path, d, "100")
+    det_job(tmp_path, d, "101", checks=("orig",))
+    nan = d / f"{SL.run_id('new', 'det', B1, K1, '100')}.json"
+    rec = SL.read_ledger(nan)
+    rec["final_val_loss"] = float("nan")
+    L.write_ledger(nan, rec)
+    before = files_of(d)
+    fake = TagWandb()
+    monkeypatch.setitem(sys.modules, "wandb", fake)
+    assert SL.main(["invalidate", "--job", "100", "--reason", REASON, "--ledger-dir", str(d)]) == 0
+    after = files_of(d)
+    assert sorted(after) == sorted(before)  # no file made or removed
+    mine = sorted(f"{SL.run_id(c, 'det', B1, K1, '100')}.json" for c in ("orig", "new", "e25"))
+    for name in before:
+        if name not in mine:
+            assert after[name] == before[name]
+            continue
+        old, new = json.loads(before[name]), json.loads(after[name])
+        assert set(new) - set(old) == {"invalid", "invalid_reason", "invalidated_at"}
+        assert {k: v for k, v in new.items() if k in old} == old
+        assert (new["invalid"], new["invalid_reason"]) == (True, REASON) and new["invalidated_at"]
+        # the bytes of the record as it was, then the three keys
+        assert after[name].startswith(before[name].rstrip(b"}\n"))
+    assert json.loads(after[nan.name])["nonfinite_fields"] == ["final_val_loss"]
+    rids = sorted(n[:-5] for n in mine)
+    assert sorted(fake.runs) == [f"{SL.WANDB_ENTITY}/{SL.WANDB_PROJECT}/{r}" for r in rids]
+    assert (SL.WANDB_ENTITY, SL.WANDB_PROJECT) == (W.ENTITY, W.PROJECT)
+    for run in fake.runs.values():
+        ((query, kw),) = run.calls
+        assert kw == dict(id=run.storage_id, tags=["exp03", "invalid"]) and "config" not in query
+    assert "WARNING" not in capsys.readouterr().err
+    # a second time: refused, nothing written
+    assert SL.main(["invalidate", "--job", "100", "--reason", REASON, "--ledger-dir", str(d)]) == 1
+    assert "already marked" in capsys.readouterr().err and files_of(d) == after
+    for args, message in ((["--job", "102"], "no ledger of job 102"), (["--job", "1x"], "must be a job id"),
+                          (["--job", "101", "--reason", " "], "must say why")):
+        argv = ["invalidate", *args, "--ledger-dir", str(d)]
+        argv += [] if "--reason" in args else ["--reason", REASON]
+        assert SL.main(argv) == 1 and message in capsys.readouterr().err
+    assert files_of(d) == after
+
+
+@pytest.mark.parametrize("failure", ["run", "import"])
+def test_invalidate_writes_the_ledgers_if_wandb_fails(tmp_path, monkeypatch, capsys, failure):
+    d = tmp_path / "ledger"
+    det_job(tmp_path, d, "100")
+    fake = TagWandb(fail_run=SL.run_id("new", "det", B1, K1, "100"))
+    monkeypatch.setitem(sys.modules, "wandb", fake if failure == "run" else None)  # None: import fails
+    assert SL.main(["invalidate", "--job", "100", "--reason", REASON, "--ledger-dir", str(d)]) == 0
+    assert all(SL.read_ledger(p)["invalid"] is True for p in d.iterdir())
+    err = capsys.readouterr().err
+    if failure == "run":
+        assert err.count("WARNING") == 1 and "the tag was not added (RuntimeError" in err
+        assert len(fake.runs) == 2 and all(len(r.calls) == 1 for r in fake.runs.values())  # the others were tagged
+    else:
+        assert "WARNING: W&B is not reachable" in err
+
+
+def test_latest_and_gate_full_ignore_invalid_jobs(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "wandb", TagWandb())
+    d = tmp_path / "ledger"
+    det_job(tmp_path, d, "99", verdicts={"compare_orig_new.json": "pass", "compare_new_e25.json": "pass"})
+    det_job(tmp_path, d, "100", verdicts={"compare_orig_new.json": "fail", "compare_new_e25.json": "fail"})
+    assert SL.latest(d, "det")[0] == "100" and G.gate_full(d)[0] is False
+    SL.invalidate(d, "100", REASON)
+    assert SL.latest(d, "det")[0] == "99"
+    holds, lines = G.gate_full(d)
+    assert holds is True and lines[0].startswith("latest det job 99:")
+    SL.invalidate(d, "99", REASON)
+    assert SL.latest(d, "det") is None and SL.invalid_jobs(d, "det") == ["99", "100"]
+    holds, lines = G.gate_full(d)
+    assert holds is False and lines == [f"not met: no det ledger in {d} (invalid jobs ignored: 99, 100)"]
+    assert SL.latest(d, "full") is None and SL.invalid_jobs(d, "full") == []
+
+
+def test_submit_after_every_ledger_of_the_stage_is_invalid(tree, monkeypatch):
+    monkeypatch.setitem(sys.modules, "wandb", TagWandb())
+    det_job(tree.tmp, tree.ledger, "49822575")
+    res = tree.run("todo2_submit.sh", "det")
+    assert res.returncode == 1 and "use: todo2_submit.sh retry det" in res.stderr
+    SL.invalidate(tree.ledger, "49822575", REASON)
+    res = tree.run("todo2_submit.sh", "det")
+    assert res.returncode == 0, res.stderr
+    assert "(invalid jobs ignored: 49822575)" in res.stdout
+    assert dry_lines(res.stdout, "DRY_RUN: sbatch") == [  # a new job: RETRY_OF is empty
+        "DRY_RUN: sbatch --job-name=exp03-todo2-det --time=02:00:00 --export=ALL,CAP_H=2,RETRY_OF= "
+        "experiments/exp03_track3_baseline/todo2_det.sbatch det"]
+    res = tree.run("todo2_submit.sh", "retry", "det")
+    assert res.returncode == 1 and "no earlier det job to retry" in res.stderr
+    res = tree.run("todo2_submit.sh", "full")
+    assert res.returncode == 1 and "invalid jobs ignored: 49822575" in res.stdout
+    # a ledger that is not invalid refuses a new job, as before
+    det_job(tree.tmp, tree.ledger, "49900000", checks=("orig",))
+    res = tree.run("todo2_submit.sh", "det")
+    assert res.returncode == 1 and "use: todo2_submit.sh retry det" in res.stderr and "_j49900000=" in res.stderr
+
+    (tree.work(job="49900000") / "orig_det" / "probe").mkdir(parents=True)
+    det_job(tree.tmp, tree.ledger, "49900001", checks=("origrep", "new0"))
+    res = tree.run("todo2_submit.sh", "diag", "--ref-job", "49900000")
+    assert res.returncode == 1 and "use: todo2_submit.sh retry diag" in res.stderr
+    SL.invalidate(tree.ledger, "49900001", REASON)
+    res = tree.run("todo2_submit.sh", "diag", "--ref-job", "49900000")
+    assert res.returncode == 0, res.stderr
+    assert dry_lines(res.stdout, "DRY_RUN: sbatch") == [
+        "DRY_RUN: sbatch --job-name=exp03-todo2-diag --time=02:00:00 --export=ALL,CAP_H=2,RETRY_OF= "
+        "experiments/exp03_track3_baseline/todo2_det.sbatch diag --ref-job 49900000"]

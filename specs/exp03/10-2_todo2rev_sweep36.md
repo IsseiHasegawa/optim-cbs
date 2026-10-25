@@ -1,9 +1,37 @@
 # spec 10-2：TODO2（改）batchと学習の長さを変えられる#36の写し、#36と同じ計算であることの確認、データの追加
 
-- 作成：2026-10-25（チャットのClaude）。改定1：2026-10-25 13:05 EDT（下の節）。事前登録：`experiments/exp03_track3_baseline/todo/todo2.md`
+- 作成：2026-10-25（チャットのClaude）。改定1：2026-10-25 13:05 EDT、改定2：16:40 EDT（下の節）。事前登録：`experiments/exp03_track3_baseline/todo/todo2.md`
 - 決定の根拠：`claude/todo2rev_decisions_2026-10-25.md`（このTODOの決めること1〜7、2026-10-25 10:43〜11:02 EDT承認）、`claude/step4_decisions_2026-10-25.md`（v3の4・7・8、10:14 EDT承認）。どちらもclaude.aiのProjectの資料で、リポジトリにはない。必要な内容はこのspecに書いた
 - ラベル：【決定】ユーザー承認済み、【照合済】一次資料で確認、【未確認】、【推測】
 - ブランチ：`feat/10-2-todo2rev-sweep36`（`main`の`b3b69d6`から）
+
+## 改定2（2026-10-25 16:40 EDT、ユーザー承認、detの再投入の前）：観測でseedを固定し、無効にしたjobを扱えるようにする。この節は改定1と0〜14節より優先する
+- 理由：det job 49822575（commit `5dac767`）で、`compare_orig_new.json`と`compare_new_e25.json`がともに`fail`だった。step 0（学習の前）で、乱数で初期化する49個のtensor（embeddingと、12層のq・k・v・fcの重み）だけが違い、0や1で初期化するtensorはすべて一致した。同じ新しいコードどうし（new対e25）でも同じように違った。したがって、seedを設定しない#36では別々のプロセスの初期値が違い（todo2_decisions G3の答え）、「同じ初期値から始まる」という確認の前提が成り立っていなかった。このjobは、改造の判定に使えないrunとして記録を残す（CLAUDE.md 3節）。決定論モードそのものは、3本ともエラーなく動いた。
+
+### R9. 観測スクリプトでseedを固定する（7節の変更）
+- `PROBE_SEED`（0以上の整数）を足す。`PROBE_DETERMINISTIC=1`のときは必須（ないと止める）、0のときは任意。
+- 手順1（決定論モードの設定）の後、手順6（`runpy.run_path`）の前に`torch.manual_seed(PROBE_SEED)`を呼ぶ。
+- `probe_meta.json`に`seed`を書く。
+- #36（`third_party/`）と新しいコード（`track3_sweep36.py`、`track3_sweep_common.py`）は変えない。本番のrun（B_full、TODO3以降）は観測スクリプトを使わず、seedも与えない（決めること3のまま）。
+
+### R10. ジョブ（9.1・9.2節の変更）
+- `todo2_det.sbatch`の`det`・`diag`のすべてのrun（orig、new、e25、origrep、new0）に、同じ`PROBE_SEED=1`を渡す。
+- 観測のrunのledgerは、`seed_role=verify`、`seed=probe:1`にする。fullは変えない（`torch_default`）。
+
+### R11. 無効にしたjobの扱い（6.2・9.5節の変更）
+- `track3_sweep_ledger.py invalidate --job <jobid> --reason <文> --ledger-dir <dir>`：そのjobのすべてのledgerに、`invalid=true`、`invalid_reason`、`invalidated_at`を書き足す。ほかの項目は変えず、ファイルも消さない。既に`invalid`なら止める。
+- 同じコマンドで、そのjobのW&Bのrunにtag `invalid`を足す（失敗してもledgerは書き、警告を出す）。runの中身は変えない。
+- `latest`と`todo2_check.py --gate-full`は、`invalid`のjobを無視する。
+- `todo2_submit.sh det`（と`diag`）は、そのstageの既存のledgerがすべて`invalid`なら、新しいjobとして投入できる（`retry`ではない）。`invalid`でないledgerがあれば、今までどおり拒む。
+- job 49822575は、ユーザーがBridges-2で次のreasonで無効にする：`probe without a fixed seed: the initial weights differ across processes, so the comparison could not test the code (spec 10-2 revision 2)`。
+
+### R12. テスト（10節に追加）
+16. 観測スクリプト：CPUの小さな対象スクリプト（乱数で初期化するtensorを作り、AdamWで数step進める）を、同じ`PROBE_SEED`で2回走らせると`s000000.pt`がビット単位で一致し、違う`PROBE_SEED`では一致しないこと。`PROBE_DETERMINISTIC=1`で`PROBE_SEED`がないと止まること。`probe_meta.json`に`seed`があること。
+17. ジョブ：`DRY_RUN=1`で、det・diagの5つのrunすべてに`PROBE_SEED=1`が渡り、fullには渡らないこと。
+18. 無効化：`invalidate`が3項目だけを書き足し、ほかの項目とファイルを変えないこと。2回目は止まること。W&Bはモックで、tagの追加が呼ばれること（失敗してもledgerが書かれること）。`latest`と`--gate-full`が`invalid`のjobを無視すること。`todo2_submit.sh det`が、既存のdetのledgerがすべて`invalid`なら投入し、そうでなければ拒むこと。
+
+### R13. 費用
+- detの再投入の上限は12節のまま（2時間、4 SU）。実際の時間は、job 49822575のsacctの値で見積もる。保存の容量は1回あたり約1.2〜1.3 GB（job 49822575の実測：観測1本9.6 GB、ckpt 1本2.6 GB）で、再投入でさらに約34 GB。
 
 ## 改定1（2026-10-25 13:05 EDT、ユーザー承認、ジョブの前）：途中経過の保存の追加と、事前登録との食い違いの修正。この節は0〜14節より優先する
 - 理由：メンターの返信（2026-10-25 11:44〜11:45 EDT）で、CBSの推定を各手法の1×の公開設定のrunだけで学習中に8回くらい取ることになった（checkpointから分岐させる方法。こちらの理解をメンターが承認、2026-10-25 13:09 EDTまでに）。MuonWの親のrunをB_fullにするため、保存の機能をこのTODOに入れる（12:59 EDT承認）。保存点は全体の8等分（13:04 EDT承認）。読み込んで分岐させる機能は作らない（後のTODO）。あわせて、実装のレビュー（2026-10-25 12:01 EDT）で見つかったtodo2.mdとの食い違い3点を直す。todo2.mdは改定1の内容に合わせて直した。

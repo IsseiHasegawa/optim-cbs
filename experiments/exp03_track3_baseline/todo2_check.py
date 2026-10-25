@@ -2,7 +2,8 @@
 
     python experiments/exp03_track3_baseline/todo2_check.py --gate-full [--ledger-dir $PROJECT/ledger/runs]
 
-The latest det job is the largest job id among the ledgers of the det checks (orig, new, e25). The condition holds
+The latest det job is the largest job id among the ledgers of the det checks (orig, new, e25) that are not marked
+invalid (scripts/track3_sweep_ledger.py invalidate, spec 10-2 revision 2, R11). The condition holds
 when both comparisons of that job, compare_orig_new.json and compare_new_e25.json in its working directory, say pass
 (scripts/track3_probe_compare.py). Nothing else is judged here. Exit 0 if it holds, 1 (with the reason) if not.
 """
@@ -21,9 +22,11 @@ COMPARES = ("compare_orig_new.json", "compare_new_e25.json")
 
 def gate_full(ledger_dir):
     """(holds, lines to print)."""
-    recs = [r for r in SL.load_all(ledger_dir) if r["check"] in SL.STAGES["det"]]
+    recs = [r for r in SL.load_all(ledger_dir) if r["check"] in SL.STAGES["det"] and not SL.is_invalid(r)]
     if not recs:
-        return False, [f"not met: no det ledger in {ledger_dir}"]
+        ignored = SL.invalid_jobs(ledger_dir, "det")
+        return False, [f"not met: no det ledger in {ledger_dir}"
+                       + (f" (invalid jobs ignored: {', '.join(ignored)})" if ignored else "")]
     job = max({r["job_id"] for r in recs}, key=int)
     work = Path(next(r for r in recs if r["job_id"] == job)["work_dir"]).parent
     lines = [f"latest det job {job}: {work}"]
