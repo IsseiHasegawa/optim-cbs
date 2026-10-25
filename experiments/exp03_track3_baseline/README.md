@@ -3,11 +3,13 @@
 状態：準備中（2026-10-24作成）
 
 ## 目的
+（2026-10-25注記：この節のLR・WDの調整と、SOAP-W・KL-SOAP-Wを主に調べる方針は、長沼さんの指示（2026-10-24夜）で置き換えた。現在の計画はTODOの節を参照。）
 ・ベースラインの論文の結果と一致する結果が、自分の環境でも得られるかを確認する
 ・LR・WDを調整して、十分に学習が進み妥当なloss*を得て、信頼できるベースラインを確立する
 *目標lossは、全手法でTrack 3の目標の3.28未満。KL-SOAP-Wはさらに3.2761に近いこと。
 
 ## 決定事項（2026-10-24）
+（2026-10-25注記：この節のLR・WDの調整と、SOAP-W・KL-SOAP-Wを主に調べる方針は、長沼さんの指示（2026-10-24夜）で置き換えた。現在の計画はTODOの節を参照。）
 ・設定：Modded-NanoGPT Track 3（commit 4ea6b93）。GPT 12層・幅768・約162M、FineWeb 10B（GPT-2 tokenizer）、batch 524,288 tokens、3,250 step（1.70B tokens）、目標val loss 3.28未満。訓練はTrack 3のコードを使い、記録と途中経過の保存だけを足す
 ・ベースラインの論文：Wenら arXiv 2606.16899。数値の元はTrack 3の公開記録（KL-SOAP-H #19 3.2780、MuonW #12 3.2790）
 ・weight decay版の比較相手：Dangら arXiv 2610.08975 v2（査読前、コード未公開）。表11の512K：MuonW 3.2774、KL-SOAP-W 3.2761
@@ -37,17 +39,18 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 終わったら [ ] を [x] にし、行末に（完了：日付、記録の場所）を書き足す。
 
 - [x] 1. データを取得し、Track 3の基準コード（#36、`train_gpt_simple.py`、3,250 step、3.2787 n＝10）を、コードを変えずに再現する（3回。2026-10-24改定1でKL-SOAP-H・MuonWから変更）。事前登録：[todo/todo1.md](todo/todo1.md)（完了：2026-10-25、Track 3の比較式で公開記録と有意な差なし。3回の平均3.278980、todo/todo1.mdの結果の節）
-- [ ] 2. Modded-NanoGPTのコードに記録・途中経過の保存・LR scheduleの設定・seedを足し、計算が変わらないことを確かめる
-- [ ] 3. KL-SOAP-WとSOAP-Wを組み込み、テストで正しさを確かめる
-- [ ] 4. DangらのMuonW（3.2774）とKL-SOAP-W（3.2761）を再現し、SOAP-Wの出発点と1 runの時間を確かめる
-- [ ] 5. LRを調整する
-- [ ] 6. weight decayを調整する
-- [ ] 7. LR schedule（WSDの減衰の割合）、warmup、SOAP-Wのβを調整する
-- [ ] 8. 選んだ設定を3 seedで確定し、長沼さんに報告する
+- [ ] 2. （改）#36の写しでbatchと学習の長さKを変えられるコード（途中経過の保存を含む）を作り、batch 1×・K＝3,250で元の#36と同じ計算になることを確かめる。データを103 shardまで取得する。事前登録：[todo/todo2.md](todo/todo2.md)
+- [ ] 3. #36（MuonW）のbatch別の到達step数K*を測る（固定レシピ、batch 524,288 tokensの1/4〜4倍、目標val loss 3.28）
+- [ ] 4. #37（MuonH）を1×で再現し、batch別の到達step数K*を測る
+- [ ] 5. #19（KL-SOAP-H）を1×で再現し、batch別の到達step数K*を測る
+- [ ] 6. 図A（横軸batch、縦軸3.28に達するstep数）と数表を作り、長沼さんに報告する
+- [ ] 7. 各手法の1×の公開設定のrunの途中経過（全体の8等分の点）から、batchを変えて短く学習させてCBSを推定する（図B。分岐のやり方はこのTODOで決める。2026-10-25 長沼さんの返信を受けて追加、こちらの理解を長沼さんが承認）
+
+2026-10-25改定：旧TODO2〜8（記録・途中経過の保存・seedの追加、SOAP-WとKL-SOAP-Wの組み込み、Dangらの再現、LR・WD・scheduleの調整、3 seedでの確定）は、長沼さんの指示（2026-10-24夜：#36を基準に固定し、KL-SOAPやMuonHを1つずつ比べ、共通のval lossに達するstep数をbatch別に測る。独自にLR・WDの探索を広げない）と、手順4の計画（2026-10-25 10:14 EDT承認）で置き換えた。
 
 ## 名前
 ・ledger：experiment=exp03
-・W&B：entity hasegawa01-allegheny-college、project soap-cbs、group exp03-baseline-<段階>
+・W&B：entity hasegawa01-allegheny-college、project soap-cbs、group exp03-baseline-<段階>、手順4（TODO2以降）はgroup exp03-step4-todo<N>（CLAUDE.md 5節）
 ・ブランチ：feat/10-<n>-<内容>
 
 ## 出典
