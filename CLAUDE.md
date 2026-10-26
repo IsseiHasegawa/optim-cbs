@@ -102,6 +102,8 @@ Exception for exp03 TODO1 (Track 3 reproduction, decided 2026-10-24, spec 10-1 r
 
 Exception for exp03 step 4 (batch sweep from TODO2 on, decided 2026-10-25, spec 10-2): the W&B group is `exp03-step4-todo<N>`; TODO2 runs are named `exp03-step4-todo2_muon36_<check>_<mode>_B<batch tokens>_K<steps>_j<jobid>` (`<check>`: orig, new, e25, origrep, new0, full; `<mode>`: det, prod). TODO3 onward keep `<method>`, `B<batch tokens>` and `K<steps>` and state the rest in their spec.
 
+Exception for exp03 TODO3 (batch sweep of #36, decided 2026-10-25, spec 10-3): the W&B group is `exp03-step4-todo3`; one run per job, named `exp03-step4-todo3_muon36_B<batch tokens>_K<steps>_j<jobid>` (no `<check>` or `<mode>`: every run is the new code in the normal mode); `job_type` and the ledger role are `step4_sweep`.
+
 W&B: entity `hasegawa01-allegheny-college`, project `soap-cbs`. `job_type` carries the ledger role.
 The W&B run name is the `run_id` = run name + `_j<jobid>` (+ `_a<task>` in an array job), so a rerun of the same
 configuration gets its own name (decided 2026-10-12, spec 0-2).
@@ -169,6 +171,8 @@ hypothesis is not a reason to stop.
 - Bridges-2: `$PROJECT=/ocean/projects/cis260285p/ihasegaw`, Python `$PROJECT/envs/soap/bin/python`,
   repository at `~/soap-cbs` (pull only). GPU-shared, `--gpus=h100-80:1`, `--time` is required
   (omitting it stops the job after 1 hour; the limit is 48 hours).
+- A second working tree on Bridges-2, `~/soap-cbs-repro` (pull only), is for the 1x reproduction jobs of #37 and #19
+  only. While a TODO3 job is running or waiting, do not pull in `~/soap-cbs` (decided 2026-10-25, spec 10-3).
 - Charging: H100 = 2 SU per GPU-hour, L40S and V100 = 1. Main runs use H100 only
   (L40S measured 33.1% of H100 throughput on 2026-09-25, job 47066181).
 - Mac: editing, tests and analysis.

@@ -1,5 +1,5 @@
-"""Ledger records of the exp03 step-4 batch-sweep runs, TODO2 (spec 10-2 sec. 6). Standard library only, so that the
-login node can read them too.
+"""Ledger records of the exp03 step-4 batch-sweep runs, TODO2 (spec 10-2 sec. 6) and TODO3 (spec 10-3 sec. 3; select it
+with --todo todo3, the default is todo2). Standard library only, so that the login node can read them too.
 
     start  : make $PROJECT/ledger/runs/<run_id>.json with status=running for one run; refused if the file exists, if a
              required field (protocol sec. 13.2) is empty, or if the settings given are not those of the check
@@ -16,6 +16,13 @@ login node can read them too.
              file is removed; refused if one of them is invalid already. Then the tag invalid is added to each of those
              W&B runs (only the tag: config, summary and files are not sent); a W&B failure leaves the ledgers written
              and prints a warning
+TODO3 (one run of the new code per job, todo3_run.sbatch): start and finish take --todo todo3 --check sweep --mode prod;
+    finish also copies final_val_loss_full (every digit) and discarded_tokens from <run dir>/sweep/summary.json;
+    latest --todo todo3 [--batch-tokens B --train-steps K] gives the latest valid TODO3 job (of that B and K);
+    precheck --batch-tokens B --train-steps K [--retry-of-job <jobid>] is the job's check before it makes anything
+    (the code's SHA-256 against the first valid TODO3 ledger, no valid ledger of the same B and K unless a retry);
+    cap-h --batch-tokens B --train-steps K prints the time limit CAP_H of spec 10-3 sec. 7. invalidate finds the
+    ledgers of TODO2 and TODO3 both; an invalid ledger is left out of latest, precheck, the plan and the fit.
 
 The record format and the shared helpers are those of scripts/track3_ledger.py (imported, not changed): strict JSON,
 NaN and +-inf become null and are listed in nonfinite_fields.
@@ -27,6 +34,7 @@ import math
 import re
 import sys
 import time
+from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -69,6 +77,16 @@ ESTIMATED_GPU_HOURS = dict(det=0.25, prod=1.2)
 MAX_ID = 64  # W&B run ids
 RUN_ID = re.compile(rf"^{GROUP}_muon36_(?P<check>[a-z0-9]+)_(?P<mode>det|prod)_B(?P<batch>[0-9]+)_K(?P<steps>[0-9]+)"
                     r"_j(?P<job>[0-9]+)$")
+# Spec 10-3 sec. 3 (decision 5-c): TODO3, the batch sweep of the new code. One run per job in the normal mode with the
+# records on and no saves; the run directory is <job dir>/sweep_prod, hence check sweep and mode prod.
+ROLE3, GROUP3 = "step4_sweep", "exp03-step4-todo3"
+CHECK3, MODE3 = "sweep", "prod"
+MB_TOKENS = 65_536  # scripts/track3_sweep_common.py MB_TOKENS: the batch tokens are a multiple of it
+MIN_K3 = 25
+RUN_ID3 = re.compile(rf"^{GROUP3}_muon36_B(?P<batch>[0-9]+)_K(?P<steps>[0-9]+)_j(?P<job>[0-9]+)$")
+# Spec 10-3 sec. 7 (todo3.md, cost): T = max over c of K (b (A_PLUS_C - c) + c) + OVERHEAD_S K b / ORIG_K seconds,
+# CAP_H = ceil((1.3 T + 900) / 3600) hours; in fractions, so that a value on a whole hour is not rounded the wrong way.
+A_PLUS_C, OVERHEAD_S, C_VALUES = Fraction(11, 10), 614, (Fraction(0), Fraction(15, 100))
 
 
 def mode_of(check):
@@ -87,6 +105,10 @@ def code_hash(check):
     spec = CHECKS[check]
     if spec["sweep"] is None:
         return sha256_file(REPO / spec["code"])
+    return sweep_code_hash()
+
+
+def sweep_code_hash():
     h = hashlib.sha256()
     h.update((REPO / NEW_CODE).read_bytes())
     h.update((REPO / COMMON).read_bytes())
@@ -237,6 +259,11 @@ def save_lines(rec):
 def finish(ledger_dir, check, mode, batch, steps, job_id, torchrun_exit, stopped_cap):
     """Write the end of one run; returns (run_id, status)."""
     path = Path(ledger_dir) / f"{run_id(check, mode, batch, steps, job_id)}.json"
+    return finish_path(path, torchrun_exit, stopped_cap)
+
+
+def finish_path(path, torchrun_exit, stopped_cap, more=None):
+    """The end of the run whose ledger is path; more(rec), if given, adds fields before the record is written."""
     rec = read_ledger(path)
     if rec["status"] != "running":
         raise LedgerError(f"{rec['run_id']} has status {rec['status']}, not running; it is not changed")
@@ -280,6 +307,8 @@ def finish(ledger_dir, check, mode, batch, steps, job_id, torchrun_exit, stopped
     rec.update(status=status, status_note=note, end_time=end, elapsed_s=end_epoch - rec["start_epoch"],
                torchrun_exit_code=torchrun_exit, stopped_cap=stopped_cap, code_in_log_matches=matches,
                trials_in_log=n_trials)
+    if more is not None:
+        more(rec)
     check_required(rec)
     write_ledger(path, rec)
     return rec["run_id"], status
@@ -359,7 +388,8 @@ def invalidate(ledger_dir, job, reason):
         raise LedgerError(f"--job must be a job id, not {job!r}")
     if not reason or not reason.strip():
         raise LedgerError("--reason must say why the job cannot be used")
-    found = [(p, read_ledger(p)) for p in sorted(Path(ledger_dir).glob(f"{GROUP}_*.json"))]
+    paths = [p for g in (GROUP, GROUP3) for p in sorted(Path(ledger_dir).glob(f"{g}_*.json"))]
+    found = [(p, read_ledger(p)) for p in paths]
     found = [(p, r) for p, r in found if r.get("experiment") == EXPERIMENT and r.get("job_id") == job]
     if not found:
         raise LedgerError(f"no ledger of job {job} in {ledger_dir}; nothing is written")
@@ -384,6 +414,169 @@ def invalidate(ledger_dir, job, reason):
     return paths, add_wandb_tag([r["run_id"] for r in recs])
 
 
+# ----------------------------------------------------------------------------- TODO3 (spec 10-3)
+
+def run_id3(batch, steps, job):
+    rid = f"{GROUP3}_muon36_B{batch}_K{steps}_j{job}"
+    if len(rid) > MAX_ID:
+        raise LedgerError(f"run_id {rid} has {len(rid)} characters, at most {MAX_ID}")
+    return rid
+
+
+def batch_multiple(batch):
+    """b = batch tokens / 524,288 as an exact fraction: '1/4', '1', '2'."""
+    return str(Fraction(batch, ORIG_B))
+
+
+def run_seconds(batch, steps):
+    """T of spec 10-3 sec. 7, the larger of the two values of c, as a fraction of seconds."""
+    b = Fraction(batch, ORIG_B)
+    return max(steps * (b * (A_PLUS_C - c) + c) + Fraction(OVERHEAD_S) * steps * b / ORIG_K for c in C_VALUES)
+
+
+def cap_hours(batch, steps):
+    """CAP_H = ceil((1.3 T + 900) / 3600) hours (spec 10-3 sec. 7)."""
+    x = (Fraction(13, 10) * run_seconds(batch, steps) + 900) / 3600
+    return -(-x.numerator // x.denominator)
+
+
+def check_settings3(check, mode, batch, steps, eval_tokens, record_tokens, record_enabled, save_steps=None,
+                    save_dir=None, probe_seed=None):
+    if (check, mode) != (CHECK3, MODE3):
+        raise LedgerError(f"a TODO3 run is check {CHECK3}, mode {MODE3} (the normal mode), not {check} {mode}")
+    if not isinstance(batch, int) or batch <= 0 or batch % MB_TOKENS:
+        raise LedgerError(f"batch tokens must be a positive multiple of {MB_TOKENS}, not {batch!r}")
+    if not isinstance(steps, int) or steps < MIN_K3:
+        raise LedgerError(f"train steps must be an integer of at least {MIN_K3}, not {steps!r}")
+    given = (eval_tokens, record_tokens, record_enabled)
+    if given != (EVAL, RECORD, 1):
+        raise LedgerError(f"a TODO3 run has eval tokens, record tokens, record enabled {(EVAL, RECORD, 1)}, not {given}")
+    if save_steps or save_dir:
+        raise LedgerError("a TODO3 run saves nothing (no save steps, no save directory)")
+    if probe_seed is not None:
+        raise LedgerError("a TODO3 run does not run the probe, so it takes no probe seed")
+
+
+def load_all3(ledger_dir):
+    out = []
+    for path in sorted(Path(ledger_dir).glob(f"{GROUP3}_*.json")):
+        rec = read_ledger(path)
+        if rec.get("experiment") == EXPERIMENT and rec.get("role") == ROLE3:
+            out.append(rec)
+    return out
+
+
+def valid3(ledger_dir):
+    return [r for r in load_all3(ledger_dir) if not is_invalid(r)]
+
+
+def invalid_jobs3(ledger_dir):
+    return sorted({r["job_id"] for r in load_all3(ledger_dir) if is_invalid(r)}, key=int)
+
+
+def latest3(ledger_dir, batch=None, steps=None):
+    """The latest valid TODO3 ledger (of that B and K if given), or None."""
+    recs = [r for r in valid3(ledger_dir)
+            if batch is None or (r["batch_tokens"], r["train_steps"]) == (batch, steps)]
+    return max(recs, key=lambda r: int(r["job_id"])) if recs else None
+
+
+def precheck3(ledger_dir, batch, steps, retry_of_job=None):
+    """Spec 10-3 sec. 4, before a TODO3 run makes anything: the two codes have the SHA-256 of the first valid TODO3
+    ledger (the smallest job id; nothing to compare for the first run), and no valid ledger of the same B and K exists,
+    unless this is a retry of that B and K's latest ledger, which is not complete. Returns the lines to print."""
+    recs = valid3(ledger_dir)
+    code, common = sha256_file(REPO / NEW_CODE), sha256_file(REPO / COMMON)
+    lines = []
+    if recs:
+        first = min(recs, key=lambda r: int(r["job_id"]))
+        if (first["code_sha256"], first["common_sha256"]) != (code, common):
+            raise LedgerError(f"the code differs from the first valid TODO3 ledger {first['run_id']}: "
+                              f"{NEW_CODE} {code} (ledger {first['code_sha256']}), {COMMON} {common} "
+                              f"(ledger {first['common_sha256']})")
+        lines.append(f"code sha256 {code} {common} = the first valid TODO3 ledger {first['run_id']}")
+    else:
+        lines.append(f"code sha256 {code} {common}: no valid TODO3 ledger yet, this run's is the reference")
+    same = [r for r in recs if (r["batch_tokens"], r["train_steps"]) == (batch, steps)]
+    if not retry_of_job:
+        if same:
+            raise LedgerError(f"valid ledgers of B {batch} K {steps} exist ({', '.join(r['run_id'] for r in same)}); "
+                              "a run that did not end is retried with todo3_submit.sh retry <jobid>")
+        lines.append(f"no valid ledger of B {batch} K {steps}")
+        return lines
+    last = max(same, key=lambda r: int(r["job_id"])) if same else None
+    if last is None or last["job_id"] != str(retry_of_job):
+        raise LedgerError(f"job {retry_of_job} is not the latest valid run of B {batch} K {steps} "
+                          f"({last['run_id'] if last else 'there is none'}); nothing to retry")
+    if last["status"] == "complete":
+        raise LedgerError(f"{last['run_id']} is complete; there is nothing to retry")
+    lines.append(f"retry of {last['run_id']} (status {last['status']})")
+    return lines
+
+
+def start_record3(batch, steps, job_id, commit, gpu_model, cap_h, manifest, versions, pip_freeze, work_dir, host,
+                  check=CHECK3, mode=MODE3, eval_tokens=None, record_tokens=None, record_enabled=None,
+                  retry_of_job=None, ledger_dir=None, gpu_memory_total=None, gpu_driver=None, inductor_cache=None,
+                  triton_cache=None, save_steps=None, save_dir=None, probe_seed=None):
+    check_settings3(check, mode, batch, steps, eval_tokens, record_tokens, record_enabled, save_steps, save_dir,
+                    probe_seed)
+    rid = run_id3(batch, steps, job_id)
+    if ledger_dir is not None:
+        precheck3(ledger_dir, batch, steps, retry_of_job)
+    retry_of = None
+    if retry_of_job:
+        earlier = run_id3(batch, steps, retry_of_job)
+        if ledger_dir is not None and (Path(ledger_dir) / f"{earlier}.json").exists():
+            retry_of = earlier
+    digest = sweep_code_hash()
+    manifest_sha = sha256_file(manifest)
+    work_dir = Path(work_dir)
+    rec = dict(
+        run_id=rid, protocol_revision=commit, role=ROLE3, method=METHOD, horizon_ot=f"sweep_K{steps}",
+        global_sequences=batch // 1024, tokens_per_update=batch, seed_role="sweep", seed="torch_default",
+        model_parameters=MODEL_PARAMETERS, planned_tokens=steps * batch, gpu_model=gpu_model, gpu_count=1,
+        estimated_gpu_hours=round(float(run_seconds(batch, steps)) / 3600, 3), hard_gpu_hour_cap=cap_h,
+        data_manifest_hash=manifest_sha, optimizer_config_hash=digest, lr_schedule_hash=digest,
+        experiment=EXPERIMENT, todo="todo3",
+        check=check, mode=mode, batch_tokens=batch, batch_multiple=batch_multiple(batch), train_steps=steps,
+        eval_tokens=eval_tokens, record_tokens=record_tokens, record_enabled=record_enabled,
+        probe_steps=None, probe_stop_step=None,
+        code_file=NEW_CODE, code_sha256=sha256_file(REPO / NEW_CODE), common_sha256=sha256_file(REPO / COMMON),
+        manifest_sha256=manifest_sha,
+        job_id=str(job_id), retry_of=retry_of, retry_of_job=str(retry_of_job) if retry_of_job else None,
+        status="running", status_note=None, host=host, hostname=host, cap_h=cap_h,
+        gpu_memory_total=gpu_memory_total, gpu_driver=gpu_driver,
+        software=versions, pip_freeze_path=str(pip_freeze), pip_freeze_sha256=sha256_file(pip_freeze),
+        data_manifest_path=str(manifest), work_dir=str(work_dir), sweep_out=str(work_dir / "sweep"), probe_out=None,
+        save_steps=None, save_dir=None, saves=None,
+        torchinductor_cache_dir=inductor_cache, triton_cache_dir=triton_cache,
+        start_time=now_text(), start_epoch=time.time(), end_time=None, elapsed_s=None,
+        track3_log_path=None, track3_log_sha256=None, code_in_log_matches=None, torchrun_exit_code=None,
+        stopped_cap=None, final_step=None, final_val_loss=None, final_val_loss_full=None, discarded_tokens=None,
+        final_train_time_s=None, n_val_points=None,
+        gpu_memory_used_max_mib=None, gpu_memory_samples=None, gpu_memory_note=None,
+        wandb_run_name=rid, wandb_group=GROUP3, wandb_status="not_attempted", wandb_url=None,
+    )
+    check_required(rec)
+    return rec
+
+
+def summary_values3(rec):
+    """final_val_loss_full (every digit; the ledger's final_val_loss is the log's 5) and discarded_tokens, from
+    <run dir>/sweep/summary.json; null if it cannot be read."""
+    try:
+        summary = json.loads((Path(rec["sweep_out"]) / "summary.json").read_text())
+    except (OSError, ValueError):
+        summary = {}
+    rec.update(final_val_loss_full=summary.get("final_val_loss"),
+               discarded_tokens=(summary.get("shard_plan") or {}).get("discarded_tokens"))
+
+
+def finish3(ledger_dir, batch, steps, job_id, torchrun_exit, stopped_cap):
+    path = Path(ledger_dir) / f"{run_id3(batch, steps, job_id)}.json"
+    return finish_path(path, torchrun_exit, stopped_cap, more=summary_values3)
+
+
 def optional_int(text):
     return None if text in (None, "") else int(text)
 
@@ -393,6 +586,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("start", "finish"):
         p = sub.add_parser(name)
+        p.add_argument("--todo", choices=("todo2", "todo3"), default="todo2")
         p.add_argument("--check", required=True)
         p.add_argument("--mode", required=True)
         p.add_argument("--batch-tokens", required=True, type=int)
@@ -412,34 +606,75 @@ def main(argv=None):
     f.add_argument("--torchrun-exit", required=True, type=int)
     f.add_argument("--stopped-cap", action="store_true")
     la = sub.add_parser("latest")
-    la.add_argument("--stage", required=True)
+    la.add_argument("--todo", choices=("todo2", "todo3"), default="todo2")
+    la.add_argument("--stage")
+    la.add_argument("--batch-tokens", type=int)
+    la.add_argument("--train-steps", type=int)
     la.add_argument("--ledger-dir", required=True)
+    pc = sub.add_parser("precheck")
+    pc.add_argument("--batch-tokens", required=True, type=int)
+    pc.add_argument("--train-steps", required=True, type=int)
+    pc.add_argument("--retry-of-job", default="")
+    pc.add_argument("--ledger-dir", required=True)
+    ch = sub.add_parser("cap-h")
+    ch.add_argument("--batch-tokens", required=True, type=int)
+    ch.add_argument("--train-steps", required=True, type=int)
     inv = sub.add_parser("invalidate")
     inv.add_argument("--job", required=True)
     inv.add_argument("--reason", required=True)
     inv.add_argument("--ledger-dir", required=True)
     args = ap.parse_args(argv)
+    if args.cmd == "latest":
+        if args.todo == "todo2" and (args.stage is None or args.batch_tokens is not None or args.train_steps is not None):
+            ap.error("latest --todo todo2 takes --stage (and no --batch-tokens, --train-steps)")
+        if args.todo == "todo3" and (args.stage is not None or (args.batch_tokens is None) != (args.train_steps is None)):
+            ap.error("latest --todo todo3 takes no --stage, and --batch-tokens and --train-steps together or neither")
     try:
         if args.cmd == "start":
-            rec = start_record(
-                args.check, args.mode, args.batch_tokens, args.train_steps, args.job_id, args.commit, args.gpu_model,
-                args.cap_h, args.manifest, parse_versions(args.versions), args.pip_freeze, args.work_dir, args.host,
-                eval_tokens=optional_int(args.eval_tokens), record_tokens=optional_int(args.record_tokens),
-                record_enabled=optional_int(args.record_enabled), retry_of_job=args.retry_of_job or None,
-                ledger_dir=args.ledger_dir, gpu_memory_total=args.gpu_memory or None,
-                gpu_driver=args.gpu_driver or None, inductor_cache=args.inductor_cache_dir or None,
-                triton_cache=args.triton_cache_dir or None,
-                save_steps=tuple(int(x) for x in args.save_steps.split(",")) if args.save_steps else None,
-                save_dir=args.save_dir or None, probe_seed=optional_int(args.probe_seed))
+            kw = dict(eval_tokens=optional_int(args.eval_tokens), record_tokens=optional_int(args.record_tokens),
+                      record_enabled=optional_int(args.record_enabled), retry_of_job=args.retry_of_job or None,
+                      ledger_dir=args.ledger_dir, gpu_memory_total=args.gpu_memory or None,
+                      gpu_driver=args.gpu_driver or None, inductor_cache=args.inductor_cache_dir or None,
+                      triton_cache=args.triton_cache_dir or None,
+                      save_steps=tuple(int(x) for x in args.save_steps.split(",")) if args.save_steps else None,
+                      save_dir=args.save_dir or None, probe_seed=optional_int(args.probe_seed))
+            common = (args.job_id, args.commit, args.gpu_model, args.cap_h, args.manifest,
+                      parse_versions(args.versions), args.pip_freeze, args.work_dir, args.host)
+            if args.todo == "todo3":
+                rec = start_record3(args.batch_tokens, args.train_steps, *common, check=args.check, mode=args.mode,
+                                    **kw)
+            else:
+                rec = start_record(args.check, args.mode, args.batch_tokens, args.train_steps, *common, **kw)
             print(f"ledger {start(args.ledger_dir, rec)}")
         elif args.cmd == "finish":
-            rid, status = finish(args.ledger_dir, args.check, args.mode, args.batch_tokens, args.train_steps,
-                                 args.job_id, args.torchrun_exit, args.stopped_cap)
+            if args.todo == "todo3":
+                if (args.check, args.mode) != (CHECK3, MODE3):
+                    raise LedgerError(f"a TODO3 run is check {CHECK3}, mode {MODE3}, not {args.check} {args.mode}")
+                rid, status = finish3(args.ledger_dir, args.batch_tokens, args.train_steps, args.job_id,
+                                      args.torchrun_exit, args.stopped_cap)
+            else:
+                rid, status = finish(args.ledger_dir, args.check, args.mode, args.batch_tokens, args.train_steps,
+                                     args.job_id, args.torchrun_exit, args.stopped_cap)
             print(f"run {rid} {status}")
         elif args.cmd == "invalidate":
             _, warnings = invalidate(args.ledger_dir, args.job, args.reason)
             for w in warnings:
                 print(f"WARNING: {w}", file=sys.stderr)
+        elif args.cmd == "precheck":
+            for line in precheck3(args.ledger_dir, args.batch_tokens, args.train_steps, args.retry_of_job or None):
+                print(line)
+        elif args.cmd == "cap-h":
+            check_settings3(CHECK3, MODE3, args.batch_tokens, args.train_steps, EVAL, RECORD, 1)
+            print(cap_hours(args.batch_tokens, args.train_steps))
+        elif args.todo == "todo3":
+            rec = latest3(args.ledger_dir, args.batch_tokens, args.train_steps)
+            if rec is None:
+                ignored = invalid_jobs3(args.ledger_dir)
+                which = "" if args.batch_tokens is None else f" of B {args.batch_tokens} K {args.train_steps}"
+                print(f"no valid TODO3 ledger{which} in {args.ledger_dir}"
+                      + (f" (invalid jobs ignored: {', '.join(ignored)})" if ignored else ""))
+                return 2
+            print(f"{rec['job_id']} {rec['run_id']} {rec['status']}")
         else:
             found = latest(args.ledger_dir, args.stage)
             if found is None:
