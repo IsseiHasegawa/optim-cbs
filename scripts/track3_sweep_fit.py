@@ -26,9 +26,16 @@ Writes todo3_runs.csv, todo3_kstar.csv and todo3_border.json to --out-dir. numpy
 
 --todo todo8 (exp03 TODO8, spec 10-5 sec. 9): the input of track3_sweep_plan.py --todo todo8 (no existing point) and the
 same 6.1 and 6.3 (the same draws). todo8_border.json has
-    primary        K* and its interval per batch; r(b) = K*(2b) / K*(b) and its bootstrap interval; the first pair whose
-                   point estimate is above 0.6; not_determined_within_error and its flags, every pair whose interval
-                   spans 0.6 (the r flags of TODO3); status in_progress while a batch is next, wait or cannot_plan
+    primary        K* and its interval per batch; r(b) = K*(2b) / K*(b) and its bootstrap interval; expected_pairs (the
+                   4 pairs of neighbouring batches of the table, smallest first) and missing_pairs (those without r(b),
+                   with the state of each batch that is not identified); first_above_0_6 and its status (revision 1,
+                   todo8.md revision 2): the pairs are read smallest first, and the first whose point estimate is
+                   above 0.6 is "determined" only if no pair before it is missing; a missing pair met first gives null,
+                   "undetermined: missing pairs"; all 4 present and none above gives null, "none_above";
+                   first_above_0_6_among_available, the first above 0.6 among the pairs there are (for reference,
+                   not the main result); not_determined_within_error and its flags, every pair whose interval spans
+                   0.6 (the r flags of TODO3); status in_progress while a batch is next, wait or cannot_plan (the
+                   values are then for reference)
     secondary      the pairs whose whole interval is above 0.5
     e4             for each pair whose whole interval is below 0.5 (decision E4): K* / dang_steps, hparams_match and the
                    discarded tokens of each run of both batches, and the widths of the intervals
@@ -407,6 +414,19 @@ def width(iv):
     return None if iv is None or iv[0] is None else iv[1] - iv[0]
 
 
+def first_above(expected, r_rows):
+    """(first_above_0_6, its status) of spec 10-5 revision 1: the expected pairs smallest first; a pair above 0.6
+    counts only if every pair before it has r(b)."""
+    by_pair = {x["pair"]: x for x in r_rows}
+    for e in expected:
+        x = by_pair.get(e["pair"])
+        if x is None:
+            return None, "undetermined: missing pairs"
+        if x["r"] > R_LINE:
+            return e["pair"], "determined"
+    return None, "none_above"
+
+
 def analyse8(ledger_dir, data_dir, n_boot=N_BOOT, seed=SEED):
     """(runs rows, kstar rows, border dict, repro rows) of TODO8."""
     runs_rows, kstar_rows, border = analyse(ledger_dir, data_dir, n_boot, seed, todo="todo8")
@@ -420,7 +440,20 @@ def analyse8(ledger_dir, data_dir, n_boot=N_BOOT, seed=SEED):
     kst = {r["batch_tokens"]: r for r in kstar_rows}
     boot = border.get("bootstrap", {})
     r_rows = [dict(x, interval=list((boot.get("r") or {}).get(x["pair"], (None, None)))) for x in border["r"]]
-    first = next((x["pair"] for x in r_rows if x["r"] > R_LINE), None)
+    states = {r["batch_tokens"]: r["state"] for r in kstar_rows}
+    expected = [dict(pair=r_name(b), batches=[P.b_text(b), P.b_text(2 * b)], batch_tokens=[b, 2 * b])
+                for b in sorted(table) if 2 * b in table]
+    have = {x["pair"] for x in r_rows}
+    missing = []
+    for e in expected:
+        if e["pair"] in have:
+            continue
+        open_ = {P.b_text(b): states.get(b, "not_planned") for b in e["batch_tokens"]
+                 if states.get(b) != "identified"}
+        missing.append(dict(pair=e["pair"], batches=e["batches"], not_identified=open_,
+                            reason=", ".join(f"{b}x {st}" for b, st in open_.items())))
+    first, first_status = first_above(expected, r_rows)
+    among = next((x["pair"] for x in r_rows if x["r"] > R_LINE), None)
     flags = [f"the {x['pair']} interval {x['interval']} spans {R_LINE}" for x in r_rows
              if x["interval"][0] is not None and x["interval"][0] <= R_LINE <= x["interval"][1]]
     still = border["status"] == "in_progress"
@@ -429,7 +462,9 @@ def analyse8(ledger_dir, data_dir, n_boot=N_BOOT, seed=SEED):
         reasons=[border["reasons"][0]] if still else [],
         kstar=[{k: r.get(k) for k in ("b", "batch_tokens", "state", "n_points", "kstar_steps", "kstar_low_steps",
                                       "kstar_high_steps", "dang_steps", "kstar_over_dang_steps")} for r in kstar_rows],
-        r=r_rows, first_above_0_6=first, not_determined_within_error=bool(flags), not_determined_flags=flags,
+        r=r_rows, expected_pairs=[{k: e[k] for k in ("pair", "batches")} for e in expected], missing_pairs=missing,
+        first_above_0_6=first, first_above_0_6_status=first_status, first_above_0_6_among_available=among,
+        not_determined_within_error=bool(flags), not_determined_flags=flags,
         bootstrap={k: boot.get(k) for k in ("n", "seed", "n_ok", "r_n")})
     secondary = dict(above_0_5=[x["pair"] for x in r_rows
                                 if x["interval"][0] is not None and x["interval"][0] > R_LINEAR])
@@ -504,9 +539,12 @@ def main8(args):
               f"[{r.get('kstar_low_steps')}, {r.get('kstar_high_steps')}], K* / dang_steps "
               f"{r.get('kstar_over_dang_steps')}")
     pr = border["primary"]
-    print(f"primary: {pr['status']}; first r above {R_LINE}: {pr['first_above_0_6']}; not determined within error: "
-          f"{pr['not_determined_within_error']}; secondary (interval above {R_LINEAR}): "
-          f"{border['secondary']['above_0_5']}; E4 pairs: {[x['pair'] for x in border['e4']]}")
+    missing = "; ".join(f"{m['pair']} ({m['reason']})" for m in pr["missing_pairs"]) or "none"
+    print(f"primary: {pr['status']}; first r above {R_LINE}: {pr['first_above_0_6']} "
+          f"({pr['first_above_0_6_status']}; among the pairs there are: {pr['first_above_0_6_among_available']}); "
+          f"missing pairs: {missing}; "
+          f"not determined within error: {pr['not_determined_within_error']}; secondary (interval above "
+          f"{R_LINEAR}): {border['secondary']['above_0_5']}; E4 pairs: {[x['pair'] for x in border['e4']]}")
     for x in repro:
         print(f"reproduction {x['b']}x: {x['final_val_loss']!r} vs {x['dang_val_loss']}: {x['verdict']}")
     print(f"wrote {out}/todo8_runs.csv, todo8_kstar.csv, todo8_border.json, todo8_repro.csv")
