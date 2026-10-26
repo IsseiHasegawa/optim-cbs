@@ -1,7 +1,7 @@
 """Spec 10-3 sec. 10 (exp03 TODO3): round25 and K1, K_max, beta_1, the rules of sec. 5.4 and 5.6, the premises, the
 Fieller interval, K*, Bcrit, the chi^2 p-value, the bootstrap, the TODO3 ledger, the job and submit scripts with
 stand-ins for nvidia-smi, squeue, sacct, sbatch, python and torchrun, and the W&B upload (wandb mocked). CPU only, no
-network."""
+network. Revision 3: the figure of the results, from the committed result files."""
 import json
 import math
 import os
@@ -21,11 +21,13 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 EXP = REPO / "experiments" / "exp03_track3_baseline"
 sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(EXP))
 import track3_ledger as TL  # noqa: E402
 import track3_sweep_common as S  # noqa: E402
 import track3_sweep_fit as FT  # noqa: E402
 import track3_sweep_ledger as SL  # noqa: E402
 import track3_sweep_plan as PL  # noqa: E402
+import todo3_plot as FIG  # noqa: E402
 import upload_track3_sweep_wandb as W  # noqa: E402
 
 B1 = 524288
@@ -1081,3 +1083,28 @@ def test_wandb_names_of_a_todo3_run(tmp_path, monkeypatch):
     assert kw["config"]["final_val_loss_full"] == 3.2791234567 and kw["config"]["batch_multiple"] == "1/4"
     assert fake.run.summary["final_val_loss"] == 3.27912 and fake.run.summary["check"] == "sweep"
     assert TL.read_ledger(path)["wandb_status"] == "ok"
+
+
+# Revision 3: the figure of the results, drawn from the committed result files only
+
+def test_figure_writes_png_and_pdf(tmp_path, capsys):
+    out = tmp_path / "fig" / "todo3_kstar.png"
+    assert FIG.main(["--kstar", str(EXP / "results" / "todo3_kstar.csv"), "--border",
+                     str(EXP / "results" / "todo3_border.json"), "--out", str(out)]) == 0
+    assert capsys.readouterr().out.split() == [str(out), str(out.with_suffix(".pdf"))]
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" and out.with_suffix(".pdf").read_bytes()[:5] == b"%PDF-"
+
+
+def test_figure_ratio_labels_come_from_border_r():
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import to_hex
+    points, pairs, border = FIG.load(FIG.KSTAR, FIG.BORDER)
+    fig = FIG.draw(points, pairs, border)
+    drawn = [(t.get_text(), to_hex(t.get_color()), t.get_fontweight()) for t in fig.axes[0].texts
+             if t.get_text().startswith("\u00d7") and "\n" not in t.get_text()]
+    plt.close(fig)
+    assert [FIG.ratio_label(e["r"])[0] for e in border["r"]] == ["\u00d70.35", "\u00d70.50", "\u00d70.59", "\u00d70.71"]
+    assert [d[0] for d in drawn] == ["\u00d70.35", "\u00d70.50", "\u00d70.59", "\u00d70.71"]
+    assert [d[0] for d in drawn if d[1] == FIG.ORANGE and d[2] == "bold"] == ["\u00d70.71"]
+    assert all(d[1] == FIG.INK and d[2] == "normal" for d in drawn[:3])
+    assert [FIG.ratio_label(e["r"])[0] for e in border["r"] if FIG.ratio_label(e["r"])[1]] == ["\u00d70.71"]

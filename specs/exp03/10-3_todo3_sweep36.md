@@ -167,3 +167,16 @@ TODO3のrunを書けるようにする。TODO2の値と挙動は変えない（�
 2. 3→5→6→4→7→8→9の順に実装し、10のテストを書く。
 3. 受け入れ条件：テストがすべて通る。2つの学習のコードが`8f0e6e6`と同じ。TODO2のテストが変えずに通る。11の報告。
 4. commit・merge・pushはしない（チャットのレビューの後に、ユーザーが行う。CLAUDE.md 2・3節）。変更はブランチの作業ツリーに置いたままにする。
+
+## 改定3（2026-10-26 10:30 EDT、ユーザーの依頼、結果の後）：TODO3の結果の図をコードで作る
+結果の値・判定・記録は変えない。図は結果のファイルだけから作る（数値を手で書かない）。正式な図A（MuonH・KL-SOAP-Hと重ねる図）はTODO6で作る。これはTODO3の結果を示す図。
+- スクリプト：`experiments/exp03_track3_baseline/todo3_plot.py`（numpy・matplotlib、torchなし）。`python experiments/exp03_track3_baseline/todo3_plot.py --kstar <todo3_kstar.csv> --border <todo3_border.json> --out <png>`。既定の入力は`experiments/exp03_track3_baseline/results/todo3_kstar.csv`・`todo3_border.json`、既定の出力は`experiments/exp03_track3_baseline/figures/todo3_kstar.png`と同じ名前の`.pdf`。
+- 使う点：`todo3_kstar.csv`で`state`が`identified`の行（K*、区間の下・上）。隣り合う比rは`todo3_border.json`の`r`（`pair`と`r`）。図に出す数値はすべてこの2つのファイルから読む。決まった値は、基準のbatch 524,288 tokens、理想の比0.5、目安0.6だけ。
+- 図（英語、横に2つ、12.5×5.6 inch、dpi 150、背景`#fcfcfb`、文字`#0b0b0b`・補助`#52514e`、格子`#e4e3df`、実測の線と点`#2a78d6`、0.6を超えた比だけ`#eb6834`の太字、上と右の枠線なし、フォントはmatplotlibの既定）：
+  - 全体の題：「MuonW (Track 3 record #36, public settings; only batch size and run length changed): steps to val loss 3.28 by batch size」（左寄せ）。
+  - (a) 左、題「(a) Steps to val loss 3.28 and the ratio per batch doubling」：x＝batch（底2の対数軸、目盛りは各batchに1つ、ラベル2行「1/4×」と「0.13M」の形）、xの名前「Batch size (tokens per update; 1× = 524,288)」。y＝K*（対数軸、目盛り1,000・2,000・4,000・8,000・16,000、3桁区切り）、yの名前「Steps to reach val loss 3.28, K* (log scale)」。実測は点と線と95%区間の誤差棒（凡例「Measured K* (95% CI)」）。破線（色`#52514e`）は1×の点を通る傾き−1の線（凡例「Perfect scaling (2× batch → ½ steps), through 1×」）を、x方向に最小のbatch÷1.4から最大のbatch×1.4まで。各点の右上にK*の値（整数、3桁区切り、オフセット(8, 6)ポイント）。隣り合う2点の間（xとyの幾何平均の位置、オフセット(4, 10)ポイント、左寄せ）に「×0.35」の形で比r（小数2桁）。左下に注記2行「×: ratio of K* when the batch doubles; perfect scaling = ×0.50.」「Orange: above ×0.60 (more than 20% above perfect scaling).」。
+  - (b) 右、題「(b) Tokens to val loss 3.28 (fewer is more data-efficient)」：xは(a)と同じ。y＝K*×batch tokens÷10⁹（線形軸、0から、上限は最大値の約1.15倍）、yの名前「Tokens to reach val loss 3.28 (billions)」。実測は点と線と誤差棒（区間の下・上×batch）（凡例「Measured (K* × batch, 95% CI)」）。破線は1×の値の水平線（凡例「Same tokens as 1×」）。各点の上に値（小数2桁＋「B」、オフセット(0, 20)ポイント、中央寄せ。2026-10-26 10:50、(0, 12)では「2.01B」と4×へ上がる線のすき間が2.8 pxしかなかったため変更）。
+  - 下の注記（1行、小さめ）：「Data: results/todo3_kstar.csv, todo3_border.json (exp03 TODO3, <todo3_border.jsonのgenerated_atの日付>). K* from least squares of final val loss on ln K over runs of different length K. The form S(B) = S∞(1 + Bcrit/B) did not summarize the curve (χ² = <chi2を小数1桁>, <dof> dof, p < 0.05).」（χ²・自由度・日付はファイルから読む）。
+  - 文字どうし、文字と線・点が重ならないこと（チャットのClaudeが画像で確かめる）。値・比のラベルの文字と、データの線・点・誤差棒とのすき間は、すべて8 px以上（150 dpi）。8 px未満の所があれば、位置を自分で決めずに報告する。
+- テスト（`tests/test_todo3_sweep.py`に追加、CPU）：コミット済みの`results/todo3_kstar.csv`・`todo3_border.json`を入力に、PNGとPDFが一時ディレクトリにできること。図に書く比のラベルが、`todo3_border.json`の`r`から「×0.35」「×0.50」「×0.59」「×0.71」になること。0.6を超えるのが「×0.71」だけであること。
+- 図のファイル（PNGとPDF）は`figures/`に置いてcommitする（小さいファイル）。
