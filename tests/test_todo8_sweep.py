@@ -26,6 +26,7 @@ sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_todo3_sweep as T3  # noqa: E402
 import track3_ledger as TL  # noqa: E402
+import track3_log  # noqa: E402
 import track3_sweep_check as SC  # noqa: E402
 import track3_sweep_common as S  # noqa: E402
 import track3_sweep_fit as FT  # noqa: E402
@@ -710,6 +711,157 @@ def test_e_a_pair_above_before_any_missing_one_is_determined(tmp_path, data103, 
     line = next(x for x in capsys.readouterr().out.splitlines() if x.startswith("primary:"))
     assert "r(1/4) (determined; among the pairs there are: r(1/4))" in line
     assert "missing pairs: r(1/2) (1x unidentified); r(1) (1x unidentified)" in line
+
+
+# ----------------------------------------------------------------------------- spec 10-5 revision 2: the log, recheck8
+
+def tuned_log(code, tuned_line, B, K, final, before=()):
+    """A Track 3 log as the copy writes it: the code, the header, sweep_config, tuned_hparams, then the val lines."""
+    head = code + b"\n" + ("=" * 100 + "\nRunning PyTorch fake\n" + "=" * 100 + "\n").encode()
+    lines = ["sweep_config: {}", *before, tuned_line]
+    lines += [f"step:{s}/{K} val_loss:{(final if s == K else 4.0):.5f} train_time:{s / 10:.3f}s step_avg:1.00ms"
+              for s in S.eval_steps(B, K, EVAL)]
+    return head + "".join(x + "\n" for x in lines).encode()
+
+
+def test_a_the_tuned_hparams_line_is_not_a_val_loss_line(tmp_path):
+    _, (line,) = copy_hparams_json(tmp_path, 1048576)
+    assert line.startswith("tuned_hparams: ") and '"dang_val_loss": 3.3108' in line
+    log = track3_log.parse(tuned_log(COPY.read_bytes(), line, 1048576, 1625, 3.3109123))
+    (trial,) = log.trials
+    assert [p.step for p in trial.points] == S.eval_steps(1048576, 1625, EVAL) and trial.malformed == []
+    assert trial.last().val_loss == 3.31091 and trial.points[0].val_loss == 4.0
+    assert log.code == COPY.read_bytes() + b"\n"
+
+
+@pytest.mark.parametrize("before", [
+    ["x val_loss: 3.31"],  # a line in another form, as before
+    [' tuned_hparams: {"dang_val_loss": 3.31}'],  # not at the start of the line
+    ['tuned_hparams {"dang_val_loss": 3.31}'],  # not the exact prefix
+])
+def test_b_other_val_loss_lines_before_step_0_still_fail(tmp_path, before):
+    _, (line,) = copy_hparams_json(tmp_path, 1048576)
+    with pytest.raises(track3_log.LogError, match="a val_loss line before the first step:0 line"):
+        track3_log.parse(tuned_log(COPY.read_bytes(), line, 1048576, 1625, 3.31, before=before))
+    data = tuned_log(COPY.read_bytes(), line, 1048576, 1625, 3.31) + b"step:1625/1625 val_loss:3.3 (cut)\n"
+    assert track3_log.parse(data).trials[0].malformed == [(data.count(b"\n"), "step:1625/1625 val_loss:3.3 (cut)")]
+
+
+def failed_run8(tmp_path, monkeypatch, job="49883653", B=1048576, final=3.3109123456):
+    """A TODO8 run as job 49883650-49883653 left it: training, saves and check fine, finish failed on the
+    tuned_hparams line (finish run here with the parser as it was, without the skipped prefix)."""
+    K = HP.TABLE[B].dang_steps
+    led = tmp_path / "ledger"
+    rec = make8(tmp_path, B, K, job)
+    path = SL.start(led, rec)
+    run = Path(rec["work_dir"])
+    (run / "logs").mkdir(parents=True)
+    _, (line,) = copy_hparams_json(run / "sweep", B)
+    (run / "logs" / "0f0f.txt").write_bytes(tuned_log(COPY.read_bytes(), line, B, K, final))
+    (run / "gpu_memory.csv").write_text("t, 100, 81559, 0\nt, 40123, 81559, 97\n")
+    (run / "sweep" / "metrics.jsonl").write_text("".join(json.dumps(dict(
+        kind="save", step=s, path=f"{rec['save_dir']}/step{s:06d}.pt", bytes=1380000000, sha256=f"{s:064x}",
+        seconds=20.0)) + "\n" for s in SAVES[B]))
+    (run / "sweep" / "summary.json").write_text(json.dumps(dict(final_val_loss=final, shard_plan=dict(
+        discarded_tokens=4321, consumed_tokens=K * B))))
+    (run.parent / "sweep_check.json").write_text(json.dumps(dict(verdict="pass")) + "\n")
+    with monkeypatch.context() as m:
+        m.setattr(track3_log, "SKIPPED_PREFIXES", ())
+        assert SL.finish8(led, B, K, job, 0, False)[1] == "failed"
+    rec = TL.read_ledger(path)
+    assert rec["status_note"].startswith("the log cannot be read: line ")
+    assert rec["status_note"].endswith(": a val_loss line before the first step:0 line")
+    return path, led
+
+
+@pytest.fixture
+def wandb_tags(monkeypatch):
+    calls = []
+    monkeypatch.setattr(SL, "add_wandb_tag", lambda ids, tag=SL.INVALID_TAG: calls.append((ids, tag)) or [])
+    return calls
+
+
+KEPT = ("start_time", "start_epoch", "end_time", "elapsed_s", "torchrun_exit_code", "stopped_cap", "saves",
+        "save_steps", "save_dir", "gpu_memory_used_max_mib", "gpu_memory_samples", "gpu_memory_note", "job_id",
+        "run_id", "protocol_revision", "code_sha256", "common_sha256", "table_sha256", "hparams")
+
+
+def test_c_recheck8_judges_the_run_again_and_keeps_the_values_before(tmp_path, monkeypatch, wandb_tags, capsys):
+    path, led = failed_run8(tmp_path, monkeypatch)
+    old = TL.read_ledger(path)
+    assert (old["final_step"], old["final_val_loss"], old["code_in_log_matches"], old["final_val_loss_full"],
+            old["hparams_match"]) == (None, None, None, 3.3109123456, True)
+    reason = "spec 10-5 revision 2: track3_log.py read the tuned_hparams line as a val_loss line"
+    assert SL.main(["recheck8", "--ledger-dir", str(led), "--job", "49883653", "--reason", reason]) == 0
+    new = TL.read_ledger(path)
+    assert (new["status"], new["status_note"], new["final_step"], new["final_val_loss"], new["n_val_points"],
+            new["code_in_log_matches"], new["trials_in_log"]) == ("complete", None, 1625, 3.31091,
+                                                                   len(S.eval_steps(1048576, 1625, EVAL)), True, 1)
+    assert {k: new[k] for k in KEPT} == {k: old[k] for k in KEPT}
+    assert [s["step"] for s in new["saves"]] == SAVES[1048576]
+    (c,) = new["corrections"]
+    assert c["reason"] == reason and c["commit"] == SL.repo_head() and c["time"]
+    assert c["before"] == {k: old[k] for k in SL.RECHECK_FIELDS}
+    assert c["after"] == {k: new[k] for k in SL.RECHECK_FIELDS}
+    assert c["before"]["status"] == "failed" and c["after"]["status"] == "complete"
+    assert wandb_tags == [([new["run_id"]], "ledger_corrected")]
+    out = capsys.readouterr().out
+    assert "* status: 'failed' -> 'complete'" in out and "  hparams_match: True -> True" in out
+
+
+def test_d_recheck8_refuses_other_ledgers_and_writes_nothing(tmp_path, monkeypatch, wandb_tags, capsys):
+    path, led = failed_run8(tmp_path, monkeypatch)
+    reason = "the parser"
+
+    def refused(job, message, reason=reason):
+        before = {p: p.read_bytes() for p in led.glob("*.json")}
+        assert SL.main(["recheck8", "--ledger-dir", str(led), "--job", job, "--reason", reason]) == 1
+        assert message in capsys.readouterr().err
+        assert {p: p.read_bytes() for p in led.glob("*.json")} == before and wandb_tags == []
+
+    rec = TL.read_ledger(path)
+    for change, message in ((dict(status="complete"), "status 'complete', not failed"),
+                            (dict(status_note="the log ends at step 900 of 1625"), "does not start with"),
+                            (dict(torchrun_exit_code=1), "torchrun_exit_code 1, not 0"),
+                            (dict(stopped_cap=True), "stopped by the time limit"),
+                            (dict(wandb_group="exp03-step4-todo3"), "wandb_group"),
+                            (dict(corrections=[dict(reason=reason)]), "an entry with the reason")):
+        TL.write_ledger(path, dict(rec, **change))
+        refused("49883653", message)
+    TL.write_ledger(path, rec)
+    T3.put_run(led, tmp_path, 131072, 12900, "777", status="failed", verdict=None,
+               status_note="the log cannot be read: x", torchrun_exit_code=0, stopped_cap=False)
+    refused("777", "0 TODO8 ledgers of job 777")  # a TODO3 ledger
+    refused("49883653", "--reason must say", reason=" ")
+    assert SL.main(["recheck8", "--ledger-dir", str(led), "--job", "49883653", "--reason", reason]) == 0
+    wandb_tags.clear()
+    capsys.readouterr()
+    refused("49883653", "status 'complete', not failed")  # a second time
+    refused("49883653", "status 'complete', not failed", reason="another reason")
+
+
+def test_e_recheck8_dry_run_writes_nothing(tmp_path, monkeypatch, wandb_tags, capsys):
+    path, led = failed_run8(tmp_path, monkeypatch)
+    before = path.read_bytes()
+    assert SL.main(["recheck8", "--ledger-dir", str(led), "--job", "49883653", "--reason", "the parser",
+                    "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    print(out)  # the --dry-run display of the report (pytest -s)
+    assert path.read_bytes() == before and wandb_tags == [] and not list(led.glob("*.tmp"))
+    assert out.splitlines()[0] == f"DRY_RUN: {path}" and out.splitlines()[-1] == "DRY_RUN: nothing was written"
+    assert "* status: 'failed' -> 'complete'" in out and "* final_val_loss: None -> 3.31091" in out
+
+
+def test_f_the_plan_uses_the_rechecked_run_as_a_point(tmp_path, monkeypatch, wandb_tags, data103):
+    path, led = failed_run8(tmp_path, monkeypatch)
+    row = rows8(led, data103)[1048576]
+    assert row["state"] == "wait" and "has status failed" in row["reason"] and row["n_points"] == 0
+    assert SL.recheck8(led, "49883653", "the parser")[0] == path
+    row = rows8(led, data103)[1048576]
+    assert row["n_points"] == 1 and row["points"][0]["L"] == 3.3109123456 and row["state"] == "next"
+    rec = TL.read_ledger(path)
+    assert abs(rec["final_val_loss_full"] - rec["final_val_loss"]) <= PL.LOG_MATCH
+    assert PL.evaluate8(led, data103)["repro"][0]["final_val_loss"] == 3.3109123456
 
 
 # ----------------------------------------------------------------------------- 7. the job and submit scripts

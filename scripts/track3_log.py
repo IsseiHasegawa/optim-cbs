@@ -4,7 +4,9 @@ A log is the code (every byte before the first line that starts with "===="), th
 validation lines are `step:<s>/<T> val_loss:<v> train_time:<t>s step_avg:<a>ms`; one log may hold several trials
 (#12 runs num_trials in one process), and each trial starts with its `step:0/` line. Any other line (the header, the
 per-step training lines of a console log, "Using seed=...") is ignored. A line that mentions val_loss but has another
-form is kept in `malformed` rather than skipped, so a cut-off line cannot hide a value.
+form is kept in `malformed` rather than skipped, so a cut-off line cannot hide a value; the one exception is a line
+that starts with `tuned_hparams: `, the settings line scripts/track3_sweep36_tuned.py prints before step 0, whose keys
+include dang_val_loss (spec 10-5 revision 2): it is skipped.
 
     python scripts/track3_log.py <log>   prints one line per trial
 """
@@ -17,6 +19,8 @@ from pathlib import Path
 SEPARATOR = b"===="
 # float() also reads nan, inf and -inf, so a non-finite loss is read, not dropped (spec 10-1 sec. 8)
 VAL_LINE = re.compile(r"^step:(\d+)/(\d+) val_loss:(\S+) train_time:(\S+)s step_avg:(\S+)ms$")
+# Lines that are never val loss lines although they may contain the word: the exact prefix the code's print0 writes
+SKIPPED_PREFIXES = ("tuned_hparams: ",)
 
 
 class LogError(Exception):
@@ -77,6 +81,8 @@ def parse(data):
     trials = []
     for n, raw in enumerate(lines[i:], start=i + 1):
         text = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+        if text.startswith(SKIPPED_PREFIXES):
+            continue
         m = VAL_LINE.match(text)
         if m is None:
             if "val_loss" in text:
