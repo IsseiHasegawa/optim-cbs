@@ -1,7 +1,7 @@
 """Check of one batch-sweep run's records (spec 10-2 sec. 9.4; exp03 step 4, every run from TODO2 on). Standard
 library only.
 
-    python scripts/track3_sweep_check.py <SWEEP_OUT dir> [--ref-lr 36]
+    python scripts/track3_sweep_check.py <SWEEP_OUT dir> [--ref-lr 36 | --ref todo8]
 
 Reads <dir>/metrics.jsonl and <dir>/summary.json (scripts/track3_sweep_common.py Recorder) and checks:
   - lr: the lr of every group, as recorded from the optimizers at every step, == #36's schedule computed in #36's
@@ -13,6 +13,11 @@ Reads <dir>/metrics.jsonl and <dir>/summary.json (scripts/track3_sweep_common.py
   - the consumed tokens are K x B (the shard plan of the summary, and the last eval at step K);
   - if SWEEP_SAVE_STEPS was given (spec 10-2 revision 1, R5): every one of those steps has a save line whose file
     exists and whose SHA-256, computed here, is the line's.
+With --ref todo8 (exp03 TODO8, spec 10-5 sec. 7; --ref is the same option as --ref-lr) the lr is checked against the
+row of scripts/track3_tuned_hparams.py of the run's batch instead: its initial lrs (adam_lr_embed, adam_lr_head,
+adam_lr_scalar; muon_lr) and its cooldown_frac in place of 0.7, in the same order of operations; and <dir>/hparams.json
+(written by scripts/track3_sweep36_tuned.py) must have that batch, that row, and in each group the initial_lr,
+weight_decay, betas and eps (AdamW) or mu (Muon) of the row. The other checks are the same.
 Prints the result as JSON; exit 0 if every check holds, 1 (with the reasons) if not.
 """
 import argparse
@@ -25,6 +30,11 @@ from pathlib import Path
 # #36 lines 287-292 (initial_lr = lr, lines 296-298), per optimizer and group
 REF_LR = {"36": [[0.7, 0.004, 0.015], [0.025]]}
 COOLDOWN_FRAC = 0.7  # #36 line 301
+TODO8 = "todo8"
+# hparams.json of scripts/track3_sweep36_tuned.py: the groups' names (track3_sweep_common.group_names) and, for each,
+# the row's fields its initial_lr, weight_decay, betas and eps (AdamW) or mu (Muon) must equal
+TUNED_GROUPS = {"adamw_g0": "adam_lr_embed", "adamw_g1": "adam_lr_head", "adamw_g2": "adam_lr_scalar",
+                "muon_g0": "muon_lr"}
 
 
 def ref_lr(initial_lr, step, train_steps, cooldown_frac=COOLDOWN_FRAC):
@@ -90,6 +100,50 @@ def check_saves(rows, save_steps):
     return out, reasons
 
 
+def tuned_row(batch):
+    """The row of scripts/track3_tuned_hparams.py of this batch, or None. Imported here, not at the top, so that the
+    checks of TODO2 and TODO3 do not need the file."""
+    import track3_tuned_hparams
+    return track3_tuned_hparams.TABLE.get(batch)
+
+
+def tuned_expected(row):
+    """{group name: {key: value}} that hparams.json must have for this row."""
+    out = {}
+    for name, lr in TUNED_GROUPS.items():
+        if name.startswith("muon"):
+            out[name] = dict(initial_lr=getattr(row, lr), weight_decay=row.muon_wd, mu=row.muon_mu)
+        else:
+            out[name] = dict(initial_lr=getattr(row, lr), weight_decay=row.adam_wd,
+                             betas=[row.adam_beta1, row.adam_beta2], eps=row.adam_eps)
+    return out
+
+
+def hparams_mismatches(used, batch):
+    """The differences between hparams.json (as read) and the table's row of this batch; empty if they agree."""
+    row = tuned_row(batch)
+    if row is None:
+        return [f"batch tokens {batch} are not in scripts/track3_tuned_hparams.py"]
+    if not isinstance(used, dict):
+        return ["hparams.json is not a JSON object"]
+    out = []
+    if used.get("batch_tokens") != batch:
+        out.append(f"hparams.json batch_tokens {used.get('batch_tokens')!r}, the run's {batch}")
+    if used.get("row") != row._asdict():
+        out.append(f"hparams.json row {used.get('row')!r} is not the table's {row._asdict()!r}")
+    groups = used.get("groups")
+    want = tuned_expected(row)
+    if not isinstance(groups, dict) or sorted(groups) != sorted(want):
+        return out + [f"hparams.json groups {sorted(groups) if isinstance(groups, dict) else groups!r}, "
+                      f"{sorted(want)} expected"]
+    for name, values in want.items():
+        for key, value in values.items():
+            got = groups[name].get(key) if isinstance(groups[name], dict) else None
+            if got != value:
+                out.append(f"hparams.json {name} {key} {got!r}, the table's {value!r}")
+    return out
+
+
 def read_rows(path):
     rows = []
     for n, line in enumerate(Path(path).read_text().splitlines(), 1):
@@ -113,7 +167,25 @@ def check(out_dir, ref="36"):
         return dict(result, verdict="fail", reasons=[f"summary.json config has no valid batch_tokens, train_steps "
                                                      f"and eval_tokens: {cfg}"])
     result.update(batch_tokens=B, train_steps=K, eval_tokens=I, summary_finished=summary.get("finished"))
-    initial = REF_LR[ref]
+    cooldown = COOLDOWN_FRAC
+    if ref == TODO8:
+        row = tuned_row(B)
+        if row is None:
+            return dict(result, verdict="fail",
+                        reasons=[f"batch tokens {B} are not in scripts/track3_tuned_hparams.py"])
+        initial = [[row.adam_lr_embed, row.adam_lr_head, row.adam_lr_scalar], [row.muon_lr]]
+        cooldown = row.cooldown_frac
+        result["cooldown_frac"] = cooldown
+        try:
+            used = json.loads((out_dir / "hparams.json").read_text())
+        except (OSError, ValueError) as e:
+            used, bad = None, [f"hparams.json cannot be read: {type(e).__name__}: {e}"]
+        else:
+            bad = hparams_mismatches(used, B)
+        result["hparams_mismatches"] = bad
+        reasons += bad
+    else:
+        initial = REF_LR[ref]
 
     lr_rows = [(n, r) for n, r in rows if r.get("kind") == "lr"]
     lr_steps = [r.get("step") for _, r in lr_rows]
@@ -132,14 +204,15 @@ def check(out_dir, ref="36"):
             continue
         for oi, groups in enumerate(lrs):
             for gi, value in enumerate(groups):
-                want = ref_lr(initial[oi][gi], step, K)
+                want = ref_lr(initial[oi][gi], step, K, cooldown)
                 if not (type(value) is float and value == want):
                     mismatches += 1
                     first = first or dict(line=n, step=step, optimizer=oi, group=gi, recorded=repr(value),
                                           expected=repr(want))
     result.update(lr_mismatches=mismatches, first_lr_mismatch=first)
     if mismatches:
-        reasons.append(f"{mismatches} lr values differ from the #36 schedule; the first at step {first['step']}")
+        sched = "the #36 schedule" if ref != TODO8 else f"the schedule of the table (cooldown_frac {cooldown})"
+        reasons.append(f"{mismatches} lr values differ from {sched}; the first at step {first['step']}")
 
     evals = [r for _, r in rows if r.get("kind") == "eval"]
     got = [r.get("step") for r in evals]
@@ -179,7 +252,7 @@ def check(out_dir, ref="36"):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("sweep_out")
-    ap.add_argument("--ref-lr", default="36", choices=sorted(REF_LR))
+    ap.add_argument("--ref-lr", "--ref", default="36", choices=sorted(REF_LR) + [TODO8])
     args = ap.parse_args(argv)
     result = check(args.sweep_out, args.ref_lr)
     print(json.dumps(result, indent=1, allow_nan=False, default=repr))

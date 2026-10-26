@@ -1,0 +1,136 @@
+# spec 10-5：TODO8 MuonWのbatch別の到達step数K*（Dangらのbatchごとの調整値）：学習の写し、設定の表、ジョブ、計画、当てはめ
+
+- 作成：2026-10-26（チャットのClaude、ユーザー承認の決めごとD1〜D5・E1〜E4・G1・G2、12:41〜12:59 EDT）
+- 事前登録：`experiments/exp03_track3_baseline/todo/todo8.md`（このspecと同じcommitで入る）
+- 決めたこと：`claude/muonw_tuning_decision_2026-10-26.md`（claude.aiのプロジェクトの資料）。設定値の出所：Dangら arXiv 2610.08975v2（Table 4・11・12、43ページ）
+- このspecとtodo8.mdが食い違ったら、実装を止めてチャットで聞く（CLAUDE.md 1節）
+
+## 0. 目的と範囲
+- TODO3と同じ仕組み（1 run＝1ジョブ、規則で次のKを決める計画、当てはめ）で、batchごとに設定（LR・WD・β・cooldownの割合）が違うMuonWを走らせる。
+- 学習は、TODO3のコードの新しい写し`scripts/track3_sweep36_tuned.py`で行う。設定の表は`scripts/track3_tuned_hparams.py`（データだけ、torchを使わない）に置き、学習・check・ledger・計画・当てはめが同じ表を読む。
+- TODO3のコード（`scripts/track3_sweep36.py`、`scripts/track3_sweep_common.py`）は1文字も変えない（2節）。
+- ジョブは投入しない（CLAUDE.md 2節）。
+
+## 1. 前提とする事実【照合済】
+- `scripts/track3_sweep36.py`（SHA-256 `53c7dc987b14045c42088d7fa2c1fc2fc23f1da1801cc3e319e9aed9d7ff0e59`）と`scripts/track3_sweep_common.py`（`a2b14edab38b23c20e01cf93d2598eaad27bf9a63e153cf9f4e7f9cf8b531a3a`）は`8f0e6e6`から変わっていない（`git diff 8f0e6e6 HEAD`が空、2026-10-26）。
+- `track3_sweep36.py`の設定の箇所：292〜297行（AdamWの3群のlr .7／.004／.015、betas (0.8, 0.95)、eps 1e-10、weight_decay 0.001、Muonのlr .025・weight_decay .05、mu既定0.95）、306〜315行（`set_hparams(step, cooldown_frac=0.7)`）。
+- `track3_sweep_common.load_config`は`SWEEP_`で始まる知らない環境変数を拒否する（80〜82行）。新しい設定は`SWEEP_`の変数で渡さない。
+- `Recorder`は`<SWEEP_OUT>`を作る（`track3_sweep_common.py` 302〜305行）。保存は`SWEEP_SAVE_STEPS`・`SWEEP_SAVE_DIR`（TODO2で作り、保存しても計算が変わらないことを決定論モードで確かめ済み）。
+- `track3_sweep_check.py`は#36のlr（`REF_LR`）とcooldownの割合0.7（`COOLDOWN_FRAC`、27行）を固定で持つ。
+- TODO3のβ₁：−0.151338259857905（`results/todo3_plans/*.json`の`beta1.value`）。
+- TODO3で計算した実際のshardのK_max：1/4× 78,125、1/2× 39,050、1× 19,475、2× 9,725、4× 4,800（`claude/todo3_decisions_2026-10-25.md` 0節）。
+
+## 2. 変えてはいけないもの【決定】
+- `scripts/track3_sweep36.py`、`scripts/track3_sweep_common.py`、`third_party/`、data loader、初期化、lossの和、optimizerの式、勾配の集約、評価の規則。
+- TODO2・TODO3の動作：`todo2_*`、`todo3_*`、`track3_sweep_plan.py`・`track3_sweep_fit.py`・`track3_sweep_ledger.py`・`track3_sweep_check.py`のTODO2・3の値と挙動、run_id。`tests/test_todo2_sweep.py`・`tests/test_todo3_sweep.py`は変えずに全部通ること。
+- 既存のledger・W&Bのrun・結果のファイル（CLAUDE.md 3節）。
+
+## 3. 設定の表：`scripts/track3_tuned_hparams.py`【決定 D1・D3・D4、todo8.md】
+- 標準ライブラリだけ。batch tokensをkeyにした辞書。値はtodo8.mdの表のとおり（下に再掲）。Python のfloatで、表の桁をそのまま書く（計算で作らない）。
+
+| batch tokens | muon_lr | muon_wd | muon_mu | adam_lr_embed | adam_lr_head | adam_lr_scalar | adam_beta1 | adam_beta2 | adam_eps | adam_wd | cooldown_frac | dang_steps | dang_val_loss |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 131072 | 0.0176777 | 0.025 | 0.95 | 0.494974 | 0.00282842 | 0.0106066 | 0.8 | 0.993629 | 1e-10 | 0.001 | 0.8 | 13000 | 3.2656 |
+| 262144 | 0.0210224 | 0.05 | 0.95 | 0.588627 | 0.00336358 | 0.0126134 | 0.8 | 0.984992 | 1e-10 | 0.001 | 0.8 | 6500 | 3.2678 |
+| 524288 | 0.025 | 0.05 | 0.95 | 0.7 | 0.004 | 0.015 | 0.8 | 0.964645 | 1e-10 | 0.001 | 0.7 | 3250 | 3.2774 |
+| 1048576 | 0.025 | 0.1 | 0.95 | 0.989949 | 0.00565685 | 0.0212132 | 0.8 | 0.930539 | 1e-10 | 0.001 | 0.8 | 1625 | 3.3108 |
+| 2097152 | 0.025 | 0.1 | 0.95 | 0.7 | 0.004 | 0.015 | 0.858579 | 0.907 | 1e-10 | 0.001 | 0.4 | 813 | 3.3659 |
+
+- 各値に出所の注記（Table・ページ、「正確な値」「復元値」「3桁の表示」）をコメントで付ける（todo8.mdの表の「値の出所」の列）。
+- 関数：`hparams(batch_tokens)`（表にないbatchなら例外）、`save_steps(K)`＝[ceil(K×j/8) for j in 1..8]、`TABLE_SHA`は不要（ファイルのSHA-256をledgerに書く）。
+
+## 4. 学習の写し：`scripts/track3_sweep36_tuned.py`【決定 2026-10-26 13:04、ユーザー。TODO2の決定1と同じ「記録ごとの最小の差の写し」】
+`scripts/track3_sweep36.py`を写し、違いは次だけにする（`git diff --no-index scripts/track3_sweep36.py scripts/track3_sweep36_tuned.py`をレビューに出す）。
+1. `import track3_tuned_hparams`を足し、`cfg = sweep.load_config()`の後で`hp = track3_tuned_hparams.hparams(cfg.batch_tokens)`（表にないbatchは学習の前に`SystemExit`）。
+2. 292〜297行の定数を`hp`の値に置き換える：AdamWの3群のlr、betas＝(hp.adam_beta1, hp.adam_beta2)、eps、weight_decay、Muonのlr・weight_decay・mu（`Muon(..., mu=hp.muon_mu)`）。
+3. `set_hparams`の`cooldown_frac`の既定値を`hp.cooldown_frac`にする（式は変えない）。
+4. rank 0で、`Recorder`を作った直後に、使った値を`<SWEEP_OUT>/hparams.json`に書く（batch tokens、表の行、表のファイルのSHA-256、optimizerの各groupの実際の`lr`・`initial_lr`・`weight_decay`・`betas`・`eps`・`mu`を`param_groups`から読んだ値）。logにも1行（`print0`）。
+5. それ以外（モデル、初期化、data loader、評価、記録、保存）は変えない。
+
+GPUでのTODO3のコードとの一致の確認はしない【決定 2026-10-26 13:04、ユーザー】：理由：違いは定数の出所（リテラル→表）とcooldownの割合の既定値だけで、計算の式は同じ。代わりに、CPUのテストで「表の1×の行を#36の値（β2 0.95）に差し替えると、作られるoptimizerの`param_groups`が`track3_sweep36.py`と同じになる」ことを確かめる（10節の2）。
+
+## 5. ledger（`scripts/track3_sweep_ledger.py`、標準ライブラリだけ）
+`--todo todo8`を足す。TODO2・3の値と挙動は変えない。TODO8の値【決定 E1、12:59の名前】：
+- `experiment=exp03`、`role=step4_sweep`、`method=muonw_dang_tuned`、`wandb_group=exp03-step4-todo8`、`seed_role=sweep`、`seed=torch_default`、`code_file=scripts/track3_sweep36_tuned.py`。
+- run_id：`exp03-step4-todo8_muonw_B<batch tokens>_K<K>_j<jobid>`（64文字以内を確かめる）。
+- 設定の確かめ：batch tokensは表のkeyのどれか、K≥25、`SWEEP_EVAL_TOKENS`＝65,536,000、`SWEEP_RECORD_TOKENS`＝13,107,200、`SWEEP_RECORD`＝1、通常のモード、probeなし。保存：Kが表の`dang_steps`と等しいrun（1回目）は、保存点が`save_steps(K)`と一致し、保存先が`$PROJECT/checkpoints/<run_id>/`であること。それ以外のrunは保存なし。
+- 記録に足すもの（TODO3と同じもの＋）：`code_sha256`は3つのファイル（写し、common、表）、`hparams`（`hparams.json`の中身、`finish`で読む）、`hparams_match`（`hparams.json`の値が表と一致するか）、`dang_steps`、`dang_val_loss`、`is_round1`（K＝dang_stepsか）、`save_steps`、`save_dir`。
+- `latest`・`invalidate`・`precheck`はTODO8のledgerでも使えるようにする（precheckは3つのファイルのSHA-256を最初の有効なTODO8 ledgerと比べる）。
+
+## 6. ジョブ：`experiments/exp03_track3_baseline/todo8_run.sbatch`
+`todo3_run.sbatch`を元にし、違いは次だけ。
+- 受け取る値：`--export=ALL,TODO8_B=<batch tokens>,TODO8_K=<K>,CAP_H=<h>,RETRY_OF=<job id or empty>`。
+- 学習のコードは`scripts/track3_sweep36_tuned.py`。
+- 保存：K＝表の`dang_steps`のときだけ、`SWEEP_SAVE_STEPS`＝`save_steps(K)`（カンマ区切り）、`SWEEP_SAVE_DIR`＝`$PROJECT/checkpoints/<run_id>/`。それ以外は渡さない。
+- job名：`exp03-todo8-B<batch tokens>`。作業ディレクトリ：`$PROJECT/runs/exp03/<job名>_j<jobid>/sweep_prod/`、cacheはその中。
+- 走らせる前の確かめ：TODO3と同じ（ツリーがきれい、SHA256SUMS、manifest、3つのファイルのSHA-256が最初の有効なTODO8 ledgerと同じ、同じ(B,K)の有効なledgerがない〔retryを除く〕、時間の上限がCAP_Hと一致）。保存するrunでは、保存先が存在しないことと、Oceanの空きが保存の容量（8×1.38 GB）より大きいこと（`df`で確かめる。足りなければ止める）。
+- 学習の後：ledgerの`finish`、`track3_sweep_check.py --ref todo8`（7節）、W&Bへの書き出し。exit 0はrunが完了しcheckが`pass`のときだけ。`DRY_RUN=1`は何も作らない。
+
+## 7. check：`scripts/track3_sweep_check.py`
+- `--ref todo8`を足す（既定と`36`の挙動は変えない）。`--ref todo8`のとき：
+  - 毎stepのlrが、表の各groupの`initial_lr`×eta（eta：`progress<1−cooldown_frac`なら1、それ以外は(1−progress)/cooldown_frac、`cooldown_frac`は表の値）と一致する（TODO3と同じ許容）。
+  - `hparams.json`の値（各groupのweight_decay、betas、eps、mu、initial_lr）が表と一致する。
+  - 評価点・有限・消費tokenはTODO3と同じ。保存したrunでは保存の行とファイル（TODO2の`check_saves`）。
+
+## 8. 計画：`scripts/track3_sweep_plan.py --todo todo8`
+TODO3の5.1〜5.5の規則を使い、違いは次だけ【決定 E2・G2・12:59】。
+- 入力：TODO8の有効なledgerのrun（既存の点はない。TODO3の1×の点を足さない）。キューのjob名は`exp03-todo8-B<batch>`。前提の確かめ（SHA-256〔3つのファイル〕、manifest、pip freeze、全桁とlogの値の照合）と、`hparams_match`が真であること。
+- 1回目のK：表の`dang_steps`（813は25に丸めない）。
+- β₁：定数−0.151338259857905（TODO3の値）。1×のK＝3,000のrunは作らず、ほかのbを待たせない。
+- βの規則（そのbの点が2つ以上ならβ_b、範囲外ならβ₁）、次のKの式、×2・÷2、K_max、round25、25 step離す、止める・上限・打ち切りの規則はTODO3と同じ。K_maxは同じ関数（`--data-dir`のshard）。
+- 8×・1/8×は足さない（5.6を使わない）。
+- 再現の確認（表示）：1回目のrun（K＝dang_steps）が完了したbについて、最終val loss（全桁）、Dangらの値、差、|差|/√2、判定（＜0.004で合格）を出力に入れる。判定は次のKの計算に使わない。
+
+## 9. 当てはめ：`scripts/track3_sweep_fit.py --todo todo8`
+TODO3の6.1・6.3の方法を使う。違い【決定 E3・E4】：
+- 入力は8節と同じ（既存の点なし）。
+- 主（`todo8_border.json`の`primary`）：各bのK*と区間、隣り合うbの比r(b)＝K*(2b)/K*(b)と区間（bootstrap 10,000回、`default_rng(20261025)`）、r(b)の点推定が0.6を初めて超える組（区間が0.6をまたぐなら「誤差の範囲で決まらない」のフラグ）。
+- 副：r(b)の区間がすべて0.5より上の組。
+- E4のフラグ：r(b)の区間がすべて0.5より下の組があれば、その組について(1)両bのK*/dang_steps、(2)両bの`hparams_match`、(3)両bの捨てたtokenの割合、(4)区間の幅を並べる。
+- 記録だけ（`recorded_only`）：TODO3の6.2のBcrit・B*とその判定（同じ関数）。主の読み方に使わない。
+- 再現の確認の表：`todo8_repro.csv`（b、batch tokens、K、こちらの最終val loss、Dangらの値、差、|差|/√2、判定）。
+- K*と調整の長さの比：`todo8_kstar.csv`に`kstar_over_dang_steps`の列。
+- 出力：`todo8_runs.csv`、`todo8_kstar.csv`、`todo8_border.json`、`todo8_repro.csv`（単位を列名・key名に入れる）。
+
+## 10. テスト：`tests/test_todo8_sweep.py`（CPU、ネットワークなし、GPUなし）
+1. 表：5行、値がtodo8.mdの表と一致（テストに期待値を書く）、`save_steps`（1/4×：1625…13000、4×：102…813など全bの8点）、表にないbatchで例外。
+2. 写しの差：`track3_sweep36.py`と`track3_sweep36_tuned.py`の差が4節の1〜4だけであること（行の差分を数えて確かめる形でよい）。表の1×の行を#36の値（adam_beta2＝0.95）に差し替えたとき、optimizerを作る部分が`track3_sweep36.py`と同じ`param_groups`（lr、betas、eps、weight_decay、mu、paramの割り当て）になること（小さなmodelか、作る部分を関数として取り出して比べる。取り出し方は任せるが、学習の写しの計算を変えないこと）。
+3. ledger：TODO8のrun_id（最長で64文字以内）、設定の確かめ（1回目は保存あり・保存点一致、それ以外は保存なし）、`hparams_match`。TODO2・3のrun_idと挙動が変わらない。
+4. check `--ref todo8`：bごとのcooldownの割合でlrの式が合う例と合わない例、`hparams.json`が表と違う例で`fail`。既定の挙動が変わらない（TODO2・3のテストが通る）。
+5. 計画：1回目のK（813を含む）、β₁が定数、K＝3,000を作らない、8×・1/8×を出さない、次のKの規則（TODO3のテストと同じ型の例を数本）、再現の確認の判定（差0.0056で合格、0.0057で不合格の境目）、`hparams_match`が偽のrunで止める。
+6. 当てはめ：雑音なしのK*からr(b)の回復、0.6を初めて超える組、区間が0.6をまたぐフラグ、副（0.5）、E4のフラグ、Bcritが`recorded_only`に入り主に使われないこと、`todo8_repro.csv`の値。
+7. `todo8_run.sbatch`・`todo8_submit.sh`の`DRY_RUN=1`：round1の5本（環境変数、保存の変数、`--time`、job名）、2回目以降で保存の変数がないこと、CAP_H、SHA-256が違うときの拒否、キューに同じbがあるときに投入しない。
+8. W&B：TODO8のledgerからgroup `exp03-step4-todo8`、`job_type=step4_sweep`、name＝run_id。
+
+## 11. 投入：`experiments/exp03_track3_baseline/todo8_submit.sh`
+- `todo3_submit.sh`と同じ形（`[DRY_RUN=1] bash …/todo8_submit.sh round1 | next | retry <jobid>`、表示して`yes`を求める、`echo yes |`で答えられる）。
+- `round1`：TODO8のledgerが1つもないときだけ。(131072、13000)、(262144、6500)、(524288、3250)、(1048576、1625)、(2097152、813)の5本、保存あり。
+- `next`：計画のスクリプトの出力の「次のK」だけ（保存なし）。計画のJSONを`$PROJECT/runs/exp03/todo8_plans/plan_<UTC>_<job ids>.json`に残す（上書きしない、DRY_RUNでは残さない）。表示に再現の確認の行を含める。
+- `retry <jobid>`：TODO3と同じ（完了していないrunだけ、値を理由にしない）。保存するrunのretryでは、前の保存先を消さず、新しいrun_idの保存先を使う。
+- 時間の上限：CAP_H＝ceil((1.3×T＋900＋S)/3,600)時間。TはTODO3と同じ式。S＝保存するrunでは8×120秒、それ以外は0【決定 2026-10-26 13:04、ユーザー。値は推測：1回の保存1.38 GBの書き込みとSHA-256の計算に余裕を見た値。実測はTODO2のB_fullの`save`の行の`seconds`。Claude Codeは値を変えず、報告で触れる】。48時間を超えたら止める。
+
+## 12. 文書（このブランチに含める）
+- `experiments/exp03_track3_baseline/todo/todo8.md`：今の下書きのまま入れる（中身を変えない。誤りを見つけたら変えずに報告する）。
+- `experiments/exp03_track3_baseline/README.md`：TODO3の行の後にTODO8の行（「MuonWのbatch別K*（Dangらのbatchごとの調整値、調整後）。事前登録：[todo/todo8.md](todo/todo8.md)。実施の順は3→8→4→5」）を足し、TODO7の行を「曲線に使う調整後のrunで、各optimizerに対応した推定量を測り、実測の折れ曲がりと照合する（2026-10-26 長沼さんの返信で、1×の公開設定のrunだけから変更）」に改める（元の文は消さず、改定の注記を付ける）。
+- `CLAUDE.md` 5節：TODO8の名前の例外（W&B group `exp03-step4-todo8`、run `exp03-step4-todo8_muonw_B<batch tokens>_K<steps>_j<jobid>`、`job_type`・ledgerのrole `step4_sweep`、spec 10-5、2026-10-26決定）。
+- notebook：commitの日の`notebook/YYYY-MM-DD.md`に「TODO8: setup」の節（目的、変える変数、固定する条件、指標、完成の条件、費用、todo8.mdへのリンク）。
+- commitしていない`todo/todo4.md`・`todo/todo5.md`・`specs/exp03/10-4_repro37_19.md`は、このブランチに含めない（作業ツリーに残したまま）。
+
+## 13. 報告（チャットに出す）
+1. 変えたファイルの一覧（パスと行数の増減）。
+2. `pytest`の出力の全文（TODO2・3・8のテストを含む全部）。
+3. `track3_sweep36.py`・`track3_sweep_common.py`のSHA-256と`git diff 8f0e6e6 -- <2つ>`が空であること。`git diff --no-index scripts/track3_sweep36.py scripts/track3_sweep36_tuned.py`の全文。`track3_tuned_hparams.py`の全文。
+4. `DRY_RUN=1`の`round1`の表示（テストの中で置き換えた表示でよい）。
+5. specと違う実装にした点、spec外で判断した点（なければ「なし」）。
+6. CPUのテストでは確かめられないこと（保存の実際の時間、Oceanの空きの確かめ方、Bridges-2のsqueue・sacctの形など）。
+7. `git status`と`git diff --stat main`。
+
+## 14. 費用【todo8.md】
+- 1回目：5本、見込み約11.5 SU（保存の時間は別）。上限の合計はCAP_Hから表示する。
+- 見込み：約25〜35 SU。Oceanは保存で約55 GB。
+
+## 15. 作業の順序と受け入れ条件
+1. ブランチ`feat/10-5-todo8-tuned-muonw`を`main`（`a628faa`）から作る。todo8.mdとこのspecは作業ツリーに置いてある（まだcommitされていない）ので、そのまま含める。
+2. 3→4→5→7→8→9→6→11→12の順に実装し、10のテストを書く。
+3. 受け入れ条件：テストがすべて通る。TODO3の2つの学習のコードが`8f0e6e6`と同じ。TODO2・3のテストが変えずに通る。写しの差が4節の範囲だけ。13の報告。
+4. commit・merge・pushはしない（チャットのレビューの後に、ユーザーが行う）。変更はブランチの作業ツリーに置いたままにする。
