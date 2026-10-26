@@ -40,7 +40,7 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 
 - [x] 1. データを取得し、Track 3の基準コード（#36、`train_gpt_simple.py`、3,250 step、3.2787 n＝10）を、コードを変えずに再現する（3回。2026-10-24改定1でKL-SOAP-H・MuonWから変更）。事前登録：[todo/todo1.md](todo/todo1.md)（完了：2026-10-25、Track 3の比較式で公開記録と有意な差なし。3回の平均3.278980、todo/todo1.mdの結果の節）
 - [x] 2. （改）#36の写しでbatchと学習の長さKを変えられるコード（途中経過の保存を含む）を作り、batch 1×・K＝3,250で元の#36と同じ計算になることを確かめる。データを103 shardまで取得する。事前登録：[todo/todo2.md](todo/todo2.md)（完了：2026-10-25、決定論モードで#36とビット単位で一致（job 49825460）、B_full 3.28046はTrack 3の比較式で公開記録と有意な差なし（job 49826830）。todo/todo2.mdの結果の節）
-- [ ] 3. #36（MuonW）のbatch別の到達step数K*を測る（固定レシピ、batch 524,288 tokensの1/4〜4倍、目標val loss 3.28）。事前登録：[todo/todo3.md](todo/todo3.md)
+- [x] 3. #36（MuonW）のbatch別の到達step数K*を測る（固定レシピ、batch 524,288 tokensの1/4〜4倍、目標val loss 3.28）。事前登録：[todo/todo3.md](todo/todo3.md)（完了：2026-10-26、10本、27.09 SU。K*は1/4×〜4×で18,178、6,436、3,236、1,912、1,349 step。batchを2倍にしたときのstepの倍率が0.6を初めて超えたのは2×→4×（0.705）。protocol 2.2節の式では「このモデルではCBSを要約できない」。todo/todo3.mdの結果の節、results/todo3_*）
 - [ ] 4. #37（MuonH）を1×で再現し、batch別の到達step数K*を測る
 - [ ] 5. #19（KL-SOAP-H）を1×で再現し、batch別の到達step数K*を測る
 - [ ] 6. 図A（横軸batch、縦軸3.28に達するstep数）と数表を作り、長沼さんに報告する

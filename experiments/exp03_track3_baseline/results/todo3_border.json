@@ -1,0 +1,165 @@
+{
+ "identified": [
+  "1/4",
+  "1/2",
+  "1",
+  "2",
+  "4"
+ ],
+ "censored": [],
+ "states": {
+  "1/8": "not_added",
+  "1/4": "identified",
+  "1/2": "identified",
+  "1": "identified",
+  "2": "identified",
+  "4": "identified",
+  "8": "not_added"
+ },
+ "a_steps": 536.7640526945231,
+ "c_tokens_steps": 1543255234.6913455,
+ "bcrit_tokens": 2875109.1414268473,
+ "bstar_tokens": 732308.2282853695,
+ "b_ref_tokens": 131072,
+ "chi2": 1972.1430278476741,
+ "dof": 3,
+ "p": 0.0,
+ "border_residuals": {
+  "1/4": 0.3897157537368354,
+  "1/2": 0.001931349658306658,
+  "1": -0.07275499757880333,
+  "2": -0.049033197280839325,
+  "4": 0.057950512731882675
+ },
+ "r": [
+  {
+   "pair": "r(1/4)",
+   "r": 0.3540721713455762,
+   "above_0_6": false
+  },
+  {
+   "pair": "r(1/2)",
+   "r": 0.5027898222672271,
+   "above_0_6": false
+  },
+  {
+   "pair": "r(1)",
+   "r": 0.5909687227758297,
+   "above_0_6": false
+  },
+  {
+   "pair": "r(2)",
+   "r": 0.7051673875780001,
+   "above_0_6": true
+  }
+ ],
+ "diagnostics": {
+  "r_quarter": {
+   "r": 0.3540721713455762,
+   "vs_0_5": -0.14592782865442377
+  },
+  "kstar_rises": [],
+  "pooled_run_chi2": 4.500445226111827,
+  "pooled_run_dof": 4,
+  "pooled_run_p": 0.3424946907927172,
+  "pooled_resid_sigma": 0.001378926433147268,
+  "pooled_resid_sigma_over_2sigma": false,
+  "bcrit_at_3_29": {
+   "batches": [
+    "1/4",
+    "1",
+    "2",
+    "4"
+   ],
+   "bcrit_tokens": 4032481.448861329,
+   "a_steps": 410.59396188821813,
+   "c_tokens_steps": 1655712534.328715
+  }
+ },
+ "bootstrap": {
+  "n": 10000,
+  "seed": 20261025,
+  "n_ok": 9991,
+  "failures": {
+   "beta_nonneg": 9,
+   "kstar_not_finite": 0,
+   "fit_failed": 0,
+   "a_nonpos": 0,
+   "c_nonpos": 0
+  },
+  "failed_fraction": 0.0009,
+  "bcrit": [
+   2614507.319000894,
+   3247752.595715006
+  ],
+  "bstar": [
+   680187.8638001787,
+   806836.9191430011
+  ],
+  "r": {
+   "r(1/4)": [
+    0.3455274548772729,
+    0.36686624051617633
+   ],
+   "r(1/2)": [
+    0.4871259671701112,
+    0.5099112599736371
+   ],
+   "r(1)": [
+    0.5829962375600535,
+    0.5990554720872866
+   ],
+   "r(2)": [
+    0.6949221970551756,
+    0.7155367166399573
+   ]
+  },
+  "r_n": {
+   "r(1/4)": 9991,
+   "r(1/2)": 9991,
+   "r(1)": 10000,
+   "r(2)": 10000
+  }
+ },
+ "not_determined_within_error": false,
+ "not_determined_flags": [],
+ "status": "not_summarized",
+ "reasons": [
+  "the curve is not supported: p 0.0 < 0.05 (このモデルではCBSを要約できない)"
+ ],
+ "inputs_sha256": {
+  "exp03-step4-todo3_muon36_B1048576_K1600_j49845176": "74dee2c41a57f861316fc6451b41b1bc3b5fced8b84714b546a4bab50dd1f91f",
+  "exp03-step4-todo3_muon36_B1048576_K2050_j49847026": "edc9bdc8f62d2aac1036266a8d7b3e4183d12f483ff28ae506275894d0f3515d",
+  "exp03-step4-todo3_muon36_B131072_K12900_j49845171": "4df384a54b179c066be798635a186c836ac1b0285b7397ac0cbf969b564098a2",
+  "exp03-step4-todo3_muon36_B131072_K16700_j49847022": "c6834b4871fe6bb844ea16521ae06d44bad32979e3c13b5b1821f6835e7b469f",
+  "exp03-step4-todo3_muon36_B131072_K18575_j49852953": "ce10e60afaebf426cfc847a1f855606f710e007e88876fb5a290dc1d34d04b72",
+  "exp03-step4-todo3_muon36_B2097152_K1600_j49847027": "fc95630f13e96c87c1ae802ef623578de7a993fdabb703a8f68c046f7a57c805",
+  "exp03-step4-todo3_muon36_B2097152_K800_j49845178": "8a558d93840773a408349fb2edcc0c2568d6bceb9f227098965b2ae71b2fbf4c",
+  "exp03-step4-todo3_muon36_B262144_K6225_j49847023": "7fb73a60d1f7e312b873844db94bff4334e7fb530cf5e6fab260c90df73dfa7f",
+  "exp03-step4-todo3_muon36_B262144_K6450_j49845173": "946e19a297cfe2affdc25e32df4d27b4aa166902bb72fcd3e1e9066817b5a1c9",
+  "exp03-step4-todo3_muon36_B524288_K3000_j49845175": "85b1678e2ed18473d368db511abb15c4b4efc18121c763c9d68e8fcd44899be1"
+ },
+ "existing_1x": [
+  {
+   "name": "TODO1 r1（元の#36）",
+   "run_id": "exp03-baseline-todo1_muon36_r1_j49795101",
+   "final_val_loss": 3.27927
+  },
+  {
+   "name": "TODO1 r2（元の#36）",
+   "run_id": "exp03-baseline-todo1_muon36_r2_j49796706",
+   "final_val_loss": 3.27869
+  },
+  {
+   "name": "TODO1 r3（元の#36）",
+   "run_id": "exp03-baseline-todo1_muon36_r3_j49796709",
+   "final_val_loss": 3.27898
+  },
+  {
+   "name": "B_full（新しいコード）",
+   "run_id": "exp03-step4-todo2_muon36_full_prod_B524288_K3250_j49826830",
+   "final_val_loss": 3.2804603576660156
+  }
+ ],
+ "generated_at": "2026-10-26T10:03:26-04:00"
+}
