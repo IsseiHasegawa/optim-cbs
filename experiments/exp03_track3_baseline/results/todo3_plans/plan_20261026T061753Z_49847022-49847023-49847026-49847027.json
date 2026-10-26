@@ -1,0 +1,241 @@
+{
+ "ledger_dir": "/ocean/projects/cis260285p/ihasegaw/ledger/runs",
+ "data_dir": "/ocean/projects/cis260285p/ihasegaw/data/track3/fineweb10B",
+ "queue": "/tmp/tmp.FbHviW9Z59",
+ "n_valid_ledgers": 5,
+ "invalid_jobs_ignored": [],
+ "shards": 103,
+ "constants": {
+  "target": 3.28,
+  "sigma": 0.0013,
+  "m": 0.005,
+  "m2": 0.01,
+  "z": 1.96,
+  "kstar_1x": 3225,
+  "k_first_1x": 3000,
+  "beta_readme": -0.14625,
+  "max_new_runs": 4
+ },
+ "beta1": {
+  "value": -0.151338259857905,
+  "raw": -0.151338259857905,
+  "reason": "beta_1 (least squares of the 1x points)"
+ },
+ "batches": [
+  {
+   "b": "1/4",
+   "batch_tokens": 131072,
+   "n_points": 1,
+   "n_new_runs": 1,
+   "k_max": 78125,
+   "k_max_sum": 78146,
+   "points": [
+    {
+     "K": 12900,
+     "L": 3.3140926361083984,
+     "run_id": "exp03-step4-todo3_muon36_B131072_K12900_j49845171"
+    }
+   ],
+   "rule": "3: above 3.28 only, 1 new runs: towards 3.275",
+   "next_k": 16700,
+   "beta": -0.151338259857905,
+   "beta_reason": "one point (second run): beta_1",
+   "k_ref": 12900,
+   "l_ref": 3.3140926361083984,
+   "l_aim": 3.275,
+   "fit": null,
+   "k_formula": 16702.197309563846,
+   "state": "next",
+   "cap_h": 3
+  },
+  {
+   "b": "1/2",
+   "batch_tokens": 262144,
+   "n_points": 1,
+   "n_new_runs": 1,
+   "k_max": 39050,
+   "k_max_sum": 39073,
+   "points": [
+    {
+     "K": 6450,
+     "L": 3.2796483039855957,
+     "run_id": "exp03-step4-todo3_muon36_B262144_K6450_j49845173"
+    }
+   ],
+   "rule": "3: at or below 3.28 only, 1 new runs: towards 3.285",
+   "next_k": 6225,
+   "beta": -0.151338259857905,
+   "beta_reason": "one point (second run): beta_1",
+   "k_ref": 6450,
+   "l_ref": 3.2796483039855957,
+   "l_aim": 3.2849999999999997,
+   "fit": null,
+   "k_formula": 6225.897769494512,
+   "state": "next",
+   "cap_h": 2
+  },
+  {
+   "b": "1",
+   "batch_tokens": 524288,
+   "n_points": 5,
+   "n_new_runs": 1,
+   "k_max": 19475,
+   "k_max_sum": 19485,
+   "points": [
+    {
+     "K": 3000,
+     "L": 3.291463613510132,
+     "run_id": "exp03-step4-todo3_muon36_B524288_K3000_j49845175"
+    },
+    {
+     "K": 3250,
+     "L": 3.27927,
+     "run_id": "exp03-baseline-todo1_muon36_r1_j49795101"
+    },
+    {
+     "K": 3250,
+     "L": 3.27869,
+     "run_id": "exp03-baseline-todo1_muon36_r2_j49796706"
+    },
+    {
+     "K": 3250,
+     "L": 3.27898,
+     "run_id": "exp03-baseline-todo1_muon36_r3_j49796709"
+    },
+    {
+     "K": 3250,
+     "L": 3.2804603576660156,
+     "run_id": "exp03-step4-todo2_muon36_full_prod_B524288_K3250_j49826830"
+    }
+   ],
+   "rule": "2: both sides, the Fieller interval is bounded",
+   "next_k": null,
+   "beta": null,
+   "beta_reason": null,
+   "k_ref": null,
+   "l_ref": null,
+   "l_aim": null,
+   "fit": {
+    "n": 5,
+    "alpha": 4.503133348981088,
+    "beta": -0.151338259857905,
+    "kstar": 3236.0730490573324,
+    "kstar_low": 3211.5989312434294,
+    "kstar_high": 3265.2090456289716
+   },
+   "state": "identified"
+  },
+  {
+   "b": "2",
+   "batch_tokens": 1048576,
+   "n_points": 1,
+   "n_new_runs": 1,
+   "k_max": 9725,
+   "k_max_sum": 9742,
+   "points": [
+    {
+     "K": 1600,
+     "L": 3.31266450881958,
+     "run_id": "exp03-step4-todo3_muon36_B1048576_K1600_j49845176"
+    }
+   ],
+   "rule": "3: above 3.28 only, 1 new runs: towards 3.275",
+   "next_k": 2050,
+   "beta": -0.151338259857905,
+   "beta_reason": "one point (second run): beta_1",
+   "k_ref": 1600,
+   "l_ref": 3.31266450881958,
+   "l_aim": 3.275,
+   "fit": null,
+   "k_formula": 2052.1334243486235,
+   "state": "next",
+   "cap_h": 3
+  },
+  {
+   "b": "4",
+   "batch_tokens": 2097152,
+   "n_points": 1,
+   "n_new_runs": 1,
+   "k_max": 4800,
+   "k_max_sum": 4820,
+   "points": [
+    {
+     "K": 800,
+     "L": 3.385631561279297,
+     "run_id": "exp03-step4-todo3_muon36_B2097152_K800_j49845178"
+    }
+   ],
+   "rule": "3: above 3.28 only, 1 new runs: towards 3.275",
+   "next_k": 1600,
+   "beta": -0.151338259857905,
+   "beta_reason": "one point (second run): beta_1",
+   "k_ref": 800,
+   "l_ref": 3.385631561279297,
+   "l_aim": 3.275,
+   "fit": null,
+   "k_formula": 1661.761542697141,
+   "state": "next",
+   "cap_h": 4
+  },
+  {
+   "b": "8",
+   "batch_tokens": 4194304,
+   "state": "not_decided",
+   "reason": "not both final yet (2x next, 4x next)",
+   "next_k": null,
+   "n_points": 0,
+   "points": []
+  },
+  {
+   "b": "1/8",
+   "batch_tokens": 65536,
+   "state": "not_decided",
+   "reason": "not both final yet (1/2x next, 1/4x next)",
+   "next_k": null,
+   "n_points": 0,
+   "points": []
+  }
+ ],
+ "extras": [
+  {
+   "b": "8",
+   "batch_tokens": 4194304,
+   "decision": "not_decided",
+   "reason": "not both final yet (2x next, 4x next)"
+  },
+  {
+   "b": "1/8",
+   "batch_tokens": 65536,
+   "decision": "not_decided",
+   "reason": "not both final yet (1/2x next, 1/4x next)"
+  }
+ ],
+ "submit": [
+  {
+   "b": "1/4",
+   "batch_tokens": 131072,
+   "train_steps": 16700,
+   "cap_h": 3
+  },
+  {
+   "b": "1/2",
+   "batch_tokens": 262144,
+   "train_steps": 6225,
+   "cap_h": 2
+  },
+  {
+   "b": "2",
+   "batch_tokens": 1048576,
+   "train_steps": 2050,
+   "cap_h": 3
+  },
+  {
+   "b": "4",
+   "batch_tokens": 2097152,
+   "train_steps": 1600,
+   "cap_h": 4
+  }
+ ],
+ "notes": [],
+ "generated_at": "2026-10-26T02:17:40-04:00"
+}

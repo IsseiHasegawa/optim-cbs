@@ -1,0 +1,258 @@
+{
+ "ledger_dir": "/ocean/projects/cis260285p/ihasegaw/ledger/runs",
+ "data_dir": "/ocean/projects/cis260285p/ihasegaw/data/track3/fineweb10B",
+ "queue": "/tmp/tmp.05AzuPQbRE",
+ "n_valid_ledgers": 9,
+ "invalid_jobs_ignored": [],
+ "shards": 103,
+ "constants": {
+  "target": 3.28,
+  "sigma": 0.0013,
+  "m": 0.005,
+  "m2": 0.01,
+  "z": 1.96,
+  "kstar_1x": 3225,
+  "k_first_1x": 3000,
+  "beta_readme": -0.14625,
+  "max_new_runs": 4
+ },
+ "beta1": {
+  "value": -0.151338259857905,
+  "raw": -0.151338259857905,
+  "reason": "beta_1 (least squares of the 1x points)"
+ },
+ "batches": [
+  {
+   "b": "1/4",
+   "batch_tokens": 131072,
+   "n_points": 2,
+   "n_new_runs": 2,
+   "k_max": 78125,
+   "k_max_sum": 78146,
+   "points": [
+    {
+     "K": 12900,
+     "L": 3.3140926361083984,
+     "run_id": "exp03-step4-todo3_muon36_B131072_K12900_j49845171"
+    },
+    {
+     "K": 16700,
+     "L": 3.28637957572937,
+     "run_id": "exp03-step4-todo3_muon36_B131072_K16700_j49847022"
+    }
+   ],
+   "rule": "3: above 3.28 only, 2 new runs: towards 3.275",
+   "next_k": 18575,
+   "beta": -0.10733948888029801,
+   "beta_reason": "beta_b (least squares of the batch's points)",
+   "k_ref": 16700,
+   "l_ref": 3.28637957572937,
+   "l_aim": 3.275,
+   "fit": null,
+   "k_formula": 18567.700359630097,
+   "state": "next",
+   "cap_h": 4
+  },
+  {
+   "b": "1/2",
+   "batch_tokens": 262144,
+   "n_points": 2,
+   "n_new_runs": 2,
+   "k_max": 39050,
+   "k_max_sum": 39073,
+   "points": [
+    {
+     "K": 6225,
+     "L": 3.2854931354522705,
+     "run_id": "exp03-step4-todo3_muon36_B262144_K6225_j49847023"
+    },
+    {
+     "K": 6450,
+     "L": 3.2796483039855957,
+     "run_id": "exp03-step4-todo3_muon36_B262144_K6450_j49845173"
+    }
+   ],
+   "rule": "2: both sides, the Fieller interval is bounded",
+   "next_k": null,
+   "beta": null,
+   "beta_reason": null,
+   "k_ref": null,
+   "l_ref": null,
+   "l_aim": null,
+   "fit": {
+    "n": 2,
+    "alpha": 4.723598777875972,
+    "beta": -0.16461212579055615,
+    "kstar": 6436.234199142949,
+    "kstar_low": 6364.113510434945,
+    "kstar_high": 6635.026761006901
+   },
+   "state": "identified"
+  },
+  {
+   "b": "1",
+   "batch_tokens": 524288,
+   "n_points": 5,
+   "n_new_runs": 1,
+   "k_max": 19475,
+   "k_max_sum": 19485,
+   "points": [
+    {
+     "K": 3000,
+     "L": 3.291463613510132,
+     "run_id": "exp03-step4-todo3_muon36_B524288_K3000_j49845175"
+    },
+    {
+     "K": 3250,
+     "L": 3.27927,
+     "run_id": "exp03-baseline-todo1_muon36_r1_j49795101"
+    },
+    {
+     "K": 3250,
+     "L": 3.27869,
+     "run_id": "exp03-baseline-todo1_muon36_r2_j49796706"
+    },
+    {
+     "K": 3250,
+     "L": 3.27898,
+     "run_id": "exp03-baseline-todo1_muon36_r3_j49796709"
+    },
+    {
+     "K": 3250,
+     "L": 3.2804603576660156,
+     "run_id": "exp03-step4-todo2_muon36_full_prod_B524288_K3250_j49826830"
+    }
+   ],
+   "rule": "2: both sides, the Fieller interval is bounded",
+   "next_k": null,
+   "beta": null,
+   "beta_reason": null,
+   "k_ref": null,
+   "l_ref": null,
+   "l_aim": null,
+   "fit": {
+    "n": 5,
+    "alpha": 4.503133348981088,
+    "beta": -0.151338259857905,
+    "kstar": 3236.0730490573324,
+    "kstar_low": 3211.5989312434294,
+    "kstar_high": 3265.2090456289716
+   },
+   "state": "identified"
+  },
+  {
+   "b": "2",
+   "batch_tokens": 1048576,
+   "n_points": 2,
+   "n_new_runs": 2,
+   "k_max": 9725,
+   "k_max_sum": 9742,
+   "points": [
+    {
+     "K": 1600,
+     "L": 3.31266450881958,
+     "run_id": "exp03-step4-todo3_muon36_B1048576_K1600_j49845176"
+    },
+    {
+     "K": 2050,
+     "L": 3.267277479171753,
+     "run_id": "exp03-step4-todo3_muon36_B1048576_K2050_j49847026"
+    }
+   ],
+   "rule": "2: both sides, the Fieller interval is bounded",
+   "next_k": null,
+   "beta": null,
+   "beta_reason": null,
+   "k_ref": null,
+   "l_ref": null,
+   "l_aim": null,
+   "fit": {
+    "n": 2,
+    "alpha": 4.663777102828181,
+    "beta": -0.1831331995007054,
+    "kstar": 1912.4179566106964,
+    "kstar_low": 1892.5558054067708,
+    "kstar_high": 1933.8238615478026
+   },
+   "state": "identified"
+  },
+  {
+   "b": "4",
+   "batch_tokens": 2097152,
+   "n_points": 2,
+   "n_new_runs": 2,
+   "k_max": 4800,
+   "k_max_sum": 4820,
+   "points": [
+    {
+     "K": 800,
+     "L": 3.385631561279297,
+     "run_id": "exp03-step4-todo3_muon36_B2097152_K800_j49845178"
+    },
+    {
+     "K": 1600,
+     "L": 3.2454183101654053,
+     "run_id": "exp03-step4-todo3_muon36_B2097152_K1600_j49847027"
+    }
+   ],
+   "rule": "2: both sides, the Fieller interval is bounded",
+   "next_k": null,
+   "beta": null,
+   "beta_reason": null,
+   "k_ref": null,
+   "l_ref": null,
+   "l_aim": null,
+   "fit": {
+    "n": 2,
+    "alpha": 4.737827990922438,
+    "beta": -0.2022849620489303,
+    "kstar": 1348.574774420422,
+    "kstar_low": 1335.3258979230193,
+    "kstar_high": 1362.2712957817266
+   },
+   "state": "identified"
+  },
+  {
+   "b": "8",
+   "batch_tokens": 4194304,
+   "state": "not_added",
+   "reason": "the ratio 0.7051673875780001 does not satisfy K*(4)/K*(2) <= 0.6",
+   "next_k": null,
+   "n_points": 0,
+   "points": []
+  },
+  {
+   "b": "1/8",
+   "batch_tokens": 65536,
+   "state": "not_decided",
+   "reason": "not both final yet (1/2x identified, 1/4x next)",
+   "next_k": null,
+   "n_points": 0,
+   "points": []
+  }
+ ],
+ "extras": [
+  {
+   "b": "8",
+   "batch_tokens": 4194304,
+   "decision": "not_added",
+   "reason": "the ratio 0.7051673875780001 does not satisfy K*(4)/K*(2) <= 0.6"
+  },
+  {
+   "b": "1/8",
+   "batch_tokens": 65536,
+   "decision": "not_decided",
+   "reason": "not both final yet (1/2x identified, 1/4x next)"
+  }
+ ],
+ "submit": [
+  {
+   "b": "1/4",
+   "batch_tokens": 131072,
+   "train_steps": 18575,
+   "cap_h": 4
+  }
+ ],
+ "notes": [],
+ "generated_at": "2026-10-26T08:09:10-04:00"
+}
