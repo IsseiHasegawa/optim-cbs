@@ -23,6 +23,19 @@ rest are then given for reference only) before unidentified (two or more censore
 identified) before not_summarized (a <= 0, c <= 0 or p < 0.05: このモデルではCBSを要約できない) before unidentified (more than 2.5% of the
 draws failed) before identified.
 Writes todo3_runs.csv, todo3_kstar.csv and todo3_border.json to --out-dir. numpy only (no scipy, no torch).
+
+--todo todo8 (exp03 TODO8, spec 10-5 sec. 9): the input of track3_sweep_plan.py --todo todo8 (no existing point) and the
+same 6.1 and 6.3 (the same draws). todo8_border.json has
+    primary        K* and its interval per batch; r(b) = K*(2b) / K*(b) and its bootstrap interval; the first pair whose
+                   point estimate is above 0.6; not_determined_within_error and its flags, every pair whose interval
+                   spans 0.6 (the r flags of TODO3); status in_progress while a batch is next, wait or cannot_plan
+    secondary      the pairs whose whole interval is above 0.5
+    e4             for each pair whose whole interval is below 0.5 (decision E4): K* / dang_steps, hparams_match and the
+                   discarded tokens of each run of both batches, and the widths of the intervals
+    recorded_only  Bcrit, B* and the rest of 6.2, with TODO3's status and reasons (the same functions); not the main
+                   reading
+and writes todo8_runs.csv, todo8_kstar.csv (with kstar_over_dang_steps), todo8_border.json and todo8_repro.csv (the
+reproduction check of track3_sweep_plan.py).
 """
 import argparse
 import csv
@@ -260,10 +273,11 @@ def bootstrap(runs, fits, ident, n_boot=N_BOOT, seed=SEED):
 
 # ----------------------------------------------------------------------------- the whole fit
 
-def analyse(ledger_dir, data_dir, n_boot=N_BOOT, seed=SEED):
-    """(runs rows, kstar rows, border dict)."""
-    plan = P.evaluate(ledger_dir, data_dir)
-    points, _, recs = P.load(ledger_dir)
+def analyse(ledger_dir, data_dir, n_boot=N_BOOT, seed=SEED, todo="todo3"):
+    """(runs rows, kstar rows, border dict); todo8 reads the TODO8 ledgers (spec 10-5 sec. 9)."""
+    evaluate, load = (P.evaluate8, P.load8) if todo == "todo8" else (P.evaluate, P.load)
+    plan = evaluate(ledger_dir, data_dir)
+    points, _, recs = load(ledger_dir)
     states = {r["batch_tokens"]: r for r in plan["batches"]}
     batches = sorted(set(points) | set(states))
     fits, records, kstar_rows, runs_rows, runs = {}, {}, [], [], []
@@ -376,9 +390,81 @@ def analyse(ledger_dir, data_dir, n_boot=N_BOOT, seed=SEED):
     border["status"] = status or "identified"
     border["reasons"] = reasons
     border["inputs_sha256"] = {r["run_id"]: SL.sha256_file(Path(ledger_dir) / f"{r['run_id']}.json") for r in recs}
-    border["existing_1x"] = [dict(name=n, run_id=rid, final_val_loss=L) for n, rid, _, L, _ in P.EXISTING_1X]
+    if todo == "todo3":
+        border["existing_1x"] = [dict(name=n, run_id=rid, final_val_loss=L) for n, rid, _, L, _ in P.EXISTING_1X]
     border["generated_at"] = SL.now_text()
     return runs_rows, kstar_rows, border
+
+
+# ----------------------------------------------------------------------------- TODO8 (spec 10-5 sec. 9)
+
+RECORDED_ONLY = ("identified", "censored", "a_steps", "c_tokens_steps", "bcrit_tokens", "bstar_tokens", "b_ref_tokens",
+                 "chi2", "dof", "p", "border_residuals", "diagnostics", "not_determined_within_error",
+                 "not_determined_flags", "status", "reasons")
+
+
+def width(iv):
+    return None if iv is None or iv[0] is None else iv[1] - iv[0]
+
+
+def analyse8(ledger_dir, data_dir, n_boot=N_BOOT, seed=SEED):
+    """(runs rows, kstar rows, border dict, repro rows) of TODO8."""
+    runs_rows, kstar_rows, border = analyse(ledger_dir, data_dir, n_boot, seed, todo="todo8")
+    _, _, recs = P.load8(ledger_dir)
+    table = P.tuned_table()
+    for row in kstar_rows:
+        dang = table[row["batch_tokens"]].dang_steps if row["batch_tokens"] in table else None
+        row["dang_steps"] = dang
+        k = row.get("kstar_steps")
+        row["kstar_over_dang_steps"] = k / dang if k is not None and dang else None
+    kst = {r["batch_tokens"]: r for r in kstar_rows}
+    boot = border.get("bootstrap", {})
+    r_rows = [dict(x, interval=list((boot.get("r") or {}).get(x["pair"], (None, None)))) for x in border["r"]]
+    first = next((x["pair"] for x in r_rows if x["r"] > R_LINE), None)
+    flags = [f"the {x['pair']} interval {x['interval']} spans {R_LINE}" for x in r_rows
+             if x["interval"][0] is not None and x["interval"][0] <= R_LINE <= x["interval"][1]]
+    still = border["status"] == "in_progress"
+    primary = dict(
+        status="in_progress" if still else "done",
+        reasons=[border["reasons"][0]] if still else [],
+        kstar=[{k: r.get(k) for k in ("b", "batch_tokens", "state", "n_points", "kstar_steps", "kstar_low_steps",
+                                      "kstar_high_steps", "dang_steps", "kstar_over_dang_steps")} for r in kstar_rows],
+        r=r_rows, first_above_0_6=first, not_determined_within_error=bool(flags), not_determined_flags=flags,
+        bootstrap={k: boot.get(k) for k in ("n", "seed", "n_ok", "r_n")})
+    secondary = dict(above_0_5=[x["pair"] for x in r_rows
+                                if x["interval"][0] is not None and x["interval"][0] > R_LINEAR])
+
+    by_batch = {}
+    for r in recs:
+        by_batch.setdefault(r["batch_tokens"], []).append(r)
+    pair_batch = {r_name(b): b for b in kst}
+    e4 = []
+    for x in r_rows:
+        if x["interval"][1] is None or not x["interval"][1] < R_LINEAR:
+            continue
+        lo_b = pair_batch[x["pair"]]
+        sides = []
+        for b in (lo_b, 2 * lo_b):
+            row = kst[b]
+            sides.append(dict(
+                b=P.b_text(b), batch_tokens=b, kstar_over_dang_steps=row.get("kstar_over_dang_steps"),
+                hparams_match={r["run_id"]: r.get("hparams_match") for r in by_batch.get(b, [])},
+                discarded_fraction_of_consumed={
+                    r["run_id"]: (r["discarded_tokens"] / (r["train_steps"] * r["batch_tokens"])
+                                  if isinstance(r.get("discarded_tokens"), int) else None)
+                    for r in by_batch.get(b, [])},
+                kstar_interval_steps=[row.get("kstar_low_steps"), row.get("kstar_high_steps")],
+                kstar_interval_width_steps=(row["kstar_high_steps"] - row["kstar_low_steps"]
+                                            if row.get("kstar_low_steps") is not None else None)))
+        e4.append(dict(pair=x["pair"], r=x["r"], interval=x["interval"], r_interval_width=width(x["interval"]),
+                       batches=sides))
+    recorded = {k: border[k] for k in RECORDED_ONLY if k in border}
+    recorded["bootstrap"] = {k: boot.get(k) for k in ("n", "seed", "n_ok", "failures", "failed_fraction", "bcrit",
+                                                      "bstar")}
+    out = dict(todo="todo8", states=border["states"], primary=primary, secondary=secondary, e4=e4,
+               recorded_only=recorded, inputs_sha256=border["inputs_sha256"], generated_at=border["generated_at"])
+    repro = P.repro_rows(recs)
+    return runs_rows, kstar_rows, out, repro
 
 
 RUN_COLS = ("run_id", "name", "b", "batch_tokens", "train_steps", "final_val_loss", "side", "job_id", "commit")
@@ -395,12 +481,47 @@ def write_csv(path, cols, rows):
             w.writerow({k: ("" if r.get(k) is None else r[k]) for k in cols})
 
 
+REPRO_COLS = ("b", "batch_tokens", "train_steps", "run_id", "final_val_loss", "dang_val_loss", "diff",
+              "abs_diff_over_sqrt2", "verdict")
+KSTAR_COLS8 = KSTAR_COLS + ("dang_steps", "kstar_over_dang_steps")
+
+
+def main8(args):
+    try:
+        runs_rows, kstar_rows, border, repro = analyse8(args.ledger_dir, args.data_dir)
+    except (P.PlanError, SL.LedgerError, OSError, ValueError) as e:
+        print(f"ERROR: {e}; nothing is written", file=sys.stderr)
+        return 1
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    write_csv(out / "todo8_runs.csv", RUN_COLS, runs_rows)
+    write_csv(out / "todo8_kstar.csv", KSTAR_COLS8, kstar_rows)
+    write_csv(out / "todo8_repro.csv", REPRO_COLS, repro)
+    with open(out / "todo8_border.json", "w") as f:
+        f.write(json.dumps(border, indent=1, ensure_ascii=False, allow_nan=False) + "\n")
+    for r in kstar_rows:
+        print(f"{r['b']}x: {r['state']}, n {r['n_points']}, K* {r.get('kstar_steps')} "
+              f"[{r.get('kstar_low_steps')}, {r.get('kstar_high_steps')}], K* / dang_steps "
+              f"{r.get('kstar_over_dang_steps')}")
+    pr = border["primary"]
+    print(f"primary: {pr['status']}; first r above {R_LINE}: {pr['first_above_0_6']}; not determined within error: "
+          f"{pr['not_determined_within_error']}; secondary (interval above {R_LINEAR}): "
+          f"{border['secondary']['above_0_5']}; E4 pairs: {[x['pair'] for x in border['e4']]}")
+    for x in repro:
+        print(f"reproduction {x['b']}x: {x['final_val_loss']!r} vs {x['dang_val_loss']}: {x['verdict']}")
+    print(f"wrote {out}/todo8_runs.csv, todo8_kstar.csv, todo8_border.json, todo8_repro.csv")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--todo", choices=("todo3", "todo8"), default="todo3")
     ap.add_argument("--ledger-dir", required=True)
     ap.add_argument("--data-dir", required=True)
     ap.add_argument("--out-dir", required=True)
     args = ap.parse_args(argv)
+    if args.todo == "todo8":
+        return main8(args)
     try:
         runs_rows, kstar_rows, border = analyse(args.ledger_dir, args.data_dir)
     except (P.PlanError, SL.LedgerError, OSError, ValueError) as e:

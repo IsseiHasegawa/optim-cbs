@@ -104,6 +104,8 @@ Exception for exp03 step 4 (batch sweep from TODO2 on, decided 2026-10-25, spec 
 
 Exception for exp03 TODO3 (batch sweep of #36, decided 2026-10-25, spec 10-3): the W&B group is `exp03-step4-todo3`; one run per job, named `exp03-step4-todo3_muon36_B<batch tokens>_K<steps>_j<jobid>` (no `<check>` or `<mode>`: every run is the new code in the normal mode); `job_type` and the ledger role are `step4_sweep`.
 
+Exception for exp03 TODO8 (MuonW with Dang et al.'s settings per batch, decided 2026-10-26, spec 10-5): the W&B group is `exp03-step4-todo8`; one run per job, named `exp03-step4-todo8_muonw_B<batch tokens>_K<steps>_j<jobid>`; `job_type` and the ledger role are `step4_sweep`; ledger `method=muonw_dang_tuned`.
+
 W&B: entity `hasegawa01-allegheny-college`, project `soap-cbs`. `job_type` carries the ledger role.
 The W&B run name is the `run_id` = run name + `_j<jobid>` (+ `_a<task>` in an array job), so a rerun of the same
 configuration gets its own name (decided 2026-10-12, spec 0-2).
