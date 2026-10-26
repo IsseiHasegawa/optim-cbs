@@ -31,6 +31,13 @@ TODO8 (spec 10-5 sec. 5; one run of scripts/track3_sweep36_tuned.py per job, tod
     hparams and sets hparams_match (track3_sweep_check.py hparams_mismatches is empty). CAP_H adds S = 8 x 120 s to a
     run that saves (sec. 11). save-steps --batch-tokens B --train-steps K prints the save steps of a TODO8 run,
     comma-separated, or nothing. invalidate finds TODO8 ledgers too.
+    recheck8 --job <jobid> --reason <text> [--dry-run] (spec 10-5 revision 2) judges a finished TODO8 run again from its
+    log, by finish's steps, when finish failed only because the log could not be read (status failed, the note
+    "the log cannot be read: ...", torchrun exit 0, not stopped by the time limit). The values it replaces are kept:
+    corrections (a list, only appended to) gets {time, commit, reason, before, after}; start, end, elapsed time,
+    torchrun exit, saves and GPU memory are not touched. Then the W&B run gets the tag ledger_corrected (as
+    invalidate: a W&B failure leaves the ledger written and prints a warning). --dry-run prints before and after and
+    writes nothing.
 
 The record format and the shared helpers are those of scripts/track3_ledger.py (imported, not changed): strict JSON,
 NaN and +-inf become null and are listed in nonfinite_fields.
@@ -40,6 +47,7 @@ import hashlib
 import json
 import math
 import re
+import subprocess
 import sys
 import time
 from fractions import Fraction
@@ -70,6 +78,7 @@ FULL_SAVE = (407, 813, 1219, 1625, 2032, 2438, 2844, 3250)
 PROBE_SEED = 1
 WANDB_ENTITY, WANDB_PROJECT = "hasegawa01-allegheny-college", "soap-cbs"  # as upload_track3_sweep_wandb.py
 INVALID_TAG = "invalid"
+CORRECTED_TAG = "ledger_corrected"  # spec 10-5 revision 2: a ledger judged again by recheck8
 # Spec 10-2 sec. 6.1 and 9: what each check runs. sweep: (eval tokens, record tokens, record on), None for #36 itself;
 # save: SWEEP_SAVE_STEPS, None for #36 itself (it has no saves).
 CHECKS = dict(
@@ -278,13 +287,9 @@ def finish(ledger_dir, check, mode, batch, steps, job_id, torchrun_exit, stopped
     return finish_path(path, torchrun_exit, stopped_cap)
 
 
-def finish_path(path, torchrun_exit, stopped_cap, more=None):
-    """The end of the run whose ledger is path; more(rec), if given, adds fields before the record is written."""
-    rec = read_ledger(path)
-    if rec["status"] != "running":
-        raise LedgerError(f"{rec['run_id']} has status {rec['status']}, not running; it is not changed")
-    work = Path(rec["work_dir"])
-    end, end_epoch = now_text(), time.time()
+def read_log(work, code_file):
+    """(logs, trial, note, code_in_log_matches, trials_in_log) of the run directory: the note says why the log gives
+    no trial (None if it does)."""
     logs = sorted((work / "logs").glob("*.txt"))
     trial, note, matches, n_trials = None, None, None, None
     if len(logs) != 1:
@@ -292,7 +297,7 @@ def finish_path(path, torchrun_exit, stopped_cap, more=None):
     else:
         try:
             log = track3_log.read(logs[0])
-            matches = log.code == (REPO / rec["code_file"]).read_bytes() + b"\n"
+            matches = log.code == (REPO / code_file).read_bytes() + b"\n"
             n_trials = len(log.trials)
             if n_trials > 1:
                 note = f"{n_trials} trials in the log, 1 run"
@@ -300,6 +305,17 @@ def finish_path(path, torchrun_exit, stopped_cap, more=None):
                 trial = log.trials[0] if log.trials else None
         except track3_log.LogError as e:
             note = f"the log cannot be read: {e}"
+    return logs, trial, note, matches, n_trials
+
+
+def finish_path(path, torchrun_exit, stopped_cap, more=None):
+    """The end of the run whose ledger is path; more(rec), if given, adds fields before the record is written."""
+    rec = read_ledger(path)
+    if rec["status"] != "running":
+        raise LedgerError(f"{rec['run_id']} has status {rec['status']}, not running; it is not changed")
+    work = Path(rec["work_dir"])
+    end, end_epoch = now_text(), time.time()
+    logs, trial, note, matches, n_trials = read_log(work, rec["code_file"])
     if note is not None:
         status = "failed"
     elif rec["probe_out"] is not None:
@@ -365,8 +381,9 @@ def latest(ledger_dir, stage):
     return job, rs[0]["run_id"], complete, ",".join(f"{r['run_id']}={r['status']}" for r in rs)
 
 
-def add_wandb_tag(run_ids, entity=WANDB_ENTITY, project=WANDB_PROJECT):
-    """Add the tag invalid to each W&B run; returns the warnings (empty if every run has the tag now).
+def add_wandb_tag(run_ids, entity=WANDB_ENTITY, project=WANDB_PROJECT, tag=INVALID_TAG):
+    """Add the tag (invalid unless told otherwise) to each W&B run; returns the warnings (empty if every run has the
+    tag now).
 
     Run.update() of the public API would also send the run's config and summary again, so only the tags are sent, with
     the upsertBucket mutation that Run.update() itself uses (wandb 0.30.0).
@@ -375,7 +392,7 @@ def add_wandb_tag(run_ids, entity=WANDB_ENTITY, project=WANDB_PROJECT):
         import wandb
         api = wandb.Api()
     except Exception as e:  # noqa: BLE001 - no W&B (or no login) must not undo the ledgers already written
-        return [f"W&B is not reachable ({type(e).__name__}: {e}); add the tag {INVALID_TAG} to {', '.join(run_ids)} "
+        return [f"W&B is not reachable ({type(e).__name__}: {e}); add the tag {tag} to {', '.join(run_ids)} "
                 "by hand"]
     mutation = """
     mutation UpsertBucket($id: String!, $tags: [String!]) {
@@ -387,11 +404,11 @@ def add_wandb_tag(run_ids, entity=WANDB_ENTITY, project=WANDB_PROJECT):
         try:
             run = api.run(f"{entity}/{project}/{rid}")
             tags = list(run.tags or [])
-            if INVALID_TAG in tags:
-                print(f"W&B {rid}: has the tag {INVALID_TAG} already")
+            if tag in tags:
+                print(f"W&B {rid}: has the tag {tag} already")
                 continue
-            run._exec(mutation, id=run.storage_id, tags=tags + [INVALID_TAG])
-            print(f"W&B {rid}: tag {INVALID_TAG} added")
+            run._exec(mutation, id=run.storage_id, tags=tags + [tag])
+            print(f"W&B {rid}: tag {tag} added")
         except Exception as e:  # noqa: BLE001 - one run that fails does not stop the others
             warnings.append(f"W&B {rid}: the tag was not added ({type(e).__name__}: {e}); add it by hand")
     return warnings
@@ -804,6 +821,74 @@ def finish8(ledger_dir, batch, steps, job_id, torchrun_exit, stopped_cap):
     return finish_path(path, torchrun_exit, stopped_cap, more=summary_values8)
 
 
+# Spec 10-5 revision 2: the fields recheck8 may change, whose values before are kept in corrections
+RECHECK_FIELDS = ("status", "status_note", "final_step", "final_val_loss", "final_train_time_s", "n_val_points",
+                  "code_in_log_matches", "trials_in_log", "track3_log_path", "track3_log_sha256",
+                  "final_val_loss_full", "discarded_tokens", "hparams_match")
+RECHECK_NOTE = "the log cannot be read:"
+
+
+def repo_head():
+    try:
+        out = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True,
+                             check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as e:
+        raise LedgerError(f"the commit of {REPO} cannot be read ({e}); nothing is written") from None
+    if not re.fullmatch(r"[0-9a-f]{40}", out):
+        raise LedgerError(f"git rev-parse HEAD gave {out!r}; nothing is written")
+    return out
+
+
+def recheck8(ledger_dir, job, reason, dry_run=False):
+    """Judge the TODO8 run of the job again from its log (spec 10-5 revision 2); returns (path, before, after,
+    W&B warnings). LedgerError, with nothing written, if the ledger is not one this is for."""
+    job = str(job)
+    if not re.fullmatch(r"[0-9]+", job):
+        raise LedgerError(f"--job must be a job id, not {job!r}")
+    if not reason or not reason.strip():
+        raise LedgerError("--reason must say why the ledger is judged again")
+    found = [(p, read_ledger(p)) for p in sorted(Path(ledger_dir).glob(f"{GROUP8}_*.json"))]
+    found = [(p, r) for p, r in found if r.get("job_id") == job]
+    if len(found) != 1:
+        raise LedgerError(f"{len(found)} TODO8 ledgers of job {job} in {ledger_dir} (1 expected); nothing is written")
+    path, rec = found[0]
+    why = [text for text, bad in (
+        (f"role {rec.get('role')!r}, not {ROLE8}", rec.get("role") != ROLE8),
+        (f"wandb_group {rec.get('wandb_group')!r}, not {GROUP8}", rec.get("wandb_group") != GROUP8),
+        (f"status {rec.get('status')!r}, not failed", rec.get("status") != "failed"),
+        (f"status_note {rec.get('status_note')!r} does not start with {RECHECK_NOTE!r}",
+         not str(rec.get("status_note") or "").startswith(RECHECK_NOTE)),
+        (f"torchrun_exit_code {rec.get('torchrun_exit_code')!r}, not 0", rec.get("torchrun_exit_code") != 0),
+        ("stopped by the time limit", bool(rec.get("stopped_cap"))),
+        (f"corrections has an entry with the reason {reason!r} already",
+         any(c.get("reason") == reason for c in rec.get("corrections") or [])),
+    ) if bad]
+    if why:
+        raise LedgerError(f"{rec.get('run_id')} is not judged again: {'; '.join(why)}; nothing is written")
+    before = {k: rec.get(k) for k in RECHECK_FIELDS}
+    logs, trial, note, matches, n_trials = read_log(Path(rec["work_dir"]), rec["code_file"])
+    if note is not None:
+        status = "failed"
+    else:
+        status, note = trial_status(trial, rec["train_steps"], rec["stopped_cap"])
+    if trial is not None and trial.points:
+        last = trial.last()
+        rec.update(final_step=last.step, final_val_loss=last.val_loss, final_train_time_s=last.train_time,
+                   n_val_points=len(trial.points))
+    if len(logs) == 1:
+        rec.update(track3_log_path=str(logs[0]), track3_log_sha256=sha256_file(logs[0]))
+    rec.update(status=status, status_note=note, code_in_log_matches=matches, trials_in_log=n_trials)
+    summary_values8(rec)
+    after = {k: rec.get(k) for k in RECHECK_FIELDS}
+    if dry_run:
+        return path, before, after, []
+    rec["corrections"] = list(rec.get("corrections") or []) + [
+        dict(time=now_text(), commit=repo_head(), reason=reason, before=before, after=after)]
+    check_required(rec)
+    write_ledger(path, rec)
+    return path, before, after, add_wandb_tag([rec["run_id"]], tag=CORRECTED_TAG)
+
+
 def optional_int(text):
     return None if text in (None, "") else int(text)
 
@@ -855,6 +940,11 @@ def main(argv=None):
     inv.add_argument("--job", required=True)
     inv.add_argument("--reason", required=True)
     inv.add_argument("--ledger-dir", required=True)
+    rc = sub.add_parser("recheck8")
+    rc.add_argument("--job", required=True)
+    rc.add_argument("--reason", required=True)
+    rc.add_argument("--ledger-dir", required=True)
+    rc.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
     if args.cmd == "latest":
         if args.todo == "todo2" and (args.stage is None or args.batch_tokens is not None or args.train_steps is not None):
@@ -897,6 +987,16 @@ def main(argv=None):
             print(f"run {rid} {status}")
         elif args.cmd == "invalidate":
             _, warnings = invalidate(args.ledger_dir, args.job, args.reason)
+            for w in warnings:
+                print(f"WARNING: {w}", file=sys.stderr)
+        elif args.cmd == "recheck8":
+            path, before, after, warnings = recheck8(args.ledger_dir, args.job, args.reason, args.dry_run)
+            print(f"{'DRY_RUN: ' if args.dry_run else ''}{path}")
+            for k in RECHECK_FIELDS:
+                mark = "  " if before[k] == after[k] else "* "
+                print(f"{mark}{k}: {before[k]!r} -> {after[k]!r}")
+            print("DRY_RUN: nothing was written" if args.dry_run
+                  else f"written: the values before are in corrections; W&B tag {CORRECTED_TAG}")
             for w in warnings:
                 print(f"WARNING: {w}", file=sys.stderr)
         elif args.cmd == "precheck":
