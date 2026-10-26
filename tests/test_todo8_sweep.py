@@ -634,6 +634,84 @@ def test_fit_writes_the_four_files_and_the_repro_csv(tmp_path, data103, capsys):
     assert "primary: in_progress" in capsys.readouterr().out
 
 
+# ----------------------------------------------------------------------------- spec 10-5 revision 1: missing pairs
+
+PAIRS = ["r(1/4)", "r(1/2)", "r(1)", "r(2)"]
+NEAR_T = (3.2804, 3.2797, 3.2803, 3.2798)  # both sides of T, too close for a bounded interval: unidentified
+
+
+def unidentified(led, root, B, jobs):
+    for k, L in zip(range(HP.TABLE[B].dang_steps, 10**9, 25), NEAR_T):
+        put_run8(led, root, B, k, str(next(jobs)), L)
+
+
+def censored_above_4x(led, root, jobs):
+    for k, L in ((813, 3.40), (4825, 3.30)):  # still above T at K_max 4,825 (the 103 shards of data103)
+        put_run8(led, root, 2097152, k, str(next(jobs)), L)
+
+
+def primary_of(tmp_path, data103, kstars, unident=(), censor4=False):
+    led, jobs = tmp_path / "ledger", iter(range(100, 1000))
+    on_curve8(led, tmp_path, kstars, jobs)
+    for B in unident:
+        unidentified(led, tmp_path, B, jobs)
+    if censor4:
+        censored_above_4x(led, tmp_path, jobs)
+    return FT.analyse8(led, data103, n_boot=200)[2]["primary"]
+
+
+def test_a_all_identified_gives_the_first_pair_as_before(tmp_path, data103):
+    pr = primary_of(tmp_path, data103, KSTARS)
+    assert [e["pair"] for e in pr["expected_pairs"]] == PAIRS and pr["missing_pairs"] == []
+    assert pr["expected_pairs"][0]["batches"] == ["1/4", "1/2"]
+    # before revision 1: the first r above 0.6 among the pairs there are, r(2) here
+    assert next(x["pair"] for x in pr["r"] if x["r"] > 0.6) == "r(2)"
+    assert (pr["first_above_0_6"], pr["first_above_0_6_status"], pr["first_above_0_6_among_available"]) == (
+        "r(2)", "determined", "r(2)")
+
+
+def test_b_a_missing_pair_before_the_one_above_leaves_it_undetermined(tmp_path, data103):
+    kstars = {131072: 20000.0, 524288: 3850.0, 1048576: 2500.0, 2097152: 1750.0}  # r(1) = 0.649
+    pr = primary_of(tmp_path, data103, kstars, unident=(262144,))
+    assert pr["status"] == "done"
+    assert (pr["first_above_0_6"], pr["first_above_0_6_status"], pr["first_above_0_6_among_available"]) == (
+        None, "undetermined: missing pairs", "r(1)")
+    assert [(m["pair"], m["reason"]) for m in pr["missing_pairs"]] == [
+        ("r(1/4)", "1/2x unidentified"), ("r(1/2)", "1/2x unidentified")]
+    assert pr["missing_pairs"][0]["not_identified"] == {"1/2": "unidentified"}
+
+
+def test_c_a_missing_last_pair_is_not_none_above(tmp_path, data103):
+    kstars = {131072: 20000.0, 262144: 10000.0, 524288: 5500.0, 1048576: 3000.0}  # r 0.5, 0.55, 0.545
+    pr = primary_of(tmp_path, data103, kstars, censor4=True)
+    assert [x["pair"] for x in pr["r"]] == PAIRS[:3] and all(x["r"] <= 0.6 for x in pr["r"])
+    assert (pr["first_above_0_6"], pr["first_above_0_6_status"], pr["first_above_0_6_among_available"]) == (
+        None, "undetermined: missing pairs", None)
+    assert [(m["pair"], m["reason"]) for m in pr["missing_pairs"]] == [("r(2)", "4x censored_above")]
+
+
+def test_d_all_present_and_none_above(tmp_path, data103):
+    kstars = {131072: 20000.0, 262144: 10000.0, 524288: 5500.0, 1048576: 3000.0, 2097152: 1650.0}
+    pr = primary_of(tmp_path, data103, kstars)
+    assert pr["missing_pairs"] == [] and all(x["r"] <= 0.6 for x in pr["r"])
+    assert (pr["first_above_0_6"], pr["first_above_0_6_status"], pr["first_above_0_6_among_available"]) == (
+        None, "none_above", None)
+
+
+def test_e_a_pair_above_before_any_missing_one_is_determined(tmp_path, data103, capsys):
+    kstars = {131072: 10000.0, 262144: 7000.0, 1048576: 2000.0, 2097152: 1500.0}  # r(1/4) = 0.7
+    pr = primary_of(tmp_path, data103, kstars, unident=(524288,))
+    assert [m["pair"] for m in pr["missing_pairs"]] == ["r(1/2)", "r(1)"]
+    assert (pr["first_above_0_6"], pr["first_above_0_6_status"], pr["first_above_0_6_among_available"]) == (
+        "r(1/4)", "determined", "r(1/4)")
+    out = tmp_path / "o"
+    assert FT.main(["--todo", "todo8", "--ledger-dir", str(tmp_path / "ledger"), "--data-dir", str(data103),
+                    "--out-dir", str(out)]) == 0
+    line = next(x for x in capsys.readouterr().out.splitlines() if x.startswith("primary:"))
+    assert "r(1/4) (determined; among the pairs there are: r(1/4))" in line
+    assert "missing pairs: r(1/2) (1x unidentified); r(1) (1x unidentified)" in line
+
+
 # ----------------------------------------------------------------------------- 7. the job and submit scripts
 
 SCRIPTS = ["todo8_run.sbatch", "todo8_submit.sh"]
