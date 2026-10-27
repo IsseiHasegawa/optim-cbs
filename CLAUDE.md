@@ -17,6 +17,8 @@ Reply to the user in Japanese. Accuracy before speed.
 
 `Experiment_plan.md` was deleted on 2026-10-11. Do not look for it and do not reinstate it.
 
+Updated research (decided 2026-10-27): the central question and the claims follow the v2 draft (`paper/paper_en.tex`, `paper/paper_parts/v2/`) and the mentor's 2026-10-27 direction (project doc `claude/research_update_2026-10-27.md`). `paper/MANUSCRIPT_DESIGN_JA.md` and the question-specific parts of the protocol were written for v1 and are not referenced until they are revised; the protocol's question-independent rules (pre-registration, no post-hoc reselection, stop conditions, recording) still apply. Materials that do not fit the v2 draft (the v1 manuscript and its Japanese explanation, `paper/archive/`, `paper/notes/`, and the 2026-09 files directly under `paper/research/`; `paper/research/v2/` is current) are not referenced.
+
 If a spec and the protocol disagree, stop and ask. Do not resolve the conflict yourself.
 If the protocol and related work or a standard benchmark disagree, stop and ask: the chat lays out the evidence and the user decides.
 
