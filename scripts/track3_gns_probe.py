@@ -9,7 +9,9 @@ model (the optimizer state is dropped), measure the val loss as the training doe
 1024 microbatches of 64 sequences (16 blocks of 64 microbatches) from one fixed train region that no first run reads,
 and estimate, over the 72 matrices Muon updates, the nuclear-norm GNS B_S1 (Naganuma et al. arXiv 2602.03001v2, eq.
 21-22, Algorithm 3) and the simple GNS B_simple (McCandlish et al. arXiv 1812.06162), with the R check, the 16-block
-jackknife, the lower denominator, the opposite side and the per-matrix values. One JSON per step in GNS_OUT.
+jackknife, the lower denominator, the opposite side and the per-matrix values. One JSON per step in GNS_OUT
+(point_step<step>.json). The pilot then records the same with a float32 forward over the first 256 microbatches
+in fp32_step<step>.json; that record is written after the point and never stops the job or changes its exit code.
 The data loader and the model are copied from scripts/track3_sweep36_tuned.py without a change (marked below); the
 parent ledger is $PROJECT/ledger/runs/<GNS_PARENT_RUN_ID>.json.
 Stop conditions (todo7.md; exit 2, the JSON of the steps before are kept and GNS_OUT/stopped.json says why): NaN or
@@ -60,6 +62,7 @@ MAIN_SECONDS = 900  # todo7.md: the main time of one step
 R_CHECK = ((0, 1, 2, 3), tuple(range(8)), tuple(range(N_BLOCKS)))  # R = 256, 512, 1024
 HALF_A, HALF_B = tuple(range(8)), tuple(range(8, 16))
 FP32_BLOCKS = (0, 1, 2, 3)  # pilot: the fp32 forward over the first 256 microbatches only
+FP32_SPLITS = 2  # the fp32 forward in two parts of 32 sequences per microbatch (revision 1: its logits)
 DENOM_RATIO = 2  # todo7.md: B_S1,low / B_S1 above this marks the point denominator_undetermined
 # The quantities in sequences that also get a value in tokens (x 1024): the noise scales and the probe batch. The
 # numerator sum tr C^{1/2} is not a batch size, so it has none.
@@ -425,17 +428,23 @@ def estimators_muon(sums, names):
 
 # ----------------------------------------------------------------------------- the gradients (sec. 3.4, 4-6)
 
-def gradients(model, inputs, targets, sums, n_mb, mbs=MBS):
+def gradients(model, inputs, targets, sums, n_mb, mbs=MBS, splits=1):
     """The raw gradient of each microbatch j < n_mb (its loss sum / mbs), oriented, into sums; nothing else is kept.
-    The model is in training mode; the gradients of the other parameters are computed and dropped."""
+    The model is in training mode; the gradients of the other parameters are computed and dropped. splits > 1 runs
+    each microbatch as that many equal parts whose p.grad add up before the division (the loss is a sum, so the
+    gradient is the same quantity); the main measurement uses 1 (spec 10-6 revision 1)."""
+    if mbs % splits:
+        raise ValueError(f"{mbs} sequences do not split into {splits} equal parts")
+    part = mbs // splits
     names, params = muon_matrices(model)
     sums.transposed = [transposed(p.shape) for p in params]
     model.train()
     for j in range(n_mb):
-        loss = model(inputs[j * mbs:(j + 1) * mbs], targets[j * mbs:(j + 1) * mbs])
-        if not torch.isfinite(loss.detach()).all():
-            raise ProbeStop(f"the loss of microbatch {j} is {float(loss)}")
-        loss.backward()
+        for i in range(j * mbs, (j + 1) * mbs, part):
+            loss = model(inputs[i:i + part], targets[i:i + part])
+            if not torch.isfinite(loss.detach()).all():
+                raise ProbeStop(f"the loss of microbatch {j} is {float(loss)}")
+            loss.backward()
         grads = []
         for name, p in zip(names, params):
             g = p.grad.detach().double() / mbs
@@ -620,19 +629,45 @@ def measure(cfg, model, step, save_path, save_sha, region, val, parent, base):
                main_over_limit=main_seconds > MAIN_SECONDS)
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
-    if cfg["fp32"]:
-        # Record only (todo7.md): the same first 256 microbatches with the embedding in float32, so that the whole
-        # forward is float32 (Linear casts its weight to the input's type); the copied definition is not changed.
+    return out
+
+
+def measure_fp32(model, point, region):
+    """Record only (todo7.md, spec 10-6 revision 1), after the point's JSON is written: the same first 256
+    microbatches with the embedding in float32, so that the whole forward is float32 (Linear casts its weight to the
+    input's type; the copied definition is not changed), each microbatch in FP32_SPLITS parts to fit the float32
+    logits. Any exception here (out of memory included) is caught and written as status failed; it never changes the
+    point, the job's exit code or the ledger's status. The embedding is bfloat16 again afterwards in every case."""
+    rec = dict(todo=point["todo"], mode=point["mode"], parent_run_id=point["parent_run_id"],
+               batch_tokens=point["batch_tokens"], train_steps=point["train_steps"], step=point["step"], j=point["j"],
+               probe_sha256=point["probe_sha256"], blocks=list(FP32_BLOCKS), splits=FP32_SPLITS,
+               precision="float32 forward (the embedding cast to float32)")
+    t0 = time.perf_counter()
+    try:
         model.embed.float()
         fp = Sums(n_blocks=len(FP32_BLOCKS), opposite=False)
-        _, t_fp = timed(lambda: gradients(model, region[0], region[1], fp, len(FP32_BLOCKS) * BLOCK))
-        e = estimate(fp, FP32_BLOCKS)[0]
-        bf = next(x for x in result["r_check"] if x["R"] == len(FP32_BLOCKS) * BLOCK)
-        out["fp32_r256"] = dict(b_s1_tokens=e["b_s1_tokens"], b_simple_tokens=e["b_simple_tokens"],
-                                bf16_b_s1_tokens=bf["b_s1_tokens"], bf16_b_simple_tokens=bf["b_simple_tokens"],
-                                min_eig_ratio=e["min_eig_ratio"], seconds=t_fp)
+        _, t_grad = timed(lambda: gradients(model, region[0], region[1], fp, len(FP32_BLOCKS) * BLOCK,
+                                            splits=FP32_SPLITS))
+        est, t_eig = timed(lambda: estimate(fp, FP32_BLOCKS)[0])
+        del fp
+        values = dict(b_s1_tokens=est["b_s1_tokens"], b_simple_tokens=est["b_simple_tokens"],
+                      min_eig_ratio=est["min_eig_ratio"])
+        bad = {k: v for k, v in values.items() if v is not None and not math.isfinite(v)}
+        if bad:  # the JSON is written without NaN or Inf
+            raise ValueError(f"not finite: {bad}")
+        bf = next(x for x in point["r_check"] if x["R"] == len(FP32_BLOCKS) * BLOCK)
+        rec.update(status="ok", **values, bf16_b_s1_tokens=bf["b_s1_tokens"],
+                   bf16_b_simple_tokens=bf["b_simple_tokens"],
+                   seconds=dict(gradients=t_grad, eigen=t_eig, total=time.perf_counter() - t0))
+    except Exception as e:  # noqa: BLE001 - the fp32 record must not stop the job (revision 1)
+        rec.update(status="failed", error_type=type(e).__name__, error=str(e),
+                   seconds=dict(total=time.perf_counter() - t0))
+    finally:
         model.embed.bfloat16()
-    return out
+        model.zero_grad(set_to_none=True)  # a failed backward can leave gradients the next point would add to
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    return rec
 
 
 def write_json(path, obj):
@@ -668,20 +703,41 @@ def main():
                     batch_tokens=B, train_steps=K, data_region=region, precision="bf16 forward (as the training)",
                     torch=torch.__version__, gpu=torch.cuda.get_device_name(device), hostname=socket.gethostname(),
                     probe_sha256=sweep.sha256_file(Path(__file__)), training_code_sha256=code)
-        for step in cfg["steps"]:
-            point = measure(cfg, model, step, cfg["ckpt_dir"] / f"step{step:06d}.pt", saves[step]["sha256"],
-                            (inputs, targets), val, parent, base)
-            write_json(cfg["out"] / f"point_step{step:06d}.json", point)
-            done.append(point)
-            print(f"gns: step {step}: val loss {point['val_loss']:.6f}, B_S1 {point['main']['b_s1_tokens']} tokens, "
-                  f"B_simple {point['main']['b_simple_tokens']} tokens, main {point['seconds']['main']:.1f} s",
-                  flush=True)
+        run_steps(cfg, model, saves, (inputs, targets), val, parent, base, done)
     except ProbeStop as e:
         write_json(cfg["out"] / "stopped.json", dict(reason=str(e), points_written=[p["step"] for p in done]))
         print(f"gns: STOP: {e}", file=sys.stderr)
         return EXIT_STOP
     finally:
         dist.destroy_process_group()
+    return exit_code(done)
+
+
+def run_steps(cfg, model, saves, region, val, parent, base, done):
+    """Each step: its point JSON first, then (pilot) the fp32 record in fp32_step<step>.json (spec 10-6 revision 1;
+    the name does not start with point_step, which the ledger reads as points)."""
+    for step in cfg["steps"]:
+        point = measure(cfg, model, step, cfg["ckpt_dir"] / f"step{step:06d}.pt", saves[step]["sha256"], region, val,
+                        parent, base)
+        write_json(cfg["out"] / f"point_step{step:06d}.json", point)
+        done.append(point)
+        print(f"gns: step {step}: val loss {point['val_loss']:.6f}, B_S1 {point['main']['b_s1_tokens']} tokens, "
+              f"B_simple {point['main']['b_simple_tokens']} tokens, main {point['seconds']['main']:.1f} s", flush=True)
+        if cfg["fp32"]:
+            fp = measure_fp32(model, point, region)
+            write_json(cfg["out"] / f"fp32_step{step:06d}.json", fp)
+            if fp["status"] == "ok":
+                print(f"gns: step {step}: fp32 R=256 B_S1 {fp['b_s1_tokens']} tokens (bf16 {fp['bf16_b_s1_tokens']}), "
+                      f"B_simple {fp['b_simple_tokens']} tokens (bf16 {fp['bf16_b_simple_tokens']}), "
+                      f"{fp['seconds']['total']:.1f} s", flush=True)
+            else:
+                print(f"gns: step {step}: the fp32 record failed ({fp['error_type']}: {fp['error']}); the point "
+                      "stands", file=sys.stderr, flush=True)
+
+
+def exit_code(done):
+    """From the main results only: 0, or EXIT_SLOW if a main time is above MAIN_SECONDS (the fp32 record has no
+    say)."""
     slow = [p["step"] for p in done if p["main_over_limit"]]
     if slow:
         print(f"gns: the main time is above {MAIN_SECONDS} s at steps {slow}", file=sys.stderr)

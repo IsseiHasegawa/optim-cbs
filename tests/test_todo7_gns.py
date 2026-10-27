@@ -2,6 +2,7 @@
 estimators against hand computations and known covariances, the train region, the analysis rules, the ledger, the job
 and submit scripts (DRY_RUN, stand-ins for squeue, sacct, sbatch, nvidia-smi and python) and the W&B upload. CPU only,
 no network, no GPU. Helpers shared with TODO3 and TODO8 come from their test files."""
+import inspect
 import json
 import math
 import os
@@ -105,6 +106,100 @@ def test_gradients_are_the_mean_over_the_sequences_of_the_summed_loss():
     got = [s1 - s0 for s1, s0 in zip(sums.S1[0], sums.shift)]  # block 0 holds microbatches 0 and 1
     for g, w in zip(got, want):
         assert torch.allclose(g, w, rtol=1e-5, atol=1e-9)
+
+
+# --- revision 1: the fp32 record after the point, in two parts per microbatch
+
+def test_r1_a_two_parts_give_the_microbatch_gradient():
+    model = tiny_model().double()
+    torch.manual_seed(2)
+    inputs = torch.randint(0, 97, (16, 16))
+    targets = torch.randint(0, 97, (16, 16))
+    one, two = G.Sums(n_blocks=2, block=2, opposite=False), G.Sums(n_blocks=2, block=2, opposite=False)
+    G.gradients(model, inputs, targets, one, n_mb=4, mbs=4)
+    G.gradients(model, inputs, targets, two, n_mb=4, mbs=4, splits=2)
+    for a, b in zip(one.shift + one.S1[0] + one.S1[1], two.shift + two.S1[0] + two.S1[1]):
+        assert float((a - b).norm() / a.norm()) <= 1e-12
+    with pytest.raises(ValueError, match="do not split"):
+        G.gradients(model, inputs, targets, G.Sums(n_blocks=2, block=2), n_mb=4, mbs=4, splits=3)
+
+
+REAL_GRADIENTS = G.gradients
+
+
+def fp32_case(tmp_path, monkeypatch, fp32_fails, slow=False):
+    """run_steps of a pilot on a tiny model, the main gradients and estimators stood in for (the fp32 stage either
+    fails with an out of memory error or runs for real); returns (gradients calls, out dir, done, model, region)."""
+    model = tiny_model()
+    model.embed.bfloat16()
+    calls = []
+    out = tmp_path / "gns"
+    out.mkdir()
+
+    def grads(model_, inputs, targets, sums, n_mb, mbs=G.MBS, splits=1):
+        calls.append(dict(n_mb=n_mb, mbs=mbs, splits=splits, embed=model_.embed.weight.dtype,
+                          point_written=(out / "point_step003250.json").is_file()))
+        if splits == 1:
+            return G.muon_matrices(model_)[0]
+        if not fp32_fails:
+            return REAL_GRADIENTS(model_, inputs, targets, sums, n_mb, mbs, splits)
+        model_(inputs[:2], targets[:2]).backward()  # a gradient left behind by the failed stage
+        raise torch.OutOfMemoryError("CUDA out of memory. Tried to allocate 12.28 GiB")
+
+    main = dict(b_s1_tokens=1.0, b_simple_tokens=2.0)
+    r_check = [dict(R=256, b_s1_tokens=3.0, b_simple_tokens=4.0)]
+    monkeypatch.setattr(G, "gradients", grads)
+    monkeypatch.setattr(G, "load_point", lambda path, sha, step: model.state_dict())
+    monkeypatch.setattr(G, "val_loss", lambda *a: 3.3)
+    monkeypatch.setattr(G, "check_eval_step", lambda *a: dict(eval_step=False))
+    monkeypatch.setattr(G, "estimators_muon", lambda sums, names: dict(main=main, r_check=r_check))
+    monkeypatch.setattr(G, "MAIN_SECONDS", -1 if slow else G.MAIN_SECONDS)
+    cfg = dict(mode="pilot", steps=[3250], out=out, ckpt_dir=tmp_path, val_repeat=1, fp32=True)
+    parent = dict(B=B1, K=3250, evals={}, save_steps=HP.save_steps(3250))
+    base = dict(todo="todo7", mode="pilot", parent_run_id="p", batch_tokens=B1, train_steps=3250, probe_sha256="x")
+    torch.manual_seed(3)
+    region = (torch.randint(0, 97, (256 * 64, 8)), torch.randint(0, 97, (256 * 64, 8)))
+    done = []
+    G.run_steps(cfg, model, {3250: dict(sha256="s")}, region, (None, None), parent, base, done)
+    return calls, out, done, model, region
+
+
+def test_r1_b_the_main_gradients_are_not_split(tmp_path, monkeypatch):
+    calls, _, _, _, _ = fp32_case(tmp_path, monkeypatch, fp32_fails=True)
+    # the main: 1024 microbatches of 64; the fp32 record only after the point's JSON is written
+    assert calls[0] == dict(n_mb=G.N_MB, mbs=64, splits=1, embed=torch.bfloat16, point_written=False)
+    assert calls[1] == dict(n_mb=256, mbs=64, splits=2, embed=torch.float32, point_written=True)
+    assert G.FP32_SPLITS == 2 and G.MBS == 64
+    assert inspect.signature(REAL_GRADIENTS).parameters["splits"].default == 1
+
+
+@pytest.mark.parametrize("slow", [False, True])
+def test_r1_c_e_a_failed_fp32_stage_keeps_the_point_and_the_exit_code(tmp_path, monkeypatch, slow):
+    _, out, done, model, _ = fp32_case(tmp_path, monkeypatch, fp32_fails=True, slow=slow)
+    assert sorted(f.name for f in out.iterdir()) == ["fp32_step003250.json", "point_step003250.json"]
+    point = json.loads((out / "point_step003250.json").read_text())
+    assert point["step"] == 3250 and point["main"]["b_s1_tokens"] == 1.0 and not any("fp32" in k for k in point)
+    fp = json.loads((out / "fp32_step003250.json").read_text())
+    assert (fp["status"], fp["error_type"], fp["step"]) == ("failed", "OutOfMemoryError", 3250)
+    assert "12.28 GiB" in fp["error"] and "b_s1_tokens" not in fp
+    assert G.exit_code(done) == (G.EXIT_SLOW if slow else 0)  # the main results only
+    assert model.embed.weight.dtype == torch.bfloat16  # (e) back after the exception
+    assert all(p.grad is None for p in model.parameters())
+
+
+def test_r1_the_fp32_stage_when_it_succeeds(tmp_path, monkeypatch):
+    _, out, done, model, region = fp32_case(tmp_path, monkeypatch, fp32_fails=False)
+    fp = json.loads((out / "fp32_step003250.json").read_text())
+    assert fp["status"] == "ok" and (fp["bf16_b_s1_tokens"], fp["bf16_b_simple_tokens"]) == (3.0, 4.0)
+    assert fp["splits"] == 2 and fp["blocks"] == [0, 1, 2, 3] and fp["seconds"]["total"] > 0
+    assert model.embed.weight.dtype == torch.bfloat16 and G.exit_code(done) == 0
+    # the same R = 256 estimate as an unsplit float32 run
+    model.embed.float()
+    ref = G.Sums(n_blocks=4, opposite=False)
+    REAL_GRADIENTS(model, region[0], region[1], ref, 256)
+    e = G.estimate(ref, (0, 1, 2, 3))[0]
+    assert fp["b_s1_tokens"] == pytest.approx(e["b_s1_tokens"], rel=1e-4)
+    assert fp["b_simple_tokens"] == pytest.approx(e["b_simple_tokens"], rel=1e-4)
 
 
 # ----------------------------------------------------------------------------- 3. the estimators
@@ -665,13 +760,15 @@ def test_precheck_checks_the_saves_and_the_same_parent(tmp_path):
         GL.precheck7(led, "run", "49883653", manifest_of(tmp_path), retry_of_job="69")
 
 
-def finished7(led, root, mode, parent_job, job, points, stopped=None, exit_code=0, stopped_cap=False):
+def finished7(led, root, mode, parent_job, job, points, stopped=None, exit_code=0, stopped_cap=False, fp32=None):
     rec = start7(led, root, mode, parent_job, job)
     path = SL.start(led, rec)
     res = Path(rec["results_dir"])
     res.mkdir(parents=True)
     for p in points:
         (res / f"point_step{p['step']:06d}.json").write_text(json.dumps(p))
+    for r in fp32 or []:
+        (res / f"fp32_step{r['step']:06d}.json").write_text(json.dumps(r))
     if stopped:
         (res / "stopped.json").write_text(json.dumps(dict(reason=stopped)))
     GL.finish7(path, exit_code, stopped_cap)
@@ -709,6 +806,28 @@ def test_finish_and_the_pilot_gate(tmp_path):
     assert rec["status"] == "failed" and "stop condition: NaN" in rec["status_note"]
     path = finished7(led, tmp_path, "run", "49883653", "20", [point(2 * B1, 1, 3.9, 1.0, 1.0)], stopped_cap=True)
     assert TL.read_ledger(path)["status"] == "timeout"
+
+
+@pytest.mark.parametrize("fp32, status, note", [
+    ([dict(step=3250, status="failed", error_type="OutOfMemoryError", error="CUDA out of memory")], "failed",
+     "step 3250: failed: OutOfMemoryError: CUDA out of memory"),
+    ([dict(step=3250, status="ok", b_s1_tokens=5e6, b_simple_tokens=1e6, bf16_b_s1_tokens=4e6,
+           bf16_b_simple_tokens=2e6)], "ok", "step 3250: fp32 R=256 B_S1 5000000.0 tokens (bf16 4000000.0)"),
+    (None, "none", None)])
+def test_r1_d_the_fp32_record_is_not_a_point(tmp_path, fp32, status, note):
+    led = tmp_path / "ledger"
+    parents = todo8_parents(led, tmp_path)
+    path = finished7(led, tmp_path, "pilot", "49883652", "11",
+                     [pilot_point(parents[B1]["final_val_loss_full"], 600.0)], fp32=fp32)
+    rec = TL.read_ledger(path)
+    assert rec["status"] == "complete" and rec["status_note"] is None and [p["step"] for p in rec["points"]] == [3250]
+    assert rec["fp32_status"] == status and (rec["fp32_note"] == note or note in rec["fp32_note"])
+    assert [Path(p).name for p in rec["artifact_paths"]] == ["point_step003250.json"] + (
+        ["fp32_step003250.json"] if fp32 else [])
+    ok, lines, t, cap = GL.pilot_gate(led)  # judged by the point alone
+    assert ok and t == 600.0 and cap == 2
+    assert any(x.startswith(f"fp32 record (not judged): {status}") for x in lines), lines
+    assert [p["step"] for p in UW.points_of(rec)] == [3250]
 
 
 @pytest.fixture(autouse=True)

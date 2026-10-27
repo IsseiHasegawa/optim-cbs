@@ -12,10 +12,12 @@ One job = one ledger, $PROJECT/ledger/runs/<run_id>.json, run_id exp03-step4-tod
     start      as TODO8's start: the protocol 13.2 fields filled (no null); refused if a check above fails
     finish     --probe-exit <code> [--stopped-cap]: reads <results dir>/point_step*.json and stopped.json; status
                complete (every step written, no stop; probe exit 0, or 3 = a main time above 900 s, noted), timeout
-               (the time limit) or failed
+               (the time limit) or failed. The pilot's fp32 record (fp32_step*.json, not a point) only sets
+               fp32_status (ok, failed or none) and fp32_note; it never changes the status
     pilot-gate the latest valid pilot: complete, its val loss within 5e-4 of the parent's final val loss (every digit
                of the TODO8 ledger), its main time at most 900 s, no stop; prints T_pilot and the run's CAP_H =
-               ceil((8 x 1.3 x T_pilot + 900) / 3600) h; exit 1 with the reasons if not
+               ceil((8 x 1.3 x T_pilot + 900) / 3600) h; exit 1 with the reasons if not. fp32_status is printed,
+               not judged
     cap-h      --mode pilot (1 h) or run (pilot-gate's)
     invalidate --job <jobid> --reason <text>: marks the TODO7 ledgers of the job invalid (nothing removed) and tags the
                W&B runs invalid, as TODO8's invalidate (which is not changed)
@@ -207,6 +209,7 @@ def start_record7(ledger_dir, mode, parent_job, job_id, commit, gpu_model, cap_h
         work_dir=str(work_dir), results_dir=str(work_dir / "gns"), artifact_paths=[],
         status="running", status_note=None, start_time=now_text(), start_epoch=time.time(), end_time=None,
         elapsed_s=None, probe_exit_code=None, stopped_cap=None, points=None, main_seconds_max=None,
+        fp32_status=None, fp32_note=None,
         gpu_memory_used_max_mib=None, gpu_memory_samples=None, gpu_memory_note=None,
         wandb_run_name=rid, wandb_group=GROUP7, wandb_status="not_attempted", wandb_url=None,
     )
@@ -219,6 +222,29 @@ def point_summary(p):
     return dict(step=p.get("step"), j=p.get("j"), val_loss=p.get("val_loss"), b_s1_tokens=m.get("b_s1_tokens"),
                 b_simple_tokens=m.get("b_simple_tokens"), denominator_undetermined=p.get("denominator_undetermined"),
                 main_seconds=(p.get("seconds") or {}).get("main"))
+
+
+def fp32_record(files):
+    """(fp32_status, fp32_note) of the fp32 record files (spec 10-6 revision 1): none without one, failed if one
+    failed or cannot be read, else ok."""
+    if not files:
+        return "none", None
+    status, notes = "ok", []
+    for f in files:
+        try:
+            r = json.loads(f.read_text())
+        except (OSError, ValueError) as e:
+            status = "failed"
+            notes.append(f"{f.name} cannot be read: {e}")
+            continue
+        if r.get("status") == "ok":
+            notes.append(f"step {r.get('step')}: fp32 R=256 B_S1 {r.get('b_s1_tokens')} tokens (bf16 "
+                         f"{r.get('bf16_b_s1_tokens')}), B_simple {r.get('b_simple_tokens')} tokens (bf16 "
+                         f"{r.get('bf16_b_simple_tokens')})")
+        else:
+            status = "failed"
+            notes.append(f"step {r.get('step')}: {r.get('status')}: {r.get('error_type')}: {r.get('error')}")
+    return status, "; ".join(notes)
 
 
 def finish7(path, probe_exit, stopped_cap):
@@ -258,13 +284,16 @@ def finish7(path, probe_exit, stopped_cap):
         status, note = "failed", f"probe exit {probe_exit}"
     if points:
         rec["data_region"] = points[0].get("data_region")
+    fp32_files = sorted(res.glob("fp32_step*.json")) if res.is_dir() else []
+    fp32_status, fp32_note = fp32_record(fp32_files)
     mem_max, mem_samples, mem_note = gpu_memory(Path(rec["work_dir"]))
     end = time.time()
     rec.update(status=status, status_note=note, end_time=now_text(), elapsed_s=end - rec["start_epoch"],
-               probe_exit_code=probe_exit, stopped_cap=stopped_cap,
+               probe_exit_code=probe_exit, stopped_cap=stopped_cap, fp32_status=fp32_status, fp32_note=fp32_note,
                points=[point_summary(p) for p in sorted(points, key=lambda p: p.get("step"))],
                main_seconds_max=max((p["seconds"]["main"] for p in points if p.get("seconds")), default=None),
-               artifact_paths=[str(f) for f in files] + ([str(res / "stopped.json")] if stopped is not None else []),
+               artifact_paths=[str(f) for f in files] + [str(f) for f in fp32_files]
+               + ([str(res / "stopped.json")] if stopped is not None else []),
                gpu_memory_used_max_mib=mem_max, gpu_memory_samples=mem_samples, gpu_memory_note=mem_note)
     check_required(rec)
     write_ledger(path, rec)
@@ -280,6 +309,8 @@ def pilot_gate(ledger_dir):
         return False, ["no valid pilot ledger"], None, None
     rec = max(pilots, key=lambda r: int(r["job_id"]))
     lines, ok = [f"pilot {rec['run_id']} (status {rec['status']})"], True
+    lines.append(f"fp32 record (not judged): {rec.get('fp32_status') or 'not recorded'}"
+                 + (f": {rec['fp32_note']}" if rec.get("fp32_note") else ""))
     if rec["status"] != "complete":
         return False, lines + [f"the pilot is not complete: {rec.get('status_note')}"], None, None
     point_files = [Path(p) for p in rec.get("artifact_paths") or [] if Path(p).name.startswith("point_step")]

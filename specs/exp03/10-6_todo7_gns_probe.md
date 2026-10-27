@@ -132,3 +132,16 @@
 2. 3→4→6→5→7の順に実装し、10のテストを書く。
 3. 受け入れ条件：テストがすべて通る。1節の3つのファイルが変わっていない。既存のテストが変えずに通る。11の報告。
 4. commit・merge・pushはしない（チャットのレビューの後に、ユーザーが行う）。変更はブランチの作業ツリーに置いたままにする。
+
+## 改定1（2026-10-26 23:55 EDT、ユーザー承認。pilotのjob 49905399の失敗を受けて。主の値は一度も出ていない）：fp32の段階のメモリ不足と、主の結果が残らない順番
+- 事実【照合済：job 49905399のlog、`gpu_memory.csv`】：probeは主の計算（1024回の勾配と推定）を終えた後、3.4の9のfp32の段階の`gradients`（`track3_gns_probe.py` 628行）のbackwardでCUDAのメモリ不足（12.28 GiB＝13,186,891,776 bytesの確保に失敗、空き10.45 GiB）で終了コード1になった。13,186,891,776＝65,536 tokens×50,304×4 bytes（1 microbatchのfloat32のlogits）【計算】。主の計算の間のGPUメモリは約55.8 GB。主の結果は、`point_step*.json`を書く前にプロセスが止まったので残っていない。
+- 変えないもの：主（bf16）の計算の手順と式・64系列のmicrobatch・時間の数え方、推定量、合否の条件、`run`の挙動、学習コード3つ、TODO8に関わるもの。
+- 変えるもの：
+  1. 順番（`measure`と`main`）：主の結果を`point_step%06d.json`に書いてから、fp32の段階を行う。fp32の段階は、主の結果の後に別の関数で行う。
+  2. fp32の結果は別のファイル`fp32_step%06d.json`に書く（名前を`point_step`で始めない。`track3_gns_ledger.py`の`finish7`〔230行〕と`pilot_gate`〔285行〕が`point_step*`を点として読むため）。中身：成功なら3.4の9の値（fp32のR＝256のB_S1・B_simple、bf16のR＝256の値、fp32の段階の時間〔compileのやり直しを含む〕、最小の固有値の比）、失敗なら`status=failed`と例外の型と文。
+  3. fp32の段階の失敗の扱い：fp32の段階の中で起きた例外（メモリ不足を含む）は、その段階だけで捕まえ、2のファイルに書き、`torch.cuda.empty_cache()`の後に続ける。embedは`finally`でbfloat16に戻す。jobの終了コードとledgerの状態は主の結果だけで決める（fp32の失敗では変えない）。ledgerには`fp32_status`（ok／failed／none）とメモを足す。
+  4. fp32の段階のメモリ：fp32の段階に限り、64系列のmicrobatchを32系列ずつ2回に分けてforwardとbackwardを行い、`p.grad`を足してから（間でzero_gradしない）、64で割る。lossは和なので、数学的に64系列の勾配と同じ量になる。主（bf16）の計算は64系列のまま変えない（`gradients`に分割の数の引数を足す場合、既定値は1で、主の呼び出しは変えない）。
+  5. `pilot_gate`：判定は主の結果（val lossの差、主の時間、止める条件）だけで行い、fp32の結果を見ない（今のとおり）。表示にfp32の状態を足す。
+- 運用（ユーザーが行う。実装しない）：mergeとpushの後、TODO7のジョブが動いていないことを確かめて`~/soap-cbs-probe`でpull。失敗したpilotのledgerに`invalidate`（`python scripts/track3_gns_ledger.py invalidate --job 49905399 --reason "<理由>" --ledger-dir $PROJECT/ledger/runs`、記録は消さない）→pilotを新しく投入（`retry`ではない。retryは時間切れ・nodeの故障だけの規則のため）。
+- テスト（`tests/test_todo7_gns.py`に足す。CPU）：(a) 分割の数2で作った各microbatchの勾配が、分割なしと相対1e-12（float64の小さなモデル）で一致する。(b) 主の呼び出しが分割なし（64系列）のままであること。(c) fp32の段階で例外が起きる作り物で、`point_step*.json`が残り、`fp32_step*.json`に`failed`と理由が書かれ、終了コードが主の結果だけで決まること。(d) `finish7`と`pilot_gate`が`fp32_step*.json`を点として数えないこと。(e) embedが例外のあともbfloat16に戻ること。
+- 受け入れ条件：テストがすべて通る。学習コード3つのSHA-256が変わらない。改定前のtodo7のテストが（この改定に合わせた変更を除いて）通る。
