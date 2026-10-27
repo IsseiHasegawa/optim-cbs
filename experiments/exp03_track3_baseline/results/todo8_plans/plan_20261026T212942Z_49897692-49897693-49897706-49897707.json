@@ -1,0 +1,222 @@
+{
+ "todo": "todo8",
+ "ledger_dir": "/ocean/projects/cis260285p/ihasegaw/ledger/runs",
+ "data_dir": "/ocean/projects/cis260285p/ihasegaw/data/track3/fineweb10B",
+ "queue": "/tmp/tmp.raj0sbdo42",
+ "n_valid_ledgers": 4,
+ "invalid_jobs_ignored": [],
+ "shards": 103,
+ "constants": {
+  "target": 3.28,
+  "sigma": 0.0013,
+  "m": 0.005,
+  "m2": 0.01,
+  "z": 1.96,
+  "beta1": -0.151338259857905,
+  "max_new_runs": 4,
+  "repro_limit": 0.004
+ },
+ "beta1": {
+  "value": -0.151338259857905,
+  "raw": -0.151338259857905,
+  "reason": "TODO3's beta_1, a constant (spec 10-5 sec. 8)"
+ },
+ "batches": [
+  {
+   "b": "1/4",
+   "batch_tokens": 131072,
+   "n_points": 1,
+   "n_new_runs": 1,
+   "k_max": 78125,
+   "k_max_sum": 78146,
+   "dang_steps": 13000,
+   "points": [
+    {
+     "K": 13000,
+     "L": 3.2665348052978516,
+     "run_id": "exp03-step4-todo8_muonw_B131072_K13000_j49883650"
+    }
+   ],
+   "rule": "3: at or below 3.28 only, 1 new runs: towards 3.285",
+   "next_k": 11500,
+   "beta": -0.151338259857905,
+   "beta_reason": "one point (second run): beta_1",
+   "k_ref": 13000,
+   "l_ref": 3.2665348052978516,
+   "l_aim": 3.2849999999999997,
+   "fit": null,
+   "k_formula": 11506.782273026354,
+   "state": "next",
+   "cap_h": 3
+  },
+  {
+   "b": "1/2",
+   "batch_tokens": 262144,
+   "n_points": 1,
+   "n_new_runs": 1,
+   "k_max": 39050,
+   "k_max_sum": 39073,
+   "dang_steps": 6500,
+   "points": [
+    {
+     "K": 6500,
+     "L": 3.267759323120117,
+     "run_id": "exp03-step4-todo8_muonw_B262144_K6500_j49883651"
+    }
+   ],
+   "rule": "3: at or below 3.28 only, 1 new runs: towards 3.285",
+   "next_k": 5800,
+   "beta": -0.151338259857905,
+   "beta_reason": "one point (second run): beta_1",
+   "k_ref": 6500,
+   "l_ref": 3.267759323120117,
+   "l_aim": 3.2849999999999997,
+   "fit": null,
+   "k_formula": 5800.132185494703,
+   "state": "next",
+   "cap_h": 2
+  },
+  {
+   "b": "1",
+   "batch_tokens": 524288,
+   "n_points": 1,
+   "n_new_runs": 1,
+   "k_max": 19475,
+   "k_max_sum": 19485,
+   "dang_steps": 3250,
+   "points": [
+    {
+     "K": 3250,
+     "L": 3.27679443359375,
+     "run_id": "exp03-step4-todo8_muonw_B524288_K3250_j49883652"
+    }
+   ],
+   "rule": "3: at or below 3.28 only, 1 new runs: towards 3.285",
+   "next_k": 3075,
+   "beta": -0.151338259857905,
+   "beta_reason": "one point (second run): beta_1",
+   "k_ref": 3250,
+   "l_ref": 3.27679443359375,
+   "l_aim": 3.2849999999999997,
+   "fit": null,
+   "k_formula": 3078.476885514283,
+   "state": "next",
+   "cap_h": 2
+  },
+  {
+   "b": "2",
+   "batch_tokens": 1048576,
+   "n_points": 1,
+   "n_new_runs": 1,
+   "k_max": 9725,
+   "k_max_sum": 9742,
+   "dang_steps": 1625,
+   "points": [
+    {
+     "K": 1625,
+     "L": 3.309805393218994,
+     "run_id": "exp03-step4-todo8_muonw_B1048576_K1625_j49883653"
+    }
+   ],
+   "rule": "3: above 3.28 only, 1 new runs: towards 3.275",
+   "next_k": 2050,
+   "beta": -0.151338259857905,
+   "beta_reason": "one point (second run): beta_1",
+   "k_ref": 1625,
+   "l_ref": 3.309805393218994,
+   "l_aim": 3.275,
+   "fit": null,
+   "k_formula": 2045.1924936674832,
+   "state": "next",
+   "cap_h": 3
+  },
+  {
+   "b": "4",
+   "batch_tokens": 2097152,
+   "n_points": 0,
+   "n_new_runs": 0,
+   "k_max": 4800,
+   "k_max_sum": 4820,
+   "dang_steps": 813,
+   "points": [],
+   "state": "wait",
+   "reason": "a job exp03-todo8-B2097152 is in the queue",
+   "next_k": null
+  }
+ ],
+ "extras": [],
+ "submit": [
+  {
+   "b": "1/4",
+   "batch_tokens": 131072,
+   "train_steps": 11500,
+   "cap_h": 3
+  },
+  {
+   "b": "1/2",
+   "batch_tokens": 262144,
+   "train_steps": 5800,
+   "cap_h": 2
+  },
+  {
+   "b": "1",
+   "batch_tokens": 524288,
+   "train_steps": 3075,
+   "cap_h": 2
+  },
+  {
+   "b": "2",
+   "batch_tokens": 1048576,
+   "train_steps": 2050,
+   "cap_h": 3
+  }
+ ],
+ "repro": [
+  {
+   "b": "1/4",
+   "batch_tokens": 131072,
+   "train_steps": 13000,
+   "run_id": "exp03-step4-todo8_muonw_B131072_K13000_j49883650",
+   "final_val_loss": 3.2665348052978516,
+   "dang_val_loss": 3.2656,
+   "diff": 0.0009348052978515042,
+   "abs_diff_over_sqrt2": 0.0006610071651999089,
+   "verdict": "pass"
+  },
+  {
+   "b": "1/2",
+   "batch_tokens": 262144,
+   "train_steps": 6500,
+   "run_id": "exp03-step4-todo8_muonw_B262144_K6500_j49883651",
+   "final_val_loss": 3.267759323120117,
+   "dang_val_loss": 3.2678,
+   "diff": -4.067687988262847e-05,
+   "abs_diff_over_sqrt2": 2.8762897602517243e-05,
+   "verdict": "pass"
+  },
+  {
+   "b": "1",
+   "batch_tokens": 524288,
+   "train_steps": 3250,
+   "run_id": "exp03-step4-todo8_muonw_B524288_K3250_j49883652",
+   "final_val_loss": 3.27679443359375,
+   "dang_val_loss": 3.2774,
+   "diff": -0.000605566406250091,
+   "abs_diff_over_sqrt2": 0.000428200112318207,
+   "verdict": "pass"
+  },
+  {
+   "b": "2",
+   "batch_tokens": 1048576,
+   "train_steps": 1625,
+   "run_id": "exp03-step4-todo8_muonw_B1048576_K1625_j49883653",
+   "final_val_loss": 3.309805393218994,
+   "dang_val_loss": 3.3108,
+   "diff": -0.0009946067810058246,
+   "abs_diff_over_sqrt2": 0.0007032931994633419,
+   "verdict": "pass"
+  }
+ ],
+ "notes": [],
+ "generated_at": "2026-10-26T17:29:29-04:00"
+}

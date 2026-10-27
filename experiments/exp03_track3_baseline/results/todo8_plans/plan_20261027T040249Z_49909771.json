@@ -1,0 +1,269 @@
+{
+ "todo": "todo8",
+ "ledger_dir": "/ocean/projects/cis260285p/ihasegaw/ledger/runs",
+ "data_dir": "/ocean/projects/cis260285p/ihasegaw/data/track3/fineweb10B",
+ "queue": "/tmp/tmp.8C6Dj7r1GR",
+ "n_valid_ledgers": 9,
+ "invalid_jobs_ignored": [],
+ "shards": 103,
+ "constants": {
+  "target": 3.28,
+  "sigma": 0.0013,
+  "m": 0.005,
+  "m2": 0.01,
+  "z": 1.96,
+  "beta1": -0.151338259857905,
+  "max_new_runs": 4,
+  "repro_limit": 0.004
+ },
+ "beta1": {
+  "value": -0.151338259857905,
+  "raw": -0.151338259857905,
+  "reason": "TODO3's beta_1, a constant (spec 10-5 sec. 8)"
+ },
+ "batches": [
+  {
+   "b": "1/4",
+   "batch_tokens": 131072,
+   "n_points": 2,
+   "n_new_runs": 2,
+   "k_max": 78125,
+   "k_max_sum": 78146,
+   "dang_steps": 13000,
+   "points": [
+    {
+     "K": 11500,
+     "L": 3.2848949432373047,
+     "run_id": "exp03-step4-todo8_muonw_B131072_K11500_j49897692"
+    },
+    {
+     "K": 13000,
+     "L": 3.2665348052978516,
+     "run_id": "exp03-step4-todo8_muonw_B131072_K13000_j49883650"
+    }
+   ],
+   "rule": "2: both sides, the Fieller interval is bounded",
+   "next_k": null,
+   "beta": null,
+   "beta_reason": null,
+   "k_ref": null,
+   "l_ref": null,
+   "l_aim": null,
+   "fit": {
+    "n": 2,
+    "alpha": 4.685106336543592,
+    "beta": -0.14975359052030088,
+    "kstar": 11882.107362524634,
+    "kstar_low": 11708.302369405144,
+    "kstar_high": 12030.877238364734
+   },
+   "state": "identified"
+  },
+  {
+   "b": "1/2",
+   "batch_tokens": 262144,
+   "n_points": 2,
+   "n_new_runs": 2,
+   "k_max": 39050,
+   "k_max_sum": 39073,
+   "dang_steps": 6500,
+   "points": [
+    {
+     "K": 5800,
+     "L": 3.2843456268310547,
+     "run_id": "exp03-step4-todo8_muonw_B262144_K5800_j49897693"
+    },
+    {
+     "K": 6500,
+     "L": 3.267759323120117,
+     "run_id": "exp03-step4-todo8_muonw_B262144_K6500_j49883651"
+    }
+   ],
+   "rule": "2: both sides, the Fieller interval is bounded",
+   "next_k": null,
+   "beta": null,
+   "beta_reason": null,
+   "k_ref": null,
+   "l_ref": null,
+   "l_aim": null,
+   "fit": {
+    "n": 2,
+    "alpha": 4.545756189681109,
+    "beta": -0.14556506668847266,
+    "kstar": 5975.760788471144,
+    "kstar_low": 5884.139558926802,
+    "kstar_high": 6052.52523952777
+   },
+   "state": "identified"
+  },
+  {
+   "b": "1",
+   "batch_tokens": 524288,
+   "n_points": 2,
+   "n_new_runs": 2,
+   "k_max": 19475,
+   "k_max_sum": 19485,
+   "dang_steps": 3250,
+   "points": [
+    {
+     "K": 3075,
+     "L": 3.2887802124023438,
+     "run_id": "exp03-step4-todo8_muonw_B524288_K3075_j49897706"
+    },
+    {
+     "K": 3250,
+     "L": 3.27679443359375,
+     "run_id": "exp03-step4-todo8_muonw_B524288_K3250_j49883652"
+    }
+   ],
+   "rule": "2: both sides, the Fieller interval is bounded",
+   "next_k": null,
+   "beta": null,
+   "beta_reason": null,
+   "k_ref": null,
+   "l_ref": null,
+   "l_aim": null,
+   "fit": {
+    "n": 2,
+    "alpha": 5.027865046389367,
+    "beta": -0.21654486393537634,
+    "kstar": 3202.2438031735437,
+    "kstar_low": 3175.372246432599,
+    "kstar_high": 3237.6141378243
+   },
+   "state": "identified"
+  },
+  {
+   "b": "2",
+   "batch_tokens": 1048576,
+   "n_points": 2,
+   "n_new_runs": 2,
+   "k_max": 9725,
+   "k_max_sum": 9742,
+   "dang_steps": 1625,
+   "points": [
+    {
+     "K": 1625,
+     "L": 3.309805393218994,
+     "run_id": "exp03-step4-todo8_muonw_B1048576_K1625_j49883653"
+    },
+    {
+     "K": 2050,
+     "L": 3.2720940113067627,
+     "run_id": "exp03-step4-todo8_muonw_B1048576_K2050_j49897707"
+    }
+   ],
+   "rule": "2: both sides, the Fieller interval is bounded",
+   "next_k": null,
+   "beta": null,
+   "beta_reason": null,
+   "k_ref": null,
+   "l_ref": null,
+   "l_aim": null,
+   "fit": {
+    "n": 2,
+    "alpha": 4.509856162390074,
+    "beta": -0.1623167948697778,
+    "kstar": 1952.543031769265,
+    "kstar_low": 1928.6966277829783,
+    "kstar_high": 1979.1431877417804
+   },
+   "state": "identified"
+  },
+  {
+   "b": "4",
+   "batch_tokens": 2097152,
+   "n_points": 1,
+   "n_new_runs": 1,
+   "k_max": 4800,
+   "k_max_sum": 4820,
+   "dang_steps": 813,
+   "points": [
+    {
+     "K": 813,
+     "L": 3.3660225868225098,
+     "run_id": "exp03-step4-todo8_muonw_B2097152_K813_j49883655"
+    }
+   ],
+   "rule": "3: above 3.28 only, 1 new runs: towards 3.275",
+   "next_k": 1475,
+   "beta": -0.151338259857905,
+   "beta_reason": "one point (second run): beta_1",
+   "k_ref": 813,
+   "l_ref": 3.3660225868225098,
+   "l_aim": 3.275,
+   "fit": null,
+   "k_formula": 1483.5340142714142,
+   "state": "next",
+   "cap_h": 3
+  }
+ ],
+ "extras": [],
+ "submit": [
+  {
+   "b": "4",
+   "batch_tokens": 2097152,
+   "train_steps": 1475,
+   "cap_h": 3
+  }
+ ],
+ "repro": [
+  {
+   "b": "1/4",
+   "batch_tokens": 131072,
+   "train_steps": 13000,
+   "run_id": "exp03-step4-todo8_muonw_B131072_K13000_j49883650",
+   "final_val_loss": 3.2665348052978516,
+   "dang_val_loss": 3.2656,
+   "diff": 0.0009348052978515042,
+   "abs_diff_over_sqrt2": 0.0006610071651999089,
+   "verdict": "pass"
+  },
+  {
+   "b": "1/2",
+   "batch_tokens": 262144,
+   "train_steps": 6500,
+   "run_id": "exp03-step4-todo8_muonw_B262144_K6500_j49883651",
+   "final_val_loss": 3.267759323120117,
+   "dang_val_loss": 3.2678,
+   "diff": -4.067687988262847e-05,
+   "abs_diff_over_sqrt2": 2.8762897602517243e-05,
+   "verdict": "pass"
+  },
+  {
+   "b": "1",
+   "batch_tokens": 524288,
+   "train_steps": 3250,
+   "run_id": "exp03-step4-todo8_muonw_B524288_K3250_j49883652",
+   "final_val_loss": 3.27679443359375,
+   "dang_val_loss": 3.2774,
+   "diff": -0.000605566406250091,
+   "abs_diff_over_sqrt2": 0.000428200112318207,
+   "verdict": "pass"
+  },
+  {
+   "b": "2",
+   "batch_tokens": 1048576,
+   "train_steps": 1625,
+   "run_id": "exp03-step4-todo8_muonw_B1048576_K1625_j49883653",
+   "final_val_loss": 3.309805393218994,
+   "dang_val_loss": 3.3108,
+   "diff": -0.0009946067810058246,
+   "abs_diff_over_sqrt2": 0.0007032931994633419,
+   "verdict": "pass"
+  },
+  {
+   "b": "4",
+   "batch_tokens": 2097152,
+   "train_steps": 813,
+   "run_id": "exp03-step4-todo8_muonw_B2097152_K813_j49883655",
+   "final_val_loss": 3.3660225868225098,
+   "dang_val_loss": 3.3659,
+   "diff": 0.00012258682250987363,
+   "abs_diff_over_sqrt2": 8.668197348084335e-05,
+   "verdict": "pass"
+  }
+ ],
+ "notes": [],
+ "generated_at": "2026-10-27T00:02:45-04:00"
+}

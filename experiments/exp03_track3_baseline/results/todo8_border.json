@@ -1,0 +1,246 @@
+{
+ "todo": "todo8",
+ "states": {
+  "1/4": "identified",
+  "1/2": "identified",
+  "1": "identified",
+  "2": "identified",
+  "4": "identified"
+ },
+ "primary": {
+  "status": "done",
+  "reasons": [],
+  "kstar": [
+   {
+    "b": "1/4",
+    "batch_tokens": 131072,
+    "state": "identified",
+    "n_points": 2,
+    "kstar_steps": 11882.107362524634,
+    "kstar_low_steps": 11708.302369405144,
+    "kstar_high_steps": 12030.877238364734,
+    "dang_steps": 13000,
+    "kstar_over_dang_steps": 0.9140082586557411
+   },
+   {
+    "b": "1/2",
+    "batch_tokens": 262144,
+    "state": "identified",
+    "n_points": 2,
+    "kstar_steps": 5975.760788471144,
+    "kstar_low_steps": 5884.139558926802,
+    "kstar_high_steps": 6052.52523952777,
+    "dang_steps": 6500,
+    "kstar_over_dang_steps": 0.9193478136109453
+   },
+   {
+    "b": "1",
+    "batch_tokens": 524288,
+    "state": "identified",
+    "n_points": 2,
+    "kstar_steps": 3202.2438031735437,
+    "kstar_low_steps": 3175.372246432599,
+    "kstar_high_steps": 3237.6141378243,
+    "dang_steps": 3250,
+    "kstar_over_dang_steps": 0.9853057855918596
+   },
+   {
+    "b": "2",
+    "batch_tokens": 1048576,
+    "state": "identified",
+    "n_points": 2,
+    "kstar_steps": 1952.543031769265,
+    "kstar_low_steps": 1928.6966277829783,
+    "kstar_high_steps": 1979.1431877417804,
+    "dang_steps": 1625,
+    "kstar_over_dang_steps": 1.2015649426272401
+   },
+   {
+    "b": "4",
+    "batch_tokens": 2097152,
+    "state": "identified",
+    "n_points": 2,
+    "kstar_steps": 1279.7300864680105,
+    "kstar_low_steps": 1266.2722235808149,
+    "kstar_high_steps": 1293.7417210531398,
+    "dang_steps": 813,
+    "kstar_over_dang_steps": 1.5740837471931248
+   }
+  ],
+  "r": [
+   {
+    "pair": "r(1/4)",
+    "r": 0.5029209555300175,
+    "above_0_6": false,
+    "interval": [
+     0.4928445881835161,
+     0.5127652494111783
+    ]
+   },
+   {
+    "pair": "r(1/2)",
+    "r": 0.5358721536095515,
+    "above_0_6": false,
+    "interval": [
+     0.5277669398735896,
+     0.5460349882737247
+    ]
+   },
+   {
+    "pair": "r(1)",
+    "r": 0.6097421532471143,
+    "above_0_6": true,
+    "interval": [
+     0.5998901820962275,
+     0.6194489163191503
+    ]
+   },
+   {
+    "pair": "r(2)",
+    "r": 0.6554170974190535,
+    "above_0_6": true,
+    "interval": [
+     0.6441348117039716,
+     0.6663495471777141
+    ]
+   }
+  ],
+  "expected_pairs": [
+   {
+    "pair": "r(1/4)",
+    "batches": [
+     "1/4",
+     "1/2"
+    ]
+   },
+   {
+    "pair": "r(1/2)",
+    "batches": [
+     "1/2",
+     "1"
+    ]
+   },
+   {
+    "pair": "r(1)",
+    "batches": [
+     "1",
+     "2"
+    ]
+   },
+   {
+    "pair": "r(2)",
+    "batches": [
+     "2",
+     "4"
+    ]
+   }
+  ],
+  "missing_pairs": [],
+  "first_above_0_6": "r(1)",
+  "first_above_0_6_status": "determined",
+  "first_above_0_6_among_available": "r(1)",
+  "not_determined_within_error": true,
+  "not_determined_flags": [
+   "the r(1) interval [0.5998901820962275, 0.6194489163191503] spans 0.6"
+  ],
+  "bootstrap": {
+   "n": 10000,
+   "seed": 20261025,
+   "n_ok": 10000,
+   "r_n": {
+    "r(1/4)": 10000,
+    "r(1/2)": 10000,
+    "r(1)": 10000,
+    "r(2)": 10000
+   }
+  }
+ },
+ "secondary": {
+  "above_0_5": [
+   "r(1/2)",
+   "r(1)",
+   "r(2)"
+  ]
+ },
+ "e4": [],
+ "recorded_only": {
+  "identified": [
+   "1/4",
+   "1/2",
+   "1",
+   "2",
+   "4"
+  ],
+  "censored": [],
+  "a_steps": 591.6110878950533,
+  "c_tokens_steps": 1416651405.968925,
+  "bcrit_tokens": 2394565.340229436,
+  "bstar_tokens": 636199.4680458872,
+  "b_ref_tokens": 131072,
+  "chi2": 77.66887638000581,
+  "dof": 3,
+  "p": 9.704402108807641e-17,
+  "border_residuals": {
+   "1/4": 0.041437560432081355,
+   "1/2": -0.0033323502804840643,
+   "1": -0.028147416095047006,
+   "2": 0.005087266157838499,
+   "4": 0.009900115901007034
+  },
+  "diagnostics": {
+   "r_quarter": {
+    "r": 0.5029209555300175,
+    "vs_0_5": 0.002920955530017477
+   },
+   "kstar_rises": [],
+   "pooled_run_chi2": 2.100517203251215e-24,
+   "pooled_run_dof": 0,
+   "pooled_run_p": null,
+   "pooled_resid_sigma": null,
+   "pooled_resid_sigma_over_2sigma": null,
+   "bcrit_at_3_29": null
+  },
+  "not_determined_within_error": true,
+  "not_determined_flags": [
+   "the r(r(1)) interval (0.5998901820962275, 0.6194489163191503) spans 0.6"
+  ],
+  "status": "not_summarized",
+  "reasons": [
+   "the curve is not supported: p 9.704402108807641e-17 < 0.05 (このモデルではCBSを要約できない)"
+  ],
+  "bootstrap": {
+   "n": 10000,
+   "seed": 20261025,
+   "n_ok": 10000,
+   "failures": {
+    "beta_nonneg": 0,
+    "kstar_not_finite": 0,
+    "fit_failed": 0,
+    "a_nonpos": 0,
+    "c_nonpos": 0
+   },
+   "failed_fraction": 0.0,
+   "bcrit": [
+    2270294.2998558017,
+    2518411.2094984544
+   ],
+   "bstar": [
+    611345.2599711604,
+    660968.6418996908
+   ]
+  }
+ },
+ "inputs_sha256": {
+  "exp03-step4-todo8_muonw_B1048576_K1625_j49883653": "354c895bf12fdaa8dd19bb72051d3d255be0ec063c1764378498867d2e4efc79",
+  "exp03-step4-todo8_muonw_B1048576_K2050_j49897707": "7aab4d8b2b05961948268e20ebb9d54ae3cec24b35c07b9cbe3ccd5d2172d3e9",
+  "exp03-step4-todo8_muonw_B131072_K11500_j49897692": "4d4896bd36ad049df70e83a39c4d53250a068dcd889346d7eae2257d25aaa44c",
+  "exp03-step4-todo8_muonw_B131072_K13000_j49883650": "b57087c000679291a4f8b8932c78ce72835e42faf788135b8bc1295787667a50",
+  "exp03-step4-todo8_muonw_B2097152_K1475_j49909771": "03c924c288ec02b28211c652403e24b65a64557e879f1d2dbf0d68de3ce3d3f2",
+  "exp03-step4-todo8_muonw_B2097152_K813_j49883655": "eaba23327e744e195eb2092004f58fc1559d16ce29ba147a1c543e6e350aba2f",
+  "exp03-step4-todo8_muonw_B262144_K5800_j49897693": "68f6661ffa8c8b1c490c0dc2a62337e4f3690cdaaa3514d2a18f7fabe5588cc0",
+  "exp03-step4-todo8_muonw_B262144_K6500_j49883651": "9e42f03ad145bffc8ee1ef3955a9e918ae5d8ca6386240ab444445d3b4fc2589",
+  "exp03-step4-todo8_muonw_B524288_K3075_j49897706": "b2c442c10960b61e66ac9b1f52fe2dd982aec1f71d42bd4ee4858c41f1f03de3",
+  "exp03-step4-todo8_muonw_B524288_K3250_j49883652": "1e7c23313fa55177f837259f3140b48fcc9bd7ee732a7ea723204f20238f1d0d"
+ },
+ "generated_at": "2026-10-27T09:43:10-04:00"
+}
