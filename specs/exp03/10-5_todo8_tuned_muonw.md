@@ -158,3 +158,40 @@ TODO3の6.1・6.3の方法を使う。違い【決定 E3・E4】：
      - W&B：書き込みに成功したら、そのrunにタグ`ledger_corrected`を付ける（既存の`add_wandb_tag`。失敗しても`recheck8`は失敗にしない。ledgerの`wandb_tags`などの既存の項目の扱いは`invalidate`に合わせる）。W&Bのrunは消さない、summaryは書き換えない。
   3. テスト（`tests/test_todo8_sweep.py`に足す）：(a) `tuned_hparams: {… "dang_val_loss": 3.31 …}`の行を`step:0`より前に含むlogが読め、val lossの点が正しく読めること。(b) その行がなく、`val_loss`を含む形の違う行が`step:0`より前にあるlogは、今までどおりエラーになること。(c) `recheck8`：今回と同じ形のfailedのledger（作り物）で、`status`が`complete`になり、`corrections`に前と後が残り、保存・時間・`torchrun_exit_code`が変わらないこと。(d) 対象外（`status`がcomplete、note が違う、`torchrun_exit_code`が0でない、TODO3のledger、2回目）では何も書かずにexit 1。(e) `--dry-run`で何も書かない。(f) `recheck8`の後のledgerで、計画のスクリプト（`--todo todo8`）がそのbatchを点として使うこと（全桁とlogの値の差が5×10⁻⁶以内であることを含む）。TODO1〜3のテストは変えずに全部通ること。
 - 運用（ユーザーがBridges-2で行う。実装はしない）：mergeとpushの後、実行中のジョブがないことを確かめて`~/soap-cbs`でpull（4×のjob 49883655はholdで待機中。学習のコードの3つのSHA-256は変わらないので、release後に投入前の確かめが通り、ledgerには実際に走ったときのcommitが記録される）→4本に`recheck8 --dry-run`→表示を確かめて`recheck8`→`scontrol release 49883655`→`todo8_submit.sh next`のDRY_RUN。todo8.mdの「TODO8のすべてのジョブが終わるまでpullしない」に対する例外として、notebookとtodo8.mdの改定3に書く。
+
+## 改定3（2026-10-27 10:01 EDT、ユーザー承認、結果の後）：TODO8の結果の図をコードで作る
+結果の値・判定・記録は変えない。図は結果のファイルだけから作る（数値を手で書かない）。正式な図A（MuonH・KL-SOAP-Hと重ねる図）はTODO6で作る。これはTODO8の結果を、調整前（TODO3）と並べて示す図（todo8.md「結果の使い道」：TODO3の曲線は調整前として並べ、同じ図に描くなら凡例で区別する）。
+- スクリプト：`experiments/exp03_track3_baseline/todo8_plot.py`（numpy・matplotlib、torchなし）。`python experiments/exp03_track3_baseline/todo8_plot.py [--kstar results/todo8_kstar.csv] [--border results/todo8_border.json] [--kstar3 results/todo3_kstar.csv] [--out figures/todo8_kstar.png]`。既定の出力は`figures/todo8_kstar.png`と同じ名前の`.pdf`。`todo3_plot.py`は変えない（定数や`batch_label`などをimportして使うのはよい）。
+- 使う値：
+  - 調整後（主）：`todo8_kstar.csv`で`state`が`identified`の行（K*、区間の下・上）。比rは`todo8_border.json`の`primary.r`（`pair`、`r`、`above_0_6`、`interval`）。
+  - 調整前：`todo3_kstar.csv`で`state`が`identified`の行（K*、区間の下・上）。TODO3の比は使わない（図に書かない）。
+  - 日付：`todo8_border.json`の`generated_at`。
+  - 決まった値は、基準のbatch 524,288 tokens、理想の比0.5、目安0.6だけ。
+- 止める（`STOP:`を出してexit 1）：`todo8_border.json`の`primary.status`が`done`でない。どちらかのファイルで`b`×524,288と`batch_tokens`が合わない。どちらかに1×の`identified`の行がない。`primary.r`の組の両方のbが調整後の点にない。`r＞0.6`と`above_0_6`が合わない。
+- 図（英語、横に2つ、12.5×5.6 inch、dpi 150。背景・文字・補助・格子の色、上と右の枠線なし、フォントは`todo3_plot.py`と同じ）：
+  - 全体の題（左寄せ）：「MuonW: steps to val loss 3.28 by batch size, with per-batch tuned settings (Dang et al.) and with one recipe for all batches (Track 3 #36)」。
+  - 線の区別：
+    - 調整後：`#2a78d6`、実線、塗りの丸、95%区間の誤差棒（`todo3_plot.py`と同じ太さ）。凡例「After per-batch tuning: Dang et al. values per batch (TODO8), 95% CI」。
+    - 調整前：`#a3a29d`、点線（`:`）、白抜きの丸（`mfc`＝背景色）、細い誤差棒（lw 1.0、capsize 2）。凡例「Before: #36 public settings at every batch (TODO3), 95% CI」。
+    - 完全なscalingの破線：`#52514e`、調整後の1×の点を通る傾き−1の線、`todo3_plot.py`と同じ範囲。凡例「Perfect scaling (2× batch → ½ steps), through tuned 1×」。
+    - 重なりの順：調整前（zorder 2.5）の上に調整後（zorder 3）。
+  - (a) 左、題「(a) Steps to val loss 3.28 and the ratio per batch doubling (tuned)」：x・yの軸、目盛り、軸の名前は`todo3_plot.py`の(a)と同じ。値のラベル（K*の整数、3桁区切り）は調整後の点にだけ付ける（オフセットは`todo3_plot.py`と同じ(8, 6)）。比のラベルも調整後の組にだけ付ける（位置は`todo3_plot.py`と同じ）：「×0.61」の形（小数2桁）で、点推定が0.6を超える比は`#eb6834`の太字。区間（`interval`）が0.6をまたぐ比は、後ろに「†」を付ける（例「×0.61†」）。左下の注記3行：「×: ratio of tuned K* when the batch doubles; perfect scaling = ×0.50.」「Orange: above ×0.60 (more than 20% above perfect scaling).」「†: its 95% interval spans ×0.60 (not determined within error).」。凡例は右上。
+  - (b) 右、題「(b) Tokens to val loss 3.28 (fewer is more data-efficient)」：yはK*×batch tokens÷10⁹（線形、0から、上限は2つの曲線の区間の上端の最大値の約1.15倍）。両方の曲線を(a)と同じ区別で描く（凡例「After (TODO8), 95% CI」「Before (TODO3), 95% CI」）。破線は調整後の1×の値の水平線（凡例「Same tokens as tuned 1×」）。値のラベル（小数2桁＋「B」、オフセット(0, 20)、中央寄せ）は調整後の点にだけ付ける。凡例は右下。
+  - 下の注記（小さめ、補助の色、左寄せ）：「Data: results/todo8_kstar.csv, todo8_border.json (exp03 TODO8, <generated_atの日付>) and results/todo3_kstar.csv (exp03 TODO3). K* from least squares of final val loss on ln K over runs of different length K (TODO8: 2 runs per batch). The settings changed as a set between the two curves, so the difference is not attributed to one setting.」。1行で図の幅に収まらないときは、2文目の前で2行に分ける（文字を6.5ptより小さくしない）。
+  - 文字どうし、文字と線・点・誤差棒（調整前の曲線を含む）が重ならないこと（チャットのClaudeが画像で確かめる）。値・比のラベルの文字と、データの線・点・誤差棒とのすき間は、すべて8 px以上（150 dpi）。8 px未満の所があれば、位置を自分で決めずに報告する。
+- テスト（`tests/test_todo8_sweep.py`に足す、CPU）：(a) コミット済みの`results/todo8_kstar.csv`・`todo8_border.json`・`todo3_kstar.csv`を入力に、PNGとPDFが一時ディレクトリにできること。(b) 比のラベルが`todo8_border.json`から「×0.50」「×0.54」「×0.61†」「×0.66」になり、橙色が「×0.61†」と「×0.66」だけ、「†」が「×0.61†」だけであること。(c) 止める条件のそれぞれ（作り物の入力）で`PlotError`になること。`todo3_plot.py`とそのテストは変えずに通ること。
+- 図のファイル（PNGとPDF）は`figures/`に置いてcommitする（小さいファイル）。
+- 作業の順序と受け入れ条件：ブランチ`feat/10-5r3-todo8-figure`を`main`（`4607ac9`）から作り、作業ツリーにあるこのspecの改定3をそのまま含める。テストがすべて通る。`todo3_plot.py`、学習のコード、計画・当てはめ・ledger・check・ジョブのスクリプト、結果のファイルは変えない。README.mdとnotebookはこのブランチでチャットのClaudeが直すので、触らない。commit・merge・pushはしない。報告：変えたファイルと行数、テストの結果、図のPNGの場所、文字のすき間が8 px未満の所（あれば）、spec外で判断したこと。
+- 追記（2026-10-27、Claude Codeの1回目の報告と図の確認の後、ユーザー承認）：凡例とラベルの重なりを直す。数値・線・色・止める条件・テストの(a)〜(c)は変えない。
+  1. (a)の凡例：右上のまま、文を短くし、順を調整後・調整前・完全なscalingにする：「After: per-batch tuned (TODO8)」「Before: #36 settings at all batches (TODO3)」「Perfect scaling (2× batch → ½ steps), through tuned 1×」。95%区間の説明は、左下の注記の1行目の末尾に「 Error bars: 95% CI.」を足して示す（注記は3行のまま）。
+  2. (b)の凡例：文は変えず、順を調整後・調整前・水平線にする。
+  3. ラベルの位置（ほかのラベルは変えない）：(a)の1/4×の値（「11,882」）は点の左下（ha right、va top、オフセット(−8, −6)）。(a)の比r(1/4)（「×0.50」）は線の下（ha right、va top、オフセット(−4, −10)）。(b)の1/4×と1/2×の値（「1.56B」「1.57B」）は点の下（中央寄せ、va top、オフセット(0, −12)）。(b)の4×の値（「2.68B」）はオフセット(0, 24)。
+  4. 変えた後も、値・比のラベル（凡例の箱を含む）とデータの線・点・誤差棒とのすき間を測って報告する。8 px未満の所があれば、位置を自分で決めずに報告する。
+  5. 追記の直し（2回目の報告の後、ユーザー承認）：1の「左下の注記の1行目の末尾に足す」をやめ、「Error bars: 95% CI.」を注記の4行目（最後の行）にする（注記は4行）。理由：1行目の末尾に足すと、完全なscalingの破線が「Error bars」を横切った（すき間−1.25 px）。短い行を一番下に置けば、破線から離れる。ほかは変えない。
+  6. 図の文から「TODO」と記録番号（「#36」）を外す（2026-10-27 10:36 EDT、ユーザーの指示「グラフにTODOはいらない」。記録番号を外すのはメンターの指摘「記録番号では分からない。手法の名前で」による）。数値・線・色・ラベルの位置は変えない。
+     - 全体の題：「MuonW: steps to val loss 3.28 by batch size, with per-batch tuned settings (Dang et al.) and with one setting for all batches (Track 3 public settings)」。
+     - (a)の凡例：「After: per-batch tuned settings (Dang et al.)」「Before: Track 3 public settings at every batch」「Perfect scaling (2× batch → ½ steps), through tuned 1×」（順は変えない）。
+     - (b)の凡例：「After (per-batch tuned), 95% CI」「Before (one setting for all), 95% CI」「Same tokens as tuned 1×」（順は変えない）。
+     - 下の注記：「K* from least squares of final val loss on ln K over runs of different length K (tuned: <n> runs per batch; <generated_atの日付>). The settings changed as a set between the two curves, so the difference is not attributed to one setting.」（<n>は`todo8_kstar.csv`の`n_points`から、日付は`todo8_border.json`の`generated_at`から読む。ファイル名は図に書かない。1行に収まらなければ2文目の前で2行に分ける）。
+     - 図の中に「TODO」「todo」「#36」の文字が残らないこと。どのファイルから作った図かは、スクリプトの説明（docstring）とtodo8.mdの結果の節に書く。
+  7. 全体の題を短くする（2026-10-27 11:0x EDT、ユーザー承認。追記6の題は12 ptで図の幅を1 px超えたため）：「MuonW: steps to val loss 3.28 by batch size, per-batch tuned settings (Dang et al.) vs. one setting for all batches」。文字の大きさ12 ptと位置は変えない。外した「(Track 3 public settings)」は(a)の凡例に書いてある。追記6の題の文は、この文に置き換わる。

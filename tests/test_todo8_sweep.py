@@ -24,6 +24,7 @@ REPO = Path(__file__).resolve().parent.parent
 EXP = REPO / "experiments" / "exp03_track3_baseline"
 sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(EXP))
 import test_todo3_sweep as T3  # noqa: E402
 import track3_ledger as TL  # noqa: E402
 import track3_log  # noqa: E402
@@ -34,6 +35,7 @@ import track3_sweep_ledger as SL  # noqa: E402
 import track3_sweep_plan as PL  # noqa: E402
 import track3_tuned_hparams as HP  # noqa: E402
 import upload_track3_sweep_wandb as W  # noqa: E402
+import todo8_plot as FIG8  # noqa: E402
 
 B1 = 524288
 T = 3.28
@@ -1203,3 +1205,143 @@ def test_wandb_names_of_a_todo8_run(tmp_path, monkeypatch):
         rid, rid, "exp03-step4-todo8", "step4_sweep", "hasegawa01-allegheny-college", "soap-cbs")
     assert kw["config"]["method"] == "muonw_dang_tuned" and kw["config"]["hparams_match"] is True
     assert TL.read_ledger(path)["wandb_status"] == "ok"
+
+
+# ----------------------------------------------------------------------------- spec 10-5 revision 3: the figure
+
+def test_figure8_writes_png_and_pdf(tmp_path, capsys):
+    out = tmp_path / "fig" / "todo8_kstar.png"
+    assert FIG8.main(["--kstar", str(EXP / "results" / "todo8_kstar.csv"), "--border",
+                      str(EXP / "results" / "todo8_border.json"), "--kstar3", str(EXP / "results" / "todo3_kstar.csv"),
+                      "--out", str(out)]) == 0
+    assert capsys.readouterr().out.split() == [str(out), str(out.with_suffix(".pdf"))]
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" and out.with_suffix(".pdf").read_bytes()[:5] == b"%PDF-"
+
+
+def identified(path):
+    with open(path, newline="") as f:
+        return [r for r in csv.DictReader(f) if r["state"] == "identified"]
+
+
+def test_figure8_labels_come_from_the_result_files():
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import to_hex
+    tuned, pairs, border, before = FIG8.load(FIG8.KSTAR, FIG8.BORDER, FIG8.KSTAR3)
+    fig = FIG8.draw(tuned, pairs, border, before)
+    ax, bx = fig.axes
+    drawn = [(t.get_text(), to_hex(t.get_color()), t.get_fontweight()) for t in ax.texts
+             if t.get_text().startswith("\u00d7") and "\n" not in t.get_text()]
+    values = [t.get_text() for t in ax.texts if t.get_text()[0].isdigit()]
+    tokens = [t.get_text() for t in bx.texts]
+    foot = fig._supxlabel.get_text()
+    plt.close(fig)
+    # (b) the ratios of primary.r, orange where above 0.6, a dagger where the interval spans 0.6
+    assert [d[0] for d in drawn] == ["\u00d70.50", "\u00d70.54", "\u00d70.61\u2020", "\u00d70.66"]
+    assert [d[0] for d in drawn if d[1] == FIG8.ORANGE and d[2] == "bold"] == ["\u00d70.61\u2020", "\u00d70.66"]
+    assert all(d[1] == FIG8.INK and d[2] == "normal" for d in drawn[:2])
+    assert [d[0] for d in drawn if "\u2020" in d[0]] == ["\u00d70.61\u2020"]
+    assert [e["r"] for e in border["primary"]["r"]] == [r for _, _, r, _ in pairs]
+    # the values on the tuned points only, from todo8_kstar.csv
+    rows8 = identified(EXP / "results" / "todo8_kstar.csv")
+    assert values == [f"{round(float(r['kstar_steps'])):,}" for r in rows8]
+    assert tokens == [f"{float(r['kstar_steps']) * int(r['batch_tokens']) / 1e9:.2f}B" for r in rows8]
+    assert values == ["11,882", "5,976", "3,202", "1,953", "1,280"]
+    rows3 = identified(EXP / "results" / "todo3_kstar.csv")
+    assert [p["k"] for p in before] == [float(r["kstar_steps"]) for r in rows3]
+    assert "(tuned: 2 runs per batch; 2026-10-27)." in foot
+    assert foot.count("\n") <= 1 and (foot.count("\n") == 0 or "\nThe settings changed" in foot)
+
+
+def copy_results(tmp_path):
+    for name in ("todo8_kstar.csv", "todo8_border.json", "todo3_kstar.csv"):
+        shutil.copy(EXP / "results" / name, tmp_path / name)
+    return tmp_path / "todo8_kstar.csv", tmp_path / "todo8_border.json", tmp_path / "todo3_kstar.csv"
+
+
+def edit_csv(path, change):
+    with open(path, newline="") as f:
+        rows = list(csv.DictReader(f))
+    fields = list(rows[0])
+    for r in rows:
+        r.update(change(r) or {})
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def edit_border(path, change):
+    border = json.loads(path.read_text())
+    change(border)
+    path.write_text(json.dumps(border))
+
+
+@pytest.mark.parametrize("case, message", [
+    ("status", "primary.status 'not_done', not done"),
+    ("b8", "b 2 and batch_tokens 1048577 disagree"),
+    ("b3", "b 2 and batch_tokens 1048577 disagree"),
+    ("no_1x_8", "no identified 1x row"),
+    ("no_1x_3", "no identified 1x row"),
+    ("pair", "r\\(2\\): 2x or 4x is not an identified tuned point"),
+    ("above", "r\\(1/2\\): r 0.5358721536095515 and above_0_6 True disagree"),
+])
+def test_figure8_stops(tmp_path, capsys, case, message):
+    k8, border, k3 = copy_results(tmp_path)
+    if case == "status":
+        edit_border(border, lambda d: d["primary"].update(status="not_done"))
+    elif case in ("b8", "b3"):
+        edit_csv(k8 if case == "b8" else k3, lambda r: {"batch_tokens": "1048577"} if r["b"] == "2" else None)
+    elif case in ("no_1x_8", "no_1x_3"):
+        edit_csv(k8 if case == "no_1x_8" else k3, lambda r: {"state": "not_added"} if r["b"] == "1" else None)
+    elif case == "pair":
+        edit_csv(k8, lambda r: {"state": "not_added"} if r["b"] == "4" else None)
+    elif case == "above":
+        edit_border(border, lambda d: d["primary"]["r"][1].update(above_0_6=True))
+    with pytest.raises(FIG8.PlotError, match=message):
+        FIG8.load(k8, border, k3)
+    out = tmp_path / "out.png"
+    assert FIG8.main(["--kstar", str(k8), "--border", str(border), "--kstar3", str(k3), "--out", str(out)]) == 1
+    assert capsys.readouterr().err.startswith("STOP: ") and not out.exists()
+
+
+def test_figure8_legends_and_moved_labels():
+    """Spec 10-5 revision 3, addendum: the legends' order and words, and the labels moved off the curve before the
+    tuning."""
+    import matplotlib.pyplot as plt
+    tuned, pairs, border, before = FIG8.load(FIG8.KSTAR, FIG8.BORDER, FIG8.KSTAR3)
+    fig = FIG8.draw(tuned, pairs, border, before)
+    ax, bx = fig.axes
+    legends = [[t.get_text() for t in a.get_legend().get_texts()] for a in (ax, bx)]
+    place = {t.get_text(): (t.xyann, t.get_ha(), t.get_va()) for a in (ax, bx) for t in a.texts
+             if "\n" not in t.get_text()}
+    note = next(t.get_text() for t in ax.texts if "\n" in t.get_text())
+    plt.close(fig)
+    assert legends == [["After: per-batch tuned settings (Dang et al.)",
+                        "Before: Track 3 public settings at every batch",
+                        "Perfect scaling (2× batch → ½ steps), through tuned 1×"],
+                       ["After (per-batch tuned), 95% CI", "Before (one setting for all), 95% CI",
+                        "Same tokens as tuned 1×"]]
+    # addendum 5: the error bars on a fourth, last line of the note; the first line as before the addendum
+    lines = note.splitlines()
+    assert len(lines) == 4 and lines[3] == "Error bars: 95% CI." and lines[0].endswith("perfect scaling = ×0.50.")
+    assert place["11,882"] == ((-8, -6), "right", "top") and place["5,976"] == ((8, 6), "left", "bottom")
+    assert place["×0.50"] == ((-4, -10), "right", "top") and place["×0.54"] == ((4, 10), "left", "bottom")
+    assert place["1.56B"] == place["1.57B"] == ((0, -12), "center", "top")
+    assert place["2.68B"] == ((0, 24), "center", "bottom") and place["2.05B"] == ((0, 20), "center", "bottom")
+
+
+def test_figure8_has_no_todo_or_record_number():
+    """Spec 10-5 revision 3, addendum 6: no TODO and no record number anywhere in the figure's text (title, axis
+    titles and labels, ticks, legends, notes, value and ratio labels, footnote); the footnote names no file."""
+    import matplotlib.pyplot as plt
+    from matplotlib.text import Text
+    tuned, pairs, border, before = FIG8.load(FIG8.KSTAR, FIG8.BORDER, FIG8.KSTAR3)
+    fig = FIG8.draw(tuned, pairs, border, before)
+    fig.canvas.draw()  # the tick labels are made when drawn
+    texts = [t.get_text() for t in fig.findobj(Text) if t.get_text()]
+    plt.close(fig)
+    assert FIG8.TITLE in texts and any(t.startswith("(a) ") for t in texts) and "1.56B" in texts
+    assert any(t.startswith("K* from least squares") for t in texts) and any("Batch size" in t for t in texts)
+    assert any(t.startswith("Steps to reach") for t in texts) and any(t.startswith("After: ") for t in texts)
+    assert [t for t in texts if "TODO" in t or "todo" in t or "#36" in t] == []
+    assert not any(".csv" in t or ".json" in t or "results/" in t for t in texts)
