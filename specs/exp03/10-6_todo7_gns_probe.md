@@ -145,3 +145,11 @@
 - 運用（ユーザーが行う。実装しない）：mergeとpushの後、TODO7のジョブが動いていないことを確かめて`~/soap-cbs-probe`でpull。失敗したpilotのledgerに`invalidate`（`python scripts/track3_gns_ledger.py invalidate --job 49905399 --reason "<理由>" --ledger-dir $PROJECT/ledger/runs`、記録は消さない）→pilotを新しく投入（`retry`ではない。retryは時間切れ・nodeの故障だけの規則のため）。
 - テスト（`tests/test_todo7_gns.py`に足す。CPU）：(a) 分割の数2で作った各microbatchの勾配が、分割なしと相対1e-12（float64の小さなモデル）で一致する。(b) 主の呼び出しが分割なし（64系列）のままであること。(c) fp32の段階で例外が起きる作り物で、`point_step*.json`が残り、`fp32_step*.json`に`failed`と理由が書かれ、終了コードが主の結果だけで決まること。(d) `finish7`と`pilot_gate`が`fp32_step*.json`を点として数えないこと。(e) embedが例外のあともbfloat16に戻ること。
 - 受け入れ条件：テストがすべて通る。学習コード3つのSHA-256が変わらない。改定前のtodo7のテストが（この改定に合わせた変更を除いて）通る。
+
+## 改定2（2026-10-27、結果を見たあと、表示だけ）：集計の図2枚の表示
+- 変えないもの：規則・推定量・比べ方・合否の条件、集計の数値と出力（`todo7_points.csv`、`todo7_summary.json`）、probe・ledger・ジョブ。
+- 変えるもの（`scripts/track3_gns_analysis.py`の`plot()`だけ）：
+  1. `todo7_ratio.png`：ある推定量の予想r(b)がグリッドのどの点でも出ない（specSGD型でB≤N）とき、線を描かない。凡例には線のない文字だけの項目「Predicted from B_S1, specSGD form: none (B_S1 = <値>M tokens > every batch)」を出す（`ax.plot([], [], ls="none", label=...)`）。予想が出るときの表示は今のまま。
+  2. `todo7_gns_vs_loss.png`：3.28の縦線に`label="Val loss 3.28 (target)"`を付ける。
+- 理由：結果を見たあとの表示の修正で、規則・推定量・比べ方・合否の条件は変えない。
+- テスト（`tests/test_todo7_gns.py`に足す、CPU）：(a) B_S1の予想が出ないsummaryで、ratio図の凡例に「none」の項目があり、B_S1の線のデータが0点であること（線として描かれていないこと）。(b) gns図の凡例に「Val loss 3.28 (target)」があること。

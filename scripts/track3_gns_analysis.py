@@ -425,7 +425,7 @@ def plot(by_batch, border, summary, gns_png, ratio_png):
             ys = [value(p, est) for p in pts if value(p, est)]
             ax.plot(xs, ys, marker=marker, ls=ls, color=COLORS.get(b, "k"), ms=4, lw=1.2,
                     label=f"{Fraction(b, BASE)}x, {'B_S1 (nuclear)' if est == 'b_s1' else 'B_simple'}")
-    ax.axvline(TARGET, color="#52514e", lw=0.8, ls=":")
+    ax.axvline(TARGET, color="#52514e", lw=0.8, ls=":", label=f"Val loss {TARGET:g} (target)")
     ax.set_yscale("log")
     ax.invert_xaxis()
     ax.set_xlabel("Val loss at the saved step (probe), training proceeds to the right")
@@ -447,12 +447,17 @@ def plot(by_batch, border, summary, gns_png, ratio_png):
                [(iv[1] if iv[1] is not None else y) - y for _, y, iv in rows]]
         ax.errorbar(xs, ys, yerr=err, fmt="o", color="#0b0b0b", capsize=3, label="Measured r(b) = K*(2b)/K*(b), 95% CI")
     grid = [BASE / 4 * 2 ** (i / 20) for i in range(0, 61)]
-    for est, ls, name in (("b_simple", "--", "B_simple, SGD form"), ("b_s1", "-", "B_S1, specSGD form")):
+    for est, ls, short, form in (("b_simple", "--", "B_simple", "SGD form"), ("b_s1", "-", "B_S1", "specSGD form")):
         N = summary["estimates"][est].get("value")
         if N:
             pred = [(B, R_OF[est](B, N)) for B in grid]
             pred = [(B, r) for B, r in pred if r is not None]
-            ax.plot([B for B, _ in pred], [r for _, r in pred], ls=ls, lw=1.4, label=f"Predicted from {name}")
+            if pred:
+                ax.plot([B for B, _ in pred], [r for _, r in pred], ls=ls, lw=1.4,
+                        label=f"Predicted from {short}, {form}")
+            else:  # no batch of the grid above N (specSGD form): a legend entry without a line (spec 10-6 rev. 2)
+                ax.plot([], [], ls="none", label=f"Predicted from {short}, {form}: none ({short} = {N / 1e6:.2f}M "
+                        "tokens > every batch)")
     ax.axhline(R_LINE, color="#52514e", lw=0.8, ls=":", label="0.6 (knee rule)")
     ax.axhline(0.5, color="#a3a29d", lw=0.8, ls=":", label="0.5 (perfect scaling)")
     ax.set_xscale("log", base=2)

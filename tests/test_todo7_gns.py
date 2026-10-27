@@ -668,6 +668,48 @@ def test_the_analysis_end_to_end(tmp_path):
     assert len(rows) == 40 and rows[0]["b_s1_se_tokens"] == 0.0 and rows[0]["eval_step"] is False
 
 
+def drawn_figures(monkeypatch, by, s, tmp_path):
+    """(gns figure, ratio figure) of AN.plot, kept open: plt.close is stood in for while it runs."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    figs = []
+    monkeypatch.setattr(plt, "close", figs.append)
+    AN.plot(by, border(), s, tmp_path / "a.png", tmp_path / "b.png")
+    monkeypatch.undo()
+    return figs
+
+
+def test_r2_a_no_line_when_b_s1_predicts_no_ratio(tmp_path, monkeypatch):
+    """Spec 10-6 revision 2: B_S1 above every batch of the grid gives no specSGD r(b); the legend says none and no line
+    is drawn, while B_simple's line stays as it was."""
+    by = {b: curve(b, DOWN) for b in (B1 // 4, B1 // 2, B1, 2 * B1, 4 * B1)}
+    s = AN.analyse(by, border(), {B1 // 4: 20000.0, B1 // 2: 10000.0}, HP.TABLE)
+    s["estimates"]["b_s1"]["value"] = 4_500_000.0
+    s["estimates"]["b_simple"]["value"] = 200_000.0
+    _, ratio = drawn_figures(monkeypatch, by, s, tmp_path)
+    ax = ratio.axes[0]
+    legend = [t.get_text() for t in ax.get_legend().get_texts()]
+    lines = {ln.get_label(): ln for ln in ax.get_lines()}
+    none = "Predicted from B_S1, specSGD form: none (B_S1 = 4.50M tokens > every batch)"
+    assert none in legend and lines[none].get_linestyle() == "None" and len(lines[none].get_xdata()) == 0
+    assert [k for k, ln in lines.items() if k.startswith("Predicted from B_S1") and len(ln.get_xdata())] == []
+    assert len(lines["Predicted from B_simple, SGD form"].get_xdata()) == 61
+    # a B_S1 below the grid's top: its line is drawn as before, with no "none" entry
+    s["estimates"]["b_s1"]["value"] = 100_000.0
+    _, ratio = drawn_figures(monkeypatch, by, s, tmp_path)
+    lines = {ln.get_label(): ln for ln in ratio.axes[0].get_lines()}
+    assert len(lines["Predicted from B_S1, specSGD form"].get_xdata()) == 61
+    assert not any("none" in t.get_text() for t in ratio.axes[0].get_legend().get_texts())
+
+
+def test_r2_b_the_target_line_is_in_the_gns_legend(tmp_path, monkeypatch):
+    by = {b: curve(b, DOWN) for b in (B1 // 4, B1 // 2, B1, 2 * B1, 4 * B1)}
+    s = AN.analyse(by, border(), {B1 // 4: 20000.0, B1 // 2: 10000.0}, HP.TABLE)
+    gns, _ = drawn_figures(monkeypatch, by, s, tmp_path)
+    assert "Val loss 3.28 (target)" in [t.get_text() for t in gns.axes[0].get_legend().get_texts()]
+
+
 # ----------------------------------------------------------------------------- 5. the ledger, the scripts
 
 def todo8_parents(led, root, change=None):
