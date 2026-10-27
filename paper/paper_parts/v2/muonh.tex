@@ -1,0 +1,100 @@
+\section{MuonH: Hyperball retraction and the spectral noise scale}\label{sec:muonh}
+
+Hyperball \citep{hyperball} wraps a base optimizer by fixing the Frobenius norm of every weight matrix and of every applied update. With $R=\norm{W_0}_F$ (the radius, not to be confused with the saturation ratio $R(B)$) and a base update $u$ (for MuonH, $u=p_{\mathrm{NS}}(\bar C_K)$ from Section~\ref{sec:muon}), one step is
+\begin{equation}\label{eq:muonh-step}
+ \hat u=\frac{u}{\ell},\quad \ell=\norm u_F,\qquad
+ \widetilde W=W-\eta R\,\hat u,\qquad
+ W^+=R\,\frac{\widetilde W}{\norm{\widetilde W}_F},
+\end{equation}
+where $\eta$ is a deterministic angular step. Throughout, matrices are vectorised, $\langle\cdot,\cdot\rangle$ is the Frobenius inner product, $\hat w=W/R$ has unit norm, $P_T=I-\hat w\hat w^\top$ projects onto the tangent space of the sphere at $W$, and $c=\langle\hat w,\hat u\rangle$. As in Section~\ref{sec:muon}, $\tau\in(0,1)$ is a saturation level and $\kappa_w$ the filter factor of \eqref{eq:muon-kappa}; $G=\nabla\mathcal L(W)$ is the population gradient.
+
+\subsection{The retracted step to second order}
+\begin{lemma}[Retracted step]\label{lem:muonh-expansion}
+For unit vectors $\hat w,\hat u$, $c=\langle\hat w,\hat u\rangle$, and $0\le\eta<1$,
+\begin{equation}\label{eq:muonh-expansion}
+ \frac{W^+}{R}
+ =\hat w-\eta\,P_T\hat u-\eta^2S+\rho_3,\qquad
+ S=\tfrac12(1-c^2)\,\hat w+c\,P_T\hat u,\qquad
+ \norm{\rho_3}_F\le\frac{2\eta^3}{1-\eta},
+\end{equation}
+and the remainder bound is uniform over all unit pairs $(\hat w,\hat u)$; in particular $\norm{\rho_3}_F\le4\eta^3$ for $\eta\le\tfrac12$.
+\end{lemma}
+The proof is in Appendix~\ref{app:proofs}.
+The second-order coefficients were verified symbolically and by finite differences (\texttt{check\_muonh.py}: the remainder shrinks by a factor $8.0$ per halving of $\eta$). The first-order displacement is the tangential part of the normalised update; $S$ has a radial component $\tfrac12(1-c^2)\hat w$ (the sphere curves away from the tangent line) and a tangential correction $cP_T\hat u$.
+
+\subsection{Scale-invariant layers: MuonH has the Muon batch response}
+Weight matrices followed by a normalisation layer are exactly scale invariant: $\mathcal L(cW)=\mathcal L(W)$ for all $c>0$, and differentiating at $c=1$ gives $\langle W,G\rangle=0$.
+
+\begin{proposition}[Scale-invariant layer]\label{prop:muonh-scale-invariant}
+Let $\mathcal L$ be scale invariant on the block $W$, let $u$ be any random base update with $\ell=\norm u_F>0$, and let $\eta\ge0$ be such that $\widetilde W\neq0$ (this fails only if $\eta=1$ and $\hat u=\hat w$). Then, for every realisation,
+\[
+ \mathcal L(W^+)=\mathcal L\big(W-\eta_{\mathrm{eff}}u\big),\qquad \eta_{\mathrm{eff}}=\eta R/\ell ,
+\]
+exactly, for the true loss. Consequently:
+\begin{enumerate}
+\item If $\ell$ is almost surely constant (the constant may depend on $B$), the map $\eta\mapsto\eta_{\mathrm{eff}}$ is a deterministic bijection of $[0,\infty)$, and the optimised one-step progress satisfies $\Delta^*_{\mathrm{MuonH}}(B)=\Delta^*_{\mathrm{base}}(B)$ for every $B$. Hence $R(B)$ and $B^{\mathrm{loc}}_\tau$ of MuonH coincide with those of the base update, and the bound-based quantities of Theorem~\ref{thm:muonh-cbs} computed for MuonH coincide with those of Theorem~\ref{thm:muon-cbs} (the case $\langle W,G\rangle=0$, $\rho_\ell=1$ below).
+\item For exact full-rank polar factors $u=UV^\top$, $\ell=\sqrt r$ with $r=\min(m,n)$ deterministically, so item~1 applies: on a scale-invariant layer, MuonH with exact polar has identical batch response to Muon.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+$W^+=R\widetilde W/\norm{\widetilde W}_F$ is a positive multiple of $\widetilde W=W-\eta R\hat u=W-\eta_{\mathrm{eff}}u$, and $\mathcal L$ is scale invariant, so $\mathcal L(W^+)=\mathcal L(\widetilde W)$. Taking expectations and maximising over $\eta$ (equivalently over $\eta_{\mathrm{eff}}$ when $\ell$ is constant) proves item~1; $\norm{UV^\top}_F^2=\tr(VU^\top UV^\top)=r$ proves item~2.
+\end{proof}
+No quadratic model is needed here: the statement is exact for the true loss. In the numerical check (\texttt{check\_muonh.py}, a $16\times32$ layer with normalised logits and cross-entropy, $R=24.23$), the optimised progress of Muon with exact polar and of MuonH agree to relative error $1.4\times10^{-15}$ at every $B\in\{1,4,16,64,256\}$, with $\ell=4=\sqrt{16}$ in every batch and $\eta^*_{\mathrm{MuonH}}/\eta^*_{\mathrm{Muon}}=\sqrt r/R=0.1651$ at every $B$, as predicted. The retraction only maps the step size; it does not change how batch size enters.
+
+\subsection{Newton--Schulz makes the update norm fluctuate, but boundedly}
+With the five-step Newton--Schulz iteration, $\norm{p_{\mathrm{NS}}(C)}_F^2=\sum_if(s_i)^2$ over the nonzero singular values $s_i$ of $C/\norm C_F$. If $C$ has full rank $r$ and all $s_i$ lie in $[s_{\min},1]$, Lemma~\ref{lem:muon-ns} gives $\ell\in[\sqrt r\,a_{\mathrm{NS}},\sqrt r\,b_{\mathrm{NS}}]$; if $C$ has rank $\rho<r$ only $\rho$ terms are nonzero and $\ell\le\sqrt\rho\,b_{\mathrm{NS}}$ (Remark~\ref{rem:muon-rank}). Hyperball therefore rescales a direction whose norm lies in a bounded interval. The effect of such a rescaling on one-step progress is controlled by the magnitude--alignment comparison of our earlier work, which we restate with a quantitative corollary valid for any quadratic model.
+
+\begin{proposition}[Magnitude and alignment]\label{prop:muonh-magnitude}
+In the quadratic model with Hessian $H\succeq0$, write $u=\ell v$ with $\ell>0$, $\norm v=1$, $A=\langle g,v\rangle$ and $Q=v^\top Hv\ge0$. Assume $\E A>0$, $\E[\ell A]>0$, $\E[\ell^2Q]<\infty$ and $\E Q>0$. With a separately optimised deterministic step for each method,
+\[
+ D_{\mathrm{base}}=\frac{(\E[\ell A])^2}{2\,\E[\ell^2Q]},\qquad D_{\mathrm{norm}}=\frac{(\E A)^2}{2\,\E Q}.
+\]
+If $A\ge0$ and $0<\ell_{\min}\le\ell\le\ell_{\max}$ almost surely, then with $\rho=\ell_{\max}/\ell_{\min}$,
+\begin{equation}\label{eq:muonh-rho-bound}
+ \rho^{-2}\le\frac{D_{\mathrm{base}}}{D_{\mathrm{norm}}}\le\rho^{2},\qquad
+ \frac{|D_{\mathrm{norm}}-D_{\mathrm{base}}|}{D_{\mathrm{base}}}\le\rho^2-1 .
+\end{equation}
+For isotropic curvature $H=hI$, in addition $D_{\mathrm{norm}}\ge D_{\mathrm{base}}$ if and only if $\Cov(\ell,A)\le\E A\big(\sqrt{\E\ell^2}-\E\ell\big)$.
+\end{proposition}
+The proof is in Appendix~\ref{app:proofs}.
+On a scale-invariant layer Proposition~\ref{prop:muonh-scale-invariant} shows that MuonH equals the plain step with the normalised direction $u/\ell$, so, under the quadratic model with $A\ge0$, \eqref{eq:muonh-rho-bound} bounds the MuonH--Muon difference by the realised norm spread; the measured spreads of the Newton--Schulz output, and the rank-deficiency effect at $B<r$, are reported in Appendix~\ref{app:more-muonh}.
+
+\subsection{General layers: the radial term}
+Without scale invariance the retraction discards the radial component of the update, and the sphere contributes second-order terms. We work in the quadratic model $\mathcal L(W+\Delta)=\mathcal L(W)+\langle G,\Delta\rangle+\tfrac12\Delta^\top H\Delta$ with $H\preceq\lambda_HI$ as in Assumption~\ref{ass:muon}(ii). Let $u=p_{\mathrm{NS}}(\bar C_K)$, $\bar C_K=G+\widetilde E$ the filtered mini-batch gradient of Lemma~\ref{lem:muon-filter}, and $\nu_B:=\sqrt{\kappa_w}\,\nu_1/\sqrt B$ with $\nu_1=\min\{\tr C_{\mathrm{row}}^{1/2},\tr C_{\mathrm{col}}^{1/2}\}$ as in Theorem~\ref{thm:muon-cbs}, so that $\E\norm{\widetilde E}_{\mathcal S_1}\le\nu_B$ by Lemma~\ref{lem:found-noise}(ii). Write $a=a_{\mathrm{NS}}$, $b=b_{\mathrm{NS}}$ for the gains of Lemma~\ref{lem:muon-ns} on the realised singular values.
+
+\begin{theorem}[MuonH progress and bound-based CBS]\label{thm:muonh-cbs}
+Assume in addition that $\ell=\norm u_F\in[\ell_{\min},\ell_{\max}]$ almost surely with $\ell_{\min}>0$ (under Assumption~\ref{ass:muon} with full rank, $\ell_{\min}=\sqrt r a$ and $\ell_{\max}=\sqrt r b$), and put $\rho_\ell=\ell_{\max}/\ell_{\min}$. Define the tangential signal and the constants
+\begin{gather*}
+ \norm G_{\mathcal S_1}^{T}:=\norm G_{\mathcal S_1}-\frac ba\,\rho_\ell\,|\langle\hat w,G\rangle|\,\norm{\hat w}_{\mathcal S_1},\qquad
+ A_1(B):=\frac a{\ell_{\max}}\norm G_{\mathcal S_1}^{T}-\frac b{\ell_{\min}}\nu_B,\\
+ \Lambda:=\lambda_H+\frac2R\Big[\tfrac12|\langle\hat w,G\rangle|+\norm{P_TG}_F\Big],\qquad
+ C_3:=4R\norm G_F+7\lambda_HR^2 .
+\end{gather*}
+Then for every deterministic $0\le\eta\le\tfrac12$,
+\begin{equation}\label{eq:muonh-progress}
+ \mathcal L(W)-\E\mathcal L(W^+)\ \ge\ \eta R\,A_1(B)-\frac{(\eta R)^2}{2}\Lambda-C_3\eta^3 .
+\end{equation}
+Let $\underline\Delta_{\mathrm{MuonH}}(B):=A_1(B)_+^2/(2\Lambda)$ be the maximum of the quadratic part. Whenever $\eta_q:=A_1(B)_+/(R\Lambda)\le\tfrac12$,
+\begin{equation}\label{eq:muonh-cubic}
+ \Delta^*(B)\ \ge\ \underline\Delta_{\mathrm{MuonH}}(B)-C_3\,\eta_q^3 ,
+\end{equation}
+and the quadratic part factorises as
+\begin{equation}\label{eq:muonh-gns}
+\begin{gathered}
+ \underline\Delta_{\mathrm{MuonH}}(B)=\underline\Delta_{\mathrm{MuonH}}(\infty)\Big(1-\sqrt{\mathfrak B_{\mathrm{MuonH}}/B}\Big)_+^2,\qquad
+ \underline\Delta_{\mathrm{MuonH}}(\infty)=\frac{a^2\,(\norm G_{\mathcal S_1}^{T})_+^2}{2\ell_{\max}^2\Lambda},\\
+ \mathfrak B_{\mathrm{MuonH}}=\Big(\frac ba\Big)^2\rho_\ell^2\,\kappa_w\,\frac{\nu_1^2}{\big(\norm G_{\mathcal S_1}^{T}\big)_+^2}.
+\end{gathered}
+\end{equation}
+The bound-based critical batch size, defined from the second-order bound $\underline\Delta_{\mathrm{MuonH}}$, is $B^{\mathrm{bnd}}_{\mathrm{CBS}}(\tau)=\mathfrak B_{\mathrm{MuonH}}/(1-\sqrt\tau)^2$. If $\norm G^T_{\mathcal S_1}\le0$ the bound is trivial and $\mathfrak B_{\mathrm{MuonH}}=\infty$. When $\langle W,G\rangle=0$, $\mathfrak B_{\mathrm{MuonH}}=\rho_\ell^2\,\mathfrak B_{\mathrm{Muon}}$ with $\mathfrak B_{\mathrm{Muon}}$ of Theorem~\ref{thm:muon-cbs}; it equals $\mathfrak B_{\mathrm{Muon}}$ exactly when $\rho_\ell=1$ (exact polar), and is at most $(b/a)^2\mathfrak B_{\mathrm{Muon}}$ under full-rank Newton--Schulz.
+\end{theorem}
+The proof is in Appendix~\ref{app:proofs}.
+
+Three features deserve emphasis. First, the retraction is a genuinely nonlinear step, and \eqref{eq:muonh-cubic} keeps its cubic cost explicit: the correction is $C_3\eta_q^3$ with $\eta_q$ the angular step of the quadratic maximiser, so it is negligible exactly in the small-angular-step regime in which Hyperball is operated, and the bound-based noise scale and critical batch size are defined from the second-order bound $\underline\Delta_{\mathrm{MuonH}}$. Second, the radial gradient enters only through $\norm G^T_{\mathcal S_1}$: the retraction removes the radial progress $\langle\hat w,G\rangle\langle\hat w,u\rangle$ deliberately, which lowers the signal available to MuonH, so a layer with a large radial gradient has a larger MuonH noise scale than Muon noise scale, and the norm spread $\rho_\ell$ of the Newton--Schulz output enters both the radial term and the noise term. In the quadratic example of \texttt{check\_muonh.py} (a $24\times12$ block with unit tangential gradient, radial gradient $\pm1$ and exact polar, so $a=b=\rho_\ell=1$), $|\langle\hat w,G\rangle|\norm{\hat w}_{\mathcal S_1}=3.19$ against $\norm G_{\mathcal S_1}=4.50$ ($4.51$ for the negative case), so $\norm G^T_{\mathcal S_1}=1.31$ and the bound is non-vacuous; the measured first-order gap between Muon's alignment and MuonH's tangential alignment equals $\E\langle\hat w,G\rangle\langle\hat w,u\rangle$ at every batch size, as the identity in the proof requires. The sign of that gap is not fixed by the sign of $\langle\hat w,G\rangle$ (the polar map is not monotone in this sense, and the negative-radial case of the script indeed has a positive gap), which is why the theorem bounds its magnitude only. Third, $\eta$ in \eqref{eq:muonh-step} is an angular step with effective length $\eta R$. The radius cancels from $\mathfrak B_{\mathrm{MuonH}}$ and from the scale-invariant case of Proposition~\ref{prop:muonh-scale-invariant}; on a general layer, however, the exact $\Delta^*(B)$, $R(B)$ and $B^{\mathrm{loc}}_\tau$ do depend on $R$ through the sphere term in $\Lambda$ and through $C_3$.
+
+\begin{remark}[AdamH and KL-SOAP-H]
+For base optimizers whose update norm is random even at fixed parameters (Adam-type ratios, including the SOAP and KL-SOAP recurrences of Section~\ref{sec:soap}), the Hyperball normalisation is not a bounded rescaling of a nearly constant direction, and Proposition~\ref{prop:muonh-magnitude} is the operative statement: normalisation improves one-step progress exactly when $\Cov(\ell,A)\le\E A(\sqrt{\E\ell^2}-\E\ell)$ under isotropic curvature. Our earlier finite-step tests on a scale-invariant loss realised both signs of this comparison; we claim no theorem for AdamH beyond that condition.
+\end{remark}
+\begin{remark}[Scope]
+HyperTransfer \citep{hypertransfer} shows that along a trajectory Hyperball is equivalent to its base optimizer under a history-dependent map of effective learning rates; Proposition~\ref{prop:muonh-scale-invariant} is the one-step, fixed-parameter instance of that map. Training-level critical batch sizes, in which the retraction also changes the weight norm seen by later steps, are outside the present analysis.
+\end{remark}

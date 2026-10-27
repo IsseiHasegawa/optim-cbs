@@ -1,0 +1,45 @@
+% !TeX program = lualatex
+% Overleaf: Main document = paper_en.tex; Compiler = LuaLaTeX.
+\documentclass{article}
+% The official template uses legacy Times fonts; select their encoding
+% explicitly so LuaLaTeX does not substitute missing TU font shapes.
+\usepackage[T1]{fontenc}
+\usepackage{iclr2027_conference,times}
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,graphicx}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{etoolbox}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue,pdftitle={Optimizer Memory and the Benefit of Larger Batches}}
+\setlength{\emergencystretch}{1.5em}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcommand{\norm}[1]{\lVert#1\rVert}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{lemma}{Lemma}
+\newtheorem{remark}{Remark}
+\newtheorem{assumption}{Assumption}
+% Keep the official style unmodified. This local working-copy switch changes
+% only the submission-status wording; it does not claim the paper is under review.
+% Set false only when preparing an actual anonymous submission after verification.
+\newif\ifcbsdraft
+\cbsdrafttrue
+\ifcbsdraft
+\makeatletter
+\patchcmd{\@maketitle}{Under review as a conference paper at ICLR 2027}{Research manuscript in ICLR 2027 format}{}{\errmessage{Header patch failed}}
+\patchcmd{\@maketitle}{Paper under double-blind review}{Draft for author verification}{}{\errmessage{Status patch failed}}
+\makeatother
+\fi
+\title{Optimizer Memory and the Benefit of Larger Batches}
+\author{Anonymous authors}
+\begin{document}
+\maketitle
+\input{paper_parts/v2/muon}
+\bibliographystyle{iclr2027_conference}
+\bibliography{references_reframed,references_stateful}
+\end{document}

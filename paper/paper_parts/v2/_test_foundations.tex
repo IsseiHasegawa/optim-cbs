@@ -1,0 +1,31 @@
+% Standalone compile test for paper_parts/v2/foundations.tex. Compile from overleaf/:
+%   lualatex -interaction=nonstopmode -halt-on-error paper_parts/v2/_test_foundations.tex
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{iclr2027_conference,times}
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,graphicx}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{etoolbox}
+\usepackage{hyperref}
+\setlength{\emergencystretch}{1.5em}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcommand{\norm}[1]{\lVert#1\rVert}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{lemma}{Lemma}
+\newtheorem{remark}{Remark}
+\newtheorem{assumption}{Assumption}
+\title{Test: foundations part}
+\author{Anonymous authors}
+\begin{document}
+\maketitle
+\input{paper_parts/v2/foundations}
+\bibliographystyle{iclr2027_conference}
+\bibliography{references_reframed,references_stateful}
+\end{document}

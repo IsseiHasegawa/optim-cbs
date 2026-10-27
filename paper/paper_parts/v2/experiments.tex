@@ -1,0 +1,126 @@
+% v2 experiments part.  Numbers are filled from overleaf/experiments/v2/results/*.json only.
+\section{Numerical verification and a fixed-checkpoint probe}\label{sec:experiments}
+Two kinds of evidence accompany the theory.  First, every closed form is evaluated against an independent
+computation on an explicit instance by the scripts \texttt{check\_foundations.py}, \texttt{check\_muon.py},
+\texttt{check\_muonh.py}, and \texttt{check\_soap.py} in \texttt{experiments/v2/}; the comparisons and
+tolerances are recorded in the corresponding JSON files and summarized next to each result in the preceding
+sections.  Second, a fixed-checkpoint probe on a small model measures the exact local saturation batch size of
+each optimizer and compares it with the bound-based and exact predictions.  Everything in this section runs on a
+single desktop in minutes (the probe loop on the integrated GPU, $390$ s, one seed); it tests the local theory, not
+training-level scaling.
+
+\subsection{Synthetic checks}\label{sec:exp-synthetic}
+Appendix~\ref{app:more-synthetic} reports the synthetic checks in detail.  In summary: in a fifty-coordinate Gaussian
+example the exact local saturation batch size is $7$ against a bound-based value of $866$ (Gaussian constant) or
+$1360$; on a $32\times16$ spectral problem momentum reduces the measured saturation batch size by a factor $32$
+against a predicted $28.4$, and the bound overestimates the exact threshold by a factor of $30$ to $170$ while never
+exceeding the measured progress; the frozen-denominator law of SOAP is exact to $4.3\times10^{-4}$, the joint-moment
+coefficient is reproduced in sign and magnitude where the population-denominator and frozen-incoming models fail,
+and the SOAP and KL-SOAP population bases differ on a non-separable example ($\mathfrak B_{Q,1}=.757$ versus $.880$)
+and coincide on a separable one.
+
+\subsection{Fixed-checkpoint probe}\label{sec:exp-probe}
+\paragraph{Design.}
+A bias-free MLP with three matrix blocks ($64\to256\to256\to16$, GELU, cross-entropy) is trained on a
+teacher--student classification task with 10\% label noise and $N=16{,}384$ fixed samples, which serve as the
+population for every statistic and loss evaluation.  The checkpoint is taken after five AdamW steps (loss $2.92\to2.25$):
+in an unsaved scan along training the Euclidean noise scale grew from about $40$ at initialization to above $2{,}700$
+after $300$ steps, and only an early checkpoint has local saturation batch sizes inside a grid that a desktop can probe.  At the checkpoint we
+compute the population gradient, per-sample variances, row and column covariances per block, the population
+SOAP basis, rotated variances, and exact Hessian-vector products.  From these we evaluate every noise scale of the
+preceding sections with the finite-history filter factors actually applied in the probe ($K=20$ updates from zero:
+$\kappa_w=.0672$ for the EMA with $\beta=.9$ and $\kappa_w=.0630$ for Nesterov with $\beta=.95$).
+Independently, for each $B\in\{1,2,\ldots,16{,}384\}$ (dyadic) we draw $48$ histories of $20$ independent batches,
+build the state at fixed parameters, apply the update with a shared deterministic step size, and measure the true
+loss decrease on all $N$ samples; the step size is selected on $24$ histories and evaluated on the other $24$.  The
+update rules are SGD, sign descent, Signum, Muon without momentum, Muon (Nesterov $\beta=.95$, Newton--Schulz),
+MuonH (same direction, Hyperball step and retraction, true loss after retraction), SOAP in the fixed population
+basis with $(\beta_1,\beta_2)=(.9,.98)$, and SOAP with the basis learned from the same $20$ batches by the EMA of
+$GG^\top$ and $G^\top G$.  SOAP is a minimal re-implementation of the fixed-basis recurrence; KL-SOAP is not probed.
+The reference $\Delta^*(\infty)$ is the same rule applied to the population gradient.  Table~\ref{tab:probe} reports
+the first crossing of $R=.9$ (log-linear interpolation, bootstrap interval over held-out histories), the
+bound-based $B_{\mathrm{CBS}}(.9)$ from the matching noise scale with the $\kappa_w$ factor, and, for sign descent and Signum,
+the exact Gaussian crossover prediction of Theorem~\ref{thm:found-erf} with the measured $(\mu_i,\sigma_i)$; for SOAP the
+same formula in the rotated coordinates is a rotated-Signum heuristic that ignores the denominator, and is marked as such.
+
+\begin{table}[t]
+\caption{Fixed-checkpoint probe.  Measured local saturation batch size $B^{\mathrm{loc}}_{.9}$ (held-out step
+size; 95\% bootstrap interval), bound-based $B_{\mathrm{CBS}}(.9)$ from the matching noise scale with the applied
+filter factor (for SGD the exact Euclidean law with $\tr(H\Sigma)/g^\top Hg$), and the exact Gaussian crossover
+prediction for sign descent and Signum (diagonal-curvature formula; for SOAP a rotated-Signum heuristic, marked $^\dagger$).
+SOAP with a batch-estimated basis has no crossing: its curve is non-monotone with a plateau at $.76$.}
+\label{tab:probe}
+\smallskip
+\centering
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Update & $\Delta^*(\infty)$ & $B^{\mathrm{loc}}_{.9}$ & 95\% CI & $B_{\mathrm{CBS}}(.9)$, bound & $B_{.9}$, exact erf\\
+\midrule
+SGD & .1334 & 507 & 444--654 & 326 & --\\
+Sign & .1881 & 469 & 367--606 & $1.2\times10^5$ & 1969\\
+Signum ($\beta=.9$) & .1881 & 28 & 22--41 & 8297 & 132\\
+Muon, no momentum & .3364 & 2472 & 2194--2769 & $4.9\times10^5$ & --\\
+Muon ($\beta=.95$) & .3364 & 127 & 114--153 & $3.1\times10^4$ & --\\
+MuonH ($\beta=.95$) & .3644 & 121 & 108--148 & $5.2\times10^4$ & --\\
+SOAP, population basis & .4069 & 369 & 348--392 & $7.3\times10^4$ & 1361$^\dagger$\\
+SOAP, batch-estimated basis & .4069 & none & -- & $7.3\times10^4$ & 1361$^\dagger$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Results.}
+Four observations follow from Table~\ref{tab:probe} and Figure~\ref{fig:probe}.
+(i) \emph{Momentum reduces the local saturation batch size by about the predicted window.}  Signum saturates
+$17$ times earlier than sign descent (bootstrap interval $11$--$24$) and Muon $19$ times earlier than Muon without
+momentum ($15$--$23$), consistent with the predicted factors $1/\kappa_w$ of $15$ and $16$ for the finite-history
+filters; the precision of the probe does not resolve the difference between the two predictions.
+(ii) \emph{MuonH and Muon have the same saturation batch size.}  Their intervals overlap ($121$ versus $127$); the
+curves differ systematically by at most $.02$ in $R$ (standard error $.002$), with MuonH slightly below Muon at
+small batch.  The network has no normalization layer, so the scale-invariance proposition does not apply and the
+general-layer theorem of Section~\ref{sec:muonh} is the relevant statement: the noise-free progress of the two rules
+differs by $8\%$ ($.364$ versus $.336$) because the retraction is not loss neutral here, while the relative response to
+noise is nearly the same because the radial gradient component is small relative to the nuclear norm.  The
+radial-contamination noise scale is larger than Muon's, so the bound for MuonH is looser without being closer to the
+measurement.
+(iii) \emph{The bound-based CBS is conservative by two to three orders of magnitude for every non-Euclidean rule}
+(measured over predicted between $1/430$ and $1/200$), while the exact Euclidean law, evaluated with the measured
+$\tr(H\Sigma)/g^\top Hg$, is within a factor $1.6$ of the SGD measurement (with $H=I$ it would predict $1172$).  The exact Gaussian crossover
+with diagonal curvature reduces the gap for sign descent and Signum to a factor of about four ($.24$ and $.21$).
+The remaining gap is curvature: the diagonal formula uses the constant cost $\sum_ih_{ii}$, whereas the measured
+quadratic cost of the sign vector rises from $\E[u^\top Hu]\approx1.1\times10^3$ at $B=1$ to $s^\top Hs=3.1\times10^4$
+at large batch, because random signs decorrelate the off-diagonal cost at small batch (the Hutchinson estimate of
+$\tr H$ is $43\pm3$).  Inserting the measured $\E[u^\top Hu](B)$ into the exact alignment formula moves the predicted
+crossings to $320$ for sign descent and $34$ for Signum, against measured $469$ and $28$; the residual is within
+the interval for Signum and a factor $1.5$ for sign descent, attributable to the non-Gaussian per-sample noise
+(median excess kurtosis $31$) and to the non-quadratic loss over the selected step sizes.  The curvature-corrected
+prediction is computed from the probe's stored directions in the released re-analysis script.  In the rotated basis only $1.4\%$ of
+coordinates, carrying $30\%$ of the $\ell_1$ mass, are signal dominated at $B=4096$, so the signal-regime law of
+Section~\ref{sec:soap} applies to a minority of coordinates here.
+(iv) \emph{A batch-estimated basis does not converge to the population-basis response.}  SOAP in the population
+basis saturates at $369$, but when the basis is estimated from the same $20$ batches the curve, measured against
+the same population-basis reference, peaks at $R=.83$ near
+$B=256$ and declines to $.76$ at $B=16{,}384$.  The
+noise-free reference of Section~\ref{sec:found} is degenerate for this rule, since the eigenbasis of $gg^\top$ is
+not determined, so the population basis is the only available reference and no self-consistent saturation batch
+size exists.  The cause is the estimator: the basis statistic of a batch history is $gg^\top+C_{\mathrm{row}}/B$, so the
+basis itself depends on $B$ and collapses toward the singular basis of $G$, which is degenerate on the complement of
+its column space, as the noise vanishes; the rotated signal $\norm{Q^\top g}_1$ falls from $24.1$ in the population
+basis to $7.9$ for a basis estimated at $B=16{,}384$ and $3.3$ in the limit.  Relative to its own noise-free limit
+(progress $.134$) the batch-estimated rule exceeds one, so a saturation batch size is undefined for a $B$-dependent basis
+rather than infinite.  This is the
+learned-basis dependence that the fixed-basis theory excludes, observed in the simplest setting; it is not a
+statement about SOAP's training efficiency.
+(v) \emph{Progress above the noise-free limit.}  SOAP in the population basis reaches $R=1.01$ at $B\ge8192$, the
+finite-batch mean-shift effect ($c_K<0$) predicted by the joint-moment theorem, here in a rule whose rotated
+coordinates are mostly noise dominated; it is small but outside the bootstrap error.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/v2/probe_R_curves_2x2.pdf}
+\caption{Fixed-checkpoint probe: measured local saturation $R(B)$ (held-out step size, bootstrap bands) for
+sign descent and Signum, Muon with and without momentum, MuonH against Muon, and SOAP in the population basis against
+the batch-estimated basis, with the bound-based lower-bound curves and, for sign descent and Signum, the exact
+Gaussian crossover with diagonal curvature and its curvature-corrected version.}
+\label{fig:probe}
+\end{figure}
