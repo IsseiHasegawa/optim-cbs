@@ -106,6 +106,8 @@ Exception for exp03 TODO3 (batch sweep of #36, decided 2026-10-25, spec 10-3): t
 
 Exception for exp03 TODO8 (MuonW with Dang et al.'s settings per batch, decided 2026-10-26, spec 10-5): the W&B group is `exp03-step4-todo8`; one run per job, named `exp03-step4-todo8_muonw_B<batch tokens>_K<steps>_j<jobid>`; `job_type` and the ledger role are `step4_sweep`; ledger `method=muonw_dang_tuned`.
 
+Exception for exp03 TODO7 (the GNS probe of TODO8's first runs, decided 2026-10-26, spec 10-6): the W&B group is `exp03-step4-todo7`; one run per job, named `exp03-step4-todo7_gns_muonw_B<batch tokens>_K<parent run's K>_j<jobid>` (the pilot adds `_pilot`); `job_type` and the ledger role are `step4_gns`; ledger `method=muonw_dang_tuned`.
+
 W&B: entity `hasegawa01-allegheny-college`, project `soap-cbs`. `job_type` carries the ledger role.
 The W&B run name is the `run_id` = run name + `_j<jobid>` (+ `_a<task>` in an array job), so a rerun of the same
 configuration gets its own name (decided 2026-10-12, spec 0-2).
@@ -175,6 +177,8 @@ hypothesis is not a reason to stop.
   (omitting it stops the job after 1 hour; the limit is 48 hours).
 - A second working tree on Bridges-2, `~/soap-cbs-repro` (pull only), is for the 1x reproduction jobs of #37 and #19
   only. While a TODO3 job is running or waiting, do not pull in `~/soap-cbs` (decided 2026-10-25, spec 10-3).
+- A third working tree on Bridges-2, `~/soap-cbs-probe` (pull only), is for the TODO7 probe jobs only. The probe
+  only reads the saves, so its jobs may be submitted independently of TODO8's (decided 2026-10-26, spec 10-6).
 - Charging: H100 = 2 SU per GPU-hour, L40S and V100 = 1. Main runs use H100 only
   (L40S measured 33.1% of H100 throughput on 2026-09-25, job 47066181).
 - Mac: editing, tests and analysis.
