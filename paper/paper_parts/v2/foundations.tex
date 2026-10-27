@@ -1,0 +1,163 @@
+\section{Local progress, dual-norm noise, and the gradient noise scale}\label{sec:found}
+
+This section rebuilds, with complete proofs, the one-step framework of \citet{naganuma} in a form that the stateful optimizers of the following sections can inherit. Every statement is local: the parameter vector is fixed and only the mini-batch is random.
+
+\subsection{Setting}\label{sec:found-setting}
+Let $\mathcal L:\mathbb R^d\to\mathbb R$ be differentiable and fix $x\in\mathbb R^d$ with $g=\nabla\mathcal L(x)$; we assume $g\ne0$ throughout. A matrix block $W\in\mathbb R^{m\times n}$ is identified with $\operatorname{vec}(W)\in\mathbb R^{mn}$ whenever convenient, where $\operatorname{vec}$ stacks columns, so that $\operatorname{vec}(Q_L^\top GQ_R)=(Q_R\otimes Q_L)^\top\operatorname{vec}(G)$ and a matrix-normal noise $E_\xi\sim\mathcal{MN}(0,C_L,C_R)$ has $\Cov(\operatorname{vec}E_\xi)=C_R\otimes C_L$; the population gradient of a block is written $G$.
+
+\begin{assumption}[Mini-batch noise]\label{ass:found-noise}
+The mini-batch gradient of batch size $B$ is $\widehat g_B=g+e_B$, where $e_B$ is the mean of $B$ iid centered per-sample noise vectors with finite covariance $\Sigma$. Hence $\E e_B=0$ and $\Cov(e_B)=\Sigma/B$. We write $\sigma_i=\sqrt{\Sigma_{ii}}$. For a matrix block the per-sample row and column covariances are $C_{\mathrm{row}}=\E[(G_\xi-G)(G_\xi-G)^\top]$ and $C_{\mathrm{col}}=\E[(G_\xi-G)^\top(G_\xi-G)]$, so that $\E[E_BE_B^\top]=C_{\mathrm{row}}/B$ and $\E[E_B^\top E_B]=C_{\mathrm{col}}/B$.
+\end{assumption}
+
+Let $\norm\cdot$ be a norm on $\mathbb R^d$ with dual norm $\norm{y}_*=\sup_{\norm d\le1}\langle y,d\rangle$. A steepest-descent map is a measurable selection $p(y)\in\arg\max_{\norm d\le1}\langle y,d\rangle$, so that $\langle y,p(y)\rangle=\norm y_*$ and $\norm{p(y)}\le1$. The geometries used later are: the $\ell_\infty$ norm, with $\norm\cdot_*=\norm\cdot_1$ and $p(y)=\sign(y)$; the spectral norm $\norm\cdot_{\mathcal S_\infty}$ on matrices, with dual the nuclear norm $\norm\cdot_{\mathcal S_1}$ and $p(Y)=UV^\top$ for a thin singular value decomposition $Y=USV^\top$; the rotated $\ell_\infty$ norm $\norm x_{Q,\infty}=\norm{Q^\top x}_\infty$ for an orthogonal $Q$, with dual $\norm y_{Q,1}=\norm{Q^\top y}_1$ and $p(y)=Q\sign(Q^\top y)$; and the preconditioned Euclidean norm $\norm x_P=\sqrt{x^\top Px}$ for $P\succ0$, with dual $\norm y_{P^{-1}}$ and $p(y)=P^{-1}y/\norm y_{P^{-1}}$.
+
+\begin{assumption}[Smoothness in the norm]\label{ass:found-smooth}
+$\mathcal L$ is $L_{\norm\cdot}$-smooth with respect to $\norm\cdot$: $\norm{\nabla\mathcal L(x)-\nabla\mathcal L(y)}_*\le L_{\norm\cdot}\norm{x-y}$ for all $x,y$.
+\end{assumption}
+The standard argument $\mathcal L(y)-\mathcal L(x)-\langle g,y-x\rangle=\int_0^1\langle\nabla\mathcal L(x+t(y-x))-\nabla\mathcal L(x),y-x\rangle\,dt\le\tfrac{L_{\norm\cdot}}2\norm{y-x}^2$ gives the descent inequality $\mathcal L(x-\eta p)\le\mathcal L(x)-\eta\langle g,p\rangle+\tfrac{L_{\norm\cdot}}2\eta^2\norm p^2$. Under the quadratic model $\mathcal L(x-\eta p)=\mathcal L(x)-\eta\langle g,p\rangle+\tfrac{\eta^2}2p^\top Hp$ with $H\succeq0$, Assumption~\ref{ass:found-smooth} may be replaced by $L_{\norm\cdot}=\sup_{\norm p\le1}p^\top Hp$. With $H=I$ this is $d$ for $\ell_\infty$ and $\min(m,n)$ for the spectral norm, which are the constants used by \citet{naganuma}.
+
+For a random update $u_B$ and a deterministic step $\eta\ge0$ define the expected one-step progress, its optimum over the step, and the saturation ratio
+\begin{equation}\label{eq:found-progress}
+\Delta(\eta,B)=\mathcal L(x)-\E\,\mathcal L(x-\eta u_B),\qquad
+\Delta^*(B)=\sup_{\eta\ge0}\Delta(\eta,B),\qquad
+R(B)=\Delta^*(B)/\Delta^*(\infty).
+\end{equation}
+Under the quadratic model, and whenever $\E[u_B^\top Hu_B]>0$, the supremum is attained at $\eta^*=[\langle g,\E u_B\rangle]_+/\E[u_B^\top Hu_B]$ and $\Delta^*(B)=[\langle g,\E u_B\rangle]_+^2/(2\E[u_B^\top Hu_B])$ exactly, which is the quantity $D(B)$ analysed in the stateful sections. Here $\Delta^*(\infty)$ denotes the optimized progress of the noise-free update $u_\infty=p(g)$ (for a stateful update, of its noise-free history); in every case treated below it equals $\lim_{B\to\infty}\Delta^*(B)$ and is positive because $g\ne0$. The exact local critical batch size at level $\tau\in(0,1)$ is
+\begin{equation}\label{eq:found-bloc}
+B^{\mathrm{loc}}_\tau:=\inf\{B\in(0,\infty):\Delta^*(B)\ge\tau\,\Delta^*(\infty)\},
+\end{equation}
+a real number that is rounded up to an integer batch in practice (Section~\ref{sec:found-three}). The step is a single deterministic scalar; averaging over histories before optimizing the step is part of the definition.
+
+\subsection{Alignment and dual-norm noise}\label{sec:found-lemmas}
+
+\begin{lemma}[Jensen alignment bound]\label{lem:found-align}
+Under Assumption~\ref{ass:found-noise} with $\E\norm{e_B}_*<\infty$, for every norm,
+\[
+\E\langle g,p(\widehat g_B)\rangle\ \ge\ \norm g_*-\E\norm{e_B}_*.
+\]
+More precisely, $\E\langle g,p(\widehat g_B)\rangle=\E\norm{\widehat g_B}_*-\E\langle e_B,p(\widehat g_B)\rangle$, and the bound drops both $\E\norm{\widehat g_B}_*-\norm g_*\ge0$ and the correlation between the noise and the chosen direction.
+\end{lemma}
+\begin{proof}
+Write $\langle g,p(\widehat g_B)\rangle=\langle\widehat g_B,p(\widehat g_B)\rangle-\langle e_B,p(\widehat g_B)\rangle=\norm{\widehat g_B}_*-\langle e_B,p(\widehat g_B)\rangle$. Since $\norm{p(\widehat g_B)}\le1$, the last term is at most $\norm{e_B}_*$ in absolute value. Norms are convex, so Jensen's inequality gives $\E\norm{\widehat g_B}_*\ge\norm{\E\widehat g_B}_*=\norm g_*$. Both expectations exist because $\norm{\widehat g_B}_*\le\norm g_*+\norm{e_B}_*$.
+\end{proof}
+This is Lemma~3.1 of \citet{naganuma}. Equality holds if and only if both dropped terms vanish, that is, $p(g)$ is almost surely a maximizer of $\langle\widehat g_B,\cdot\rangle$ over the unit ball and $p(\widehat g_B)$ is almost surely a maximizer of $\langle e_B,\cdot\rangle$. In the $\ell_\infty$ geometry, if $\widehat g_B$ has no zero coordinate almost surely (for instance when the noise has a density), these two conditions give $e_{B,i}\sign(g_i)\ge0$ almost surely for every $i$, which together with $\E e_B=0$ forces $e_B=0$ almost surely; for such nondegenerate noise the bound is strict.
+
+
+
+\begin{lemma}[Dual-norm noise bounds]\label{lem:found-noise}
+Under Assumption~\ref{ass:found-noise}:
+\begin{enumerate}
+\item[(i)] $\ell_1$: $\E\norm{e_B}_1\le\norm\sigma_1/\sqrt B$. If each $e_{B,i}$ is Gaussian, $\E\norm{e_B}_1=\sqrt{2/\pi}\,\norm\sigma_1/\sqrt B$.
+\item[(ii)] Nuclear: $\E\norm{E_B}_{\mathcal S_1}\le\tr\big((C_{\mathrm{row}}/B)^{1/2}\big)=\tr(C_{\mathrm{row}}^{1/2})/\sqrt B$, and symmetrically $\E\norm{E_B}_{\mathcal S_1}\le\tr(C_{\mathrm{col}}^{1/2})/\sqrt B$; hence $\E\norm{E_B}_{\mathcal S_1}\le\min\{\tr C_{\mathrm{row}}^{1/2},\tr C_{\mathrm{col}}^{1/2}\}/\sqrt B$.
+\item[(iii)] Rotated $\ell_1$: for orthogonal $Q$, $\E\norm{Q^\top e_B}_1\le\norm{\sigma_Q}_1/\sqrt B$ with $\sigma_{Q,i}=\sqrt{(Q^\top\Sigma Q)_{ii}}$.
+\item[(iv)] Preconditioned Euclidean (exact): $\E\norm{e_B}_{P^{-1}}^2=\tr(P^{-1}\Sigma)/B$.
+\end{enumerate}
+\end{lemma}
+The proof is in Appendix~\ref{app:proofs}. The nuclear bound in (ii) rests on a variational formula for the nuclear norm (Lemma~\ref{lem:found-var}, Appendix~\ref{app:more}).
+In the notation of \citet{naganuma}, $\tr(C_{\mathrm{row}}^{1/2})=\norm{C_{\mathrm{row}}^{1/2}}_{\mathcal S_1}$. Part (i) is the special case of (ii) obtained through the embedding $e\mapsto\diag(e)$, for which $\norm{\diag(e)}_{\mathcal S_1}=\norm e_1$ and $C_{\mathrm{row}}=\diag(\sigma^2)$. The bounds enter the sequel only through the scalar $\nu_1$ below. For Gaussian matrix noise with non-isotropic row and column covariances, the Monte Carlo ratio of $\E\norm{E_B}_{\mathcal S_1}$ to the bound in (ii) lies between $0.78$ and $0.92$ over the shapes $(4,6),(8,3),(16,16),(12,40)$ and $B\in\{1,4,16,64\}$ (\texttt{experiments/v2/check\_foundations.py}); the bound is not attained for nondegenerate noise.
+
+\subsection{Bound-based gradient noise scale and critical batch size}\label{sec:found-gns}
+
+\begin{proposition}[Bound-based GNS and CBS]\label{prop:found-gns}
+Let Assumptions~\ref{ass:found-noise} and~\ref{ass:found-smooth} hold, let $u_B=p(\widehat g_B)$, and let $\nu_1$ be a constant with $\E\norm{e_B}_*\le\nu_1/\sqrt B$ for all $B$ (Lemma~\ref{lem:found-noise} supplies $\nu_1=\norm\sigma_1$, $\min\{\tr C_{\mathrm{row}}^{1/2},\tr C_{\mathrm{col}}^{1/2}\}$, or $\norm{\sigma_Q}_1$). Define the non-Euclidean gradient noise scale $\mathfrak B=\nu_1^2/\norm g_*^2$. Then for all $\eta\ge0$ and $B\ge1$,
+\begin{equation}\label{eq:found-lb}
+\Delta(\eta,B)\ \ge\ \eta\big(\norm g_*-\nu_1/\sqrt B\big)-\tfrac{L_{\norm\cdot}}2\eta^2,
+\qquad
+\Delta^*(B)\ \ge\ \underline\Delta(B):=\frac{\norm g_*^2}{2L_{\norm\cdot}}\Big(1-\sqrt{\mathfrak B/B}\Big)_+^2 .
+\end{equation}
+The right-hand side of the first inequality is maximized at $\eta^*(B)=(\norm g_*-\nu_1/\sqrt B)_+/L_{\norm\cdot}$. For $\tau\in(0,1)$, the bound-based critical batch size
+\begin{equation}\label{eq:found-cbs}
+B^{\mathrm{bnd}}_{\mathrm{CBS}}(\tau):=\inf\{B\in(0,\infty):\underline\Delta(B)\ge\tau\,\underline\Delta(\infty)\}=\frac{\mathfrak B}{(1-\sqrt\tau)^2}
+\end{equation}
+is linear in $\mathfrak B$.
+\end{proposition}
+The proof is in Appendix~\ref{app:proofs}.
+
+\begin{remark}[What the bound-based CBS is]\label{rem:found-lb}
+Equation~\eqref{eq:found-cbs} is a property of the lower bound $\underline\Delta$, not of the exact progress $\Delta^*$. Four inequalities separate them: the smoothness constant (which replaces $\E[u_B^\top Hu_B]$ by its supremum over the unit ball), the two dropped terms of Lemma~\ref{lem:found-align} (the Jensen gap and the noise--direction correlation), and the Cauchy--Schwarz or concavity step in Lemma~\ref{lem:found-noise}. The exact saturation batch size can therefore be much smaller than $B^{\mathrm{bnd}}_{\mathrm{CBS}}$; Theorem~\ref{thm:found-erf} quantifies this for sign descent. Specializing $\nu_1$ to $\norm\sigma_1$ and $\tr(C_{\mathrm{row}}^{1/2})$ recovers $\mathfrak B_{\ell_1}=\norm\sigma_1^2/\norm g_1^2$ and $\mathfrak B_{\mathcal S_1}=\tr(C_{\mathrm{row}}^{1/2})^2/\norm G_{\mathcal S_1}^2$ of \citet{naganuma}; the rotated geometry gives $\mathfrak B_{Q,1}=\norm{\sigma_Q}_1^2/\norm{Q^\top g}_1^2$.
+\end{remark}
+
+For Euclidean geometries no inequality is needed.
+\begin{proposition}[Exact preconditioned Euclidean law]\label{prop:found-euclid}
+Under Assumption~\ref{ass:found-noise} and the quadratic model with $H\succeq0$ and $g^\top P^{-1}HP^{-1}g>0$, the update $u_B=P^{-1}\widehat g_B$ with $P\succ0$ satisfies, with $\mathfrak B_{P,H}=\tr(P^{-1}HP^{-1}\Sigma)/(g^\top P^{-1}HP^{-1}g)$,
+\[
+\Delta^*(B)=\frac{(g^\top P^{-1}g)^2}{2\,g^\top P^{-1}HP^{-1}g}\Big(1+\frac{\mathfrak B_{P,H}}B\Big)^{-1},
+\qquad
+B^{\mathrm{loc}}_\tau=\frac{\tau}{1-\tau}\,\mathfrak B_{P,H}.
+\]
+For $P=H=I$ this is $\mathfrak B_{\ell_2}=\tr\Sigma/\norm g_2^2$ and $\Delta^*(B)=\tfrac12\norm g_2^2(1+\mathfrak B_{\ell_2}/B)^{-1}$. At $H=P$ the noise scale is $\tr(P^{-1}\Sigma)/\norm g_{P^{-1}}^2$, the preconditioned analogue of $\mathfrak B_{\ell_2}$; at $H=I$ with $P\ne I$ it is $\tr(P^{-2}\Sigma)/\norm{P^{-1}g}_2^2$.
+\end{proposition}
+The proof is in Appendix~\ref{app:proofs}.
+This exact law is the model for every stateful update that is linear in the gradient history, such as a momentum buffer fed through a fixed preconditioner (Section~\ref{sec:soap}), and it explains why a frozen Adam denominator yields a $1/B$ law while the sign and spectral bounds yield a $1/\sqrt B$ law.
+
+\subsection{Exact crossover for sign descent with Gaussian noise}\label{sec:found-erf}
+
+\begin{theorem}[Exact batch response of sign descent]\label{thm:found-erf}
+Let the quadratic model hold with diagonal $H=\diag(h)$, $h_i>0$, and let the coordinates of $e_B$ be Gaussian with $\Var(e_{B,i})=\sigma_i^2/B$ (joint dependence between coordinates is arbitrary). Assume $(g_i,\sigma_i)\ne(0,0)$ for every $i$; a coordinate with $g_i=\sigma_i=0$ never moves and is dropped together with its $h_i$. Let $u_B=\sign(\widehat g_B)$ with $\sign(0)=0$. Then, with $s_i=\sign(g_i)$ and the conventions $\operatorname{erf}(\infty)=1$ when $\sigma_i=0$ and $s_i\operatorname{erf}(\cdot)=0$ when $g_i=0$,
+\begin{equation}\label{eq:found-erf}
+\E u_{B,i}=s_i\operatorname{erf}\Big(\sqrt{\tfrac B2}\,\frac{|g_i|}{\sigma_i}\Big),\qquad
+\Delta^*(B)=\frac{\alpha(B)^2}{2\sum_ih_i},\qquad
+\alpha(B)=\sum_i|g_i|\operatorname{erf}\Big(\sqrt{\tfrac B2}\,\frac{|g_i|}{\sigma_i}\Big),
+\end{equation}
+so $R(B)=(\alpha(B)/\norm g_1)^2$ exactly. If the update is $\sign(M_B)$ with $M_B=\sum_{k=0}^{K-1}w_k\widehat g_B^{(t-k)}$ a normalized filter ($\sum_kw_k=1$) of $K$ mutually independent Gaussian mini-batches all drawn at the same $x$, the same formulas hold with $\sigma_i^2$ replaced by $\kappa_w\sigma_i^2$, $\kappa_w=\sum_kw_k^2$; nonnegativity of the weights is not needed.
+\end{theorem}
+The proof is in Appendix~\ref{app:proofs}.
+
+\begin{remark}[Non-diagonal curvature]\label{rem:found-offdiag}
+For a general $H\succeq0$ the alignment $\alpha(B)$ is unchanged, but
+$\E[u_B^\top Hu_B]=\sum_ih_{ii}+\sum_{i\ne j}h_{ij}\E[u_{B,i}u_{B,j}]$, where $\E[u_{B,i}u_{B,j}]=2\Pr(\widehat g_{B,i}\widehat g_{B,j}>0)-1$ is an orthant probability of the joint law of $(\widehat g_{B,i},\widehat g_{B,j})$. It depends on $B$ and on the noise correlation, so the diagonal formula~\eqref{eq:found-erf} for $\Delta^*(B)$ fails. Since $\norm{u_B}_2^2\le d$, one always has $\E[u_B^\top Hu_B]\le\lambda_{\max}(H)\,d$ and therefore
+\[
+\Delta^*(B)\ \ge\ \frac{\alpha(B)^2}{2\lambda_{\max}(H)\,d}
+\]
+with the same $\alpha(B)$; the saturation ratio is then bounded rather than exact. The rotated version used for stateless SOAP and KL-SOAP in Section~\ref{sec:soap} applies the theorem to $(\mu_Q,\sigma_Q,H_Q)=(Q^\top g,\sigma_Q,Q^\top HQ)$, and $H_Q$ is generically not diagonal, so this remark is the relevant case there.
+\end{remark}
+
+\begin{corollary}[Per-coordinate saturation]\label{cor:found-cross}
+Coordinate $i$ reaches a fraction $\tau$ of its noise-free alignment, $\operatorname{erf}(\sqrt{B/2}|g_i|/\sigma_i)\ge\tau$, exactly when $B\ge2\operatorname{erf}^{-1}(\tau)^2\,\sigma_i^2/g_i^2$; for $\tau=0.9$ the constant is $2\operatorname{erf}^{-1}(0.9)^2\approx2.706$. The dependence on $\sigma_i^2/g_i^2$ is the same as in the bound-based CBS of Proposition~\ref{prop:found-gns}, but the constant and the aggregation over coordinates differ.
+\end{corollary}
+
+\begin{proposition}[The lower bound follows from the exact formula]\label{prop:found-reconcile}
+In the setting of Theorem~\ref{thm:found-erf}, for every coordinate and every $B$,
+\begin{gather*}
+|g_i|\operatorname{erf}\Big(\sqrt{\tfrac B2}\,\frac{|g_i|}{\sigma_i}\Big)\ \ge\ |g_i|-\sigma_i\sqrt{\frac2{\pi B}},\\
+\text{hence}\qquad
+R(B)\ \ge\ \Big(1-\sqrt{\mathfrak B^{\mathcal N}_{\ell_1}/B}\Big)_+^2,\qquad
+\mathfrak B^{\mathcal N}_{\ell_1}=\frac2\pi\frac{\norm\sigma_1^2}{\norm g_1^2}\le\mathfrak B_{\ell_1}.
+\end{gather*}
+\end{proposition}
+The proof is in Appendix~\ref{app:proofs}.
+
+\begin{remark}[Two regimes and the gap between exact and bound-based CBS]\label{rem:found-regimes}
+Expanding $\operatorname{erf}(z)=2z/\sqrt\pi+O(z^3)$ shows that at small $B$ the exact alignment grows like $\alpha(B)\approx\sqrt{2B/\pi}\sum_ig_i^2/\sigma_i$: the progress is proportional to $B$; the bound of Proposition~\ref{prop:found-gns} is vacuous in this regime, since it vanishes identically for $B\le\mathfrak B$, and becomes informative only once $B\gg\mathfrak B$. At large $B$ each coordinate saturates exponentially fast, since $1-\operatorname{erf}(z)\le e^{-z^2}/(z\sqrt\pi)$; the exact $R(B)$ therefore leaves the $1/\sqrt B$ envelope of the bound as soon as the signal-dominated coordinates have saturated. The aggregation also differs: $\mathfrak B_{\ell_1}$ sums $\sigma_i$ over all coordinates, including those with $|g_i|\ll\sigma_i$, which contribute little to $\alpha(B)$ at any batch size but inflate $\norm\sigma_1$. In the fifty-coordinate example of \texttt{check\_foundations.py}, with half of the coordinates at $|g_i|/\sigma_i=1$ and half at $0.05$, the exact local crossing $B^{\mathrm{loc}}_{0.9}$ is $7$, whereas $B^{\mathrm{bnd}}_{\mathrm{CBS}}(0.9)$ is about $8.7\times10^2$ with the Gaussian constant and $1.4\times10^3$ with $\norm\sigma_1$; with an exponential filter of ten batches and decay $0.9$ ($\kappa_w\approx0.109$) the exact crossing is $1$. Momentum enters both notions only through $\kappa_w$.
+\end{remark}
+
+\subsection{Three notions of critical batch size}\label{sec:found-three}
+The remainder of the paper keeps three quantities apart (tabulated in Appendix~\ref{app:more-three}): the bound-based $B^{\mathrm{bnd}}_{\mathrm{CBS}}(\tau)=\mathfrak B/(1-\sqrt\tau)^2$ of Proposition~\ref{prop:found-gns} and \citet{naganuma}; the exact local $B^{\mathrm{loc}}_\tau$ of~\eqref{eq:found-bloc}, available in closed form from Proposition~\ref{prop:found-euclid} and Theorem~\ref{thm:found-erf} and measured by checkpoint probes otherwise; and the training-level knee of steps-to-target \citep{mccandlish,shallue}, which is outside our theory.
+The first is linear in the GNS by construction; the second is a first crossing of a possibly nonmonotone curve and must be read together with absolute progress; the third depends on the whole trajectory and is not identified by a one-step statistic.
+
+\subsection{Dependence of the rotated noise scale on the basis}\label{sec:found-basis}
+Stateless SOAP and KL-SOAP are rotated sign descent (Section~\ref{sec:soap}), so their GNS depends on the orthogonal map $Q$ only through $\norm{\sigma_Q}_1$ and $\norm{Q^\top g}_1$.
+
+\begin{proposition}[Extremal bases]\label{prop:found-basis}
+Let $\Sigma\succeq0$ have eigenvalues $\lambda_1,\dots,\lambda_d$. For every orthogonal $Q$,
+\[
+\norm{\sigma_Q}_1=\sum_{i=1}^d\sqrt{(Q^\top\Sigma Q)_{ii}}\ \ge\ \tr(\Sigma^{1/2})=\sum_{j=1}^d\sqrt{\lambda_j},
+\]
+with equality if and only if $Q^\top\Sigma Q$ is diagonal, that is, every column of $Q$ is an eigenvector of $\Sigma$. Moreover $\norm g_2\le\norm{Q^\top g}_1\le\sqrt d\norm g_2$, with equality on the left iff $Q^\top g$ has a single nonzero entry and on the right iff all entries of $Q^\top g$ have the same modulus. Consequently, for every orthogonal $Q$,
+\[
+\mathfrak B_{Q,1}=\frac{\norm{\sigma_Q}_1^2}{\norm{Q^\top g}_1^2}\ \ge\ \frac{\tr(\Sigma^{1/2})^2}{d\,\norm g_2^2}.
+\]
+\end{proposition}
+The proof is in Appendix~\ref{app:proofs}.
+
+\begin{proposition}[Rotated $\ell_1$ versus nuclear noise terms]\label{prop:found-kron}
+Let the per-sample noise of a matrix block have Kronecker covariance $\Cov(\operatorname{vec}E_\xi)=C_R\otimes C_L$ with $C_L\succeq0$ ($m\times m$) and $C_R\succeq0$ ($n\times n$). Then $C_{\mathrm{row}}=\tr(C_R)\,C_L$, $C_{\mathrm{col}}=\tr(C_L)\,C_R$, and
+\begin{align*}
+\min_Q\norm{\sigma_Q}_1=\tr(\Sigma^{1/2})=\tr(C_L^{1/2})\tr(C_R^{1/2})
+&\ \ge\ \max\{\tr(C_L^{1/2})\sqrt{\tr C_R},\ \tr(C_R^{1/2})\sqrt{\tr C_L}\}\\
+&\ =\ \max\{\tr C_{\mathrm{row}}^{1/2},\tr C_{\mathrm{col}}^{1/2}\},
+\end{align*}
+For $C_L,C_R\ne0$, the product $\tr(C_L^{1/2})\tr(C_R^{1/2})$ equals $\tr C_{\mathrm{row}}^{1/2}$ iff $\operatorname{rank}C_R\le1$, and equals $\tr C_{\mathrm{col}}^{1/2}$ iff $\operatorname{rank}C_L\le1$. Without the Kronecker structure neither noise term dominates the other: for $E_\xi=zI_2$ with $z\sim\mathcal N(0,1)$ one has $\tr(\Sigma^{1/2})=\sqrt2<2=\tr(C_{\mathrm{row}}^{1/2})$.
+\end{proposition}
+The proof is in Appendix~\ref{app:proofs}.
+Proposition~\ref{prop:found-kron} shows that the noise eigenbasis makes the rotated $\ell_1$ noise term as small as it can be, and that for Kronecker noise the spectral geometry still has a smaller noise term, because a polar factor treats a whole singular direction as one coordinate. The signal terms $\norm{Q^\top g}_1$ and $\norm G_{\mathcal S_1}$ differ as well, so the comparison of the full noise scales is instance dependent; Sections~\ref{sec:muon} and~\ref{sec:soap} evaluate both on the same checkpoints.

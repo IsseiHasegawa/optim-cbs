@@ -1,0 +1,25 @@
+The amplitude construction cancels the mean-shift term, so it cannot test that part of the theorem. We instead fix $\mu=(1,.4)$ and sample gradients $x=\mu+\zeta(.3,.2)$, with $\zeta$ uniformly distributed on $\{-1,1\}$. All coordinates remain positive and bounded away from zero. The first and second moment decays are $.9$ and $.98$, and the history contains $K=3$ updates from zero initialization. We keep this entire gradient and state distribution unchanged and compare
+\[
+ H_+=\begin{pmatrix}2&.7\\.7&1\end{pmatrix},\qquad
+ H_-=\begin{pmatrix}2&-.7\\-.7&1\end{pmatrix}.
+\]
+Both matrices are positive definite and have the same eigenvalues. Since each batch mean is determined by a binomial count, we sum the full three-history support for every tested batch, $B=1,2,4,8,16,32,64,128$.
+
+\begin{table}[t]
+\caption{Curvature changes the sign of the batch effect with identical gradient and update distributions. The variance contribution is positive in both cases; the mean shift changes the sign.}
+\label{tab:curvature}
+\centering
+\smallskip
+\begin{tabular}{lrrr}
+\toprule
+Curvature & Variance term & Full $c_K$ & $B(1-R)$ at 128\\
+\midrule
+$H_+$ & $.00023365$ & $-.01051311$ & $-.01049375$\\
+$H_-$ & $.00022087$ & $+.01070763$ & $+.01074956$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:curvature} confirms the predicted sign reversal. At $B=1$, $R$ is $1.00838$ under $H_+$ and $.98756$ under $H_-$. The former approaches its limit from above, while the latter approaches from below. Both curves already exceed $.9$ at batch one, so a first-crossing statistic would obscure the difference. Their noise-free progress values also differ, $.22273$ and $.61250$, precluding a speed ranking from the relative curves alone.
+
+The expectations use full finite-support sums with floating-point arithmetic, not Monte Carlo or a truncated support. Independent 60-digit decimal sums at $B=1,4,16$ differ from the FP64 ratios by at most $5.18\times10^{-16}$. This checks the general-curvature coefficient in a fixed basis; it does not measure how SOAP or KL-SOAP learns that basis.

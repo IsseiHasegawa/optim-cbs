@@ -16,3 +16,7 @@
 *.int
 checkpages.py
 tmp/
+!figures/**/*.pdf
+*.nav
+*.snm
+*.vrb

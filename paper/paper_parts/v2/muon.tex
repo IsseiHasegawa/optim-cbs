@@ -1,0 +1,108 @@
+\section{Muon: spectral geometry with a linear filter}\label{sec:muon}
+
+Muon applies the spectral steepest-descent map of Section~\ref{sec:found-setting} not to the current batch gradient but to a momentum buffer, and it replaces the exact polar factor by a fixed Newton--Schulz polynomial. Both changes are compatible with the dual-norm argument of Lemma~\ref{lem:found-align}: the first because the buffer is a \emph{linear} filter of iid batch gradients, the second because the polynomial has bounded gain on the singular values. This section makes the two statements precise and derives the resulting bound-based gradient noise scale and critical batch size. Throughout, $\tau\in(0,1)$ denotes the saturation level of a critical batch size, and filter factors carry a subscript ($\kappa_w$, $\kappa^{\mathrm{Nes}}_{\beta,K}$).
+
+\paragraph{The implemented update.}
+For a matrix block $W\in\mathbb R^{m\times n}$ with $r=\min(m,n)$ and batch gradient $\widehat G_t$, the reference implementation keeps $M_t=\beta M_{t-1}+(1-\beta)\widehat G_t$ from $M_0=0$ and forms the Nesterov combination $C_t=(1-\beta)\widehat G_t+\beta M_t$. The applied direction is
+\begin{equation}\label{eq:muon-update}
+ U_t=c_{m,n}\,p_{\mathrm{NS}}(C_t),\qquad c_{m,n}=\sqrt{\max(1,m/n)},\qquad
+ p_{\mathrm{NS}}(C)=U f\!\left(S/\norm{C}_F\right)V^\top,
+\end{equation}
+where $C=USV^\top$ is a singular value decomposition, $f=\varphi^{\circ5}$ is the five-fold composition of $\varphi(s)=as+bs^3+cs^5$ with $(a,b,c)=(3.4445,-4.7750,2.0315)$, and $f$ acts entrywise on the diagonal of $S/\norm{C}_F$. The identity $p_{\mathrm{NS}}(C)=Uf(S/\norm C_F)V^\top$ holds because each Newton--Schulz iteration maps $X=USV^\top$ to $U\varphi(S)V^\top$. The scalar $c_{m,n}$ is deterministic and is absorbed by the optimized step size in Section~\ref{sec:found-setting}, so it is dropped until the multi-block statement below. The polar map is invariant under positive rescaling of its argument, so the lag weights of $C_t$ need not be normalized.
+
+\subsection{The momentum buffer is a linear filter}
+
+\begin{lemma}[Nesterov filter statistics]\label{lem:muon-filter}
+Fix the parameters and let $\widehat G_{t-k}=G+E_{t-k}$, $k=0,\dots,t-1$, be independent batch gradients of batch size $B$ with $\E E_{t-k}=0$, $\E[E_{t-k}E_{t-k}^\top]=C_{\mathrm{row}}/B$ and $\E[E_{t-k}^\top E_{t-k}]=C_{\mathrm{col}}/B$. From $M_0=0$, the Nesterov combination after $K=t$ updates is the lag sum $C_K=\sum_{k=0}^{K-1}w_k\widehat G_{K-k}$ with
+\begin{equation}\label{eq:muon-weights}
+ w_0=1-\beta^2,\qquad w_k=(1-\beta)\beta^{k+1}\ (1\le k\le K-1),\qquad \sum_{k=0}^{K-1}w_k=1-\beta^{K+1}.
+\end{equation}
+Writing $\bar w_k=w_k/\sum_jw_j$ and $\bar C_K=\sum_k\bar w_k\widehat G_{K-k}=G+\widetilde E_K$, one has $\E\widetilde E_K=0$, $\E[\widetilde E_K\widetilde E_K^\top]=\kappa^{\mathrm{Nes}}_{\beta,K}C_{\mathrm{row}}/B$ and $\E[\widetilde E_K^\top\widetilde E_K]=\kappa^{\mathrm{Nes}}_{\beta,K}C_{\mathrm{col}}/B$, where
+\begin{equation}\label{eq:muon-kappa}
+ \kappa^{\mathrm{Nes}}_{\beta,K}=\sum_k\bar w_k^2
+ =\frac{(1-\beta^2)^2+(1-\beta)^2\beta^4\,\dfrac{1-\beta^{2(K-1)}}{1-\beta^2}}{(1-\beta^{K+1})^2}
+ \;\xrightarrow[K\to\infty]{}\;
+ \kappa^{\mathrm{Nes}}_{\beta}=(1-\beta^2)^2+\frac{(1-\beta)\beta^4}{1+\beta}.
+\end{equation}
+Without the Nesterov combination ($C_t=M_t$) the weights are $(1-\beta)\beta^k$ and the factor is $\kappa_{\beta,K}=\frac{1-\beta}{1+\beta}\frac{1-\beta^{2K}}{(1-\beta^K)^2}$, with stationary value $\frac{1-\beta}{1+\beta}$.
+\end{lemma}
+
+The proof is in Appendix~\ref{app:proofs}.
+
+The factor $\kappa^{\mathrm{Nes}}_{\beta,K}$ is the inverse of an effective averaging window. For $\beta=0.95$ it equals $0.0304$ in the stationary limit (window $32.9$ batches) and $0.0352$ after $K=50$ updates from zero; the plain EMA value is $0.0256$ (window $39$), so Nesterov averaging is slightly \emph{shorter} than the EMA it is built from.\footnote{All numbers in this section are produced by \texttt{experiments/v2/check\_muon.py}, which also verifies \eqref{eq:muon-weights}--\eqref{eq:muon-kappa} against a direct simulation of the implemented recurrence to machine precision.}
+
+\subsection{Bounded gain of the Newton--Schulz polynomial}
+
+\begin{lemma}[Newton--Schulz gain]\label{lem:muon-ns}
+Let $C\neq0$ have nonzero singular values $s_1\ge\dots\ge s_\rho>0$ and suppose the normalized values $s_i/\norm C_F$ lie in $[s_{\min},1]$. Put $a_{\mathrm{NS}}(s_{\min})=\min_{s\in[s_{\min},1]}f(s)$ and $b_{\mathrm{NS}}(s_{\min})=\max_{s\in[s_{\min},1]}f(s)$. Then
+\begin{equation}\label{eq:muon-gain}
+ \langle C,p_{\mathrm{NS}}(C)\rangle\ \ge\ a_{\mathrm{NS}}\norm C_{\mathcal S_1},\qquad
+ \norm{p_{\mathrm{NS}}(C)}_{\mathcal S_\infty}\le b_{\mathrm{NS}},\qquad
+ \norm{p_{\mathrm{NS}}(C)}_F^2\le b_{\mathrm{NS}}^2\,\rho\le b_{\mathrm{NS}}^2\,r .
+\end{equation}
+The exact polar factor $p(C)=U_\rho V_\rho^\top$ satisfies \eqref{eq:muon-gain} with $a_{\mathrm{NS}}=b_{\mathrm{NS}}=1$.
+\end{lemma}
+
+The proof is in Appendix~\ref{app:proofs}.
+
+Because $\norm C_{\mathcal S_\infty}\le\norm C_F$, the normalized singular values never exceed one, so $b_{\mathrm{NS}}$ is a universal constant once $s_{\min}$ is fixed. The dependence on $s_{\min}$ is the honest price of the polynomial: $f(s)\to0$ as $s\to0$, so no positive lower gain holds without a lower bound on the smallest nonzero normalized singular value, and the normalization by $\norm C_F$ forces $s_{\min}\le1/\sqrt\rho$. Table~\ref{tab:muon-gain} reports the constants. On $[0.01,1]$ the polynomial oscillates between $a_{\mathrm{NS}}=0.6818$ and $b_{\mathrm{NS}}=1.1344$, with $f(1)=0.6964$; its global maximum on $[0,1]$ is $1.2024$ at $s\approx0.0041$, which is why $b_{\mathrm{NS}}$ increases when $s_{\min}$ drops below $10^{-2}$. Since normalized singular values never exceed one, the distribution-free bound $\norm{p_{\mathrm{NS}}(C)}_{\mathcal S_\infty}\le\max_{[0,1]}f=1.2024$ holds without any restriction on $s_{\min}$; only the lower gain $a_{\mathrm{NS}}$ needs Assumption~\ref{ass:muon}(iii). The gain ratio $(b_{\mathrm{NS}}/a_{\mathrm{NS}})^2$ is the factor by which the approximation inflates the gradient noise scale below.
+
+
+
+\subsection{Bound-based gradient noise scale and critical batch size of Muon}
+
+\begin{assumption}\label{ass:muon}
+(i) The parameters are fixed and the $K$ batch gradients entering $C_K$ are independent, each with batch-mean noise satisfying $\E[EE^\top]=C_{\mathrm{row}}/B$ and $\E[E^\top E]=C_{\mathrm{col}}/B$.
+(ii) On the block, the loss admits the quadratic model $\mathcal L(W-\eta U)=\mathcal L(W)-\eta\langle G,U\rangle+\tfrac{\eta^2}2\operatorname{vec}(U)^\top H\operatorname{vec}(U)$ with $H\preceq\lambda_HI$, or alternatively $\mathcal L$ is $L_{\mathcal S_\infty}$-smooth with respect to the spectral norm.
+(iii) Almost surely, the nonzero normalized singular values of $C_K$ lie in $[s_{\min},1]$ (with $s_{\min}=0$ permitted for the exact polar factor).
+\end{assumption}
+
+\begin{theorem}[Muon: bound-based progress, GNS, and CBS]\label{thm:muon-cbs}
+Under Assumption~\ref{ass:muon}, let $\nu_1=\min\{\tr C_{\mathrm{row}}^{1/2},\tr C_{\mathrm{col}}^{1/2}\}$, $\kappa_w=\kappa^{\mathrm{Nes}}_{\beta,K}$ from \eqref{eq:muon-kappa}, $a=a_{\mathrm{NS}}(s_{\min})$, $b=b_{\mathrm{NS}}(s_{\min})$, and $\Lambda=\lambda_Hr$ under the quadratic model or $\Lambda=L_{\mathcal S_\infty}$ under smoothness. For every deterministic $\eta\ge0$,
+\begin{equation}\label{eq:muon-progress}
+ \Delta(\eta,B)\ \ge\ \eta\Big(a\norm G_{\mathcal S_1}-b\sqrt{\kappa_w}\,\frac{\nu_1}{\sqrt B}\Big)-\frac{\eta^2}2\,b^2\Lambda ,
+\end{equation}
+and consequently
+\begin{equation}\label{eq:muon-cbs}
+\begin{gathered}
+ \Delta^*(B)\ \ge\ \underline\Delta(\infty)\Big(1-\sqrt{\mathfrak B_{\mathrm{Muon}}/B}\Big)_+^2,\qquad
+ \underline\Delta(\infty)=\frac{a^2\norm G_{\mathcal S_1}^2}{2b^2\Lambda},\\
+ \mathfrak B_{\mathrm{Muon}}=\Big(\frac ba\Big)^2\kappa_w\,\mathfrak B_{\mathcal S_1},\qquad
+ \mathfrak B_{\mathcal S_1}=\frac{\nu_1^2}{\norm G_{\mathcal S_1}^2}.
+\end{gathered}
+\end{equation}
+The bound-based critical batch size at saturation level $\tau$ is $B^{\mathrm{bnd}}_{\mathrm{CBS}}(\tau)=\mathfrak B_{\mathrm{Muon}}/(1-\sqrt\tau)^2$. For the exact polar factor ($a=b=1$) this reads $\mathfrak B_{\mathrm{Muon}}=\kappa_w\mathfrak B_{\mathcal S_1}$: momentum divides the spectral gradient noise scale of \citet{naganuma}, and the critical batch size, by the effective window $1/\kappa_w$.
+\end{theorem}
+
+The proof is in Appendix~\ref{app:proofs}.
+
+Under the unit-Hessian convention of \citet{naganuma} ($\lambda_H=1$, exact polar factor, no momentum) the quadratic term is $r\eta^2/2$ and \eqref{eq:muon-cbs} is their spectral result; Theorem~\ref{thm:muon-cbs} adds the two multiplicative factors $\kappa_w$ and $(b_{\mathrm{NS}}/a_{\mathrm{NS}})^2$ and replaces the unit Hessian by $\lambda_H$ or by spectral-norm smoothness. The two factors act in opposite directions: momentum with $\beta=0.95$ divides the noise scale by about $33$, whereas the five-step polynomial multiplies it by at most $2.77$ whenever the normalized singular values stay above $10^{-2}$.
+
+\begin{corollary}[Several blocks with a shared step size]\label{cor:muon-blocks}
+Let blocks $l=1,\dots,L$ with $r_l=\min(m_l,n_l)$ be updated jointly by $U_l=c_lp_{\mathrm{NS}}(C_{K,l})$ with deterministic $c_l>0$ and a common $\eta$. Assume (i) and (iii) of Assumption~\ref{ass:muon} for every block with common $(a,b,\kappa_w)$ and block constants $\nu_{1,l}$, and replace (ii) by the \emph{joint} quadratic model $\mathcal L(W-\eta U)=\mathcal L(W)-\eta\sum_l\langle G_l,U_l\rangle+\tfrac{\eta^2}2\operatorname{vec}(U)^\top H\operatorname{vec}(U)$ on the concatenation $W=(W_1,\dots,W_L)$ with one global constant $H\preceq\lambda_HI$. Then \eqref{eq:muon-progress}--\eqref{eq:muon-cbs} hold with $\norm G_{\mathcal S_1}$ replaced by $\sum_lc_l\norm{G_l}_{\mathcal S_1}$, $\nu_1$ by $\sum_lc_l\nu_{1,l}$, and $\Lambda$ by $\lambda_H\sum_lc_l^2r_l$; in particular
+\[
+ \mathfrak B^{\mathrm{comp}}_{\mathrm{Muon}}=\Big(\frac ba\Big)^2\kappa_w\,\frac{\big(\sum_lc_l\nu_{1,l}\big)^2}{\big(\sum_lc_l\norm{G_l}_{\mathcal S_1}\big)^2}.
+\]
+\end{corollary}
+
+The proof is in Appendix~\ref{app:proofs}.
+
+A per-block spectral-norm smoothness assumption does not yield the same constant: a joint descent inequality requires a norm on the concatenation, and the natural choice $\max_l\norm{W_l}_{\mathcal S_\infty}$ gives a quadratic coefficient of the form $L\max_lc_l^2b^2$ rather than a sum, so we state the corollary only for the quadratic model.
+
+The scale factors $c_l=\sqrt{\max(1,m_l/n_l)}$ no longer cancel when several blocks share one step size, which is why they appear in the composite scale. The composite GNS is not an average of block GNSs: blocks with large nuclear-norm noise but small nuclear-norm signal dominate the numerator without contributing to the denominator.
+
+\subsection{What the bound does and does not determine}
+
+\begin{remark}[Lower-bound character]\label{rem:muon-lower}
+Equation~\eqref{eq:muon-cbs} bounds $\Delta^*(B)$ from below, so $B^{\mathrm{bnd}}_{\mathrm{CBS}}$ is a property of the bound: the exact local saturation threshold $B^{\mathrm{loc}}_\tau=\inf\{B:\Delta^*(B)\ge\tau\Delta^*(\infty)\}$ can be much smaller. Two steps lose tightness. Lemma~\ref{lem:found-noise}(ii) is close to tight for Gaussian noise (the ratio $\E\norm{E}_{\mathcal S_1}/(\nu_1/\sqrt B)$ is $0.89$--$0.90$ in the synthetic problems below, and for Gaussian noise $\widetilde E$ has the same distribution as $\sqrt{\kappa_w}E$, so the filtered ratio is identical), but the alignment step discards $\E\norm{\bar C_K}_{\mathcal S_1}-\norm G_{\mathcal S_1}\ge0$ and the correlated term $-\E\langle\widetilde E,p\rangle$, which is not of order $\nu_1/\sqrt B$ when the noise is spread over many singular directions. There is no closed form for $\Delta^*(B)$ under the polar map, in contrast to the sign map of Theorem~\ref{thm:found-erf}, so $B^{\mathrm{loc}}_\tau$ for Muon is measured in Section~\ref{sec:experiments}.
+\end{remark}
+
+\begin{remark}[Rank deficiency]\label{rem:muon-rank}
+If $G$ has rank $\rho<r$, the exact polar factor of $G+\widetilde E$ keeps $r$ unit singular values for every $B$, whereas the partial isometry $U_\rho V_\rho^\top$ of $G$ has only $\rho$; the map is discontinuous at rank-deficient matrices, and under $H=I$ the ratio $\Delta^*(B)/\Delta^*_{\mathrm{pi}}$ to the noise-free value computed from the partial isometry converges to $\rho/r$ as $B\to\infty$ rather than to one. The polynomial $p_{\mathrm{NS}}$ does not remove this effect at practical batch sizes: $f(s)\approx3.4445^5s\approx485s$ only for $s\lesssim10^{-3}$, and $f$ already reaches its maximum $1.20$ at $s\approx0.004$, so a noise direction is suppressed only when its normalized singular value lies below about $10^{-3}$. The noise singular values of $G+\widetilde E$ scale like $\sqrt{\kappa_w/B}$, so this requires $B$ far beyond any practical range; at practical $B$ the polynomial keeps $r$ singular values of size about one, like the exact polar factor, and the same $\rho/r$ limit applies relative to the partial-isometry reference. Only in the formal limit $B\to\infty$ does $p_{\mathrm{NS}}(G+\widetilde E)$ converge to a partial isometry while $p$ does not. Any numerical saturation ratio for a rank-deficient signal must therefore state its reference.
+\end{remark}
+
+\begin{remark}[Relation to convergence-rate critical batch sizes]\label{rem:muon-sato}
+\citet{sato} obtain a critical batch size for Muon from a global convergence bound, by minimizing the computational budget required by the bound to reach a target gradient norm. That object is a property of a worst-case rate over a trajectory; the quantities here are local one-step statistics at fixed parameters. Neither implies the other, and we make no claim that the constants, or the norms in which the variance enters, agree.
+\end{remark}
+
+A numerical check of the theorem on a synthetic $32\times16$ problem is reported in Appendix~\ref{app:more-muon}.

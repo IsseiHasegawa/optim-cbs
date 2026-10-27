@@ -1,0 +1,222 @@
+\section{Proofs}\label{app:proofs}
+
+\subsection{Proof of Lemma~\ref{lem:found-noise}}
+\begin{proof}
+(i) $\E|e_{B,i}|\le(\E e_{B,i}^2)^{1/2}=\sigma_i/\sqrt B$ by Cauchy--Schwarz; sum over $i$. For a centered Gaussian with standard deviation $\varsigma$, $\E|Z|=\varsigma\sqrt{2/\pi}$.
+(ii) Fix $Y\succ0$. By Lemma~\ref{lem:found-var}, $\norm{E_B}_{\mathcal S_1}\le\tfrac12\{\tr Y+\tr(Y^{-1}E_BE_B^\top)\}$ almost surely. The right-hand side is affine in $E_BE_B^\top$, so taking expectations gives $\E\norm{E_B}_{\mathcal S_1}\le\tfrac12\{\tr Y+\tr(Y^{-1}C_{\mathrm{row}}/B)\}$. Taking the infimum over $Y$ and applying Lemma~\ref{lem:found-var} to a matrix $\tilde E$ with $\tilde E\tilde E^\top=C_{\mathrm{row}}/B$, for instance $\tilde E=(C_{\mathrm{row}}/B)^{1/2}$, yields $\E\norm{E_B}_{\mathcal S_1}\le\tr((C_{\mathrm{row}}/B)^{1/2})$. Applying the argument to $E_B^\top$ gives the column bound; the nuclear norm is transposition invariant. Equivalently, Lemma~\ref{lem:found-var} exhibits $X\mapsto\tr(X^{1/2})$ as an infimum of affine functions of $X$ on the positive semidefinite cone, so this map is concave there, which is the operator-concavity of $t\mapsto t^{1/2}$ composed with the trace; (ii) is Jensen's inequality for that concave map. The variational route avoids any boundary issue when $\E[E_BE_B^\top]$ is singular.
+(iii) $Q^\top e_B$ has covariance $Q^\top\Sigma Q/B$; apply (i).
+(iv) $\E[e_B^\top P^{-1}e_B]=\tr(P^{-1}\Cov(e_B))$.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:found-gns}}
+\begin{proof}
+By the descent inequality and $\norm{u_B}\le1$, $\mathcal L(x-\eta u_B)\le\mathcal L(x)-\eta\langle g,u_B\rangle+\tfrac{L_{\norm\cdot}}2\eta^2$. Taking expectations and applying Lemma~\ref{lem:found-align} and the hypothesis on $\nu_1$ gives the first inequality. The quadratic in $\eta$ is maximized at $\eta^*(B)$ with value $(\norm g_*-\nu_1/\sqrt B)_+^2/(2L_{\norm\cdot})$, which equals $\underline\Delta(B)$ after factoring $\norm g_*^2$. Since $\underline\Delta(\infty)=\norm g_*^2/(2L_{\norm\cdot})$, the condition $\underline\Delta(B)\ge\tau\underline\Delta(\infty)$ reads $(1-\sqrt{\mathfrak B/B})_+\ge\sqrt\tau$, i.e.\ $B\ge\mathfrak B/(1-\sqrt\tau)^2$.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:found-euclid}}
+\begin{proof}
+$\E u_B=P^{-1}g$ and $\E[u_B^\top Hu_B]=g^\top P^{-1}HP^{-1}g+\tr(P^{-1}HP^{-1}\Sigma)/B$ by the identity $\E[e_B^\top Ae_B]=\tr(A\Cov(e_B))$ with $A=P^{-1}HP^{-1}$, of which Lemma~\ref{lem:found-noise}(iv) is the case $A=P^{-1}$. Insert both into $\Delta^*(B)=[\langle g,\E u_B\rangle]_+^2/(2\E[u_B^\top Hu_B])$ and solve $R(B)=(1+\mathfrak B_{P,H}/B)^{-1}\ge\tau$.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:found-erf}}
+\begin{proof}
+For $\sigma_i>0$, $\widehat g_{B,i}\sim\mathcal N(g_i,\sigma_i^2/B)$, so $\E\sign(\widehat g_{B,i})=\Pr(\widehat g_{B,i}>0)-\Pr(\widehat g_{B,i}<0)=2\Phi(\sqrt B g_i/\sigma_i)-1=\operatorname{erf}(\sqrt{B/2}\,g_i/\sigma_i)$, which is odd in $g_i$. For $\sigma_i=0$ the coordinate is deterministic with $g_i\ne0$ by hypothesis, and $\E u_{B,i}=s_i$. Since $(g_i,\sigma_i)\ne(0,0)$, $u_{B,i}^2=1$ almost surely for every $i$. Because $H$ is diagonal, $\E[u_B^\top Hu_B]=\sum_ih_i$ does not depend on $B$, and $\langle g,\E u_B\rangle=\alpha(B)\ge0$. The exact formula for $\Delta^*(B)$ under the quadratic model gives~\eqref{eq:found-erf}, and $\alpha(\infty)=\norm g_1$. For the filtered update, $M_{B,i}$ is Gaussian with mean $\sum_kw_kg_i=g_i$ and variance $\sum_kw_k^2\sigma_i^2/B$ by independence across steps, so the argument applies verbatim.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:found-reconcile}}
+\begin{proof}
+The left-hand side equals $g_i\E\sign(\widehat g_{B,i})=\E[\sign(\widehat g_{B,i})\widehat g_{B,i}]-\E[\sign(\widehat g_{B,i})e_{B,i}]=\E|\widehat g_{B,i}|-\E[\sign(\widehat g_{B,i})e_{B,i}]\ge\E|\widehat g_{B,i}|-\E|e_{B,i}|\ge|g_i|-\sigma_i\sqrt{2/(\pi B)}$, where the last step uses Jensen and the Gaussian mean absolute deviation. This is Lemma~\ref{lem:found-align} applied coordinatewise to the $\ell_\infty$ geometry, with the exact Gaussian value of $\E\norm{e_B}_1$ from Lemma~\ref{lem:found-noise}(i). Summing over $i$ gives $\alpha(B)\ge\norm g_1-\sqrt{2/\pi}\norm\sigma_1/\sqrt B$, and squaring the positive part gives the bound on $R(B)$ because $\Delta^*(B)\propto\alpha(B)^2$ with a $B$-independent constant.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:found-basis}}
+\begin{proof}
+Write $\Sigma=V\Lambda V^\top$ and $D=(Q^\top V)\odot(Q^\top V)$. Then $(Q^\top\Sigma Q)_{ii}=\sum_jD_{ij}\lambda_j$, and $D$ is doubly stochastic because $Q^\top V$ is orthogonal; this is the Schur--Horn description of the diagonal of a rotated matrix. Since $t\mapsto\sqrt t$ is concave on $[0,\infty)$, Jensen's inequality for each row gives $\sqrt{(Q^\top\Sigma Q)_{ii}}\ge\sum_jD_{ij}\sqrt{\lambda_j}$, and summing over $i$ with $\sum_iD_{ij}=1$ yields $\sum_i\sqrt{(Q^\top\Sigma Q)_{ii}}\ge\sum_j\sqrt{\lambda_j}$. Because $\sqrt\cdot$ is strictly concave, equality in row $i$ holds iff all $\lambda_j$ with $D_{ij}>0$ coincide, i.e.\ iff the $i$th column $q_i$ of $Q$ lies in a single eigenspace of $\Sigma$. Equality in the sum therefore holds iff every $q_i$ is an eigenvector, which is the same as $Q^\top\Sigma Q$ being diagonal; repeated eigenvalues are covered because a column may lie anywhere inside an eigenspace. The signal inequalities are $\norm y_2\le\norm y_1\le\sqrt d\norm y_2$ for $y=Q^\top g$, with $\norm y_2=\norm g_2$ by orthogonality; the equality cases are those of Cauchy--Schwarz and of the $\ell_1$--$\ell_2$ comparison. Dividing the two bounds gives the last display.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:found-kron}}
+\begin{proof}
+Under the column-major convention of Section~\ref{sec:found-setting}, $\Cov(E_{ij},E_{kl})=(C_R)_{jl}(C_L)_{ik}$, so $\E[E_\xi E_\xi^\top]_{ik}=\sum_j\Cov(E_{ij},E_{kj})=\sum_j(C_R)_{jj}(C_L)_{ik}$, giving $C_{\mathrm{row}}=\tr(C_R)C_L$, and similarly $C_{\mathrm{col}}=\tr(C_L)C_R$. The eigenvalues of $C_R\otimes C_L$ are the products $\lambda_j(C_R)\lambda_i(C_L)$, so $\tr(\Sigma^{1/2})=\sum_{i,j}\sqrt{\lambda_i(C_L)\lambda_j(C_R)}=\tr(C_L^{1/2})\tr(C_R^{1/2})$, and Proposition~\ref{prop:found-basis} identifies this with $\min_Q\norm{\sigma_Q}_1$. For a positive semidefinite $C$ with eigenvalues $c_j$, $(\sum_j\sqrt{c_j})^2=\sum_jc_j+\sum_{j\ne k}\sqrt{c_jc_k}\ge\tr C$, with equality iff at most one $c_j$ is nonzero, i.e.\ iff $\operatorname{rank}C\le1$; apply this to $C_R$ (giving the row comparison) and to $C_L$ (giving the column comparison), noting that the zero matrix makes both sides vanish. For the counterexample, $\operatorname{vec}(zI_2)=z\operatorname{vec}(I_2)$ has rank-one covariance with the single eigenvalue $\norm{\operatorname{vec}I_2}^2=2$, while $\E[E_\xi E_\xi^\top]=\E[z^2]I_2=I_2$.
+\end{proof}
+
+\subsection{Proof of Lemma~\ref{lem:muon-filter}}
+\begin{proof}
+Unrolling the recurrence gives $M_t=(1-\beta)\sum_{j=1}^t\beta^{t-j}\widehat G_j$, hence
+$C_t=(1-\beta)\widehat G_t+\beta(1-\beta)\sum_{j=1}^t\beta^{t-j}\widehat G_j=(1-\beta)(1+\beta)\widehat G_t+(1-\beta)\sum_{j=1}^{t-1}\beta^{t-j+1}\widehat G_j$,
+which is \eqref{eq:muon-weights} with $k=t-j$. The sum of the weights is $1-\beta^2+\beta^2(1-\beta^{t-1})=1-\beta^{t+1}$. Independence across lags and $\E E_{t-k}=0$ give $\E[\widetilde E_K\widetilde E_K^\top]=\sum_k\bar w_k^2\,\E[E_{K-k}E_{K-k}^\top]$, and the geometric sums yield \eqref{eq:muon-kappa}; the column statement is identical. The limit follows from $\beta^K\to0$. The scalar $\sum_jw_j$ is immaterial for the applied direction because $p_{\mathrm{NS}}$ is scale invariant.
+\end{proof}
+
+\subsection{Proof of Lemma~\ref{lem:muon-ns}}
+\begin{proof}
+Since $p_{\mathrm{NS}}(C)=Uf(S/\norm C_F)V^\top$, $\langle C,p_{\mathrm{NS}}(C)\rangle=\sum_{i\le\rho}s_if(s_i/\norm C_F)\ge a_{\mathrm{NS}}\sum_is_i$; zero singular values contribute nothing to either side because $f(0)=0$. Since $\varphi(s)=s(a+bs^2+cs^4)$ and the quadratic $a+bx+cx^2$ has negative discriminant $b^2-4ac<0$, $\varphi>0$ on $(0,\infty)$ and hence $f>0$ there; so $Uf(S/\norm C_F)V^\top$ is a singular value decomposition of $p_{\mathrm{NS}}(C)$, whose singular values are $f(s_i/\norm C_F)\le b_{\mathrm{NS}}$ for $i\le\rho$ and zero otherwise. This gives the remaining two inequalities.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:muon-cbs}}
+\begin{proof}
+Write $\bar C_K=G+\widetilde E$ with the normalized weights of Lemma~\ref{lem:muon-filter} and $p=p_{\mathrm{NS}}(\bar C_K)=p_{\mathrm{NS}}(C_K)$. By Lemma~\ref{lem:muon-ns} and the duality $|\langle X,Y\rangle|\le\norm X_{\mathcal S_1}\norm Y_{\mathcal S_\infty}$,
+\[
+ \langle G,p\rangle=\langle\bar C_K,p\rangle-\langle\widetilde E,p\rangle\ \ge\ a\norm{\bar C_K}_{\mathcal S_1}-b\norm{\widetilde E}_{\mathcal S_1}.
+\]
+Taking expectations, Jensen's inequality for the convex map $X\mapsto\norm X_{\mathcal S_1}$ gives $\E\norm{\bar C_K}_{\mathcal S_1}\ge\norm{\E\bar C_K}_{\mathcal S_1}=\norm G_{\mathcal S_1}$, and Lemma~\ref{lem:found-noise}(ii), whose proof uses only the second moment of its argument, applied to $\widetilde E$, whose row and column second moments are $\kappa_wC_{\mathrm{row}}/B$ and $\kappa_wC_{\mathrm{col}}/B$ by Lemma~\ref{lem:muon-filter}, gives $\E\norm{\widetilde E}_{\mathcal S_1}\le\sqrt{\kappa_w}\,\nu_1/\sqrt B$. This is the linear term of \eqref{eq:muon-progress}. For the quadratic term, $\operatorname{vec}(p)^\top H\operatorname{vec}(p)\le\lambda_H\norm p_F^2\le\lambda_Hb^2r$ by Lemma~\ref{lem:muon-ns}; under $L_{\mathcal S_\infty}$-smoothness, $\mathcal L(W-\eta p)\le\mathcal L(W)-\eta\langle G,p\rangle+\tfrac{L_{\mathcal S_\infty}}2\eta^2\norm p_{\mathcal S_\infty}^2$ and $\norm p_{\mathcal S_\infty}^2\le b^2$. Maximizing the right-hand side of \eqref{eq:muon-progress} over $\eta\ge0$ gives $\eta^*=(a\norm G_{\mathcal S_1}-b\sqrt{\kappa_w}\nu_1/\sqrt B)_+/(b^2\Lambda)$ and the value $(a\norm G_{\mathcal S_1}-b\sqrt{\kappa_w}\nu_1/\sqrt B)_+^2/(2b^2\Lambda)$, which is \eqref{eq:muon-cbs} after factoring $a^2\norm G_{\mathcal S_1}^2$. Since $\Delta^*(B)$ maximizes the exact expected progress over the same $\eta$, it dominates this value. Solving $(1-\sqrt{\mathfrak B_{\mathrm{Muon}}/B})^2\ge\tau$ for $B$ gives the critical batch size.
+\end{proof}
+
+\subsection{Proof of Corollary~\ref{cor:muon-blocks}}
+\begin{proof}
+The linear term is additive by definition of the joint model, and each $\E\langle G_l,p_{\mathrm{NS}}(C_{K,l})\rangle$ is bounded below exactly as in the proof of Theorem~\ref{thm:muon-cbs}, with the factor $c_l$. For the quadratic term, $\operatorname{vec}(U)^\top H\operatorname{vec}(U)\le\lambda_H\sum_lc_l^2\norm{p_{\mathrm{NS}}(C_{K,l})}_F^2\le\lambda_Hb^2\sum_lc_l^2r_l$ by Lemma~\ref{lem:muon-ns}; this is where a single global $\lambda_H$ is needed, because the full Hessian couples the blocks and the sum of per-block quadratic models is the joint model only when $H$ is block diagonal. Maximizing the resulting quadratic in $\eta$ gives the claim.
+\end{proof}
+
+\subsection{Proof of Lemma~\ref{lem:muonh-expansion}}
+\begin{proof}
+$\norm{\hat w-\eta\hat u}^2=1-2\eta c+\eta^2$, and $(1-2\eta c+\eta^2)^{-1/2}=\sum_{k\ge0}P_k(c)\eta^k$ is the generating function of the Legendre polynomials, which converges for $0\le\eta<1$ and satisfies $|P_k(c)|\le1$ for $|c|\le1$. Multiplying by $\hat w-\eta\hat u$ gives $W^+/R=\sum_{k\ge0}\eta^k[P_k(c)\hat w-P_{k-1}(c)\hat u]$ with $P_{-1}=0$. The terms $k\le2$ are $\hat w+\eta(c\hat w-\hat u)+\eta^2[(\tfrac32c^2-\tfrac12)\hat w-c\hat u]$; since $\hat u=P_T\hat u+c\hat w$, the first-order term is $-\eta P_T\hat u$ and the second-order term is $-\eta^2S$. The tail is bounded by $\sum_{k\ge3}\eta^k(|P_k|+|P_{k-1}|)\le2\eta^3/(1-\eta)$.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:muonh-magnitude}}
+\begin{proof}
+Maximising $\eta\E\langle g,u\rangle-\tfrac{\eta^2}2\E[u^\top Hu]=\eta\E[\ell A]-\tfrac{\eta^2}2\E[\ell^2Q]$ over $\eta$ gives $D_{\mathrm{base}}$; the normalised update $v$ gives $D_{\mathrm{norm}}$. If $A\ge0$ then $\ell_{\min}\E A\le\E[\ell A]\le\ell_{\max}\E A$, and since $Q\ge0$, $\ell_{\min}^2\E Q\le\E[\ell^2Q]\le\ell_{\max}^2\E Q$; hence $D_{\mathrm{base}}/D_{\mathrm{norm}}=(\E[\ell A])^2\E Q/((\E A)^2\E[\ell^2Q])\in[\rho^{-2},\rho^2]$, and the relative difference is at most $\max\{\rho^2-1,1-\rho^{-2}\}=\rho^2-1$. For $H=hI$, $Q\equiv h$, both numerators are positive, so $D_{\mathrm{norm}}\ge D_{\mathrm{base}}$ iff $\E A\sqrt{\E\ell^2}\ge\E[\ell A]$; subtracting $\E A\,\E\ell$ from both sides gives the covariance form.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:muonh-cbs}}
+\begin{proof}
+By Lemma~\ref{lem:muonh-expansion}, $\Delta:=W^+-W=R(-\eta P_T\hat u-\eta^2S+\rho_3)$ with $\norm{\rho_3}_F\le4\eta^3$ for $\eta\le\tfrac12$, uniformly in the realisation. In the quadratic model,
+\[
+ \mathcal L(W)-\mathcal L(W^+)=\eta R\langle G,P_T\hat u\rangle+\eta^2R\langle G,S\rangle-R\langle G,\rho_3\rangle-\tfrac12\Delta^\top H\Delta .
+\]
+\emph{First order.} $\langle G,P_T\hat u\rangle=\langle G,\hat u\rangle-\langle\hat w,G\rangle\langle\hat w,\hat u\rangle$ and $\langle G,\hat u\rangle=\langle\bar C_K,\hat u\rangle-\langle\widetilde E,\hat u\rangle$. Since $\langle\bar C_K,u\rangle\ge a\norm{\bar C_K}_{\mathcal S_1}\ge0$ by Lemma~\ref{lem:muon-ns} and $\ell\le\ell_{\max}$, $\langle\bar C_K,\hat u\rangle\ge a\norm{\bar C_K}_{\mathcal S_1}/\ell_{\max}$. By nuclear--spectral duality and $\norm u_{\mathcal S_\infty}\le b$, $|\langle\widetilde E,\hat u\rangle|\le b\norm{\widetilde E}_{\mathcal S_1}/\ell_{\min}$ and $|\langle\hat w,\hat u\rangle|\le b\norm{\hat w}_{\mathcal S_1}/\ell_{\min}$. Taking expectations, Jensen's inequality $\E\norm{\bar C_K}_{\mathcal S_1}\ge\norm G_{\mathcal S_1}$ (Lemma~\ref{lem:found-align}) and $\E\norm{\widetilde E}_{\mathcal S_1}\le\nu_B$ give $\E\langle G,P_T\hat u\rangle\ge A_1(B)$. Each inequality was applied to a quantity of known sign, so no random factor is pulled out of an expectation.
+\emph{Second order.} $|\langle G,S\rangle|\le\tfrac12(1-c^2)|\langle G,\hat w\rangle|+|c||\langle P_TG,\hat u\rangle|\le\tfrac12|\langle\hat w,G\rangle|+\norm{P_TG}_F$ since $\norm{\hat u}_F=1$. For the curvature term, $\norm{\Delta}_F\le R(\eta+\tfrac32\eta^2+4\eta^3)\le R\eta(1+\tfrac72\eta)$ for $\eta\le\tfrac12$, using $\norm{P_T\hat u}_F\le1$ and $\norm S_F\le\tfrac32$; hence $\tfrac12\Delta^\top H\Delta\le\tfrac12\lambda_HR^2\eta^2(1+\tfrac72\eta)^2\le\tfrac12\lambda_HR^2\eta^2(1+14\eta)$, because $(1+\tfrac72\eta)^2=1+7\eta+\tfrac{49}4\eta^2\le1+14\eta$ for $\eta\le\tfrac12$. Finally $|R\langle G,\rho_3\rangle|\le4R\norm G_F\eta^3$. Collecting the $\eta^2$ terms gives $-\tfrac12(\eta R)^2[\lambda_H+\tfrac2R(\tfrac12|\langle\hat w,G\rangle|+\norm{P_TG}_F)]=-\tfrac12(\eta R)^2\Lambda$ and the $\eta^3$ terms give $-(4R\norm G_F+7\lambda_HR^2)\eta^3=-C_3\eta^3$, which is \eqref{eq:muonh-progress}.
+\emph{Optimisation.} The quadratic part $\eta RA_1-\tfrac12(\eta R)^2\Lambda$ is maximised at $\eta_q=A_1/(R\Lambda)$ with value $A_1^2/(2\Lambda)$ when $A_1>0$ (and at $\eta=0$ with value $0$ otherwise); if $\eta_q\le\tfrac12$ it is admissible in \eqref{eq:muonh-progress}, and since $\Delta^*(B)$ maximises the exact expected progress over the same deterministic steps, \eqref{eq:muonh-cubic} follows. Writing $A_1=\frac a{\ell_{\max}}\big(\norm G^T_{\mathcal S_1}-\frac ba\rho_\ell\nu_B\big)$ and $\nu_B=\sqrt{\kappa_w}\nu_1/\sqrt B$ gives the factorisation \eqref{eq:muonh-gns}; solving $(1-\sqrt{\mathfrak B_{\mathrm{MuonH}}/B})^2\ge\tau$ gives the critical batch size. With $\langle\hat w,G\rangle=0$ the noise scale is $(b/a)^2\rho_\ell^2\kappa_w\nu_1^2/\norm G_{\mathcal S_1}^2=\rho_\ell^2\mathfrak B_{\mathrm{Muon}}$, and $\rho_\ell\le b/a$ under full rank.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:soap-stateless}}
+\begin{proof}
+With a single weight $w_{j,0}=1$, $\bar m=x$ and $\bar v=x^{\odot2}$, so $\bar m_i/\sqrt{\bar v_i}=\sign(x_i)$. The map $y\mapsto\sign(y)$ is the steepest-descent direction for $\norm\cdot_\infty$, and $Q$ is an isometry between $\norm\cdot_{Q,\infty}$ and $\norm\cdot_\infty$ with dual norm $\norm{Q^\top\cdot}_1$. Lemma~\ref{lem:found-noise}(iii) bounds $\E\norm{Q^\top e_B}_1$ by $\norm{\sigma_Q}_1/\sqrt B$, and Proposition~\ref{prop:found-gns} gives the display. For the exact statement, $u^\top Hu=\sign(y)^\top H_Q\sign(y)=\sum_ih_{Q,i}$ when $H_Q$ is diagonal, and $\E\sign(y_i)=s_i\operatorname{erf}(\sqrt{B/2}|\mu_i|/\sigma_{Q,i})$ for Gaussian $y_i$ with mean $\mu_i$ and variance $\sigma_{Q,i}^2/B$.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:soap-frozen}}
+\begin{proof}
+The rotation and the diagonal scaling commute with the linear filter, so $u=Q\diag(\bar v)^{-1/2}Q^\top\sum_kw_{1,k}\widehat g_{B,K-k}$. Independence across history steps gives $\Cov(\bar m_{\mathrm{amb}})=\sum_kw_{1,k}^2\,\Sigma/B$. The rest is Proposition~\ref{prop:found-euclid} with $\Sigma$ replaced by $\kappa_{1,K}\Sigma$; the stated reductions are direct substitutions.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:soap-joint}}
+\begin{proof}
+Write the centred rotated batch gradient at history step $k$ as $e_k$, and per coordinate $d_1=\sum_kw_{1,k}e_k$, $d_2=\sum_kw_{2,k}e_k$, $z=\sum_kw_{2,k}e_k^{\odot2}$, so that $\bar m=\mu+d_1$ and $\bar v=\mu^{\odot2}+2\mu\odot d_2+z$. Independence across steps gives $\E z_i=(\Sigma_Q)_{ii}/B$, $\Cov(d_j)=\kappa_{j,K}\Sigma_Q/B$, $\Cov(d_1,d_2)=\kappa_{12,K}\Sigma_Q/B$, and, for every fixed $p<\infty$, $\norm{d_{j,i}}_{L^p}=O(B^{-1/2})$ and $\norm{z_i}_{L^p}=O(B^{-1})$ by the moment bounds for centred iid averages with bounded support. The bounded fixed-sign support gives $\bar v_i\ge\ell_i^2$ and keeps $(\bar m_i,\bar v_i)$ in a fixed compact set on which $(m,v)\mapsto m/\sqrt v$ is smooth, so Taylor's theorem with the integral remainder yields
+\[
+\frac{\bar m_i}{\sqrt{\bar v_i}}=s_i\Big[1+\frac{d_{1,i}-d_{2,i}}{\mu_i}-\frac{z_i}{2\mu_i^2}+\frac{3d_{2,i}^2}{2\mu_i^2}-\frac{d_{1,i}d_{2,i}}{\mu_i^2}\Big]+\rho_i,\qquad
+\E|\rho_i|=O(B^{-3/2}),
+\]
+because the remainder is bounded by a polynomial of total degree three in $|d_{1,i}|,|d_{2,i}|,|z_i|$ (counting $z_i$ as degree two); the same bound with $p=6$ gives $\norm{\rho_i}_{L^2}=O(B^{-3/2})$. Taking expectations gives the mean in~\eqref{eq:soap-joint} with $\tfrac{M_K}2 s_i r_i=s_i\{-\tfrac12+\tfrac32\kappa_{2,K}-\kappa_{12,K}\}r_i$. The update minus its constant-plus-linear part is $O_{L^2}(B^{-1})$ (quadratic terms and $\rho_i$), so the covariance is that of the linear part, $\Cov(s_i(d_{1,i}-d_{2,i})/\mu_i)$, which is $C_K(A\Sigma_QA)_{ij}/B$ up to $o(B^{-1})$. Finally $\E[u^\top Hu]=(\E u)^\top H(\E u)+\tr(H\Cov u)$, and
+\[
+\Delta^*(B)=\frac{\big(a+\mu^\top b/B\big)^2+o(B^{-1})}{2q+2\{2s^\top H_Qb+\tr(H_QV)\}/B+o(B^{-1})},\qquad b=\tfrac{M_K}2\,s\odot r,\quad V=C_KA\Sigma_QA,
+\]
+with $\mu^\top b=\tfrac{M_K}2\sum_i|\mu_i|r_i$; dividing by $a^2/(2q)$ and expanding to first order in $1/B$ gives~\eqref{eq:soap-ck}. The mean alignment is positive for large $B$, so the positive part in $\Delta^*$ is inactive. Rotating back by $Q$ is an isometry and does not change $\Delta^*$.
+\end{proof}
+
+\subsection{Proof of Corollary~\ref{cor:soap-factors}}
+\begin{proof}
+The current-batch factor is $(F_i'(\mu_i)|\mu_i|)^2$ with $F_i(x)=(\beta_1\mu_i+w_{1,0}x)/|\mu_i|$ after absorbing the deterministic normalisation, i.e.\ $w_{1,0}^2$. $C_K=\sum_k(w_{1,k}-w_{2,k})^2\ge0$, and $-2\kappa_{12,K}\le0$ because all weights are nonnegative. $C_K=0$ iff $w_{1,k}=w_{2,k}$ for all $k$; for $K\ge2$ the ratio $w_{j,1}/w_{j,0}=\beta_j$ identifies $\beta_j$, so this forces $\beta_1=\beta_2$. In the stationary limit $\kappa_j=(1-\beta_j)/(1+\beta_j)$ and $\kappa_{12}=(1-\beta_1)(1-\beta_2)/(1-\beta_1\beta_2)$, so $C\le\kappa_1$ iff $\kappa_2\le2\kappa_{12}$ iff $1-\beta_1\beta_2\le2(1-\beta_1)(1+\beta_2)$ iff $\beta_1(2+\beta_2)\le1+2\beta_2$. Since $(1+2\beta_2)/(2+\beta_2)\ge\beta_2$ iff $\beta_2^2\le1$, the condition holds for $\beta_1\le\beta_2$. For $c_K>0$, write $R(B)=1-c_K(1+\epsilon(B))/B$ with $\epsilon(B)\to0$; the smallest $B$ with $R(B)\ge\tau$ satisfies $B(1-\tau)=c_K(1+\epsilon(B))$ up to the integer rounding, and as $\tau\to1$ this $B\to\infty$, so $\epsilon(B)\to0$ and $B^{\mathrm{loc}}_\tau=c_K(1+o(1))/(1-\tau)$. For $c_K<0$ there is $B_0$ with $R(B)>1$ for all $B\ge B_0$, hence $B^{\mathrm{loc}}_\tau\le B_0$ for every $\tau<1$. The expansion says nothing about $B<B_0$, so the value of $B^{\mathrm{loc}}_\tau$ at a fixed level, in particular whether it equals one, has to be measured.
+\end{proof}
+
+\subsection{Proof of Proposition~\ref{prop:soap-rho}}
+\begin{proof}
+By Cauchy--Schwarz, $|\bar m_i|\le\sum_kw_{1,k}|x_{K-k,i}|=\sum_k\frac{w_{1,k}}{\sqrt{w_{2,k}}}\sqrt{w_{2,k}}\,|x_{K-k,i}|\le\rho_K\sqrt{\bar v_i}$. The stationary sum is geometric with ratio $\beta_1^2/\beta_2$: $\sum_k(1-\beta_1)^2\beta_1^{2k}/((1-\beta_2)\beta_2^k)$. If $\mu_i=0$ and the per-sample law is symmetric, the joint law of the history is invariant under $x\mapsto-x$, which maps $\bar m_i\mapsto-\bar m_i$ and fixes $\bar v_i$; since $|u_i|\le\rho_K$ is integrable, $\E u_i=0$. For the second moment, the ratio is invariant under a common rescaling of the $K$ batch means, and by the central limit theorem the rescaled vector $(\sqrt B\,x_{K-k,i})_k$ converges in law to a vector of iid centred Gaussians $\xi_k$ with variance $\sigma_{Q,i}^2$; the ratio is bounded by $\rho_K$ and continuous off a null set, so $\E u_i^2\to\E[(\sum_kw_{1,k}\xi_k)^2/\sum_kw_{2,k}\xi_k^2]>0$. The last display inserts $\E u_i=0$ for $i\in N$ in the alignment and the bound on $\E u_i^2$ in the energy.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:soap-basis}}
+\begin{proof}
+The first claim is Lemma~\ref{lem:soap-null} combined with the fact that each law was derived in the rotated coordinates. (i) is Proposition~\ref{prop:found-basis} with $d=mn$. (ii) is the definition of the two estimators at the population level. For (iii), write $\E[\widehat G_{ij}\widehat G_{kl}]=(C_L)_{ik}(C_R)_{jl}$, which is the entrywise statement of $\Xi_B=C_R\otimes C_L$ under column-major vectorisation; below $G$ stands for $\widehat G$. For any symmetric $M$, $\E[GMG^\top]_{ik}=\sum_{j,l}\E[G_{ij}G_{kl}]M_{jl}=(C_L)_{ik}\tr(C_RM)$ and symmetrically $\E[G^\top MG]=\tr(C_LM)\,C_R$. Taking $M=I$ gives the marginals. Inserting $M=\mathsf B^{-1}$ into~\eqref{eq:soap-klfixed} gives $\mathsf A=\frac1n\tr(C_R\mathsf B^{-1})\,C_L$, so any fixed point has $\mathsf A=\alpha C_L$ with $\alpha>0$; then $\mathsf B=\frac1m\tr(C_L\alpha^{-1}C_L^{-1})\,C_R=\alpha^{-1}C_R$, and substituting back, $\alpha=\frac1n\tr(C_R\alpha C_R^{-1})=\alpha$, so every $\alpha>0$ gives a fixed point and no other fixed points exist. The eigenspaces of $\alpha C_L$ and $\alpha^{-1}C_R$ are those of $C_L$ and $C_R$, i.e.\ those of the marginals. A signed permutation of the columns of $Q$ permutes and flips the rotated coordinates, which commutes with the coordinatewise recurrence and is undone by the final multiplication by $Q$, so the update is invariant; the rotated statistics $\norm{\sigma_Q}_1$, $\norm{Q^\top g}_1$ and the quantities in Theorem~\ref{thm:soap-joint} are likewise invariant. (iv) is established by the example below.
+\end{proof}
+
+
+\section{Additional results}\label{app:more}
+
+\subsection{Variational form of the nuclear norm}\label{app:more-var}
+\begin{lemma}[Variational form of the nuclear norm]\label{lem:found-var}
+For $E\in\mathbb R^{m\times n}$,
+$\norm E_{\mathcal S_1}=\tfrac12\inf_{Y\succ0}\{\tr Y+\tr(Y^{-1}EE^\top)\}$, where the infimum is over $m\times m$ positive definite matrices.
+\end{lemma}
+\begin{proof}
+Let $M=(EE^\top)^{1/2}$, so $\norm E_{\mathcal S_1}=\tr M$. For $Y\succ0$, by the Cauchy--Schwarz inequality for the trace inner product,
+$\tr M=\langle Y^{1/2},Y^{-1/2}M\rangle\le\norm{Y^{1/2}}_F\norm{Y^{-1/2}M}_F=\sqrt{\tr Y\cdot\tr(Y^{-1}M^2)}\le\tfrac12\{\tr Y+\tr(Y^{-1}EE^\top)\}$, using $M^2=EE^\top$ and $\sqrt{ab}\le(a+b)/2$. For the reverse direction take $Y_\delta=M+\delta I$ with $\delta>0$: in the eigenbasis of $M$ with eigenvalues $s_i\ge0$, $\tr Y_\delta+\tr(Y_\delta^{-1}M^2)=\sum_i\{s_i+\delta+s_i^2/(s_i+\delta)\}\le2\tr M+m\delta$, and $\delta\downarrow0$ gives the claim.
+\end{proof}
+
+\subsection{Three notions of critical batch size}\label{app:more-three}
+The table below collects the three notions of critical batch size kept apart in the paper.
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.12\linewidth}p{0.46\linewidth}p{0.35\linewidth}@{}}
+\toprule
+Symbol & Definition & Source\\
+\midrule
+$B^{\mathrm{bnd}}_{\mathrm{CBS}}(\tau)$ & $\mathfrak B/(1-\sqrt\tau)^2$ from the lower bound~\eqref{eq:found-lb} & Proposition~\ref{prop:found-gns}; \citet{naganuma}\\
+$B^{\mathrm{loc}}_\tau$ & $\inf\{B:\Delta^*(B)\ge\tau\Delta^*(\infty)\}$ with the exact one-step progress at fixed $x$ & closed forms (Prop.~\ref{prop:found-euclid}, Thm.~\ref{thm:found-erf}, Sections~\ref{sec:muon}--\ref{sec:soap}) and checkpoint probes\\
+$B^{\mathrm{train}}_{\mathrm{CBS}}$ & knee of steps-to-target along a training run & \citet{mccandlish,shallue}; outside our theory\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Newton--Schulz gain constants}\label{app:more-nsgain}
+\begin{table}[h]
+\caption{Newton--Schulz gain constants on $[s_{\min},1]$ from a grid of $2\times10^5$ points. Realized output singular values of 50 random $32\times16$ matrices lie in $[0.6818,1.1343]$, matching $f$ to $10^{-14}$.}
+\label{tab:muon-gain}
+\centering\smallskip
+\begin{tabular}{lrrrrrr}
+\toprule
+$s_{\min}$ & $10^{-3}$ & $10^{-2}$ & $0.05$ & $0.1$ & $0.2$ & $0.3$\\
+\midrule
+$a_{\mathrm{NS}}$ & .4705 & .6818 & .6818 & .6818 & .6818 & .6818\\
+$b_{\mathrm{NS}}$ & 1.2024 & 1.1344 & 1.1344 & 1.1344 & 1.1344 & 1.1344\\
+$(b_{\mathrm{NS}}/a_{\mathrm{NS}})^2$ & 6.53 & 2.77 & 2.77 & 2.77 & 2.77 & 2.77\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Numerical check for Muon}\label{app:more-muon}
+A $32\times16$ block with a full-rank signal $G$ (singular values $1/\sqrt i$), per-sample Gaussian noise with a non-isotropic diagonal row covariance, and $H=I$ gives $\norm G_{\mathcal S_1}=6.664$, $\nu_1=43.12$ (the column bound is the smaller one here) and $\mathfrak B_{\mathcal S_1}=41.9$. Monte Carlo evaluation of the exact $\Delta^*(B)$ with $3000$ batch means per $B$ on the dyadic grid $B\in\{1,2,4,\dots,1024\}$ gives first crossings of $R(B)=0.9$ at $B=512$ for the exact polar factor, $256$ for the Newton--Schulz polynomial, and $16$ for Nesterov momentum with $\beta=0.95$ and $K=50$ ($\kappa_w=0.0352$) followed by the exact polar factor. The momentum reduction $512/16=32$ on the dyadic grid matches the predicted window $1/\kappa_w=28.4$. The corresponding bound-based thresholds $B^{\mathrm{bnd}}_{\mathrm{CBS}}(0.9)$, evaluated with the realized $s_{\min}=0.035$ of the polynomial run ($a_{\mathrm{NS}}=0.6818$, $b_{\mathrm{NS}}=1.1344$ on $[s_{\min},1]$), are $1.59\times10^4$, $4.40\times10^4$ and $560$, so the bound overestimates the local threshold by a factor between $30$ and $170$ in this problem. The absolute lower bound \eqref{eq:muon-cbs} holds with margin: at every grid point where it is positive, the Monte Carlo $\Delta^*(B)$ exceeds it by a factor of at least $1.08$ and by more than $700$ standard errors across all six curves. With a rank-4 signal the normalized noise singular values at $B=1024$ lie in $[0.013,0.14]$ and receive polynomial gains in $[0.68,1.13]$, so $p_{\mathrm{NS}}$ acts on the noise directions like the full-rank polar factor and the polynomial variant saturates at $R\approx0.29$, close to $\rho/r=0.25$, relative to the partial-isometry reference (Remark~\ref{rem:muon-rank}); suppression of those directions (gains below $0.25$) appears only at $B\approx10^8$, where the normalized noise singular values fall below $5\times10^{-4}$.
+
+
+\subsection{Update-norm fluctuation of Newton--Schulz}\label{app:more-muonh}
+On a scale-invariant layer Proposition~\ref{prop:muonh-scale-invariant} shows that MuonH equals the plain step with the normalised direction $u/\ell$, so, under the quadratic model with $A\ge0$, \eqref{eq:muonh-rho-bound} bounds the MuonH--Muon difference by the realised norm spread. Numerically, $\ell/\sqrt r$ of NS5 on Gaussian $64\times32$ matrices has mean $.841$ and standard deviation $.011$ (range $[.803,.882]$); on a rank-4 signal plus Gaussian noise it has mean $.884$, $.942$ and $.903$ at $B=1,16,256$ with standard deviations below $.01$. In the cross-entropy layer, whose Hessian is not isotropic and where $A\ge0$ is not guaranteed, the measured relative difference between the NS5-based Muon and MuonH optimised progress is at most $4.5\times10^{-3}$ over $B\in\{1,4,16,64,256\}$, consistent with \eqref{eq:muonh-rho-bound}. At $B<r$ the batch gradient has rank at most $B$, so $\ell\le\sqrt B\,b_{\mathrm{NS}}$: at $B=1$ the cross-entropy gradient is rank one and $\ell/\sqrt r=f(1)/\sqrt r=.6964/4=.1741$ exactly, and $\ell/\sqrt r=.48$ at $B=4$. This is the rank-deficiency effect of Remark~\ref{rem:muon-rank}, not a Hyperball effect; the lower bound $\ell\ge\sqrt r\,a_{\mathrm{NS}}$ requires full rank.
+
+\subsection{Numerical checks for SOAP and KL-SOAP}\label{app:more-soap}
+For finite $K$ the inequality $C_K\le\kappa_{1,K}$ was verified on a $60\times60$ grid of $(\beta_1,\beta_2)\in[.05,.995]^2$ with $\beta_1\le\beta_2$ and $K\in\{2,5,20,100\}$ (largest value of $C_K-\kappa_{1,K}$: $-1.0\times10^{-2}$); it is not claimed as a theorem. In the four-coordinate check of Theorem~\ref{thm:soap-joint} ($\mu=(1,.5,-.8,2)$, two correlated Rademacher noise sources, a random positive definite $H_Q$, $(\beta_1,\beta_2)=(.9,.98)$, $K=20$), the factors are $\kappa_{1,K}=.0672$, $\kappa_{2,K}=.0507$, $\kappa_{12,K}=.0533$, $C_K=.0112$, $M_K=-.955$; the predicted coefficient is $c_K=-.00237$, the sum of a variance term $.00483$ and a mean-shift term $-.00721$. The Monte Carlo values of $B(1-R)$ (three seeds of $4\times10^5$ histories) are $-.00239\pm.00020$ at $B=64$, $-.00344\pm.00135$ at $B=256$, $-.00164\pm.00084$ at $B=1024$, and $-.00215\pm.00223$ at $B=4096$. A population denominator predicts $+.0214$ and a frozen incoming denominator with the bias-corrected current weight $w_{1,0}^2=.0130$ predicts $+.0056$ (the unnormalised convention of the accompanying code, $(1-\beta_1)^2=.0100$, gives $+.0043$); both have the wrong sign. At small batch sizes the Monte Carlo ratios are $R(1)=.9971\pm.0001$, $R(2)=.9997$, and $R(4)=1.0002$, so the observed first crossing is $B^{\mathrm{loc}}_{.9}=1$ for the live update; this is a measured value, not a consequence of Corollary~\ref{cor:soap-factors}.
+
+For $(\beta_1,\beta_2)=(.9,.98)$ and $K=200$, $\rho_K=1.683$ and $\rho_\infty=1.698$; over $10^5$ Student-$t$ histories with $2.5$ degrees of freedom, half of them with a small mean, the largest observed ratio was $.972$. For $(\beta_1,\beta_2)=(.95,.9)$, where $\beta_1^2=.9025>\beta_2$, $\rho_K$ grows from $1.25$ at $K=50$ to $4.28$ at $K=400$. Zero-signal coordinates thus impose an $O(1)$ curvature cost at every batch size, as they do for sign descent ($\sign(\cdot)^2=1$), in contrast with a linear filter where their cost decays like $\kappa_{1,K}/B$. The bound $\rho_K^2$ is far from the typical cost: for $(\beta_1,\beta_2)=(.9,.98)$ and $K=20$, $\rho_K^2=1.214$, whereas the Gaussian limit of $\E u_i^2$ is $.0669$ and the Rademacher values at $B\in\{1,4,64\}$ are $.0674$, $.0668$, $.0666$; the displayed lower bound on $\Delta^*(B)$ is therefore loose by more than an order of magnitude in the noise-regime term.
+
+\subsection{Synthetic checks of the stateful laws}\label{app:more-synthetic}
+\paragraph{Gap between bound-based and exact local saturation.}
+The exact Gaussian crossover of Theorem~\ref{thm:found-erf} makes the gap between the two local notions explicit.
+In the 50-dimensional example of \texttt{check\_foundations.py}, half of the coordinates have a per-sample
+signal-to-noise ratio of one and half of $.05$.  The exact 90\% saturation batch size is $7$, whereas the
+bound-based value $\mathfrak B/(1-\sqrt{.9})^2$ is $866$ with the Gaussian constant and $1360$ with $\norm\sigma_1$.
+With an EMA of ten batches ($\kappa_w=.109$) the exact crossing is already $1$ and the bound-based value is $94$.
+The loose step is the alignment inequality of Lemma~\ref{lem:found-align}, which charges every noise-dominated
+coordinate as if it could cancel signal; the dual-norm noise bound itself is tight to within 0.78--0.92 in the
+same checks.
+
+\paragraph{Muon.}
+On a $32\times16$ problem with a full-rank signal and non-isotropic row covariance ($\mathfrak B_{\mathcal S_1}=41.9$),
+the measured 90\% saturation batch sizes are $512$ for the exact polar factor, $256$ for Newton--Schulz, and $16$
+for Nesterov momentum with $\beta=.95$ over $50$ batches; the predicted momentum reduction $1/\kappa_w=28.4$
+compares with the measured ratio $512/16=32$.  The bound-based values are $1.59\times10^4$, $4.40\times10^4$, and
+$560$, so the lower bound is respected at every batch size but overestimates the exact threshold by a factor
+of $30$ to $170$.  With a rank-four signal in a $16$-dimensional column space the Newton--Schulz update saturates at
+$R\approx.29$ relative to the rank-four partial-isometry reference, close to the ratio $\rho/r=.25$ expected under
+$H=I$ when every noise direction is amplified to unit gain: at the batch sizes tested the normalized singular
+values of the noise exceed the threshold below which the polynomial suppresses them, so Newton--Schulz behaves like
+the exact full-rank polar factor rather than like the partial isometry (Section~\ref{sec:muon}).
+
+\paragraph{SOAP and KL-SOAP.}
+The frozen-denominator law is exact: with $d=6$, $K=10$, $\beta_1=.9$ ($\kappa_{1,K}=.109$) and
+$\mathfrak B_{P,H}=1.061$, the maximal deviation between the closed form and $2\times10^5$ Monte Carlo histories
+over $B\in\{1,\ldots,256\}$ is $4.3\times10^{-4}$.  For live joint moments with $(\beta_1,\beta_2)=(.9,.98)$ and
+$K=20$ the predicted coefficient is $c_K=-.00237$ (variance $+.00483$, mean shift $-.00721$), and the measured
+$B(1-R)$ at $B=64$ is $-.00239\pm.00020$; the population-denominator model ($+.0214$) and the frozen-incoming
+model ($+.0056$ with bias-corrected weights) predict the wrong sign.  The bound $|m_i|/\sqrt{v_i}\le\rho_K=1.683$ is respected over $10^5$
+heavy-tailed histories (largest observed ratio $.972$).  On a non-separable $3\times3$ example the SOAP and
+KL-SOAP population bases differ: $\mathfrak B_{Q,1}=.757$ for SOAP against $.880$ for KL-SOAP (bound-based
+$B_{\mathrm{CBS}}(.9)$ of $287$ and $334$), while the noise eigenbasis attains $\tr\Sigma^{1/2}=2.608$ and
+$\mathfrak B_{Q,1}=.302$, above the universal lower bound $.190$; on a separable example the two bases coincide
+to machine precision.  Details are in Section~\ref{sec:soap}.
+
+\paragraph{MuonH.}
+The checks for MuonH (second-order expansion of the retracted step, Frobenius-norm fluctuation of the
+Newton--Schulz output, coincidence of Muon and MuonH on a scale-invariant layer, and the radial term on a
+general layer) are reported in Section~\ref{sec:muonh}.

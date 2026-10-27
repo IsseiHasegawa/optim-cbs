@@ -1,0 +1,114 @@
+\section{SOAP and KL-SOAP: rotated sign geometry with a nonlinear filter}\label{sec:soap}
+
+SOAP and KL-SOAP apply an Adam-type moment update inside a Kronecker-factored orthogonal basis \citep{soap,lin}. This section places that update in the framework of Section~\ref{sec:found}. The stateless limit is rotated sign descent, so the bound-based noise scale of \citet{naganuma} applies verbatim with the rotated statistics. A frozen denominator turns the update into a linear preconditioned filter, so the exact Euclidean law of Proposition~\ref{prop:found-euclid} applies with a momentum factor. Live first and second moments produce a nonlinear filter whose batch response is governed, in the signal regime, by the joint-history coefficient of Theorem~\ref{thm:soap-joint}. SOAP and KL-SOAP differ only through the basis, and Theorem~\ref{thm:soap-basis} states exactly how the basis enters. All numbers quoted below are produced by \texttt{experiments/v2/check\_soap.py}.
+
+\subsection{The shared recurrence and the two bases}\label{sec:soap-setup}
+Consider a matrix block $G\in\mathbb R^{m\times n}$ with mini-batch gradients $\widehat G_{B,t}$ and orthogonal factors $Q_L\in\mathbb R^{m\times m}$, $Q_R\in\mathbb R^{n\times n}$. With $Q=Q_R\otimes Q_L$ and column-major vectorisation, $Q^\top\operatorname{vec}(G)=\operatorname{vec}(Q_L^\top GQ_R)$, so the rotated gradient is $x_t=Q^\top\operatorname{vec}\widehat G_{B,t}$ and the rotated population gradient is $\mu=Q^\top g$. For $K$ moment updates from zero with bias correction, the normalised weights are $w_{j,k}=(1-\beta_j)\beta_j^k/(1-\beta_j^K)$, $k=0,\dots,K-1$, and the moments and update are
+\begin{equation}\label{eq:soap-recurrence}
+\bar m=\sum_{k=0}^{K-1}w_{1,k}\,x_{K-k},\qquad
+\bar v=\sum_{k=0}^{K-1}w_{2,k}\,x_{K-k}^{\odot2},\qquad
+u=Q\,\frac{\bar m}{\sqrt{\bar v}}\quad(\varepsilon=0).
+\end{equation}
+Omitting a scalar bias correction multiplies $u$ by a deterministic constant, which cancels from the optimised progress $\Delta^*(B)$; positive damping and weight decay are outside this analysis. SOAP takes $Q_L$ and $Q_R$ as eigenvector matrices of exponential averages of $\widehat G\widehat G^\top$ and $\widehat G^\top\widehat G$. KL-SOAP takes them as eigenvector matrices of the coupled KL-Shampoo factor estimator of \citet{lin}, whose population fixed point is
+\begin{equation}\label{eq:soap-klfixed}
+\mathsf A=\frac1n\,\E\big[G\,\mathsf B^{-1}G^\top\big],\qquad
+\mathsf B=\frac1m\,\E\big[G^\top\mathsf A^{-1}G\big],
+\end{equation}
+where $\mathsf B$ is an $n\times n$ matrix, not a batch size, and the pair $(\mathsf A,\mathsf B)$ is determined up to the gauge $(c\mathsf A,\mathsf B/c)$. Throughout, $\Xi=\E[\operatorname{vec}\widehat G_\xi\operatorname{vec}\widehat G_\xi^\top]=gg^\top+\Sigma$ denotes the single-sample second moment and $\Xi_B=gg^\top+\Sigma/B$ that of a batch; the estimators average batch gradients, so their population targets are the marginals and fixed points of $\Xi_B$, which share the eigenvectors of those of $\Xi$ only when $\Sigma$ and $gg^\top$ commute.
+
+\begin{lemma}[Shared-state null]\label{lem:soap-null}
+Fix $K$, $\beta_1,\beta_2$, $\varepsilon=0$ and a sequence of batch gradients. If two runs of~\eqref{eq:soap-recurrence} have identical incoming factors $(Q_L,Q_R)$ and identical moment histories, they produce identical updates. In particular, before a basis refresh, SOAP and KL-SOAP with the same state and the same batch coincide, and every difference between them is a difference of basis estimation.
+\end{lemma}
+\begin{proof}
+The map $(Q,x_1,\dots,x_K)\mapsto u$ in~\eqref{eq:soap-recurrence} is a deterministic function of its arguments and does not depend on how $Q$ was obtained.
+\end{proof}
+
+\subsection{Three regimes of the moment filter}\label{sec:soap-regimes}
+\begin{proposition}[Stateless limit is rotated sign descent]\label{prop:soap-stateless}
+If $K=1$, or $\beta_1=\beta_2=0$, then $u=Q\,\sign(Q^\top\widehat g_B)$ on the event that no rotated coordinate vanishes. Consequently, under Assumptions~\ref{ass:found-noise} and~\ref{ass:found-smooth} for the norm $\norm{x}_{Q,\infty}=\norm{Q^\top x}_\infty$,
+\[
+\Delta^*(B)\ \ge\ \frac{\big(\norm{Q^\top g}_1-\norm{\sigma_Q}_1/\sqrt B\big)_+^2}{2L_{Q,\infty}},\qquad
+\mathfrak B_{Q,1}=\frac{\norm{\sigma_Q}_1^2}{\norm{Q^\top g}_1^2},\qquad
+B^{\mathrm{bnd}}_{\mathrm{CBS}}(\tau)=\frac{\mathfrak B_{Q,1}}{(1-\sqrt\tau)^2},
+\]
+with $\sigma_{Q,i}=\sqrt{(Q^\top\Sigma Q)_{ii}}$. If in addition the batch noise is Gaussian and $H_Q=Q^\top HQ$ is diagonal with entries $h_{Q,i}>0$, the exact response is that of Theorem~\ref{thm:found-erf} in rotated coordinates: $\Delta^*(B)=\alpha_Q(B)^2/(2\sum_ih_{Q,i})$ with $\alpha_Q(B)=\sum_i|\mu_i|\operatorname{erf}(\sqrt{B/2}\,|\mu_i|/\sigma_{Q,i})$.
+\end{proposition}
+The proof is in Appendix~\ref{app:proofs}.
+
+\begin{proposition}[Frozen denominator is a preconditioned linear filter]\label{prop:soap-frozen}
+Fix $\bar v$ at a deterministic positive vector (its population value or an incoming state) and let only $\bar m$ be updated by~\eqref{eq:soap-recurrence}. Then $u=P^{-1}\bar m_{\mathrm{amb}}$ with $P=Q\,\diag(\sqrt{\bar v})\,Q^\top\succ0$ and $\bar m_{\mathrm{amb}}=\sum_kw_{1,k}\widehat g_{B,K-k}$, so $\E u=P^{-1}g$ and $\Cov(u)=\kappa_{1,K}P^{-1}\Sigma P^{-1}/B$ with $\kappa_{1,K}=\sum_kw_{1,k}^2$. Under the quadratic model with Hessian $H\succ0$,
+\begin{gather*}
+R(B)=\Big(1+\frac{\kappa_{1,K}\,\mathfrak B_{P,H}}{B}\Big)^{-1},\qquad
+B^{\mathrm{loc}}_\tau=\frac{\tau}{1-\tau}\,\kappa_{1,K}\,\mathfrak B_{P,H},\\
+\mathfrak B_{P,H}=\frac{\tr(P^{-1}HP^{-1}\Sigma)}{g^\top P^{-1}HP^{-1}g},
+\end{gather*}
+exactly, for every $B\ge1$; the saturation level $\tau\in(0,1)$ is unrelated to the filter factors $\kappa_{j,K}$. At $H=P$ the noise scale is the Euclidean GNS in the $P^{-1}$ metric, namely $\tr(P^{-1}\Sigma)/\norm g_{P^{-1}}^2$. At $H=I$ it is $\tr(P^{-2}\Sigma)/\norm{P^{-1}g}_2^2$, and at $P=H=I$ it is $\tr\Sigma/\norm g_2^2$.
+\end{proposition}
+The proof is in Appendix~\ref{app:proofs}.
+In the numerical check ($d=6$, random $P,H,\Sigma$, $\beta_1=.9$, $K=10$, $2\times10^5$ histories per batch size), $\kappa_{1,K}=.1090$, $\mathfrak B_{P,H}=1.061$, and the Monte Carlo ratio differs from the exact law by at most $4.3\times10^{-4}$ over $B\in\{1,2,\dots,256\}$; the exact saturation batch size is $B^{\mathrm{loc}}_{.9}=1.04$.
+
+\begin{theorem}[Live joint moments: signal regime]\label{thm:soap-joint}
+Let per-sample rotated coordinates satisfy $\ell_i\le s_iX_i\le U_i$ with constants $0<\ell_i<U_i<\infty$ and $s_i=\sign(\mu_i)$, with samples iid within batches and across the $K$ history steps; coordinates may be correlated, so $\Sigma_Q=Q^\top\Sigma Q$ need not be diagonal. Write $A=\diag(|\mu_i|^{-1})$, $r_i=(\Sigma_Q)_{ii}/\mu_i^2$, $a=\norm\mu_1$, $q=s^\top H_Qs$,
+\begin{gather*}
+\kappa_{j,K}=\sum_kw_{j,k}^2,\qquad \kappa_{12,K}=\sum_kw_{1,k}w_{2,k},\\
+C_K=\kappa_{1,K}+\kappa_{2,K}-2\kappa_{12,K}=\sum_k(w_{1,k}-w_{2,k})^2,\qquad
+M_K=-1+3\kappa_{2,K}-2\kappa_{12,K}.
+\end{gather*}
+Then, as $B\to\infty$ at fixed $K$, $\beta_1,\beta_2\in[0,1)$ and fixed basis,
+\begin{gather}
+\E u=Q\Big[s+\frac{M_K}{2B}\,s\odot r\Big]+o(B^{-1}),\qquad
+\Cov(u)=\frac{C_K}{B}\,QA\Sigma_QAQ^\top+o(B^{-1}),\label{eq:soap-joint}\\
+R(B)=1-\frac{c_K}{B}+o(B^{-1}),\qquad \Delta^*(\infty)=\frac{a^2}{2q},\nonumber\\
+c_K=C_K\frac{\tr(H_QA\Sigma_QA)}{q}+M_K\Big\{\frac{s^\top H_Q(s\odot r)}{q}-\frac{\sum_i|\mu_i|r_i}{a}\Big\}.\label{eq:soap-ck}
+\end{gather}
+\end{theorem}
+The proof is in Appendix~\ref{app:proofs}.
+
+\begin{corollary}[Three variance factors and the local CBS in the signal regime]\label{cor:soap-factors}
+For the same filter weights, the leading variance factor multiplying $\tr(H_QA\Sigma_QA)/(qB)$ is $w_{1,0}^2=(1-\beta_1)^2/(1-\beta_1^K)^2$ when only the current batch is random and the denominator is frozen at its incoming value (this is $(1-\beta_1)^2$ for the unnormalised recurrence), $\kappa_{1,K}$ when the full first-moment history is random and the denominator is frozen (Proposition~\ref{prop:soap-frozen}), and $C_K$ for live joint moments. Always $0\le C_K\le\kappa_{1,K}+\kappa_{2,K}$, and $C_K=0$ if and only if $\beta_1=\beta_2$ (for $K\ge2$). In the stationary limit $K\to\infty$, $C\le\kappa_1$ if and only if $\beta_1\le(1+2\beta_2)/(2+\beta_2)$, which holds whenever $\beta_1\le\beta_2$. Consequently, in the signal regime, the local saturation batch size behaves as follows as the level $\tau\to1$:
+\[
+B^{\mathrm{loc}}_\tau=\frac{c_K}{1-\tau}\,(1+o(1))\quad\text{if }c_K>0,\qquad
+\sup_{\tau<1}B^{\mathrm{loc}}_\tau<\infty\quad\text{if }c_K<0,
+\]
+the second case being the one in which finite-batch mean shift makes progress approach its limit from above, so that $R(B)>1$ for all sufficiently large $B$.
+\end{corollary}
+The proof is in Appendix~\ref{app:proofs}.
+Numerical checks of the corollary and of Theorem~\ref{thm:soap-joint} are reported in Appendix~\ref{app:more-soap}; the finite-$K$ inequality $C_K\le\kappa_{1,K}$ is verified there on a grid but not claimed as a theorem.
+
+\begin{proposition}[Noise-dominated coordinates]\label{prop:soap-rho}
+For any realisation of~\eqref{eq:soap-recurrence} with positive weights,
+\[
+\frac{|\bar m_i|}{\sqrt{\bar v_i}}\ \le\ \rho_K:=\Big(\sum_{k=0}^{K-1}\frac{w_{1,k}^2}{w_{2,k}}\Big)^{1/2},\qquad
+\rho_\infty^2=\lim_{K\to\infty}\rho_K^2=\frac{(1-\beta_1)^2}{(1-\beta_2)(1-\beta_1^2/\beta_2)}\quad\text{if }\beta_1^2<\beta_2,
+\]
+while $\rho_K^2$ grows geometrically in $K$ if $\beta_1^2>\beta_2$ and linearly in $K$ if $\beta_1^2=\beta_2$. If a rotated coordinate has $\mu_i=0$ exactly and a per-sample distribution symmetric about zero, then $\E u_i=0$ for every $B$, while $\E u_i^2\le\rho_K^2$ does not vanish as $B\to\infty$. Hence, under a diagonal $H_Q$ and with $S$ the set of fixed-sign coordinates of Theorem~\ref{thm:soap-joint} and $N$ the set of symmetric zero-mean coordinates,
+\[
+\Delta^*(B)=\frac{\big[\sum_{i\in S}\mu_i\E u_i\big]^2}{2\sum_{i\in S\cup N}h_{Q,i}\E u_i^2}
+\ \ge\ \frac{\big[\sum_{i\in S}\mu_i\E u_i\big]^2}{2\big(\sum_{i\in S}h_{Q,i}\E u_i^2+\rho_K^2\sum_{i\in N}h_{Q,i}\big)},
+\]
+where the numerator and the first denominator sum follow the expansions of Theorem~\ref{thm:soap-joint} restricted to $S$.
+\end{proposition}
+The proof is in Appendix~\ref{app:proofs}.
+Numerical values, and the looseness of the displayed bound, are given in Appendix~\ref{app:more-soap}. The proposition covers only coordinates with $\mu_i=0$ exactly and a symmetric law (an asymmetric zero-mean law can give $\E u_i\ne0$); the intermediate regime $0<|\mu_i|\lesssim\sigma_{Q,i}/\sqrt B$, where neither this proposition nor Theorem~\ref{thm:soap-joint} applies, is left open.
+
+\subsection{How SOAP and KL-SOAP differ: the basis}\label{sec:soap-basis}
+\begin{theorem}[The basis is the only difference]\label{thm:soap-basis}
+Propositions~\ref{prop:soap-stateless} and~\ref{prop:soap-frozen} and Theorem~\ref{thm:soap-joint} depend on the optimizer only through $Q=Q_R\otimes Q_L$, via $\mu=Q^\top g$, $\Sigma_Q$, and $H_Q$. Moreover:
+\begin{enumerate}
+\item[(i)] For every orthogonal $Q$, $\norm{\sigma_Q}_1\ge\tr(\Sigma^{1/2})$ with equality iff $Q$ diagonalises $\Sigma$, and $\mathfrak B_{Q,1}\ge\tr(\Sigma^{1/2})^2/(mn\,\norm g_2^2)$ (Proposition~\ref{prop:found-basis}). The minimiser need not be of Kronecker form, so the Kronecker-restricted minimum can be strictly larger. For Kronecker noise $\Sigma=C_R\otimes C_L$ the unrestricted minimum factorises as $\tr(C_L^{1/2})\tr(C_R^{1/2})$ and is at least $\max\{\tr C_{\mathrm{row}}^{1/2},\tr C_{\mathrm{col}}^{1/2}\}\ge\min\{\tr C_{\mathrm{row}}^{1/2},\tr C_{\mathrm{col}}^{1/2}\}$, the latter being the nuclear noise term $\nu_1$ of Proposition~\ref{prop:found-gns}, with equality in the first inequality only when a factor has rank one; without Kronecker structure neither noise term dominates the other (Proposition~\ref{prop:found-kron}). The rotated-$\ell_1$ and nuclear noise terms are therefore different quantities and are not identified here.
+\item[(ii)] Let $\Xi_B=gg^\top+\Sigma/B$ be the second moment of the batch gradient at the batch size in use, so that $\Xi_1=\Xi$. The SOAP population basis diagonalises $\E[\widehat G\widehat G^\top]$ and $\E[\widehat G^\top\widehat G]$, the Kronecker marginals of $\Xi_B$; the KL-SOAP population basis diagonalises a positive definite fixed point of~\eqref{eq:soap-klfixed} with the expectation taken over the same batch gradient.
+\item[(iii)] If $\Xi_B=C_R\otimes C_L$ with $C_L\succ0$, $C_R\succ0$ (separability of $\Xi$ does not imply separability of $\Xi_B$ for $B>1$ unless $gg^\top$ and $\Sigma$ are separately Kronecker), then $\E[\widehat G\widehat G^\top]=\tr(C_R)\,C_L$, $\E[\widehat G^\top\widehat G]=\tr(C_L)\,C_R$, and every positive definite solution of~\eqref{eq:soap-klfixed} has the form $(\mathsf A,\mathsf B)=(\alpha C_L,\alpha^{-1}C_R)$ with $\alpha>0$. Hence the eigenspaces of the two population estimators coincide; when $C_L$ and $C_R$ have simple spectra the two bases coincide up to signed column permutations, under which the update~\eqref{eq:soap-recurrence} is invariant, and in general any common choice of eigenvectors gives identical batch-response laws for SOAP and KL-SOAP.
+\item[(iv)] Without separability the bases differ in general, and the direction of the difference in $\mathfrak B_{Q,1}$ is instance dependent.
+\end{enumerate}
+\end{theorem}
+The proof is in Appendix~\ref{app:proofs}.
+The separable check (independent row and column factors on a $3\times3$ block) finds the KL fixed point in one iteration, with basis mismatch below $10^{-15}$ and identical rotated noise scales $\mathfrak B_{Q,1}=27.50$ for both bases. In a non-separable finite-support example (four $3\times3$ atoms with a common mean and correlated rank-one factors, probabilities $.4,.3,.2,.1$), the KL fixed point converges in $520$ iterations to $10^{-13}$, the row and column bases differ from SOAP's (largest $1-\max$ overlap $.34$ and $.19$), and
+\begin{gather*}
+\text{SOAP: }\norm{\sigma_Q}_1=4.393,\ \norm{Q^\top g}_1=5.050,\ \mathfrak B_{Q,1}=.757;\\
+\text{KL-SOAP: }\norm{\sigma_Q}_1=3.752,\ \norm{Q^\top g}_1=3.999,\ \mathfrak B_{Q,1}=.880.
+\end{gather*}
+KL-SOAP has the smaller noise term but also the smaller signal term, and its bound-based CBS at $\tau=.9$ is $334$ against $287$ for SOAP. The unrestricted minimum of the noise term is $\tr(\Sigma^{1/2})=2.608$, attained by the non-Kronecker eigenbasis of $\Sigma$ (whose $\mathfrak B_{Q,1}=.302$), the universal lower bound of (i) is $.190$, and $300$ random Kronecker bases span $\mathfrak B_{Q,1}\in[.474,1.220]$. Neither optimizer's basis is extremal for the noise scale in this example.
+
+\begin{remark}[What is exact, what is a bound, and what is open]\label{rem:soap-scope}
+The stateless law is a lower bound in the sense of Remark~\ref{rem:found-lb}, exact only in the Gaussian diagonal case; the frozen-denominator law is exact; the joint-moment law is an asymptotic expansion valid in the signal regime of Theorem~\ref{thm:soap-joint}, and Proposition~\ref{prop:soap-rho} bounds the cost of the exactly-zero-mean symmetric part of the complementary regime; the intermediate regime is open. All three are one-step quantities at a fixed checkpoint ($B^{\mathrm{loc}}_\tau$ or $B^{\mathrm{bnd}}_{\mathrm{CBS}}$ in the sense of Section~\ref{sec:found-three}), not training-level critical batch sizes. Two dependencies remain outside the theory: the learned basis is estimated from the same gradient history as the moments, so $Q$ and $(\bar m,\bar v)$ are correlated, and along a trajectory the gradient distribution and the basis both move. Theorem~\ref{thm:soap-basis} says what a basis difference can and cannot change, not which basis is learned.
+\end{remark}

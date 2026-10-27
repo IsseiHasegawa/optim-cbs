@@ -1,0 +1,604 @@
+% !TeX program = lualatex
+% 15 分トーク用スライド（日本語）。LuaLaTeX + luatexja でビルド（slides/build.sh）。
+% 時間配分（合計 15:00 = 900 s）
+%   1 タイトル                         0:20
+%   2 背景：大バッチと CBS            1:00
+%   3 CBS の三つの定義                 0:50
+%   4 [NG26] 非ユークリッド GNS        1:30
+%   5 問題設定：状態をもつ最適化器     0:50
+%   6 統一枠組み                       0:50
+%   7 線形フィルタ（momentum）         0:50
+%   8 Muon                             1:10
+%   9 MuonH                            1:00
+%  10 SOAP / KL-SOAP（階層）           1:20
+%  11 SOAP / KL-SOAP（基底）           1:00
+%  12 erf crossover と二つの regime    0:50
+%  13 v1 実験：amplitude / joint        0:50
+%  14 v2 probe：設計と結果表           1:00
+%  15 v2 probe：R(B) 曲線と解釈        0:40
+%  16 限界と今後                       0:30
+%  17 まとめ                           0:30
+%  合計                               15:00（曲率・正規化の v1 実験は付録へ）
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{luatexja}
+\usepackage[haranoaji]{luatexja-preset}
+\usepackage{amsmath,amssymb,booktabs,graphicx,tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{hyperref}
+\usetheme{Boadilla}
+\usecolortheme{orchid}
+\definecolor{deepblue}{RGB}{20,55,110}
+\definecolor{accent}{RGB}{180,60,30}
+\definecolor{softgray}{RGB}{235,235,235}
+\setbeamercolor{structure}{fg=deepblue}
+\setbeamercolor{palette primary}{bg=deepblue,fg=white}
+\setbeamercolor{palette secondary}{bg=deepblue!80!black,fg=white}
+\setbeamercolor{palette tertiary}{bg=deepblue!60!black,fg=white}
+\setbeamercolor{block title}{bg=deepblue!15,fg=deepblue}
+\setbeamercolor{block body}{bg=deepblue!4}
+\setbeamercolor{block title alerted}{bg=accent!15,fg=accent}
+\setbeamercolor{block body alerted}{bg=accent!4}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setbeamertemplate{itemize items}[circle]
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{block title}{size=\normalsize}
+\newcommand{\E}{\mathbb E}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\norm}[1]{\lVert#1\rVert}
+\newcommand{\GNS}{\mathfrak B}
+
+\title[Stateful 非ユークリッド最適化器の CBS]{Stateful 非ユークリッド最適化器の Critical Batch Size}
+\subtitle{Muon・MuonH・SOAP・KL-SOAP の Gradient Noise Scale}
+\author{（発表者名）}
+\date{2026 年 10 月}
+
+% Figures resolve from the project root (Overleaf) or from slides/ (build.sh).
+\graphicspath{{./}{../}}
+\begin{document}
+
+%---------------------------------------------------------------- 1
+\begin{frame}
+\titlepage
+\end{frame}
+
+%---------------------------------------------------------------- 2
+\begin{frame}{背景：大バッチ訓練と臨界バッチサイズ}
+\small
+\begin{columns}[T]
+\column{0.55\linewidth}
+\begin{itemize}
+  \item バッチサイズ $B$ を上げるとステップ数が減るが、ある $B$ で頭打ちになる：\textbf{臨界バッチサイズ（Critical Batch Size; CBS）}（McCandlish et al.\ 2018; Shallue et al.\ 2019）。
+  \item SGD（ユークリッド幾何）では勾配ノイズスケール（GNS）が CBS を予測する：
+  \begin{gather*}
+    \GNS_{\ell_2}=\tr\Sigma/\norm{g}_2^2,\\
+    \Delta^*(B)=\Delta^*(\infty)\,(1+\GNS_{\ell_2}/B)^{-1}.
+  \end{gather*}
+  \item $g$：母集団勾配、$\Sigma$：サンプル勾配の共分散、$\hat g_B=g+e_B$、$\Cov(e_B)=\Sigma/B$。
+  \item 現代の最適化器はユークリッドではない：Signum（$\ell_\infty$）、Muon（spectral）、SOAP（回転基底 + Adam）。
+\end{itemize}
+\column{0.42\linewidth}
+\begin{tikzpicture}[scale=0.6]
+  \draw[->] (0,0) -- (4.6,0) node[below] {\small $\log B$};
+  \draw[->] (0,0) -- (0,3.2) node[left] {\small 損失減少/ステップ};
+  \draw[thick,deepblue,domain=0.2:4.4,samples=60] plot (\x,{2.8/(1+exp(-1.8*(\x-1.8)))});
+  \draw[dashed,gray] (0,2.8) -- (4.6,2.8);
+  \draw[dashed,accent] (2.6,0) -- (2.6,2.5);
+  \node[accent,below] at (2.6,0) {\small CBS};
+  \node[gray,above] at (3.6,2.8) {\small 飽和};
+\end{tikzpicture}
+\begin{center}\footnotesize 1 ステップの損失減少（進歩）は $B$ で飽和\end{center}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------- 3
+\begin{frame}{CBS の三つの定義（本発表では必ず区別する）}
+\begin{table}
+\centering\footnotesize
+\begin{tabular}{@{}l p{6.4cm} p{4.2cm}@{}}
+\toprule
+記号 & 定義 & 由来 \\
+\midrule
+$B^{\mathrm{bnd}}_{\mathrm{CBS}}(\tau)$ & 進歩の\textbf{下界}が $\tau$ 倍に達する $B$：$\GNS/(1-\sqrt\tau)^2$ & [NG26] の bound-based CBS \\
+$B^{\mathrm{loc}}_\tau$ & 固定点での\textbf{厳密な} 1 ステップ進歩が $\tau\Delta^*(\infty)$ に達する最小の $B$ & 理論（閉形式）＋ checkpoint probe \\
+$B^{\mathrm{train}}_{\mathrm{CBS}}$ & 共通損失到達までの steps-to-target の knee & 訓練実験（McCandlish; Shallue） \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{block}{本研究の立場}
+\begin{itemize}
+  \item 理論は $B^{\mathrm{bnd}}$ と $B^{\mathrm{loc}}$ を各最適化器で導出し、両者の関係（下界であること・regime 依存）を明示する。
+  \item $B^{\mathrm{train}}$ は範囲外。局所の飽和点を「訓練 CBS」と呼ばない。
+\end{itemize}
+\end{block}
+\end{frame}
+
+%---------------------------------------------------------------- 4
+\begin{frame}{[NG26] 非ユークリッド GNS：双対ノルムのノイズから出る 1 ステップ下界}
+\footnotesize
+ノルム $\norm\cdot$、双対 $\norm\cdot_*$、最急降下方向 $p(g)\in\arg\max_{\norm d\le1}\langle g,d\rangle$（$\langle g,p(g)\rangle=\norm g_*$）。
+$\ell_\infty$：$p=\sign g$、$\norm\cdot_*=\norm\cdot_1$（signSGD）。$\mathcal S_\infty$：$p=UV^\top$、$\norm\cdot_*=\norm\cdot_{\mathcal S_1}$（specSGD / Muon）。
+\begin{columns}[T]
+\column{0.55\linewidth}
+\begin{block}{Lemma A（Jensen；[NG26] Lemma 3.1）／ Lemma B（ノイズ上界）}
+\begin{gather*}
+ \E\langle g,p(\hat g_B)\rangle\ge\norm g_*-\E\norm{e_B}_*,\qquad
+ \E\norm{e_B}_1\le\norm\sigma_1/\sqrt B,\\
+ \E\norm{E_B}_{\mathcal S_1}\le\nu_1/\sqrt B,\quad \nu_1=\min\{\tr C_{\mathrm{row}}^{1/2},\tr C_{\mathrm{col}}^{1/2}\}
+\end{gather*}
+（行版・列版の小さい方を採る）
+\end{block}
+\begin{block}{GNS と bound-based CBS}
+$\nu_B:=\E\norm{e_B}_*\le\nu_1/\sqrt B$ と $L_{\norm\cdot}$-平滑性から
+\begin{gather*}
+ \Delta^*(B)\ge\underline\Delta(\infty)\Big(1-\sqrt{\GNS/B}\Big)_+^2,\qquad
+ \boxed{\GNS=\nu_1^2/\norm g_*^2}\\
+ B^{\mathrm{bnd}}_{\mathrm{CBS}}(\tau)=\GNS/(1-\sqrt\tau)^2.
+\end{gather*}
+\end{block}
+\column{0.42\linewidth}
+\begin{block}{具体形}
+\[
+ \GNS_{\ell_1}=\frac{\norm\sigma_1^2}{\norm g_1^2},\qquad
+ \GNS_{\mathcal S_1}=\frac{\nu_1^2}{\norm G_{\mathcal S_1}^2}
+\]
+ユークリッドは厳密に $\tfrac{\tau}{1-\tau}\GNS_{\ell_2}$。
+\end{block}
+\begin{alertblock}{注意}
+\begin{itemize}
+  \item これは\textbf{下界}の性質。真の飽和はもっと早く起こりうる。
+  \item {[NG26]} は $H\approx I$（$\ell_\infty$ で $L=d$、spectral で $L=\min(m,n)$）。
+  \item {[NG26]} 自身が momentum・二次モーメントへの拡張を open と明記。
+\end{itemize}
+\end{alertblock}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------- 6
+\begin{frame}{問題設定：状態（state）をもつ最適化器の CBS}
+\begin{columns}[T]
+\column{0.5\linewidth}
+\textbf{[NG26] の範囲外にある要素}
+\begin{itemize}
+  \item EMA momentum / Nesterov（Signum, Muon）
+  \item Adam 型の比 $m/\sqrt v$（SOAP, KL-SOAP）：分子と分母が同じ勾配列から作られ、相関する
+  \item 学習される回転基底 $Q$（SOAP と KL-SOAP の違いはここ）
+  \item Hyperball の retraction（MuonH, AdamH, KL-SOAP-H）
+\end{itemize}
+\column{0.47\linewidth}
+\begin{block}{本研究の問い}
+固定パラメータでの 1 ステップ期待進歩に対して、
+\begin{enumerate}
+  \item 状態をもつ更新の GNS と CBS を [NG26] の双対ノルム枠組みで\textbf{厳密に}導出できるか？
+  \item 導出した予測は Mac mini 規模の実モデル checkpoint で実測の $B^{\mathrm{loc}}_{0.9}$ と整合するか？
+\end{enumerate}
+\end{block}
+\begin{itemize}
+  \item 対象：Muon, MuonH, SOAP, KL-SOAP（対照：SGD, sign, Signum）。v2 probe は KL-SOAP 未実施（理論のみ）。
+\end{itemize}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------- 7
+\begin{frame}{統一枠組み：固定点での最適化済み 1 ステップ進歩}
+\[
+ \Delta(\eta,B)=\mathcal L(x)-\E\,\mathcal L(x-\eta u_B),\qquad
+ \Delta^*(B)=\max_{\eta\ge0}\Delta(\eta,B),\qquad
+ R(B)=\frac{\Delta^*(B)}{\Delta^*(\infty)}.
+\]
+\begin{itemize}
+  \item 二次モデル（Hessian $H\succ0$）では厳密に
+  \[
+   \Delta^*(B)=\frac{[\langle g,\E u_B\rangle]_+^2}{2\,\E[u_B^\top Hu_B]}.
+  \]
+  \item 学習率 $\eta$ は分布ごとに\textbf{一つの決定論的スカラー}。履歴ごとに最適化すると別の量になる。
+  \item 更新 $u_B$ は現在のバッチだけでなく、固定点で iid に引いた $K$ 個の履歴バッチから作った状態（momentum, $v$, 基底）に依存する。
+  \item 分母 $\E[u^\top Hu]=(\E u)^\top H(\E u)+\tr(H\Cov u)$：\textbf{平均のずれ}と\textbf{分散}の両方が効く。
+\end{itemize}
+\begin{block}{各最適化器で示すもの}
+(i) bound-based GNS と $B^{\mathrm{bnd}}$（[NG26] 型の下界），(ii) 厳密な $R(B)$ の閉形式または漸近（$B^{\mathrm{loc}}$），(iii) 両者の関係。
+\end{block}
+\end{frame}
+
+%---------------------------------------------------------------- 8
+\begin{frame}{線形フィルタ（momentum）は GNS を実効窓長で割る}
+\footnotesize
+固定点・iid バッチの下で、重み $w_k\ge0$、$\sum_kw_k=1$ のフィルタ $M=\sum_k w_k\hat g_{B,t-k}$ は
+\[
+ \E M=g,\qquad \Cov(M)=\kappa_w\frac{\Sigma}{B},\qquad \kappa_w=\sum_k w_k^2\in[1/K,1].
+\]
+\begin{block}{命題（フィルタ付き GNS）}
+$p(M)$ に対して [NG26] の全ての下界が $\GNS\to\kappa_w\GNS$ で成り立つ：
+$\displaystyle B^{\mathrm{bnd}}_{\mathrm{CBS}}(\tau)=\frac{\kappa_w\,\GNS}{(1-\sqrt\tau)^2}$。
+\end{block}
+\begin{itemize}
+  \item EMA（$K$ 回、バイアス補正）：$\kappa_{\beta,K}=\frac{1-\beta}{1+\beta}\cdot\frac{1-\beta^{2K}}{(1-\beta^K)^2}$、定常では $\frac{1-\beta}{1+\beta}$。
+  \item Muon の Nesterov 形（$M_t=\beta M_{t-1}+(1-\beta)\hat g_t$、$C_t=(1-\beta)\hat g_t+\beta M_t$）の展開重みは $w_0=1-\beta^2$、$w_k=(1-\beta)\beta^{k+1}$：
+  \[
+   \kappa^{\mathrm{Nes}}_\beta=(1-\beta^2)^2+\frac{(1-\beta)\beta^4}{1+\beta}.
+  \]
+  \item 注意：固定点での局所解析。軌道に沿った平均の drift は含まない。
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------- 9
+\begin{frame}{Muon：spectral 幾何 + Nesterov + Newton--Schulz}
+\footnotesize
+Muon：$C_t$ を $\norm{C_t}_F$ で正規化し 5 回の Newton--Schulz（NS5）で近似 polar 因子 $p_{\mathrm{NS}}(C)=U f(S/\norm C_F)V^\top$ を得る。
+\begin{columns}[T]
+\column{0.52\linewidth}
+\begin{block}{NS5 のゲイン}
+正規化後の特異値が $[s_{\min},1]$ にあるとき $a_{\mathrm{NS}}=\min f$、$b_{\mathrm{NS}}=\max f$：
+\[
+ \langle C,p_{\mathrm{NS}}(C)\rangle\ge a_{\mathrm{NS}}\norm C_{\mathcal S_1},\quad
+ \norm{p_{\mathrm{NS}}}_{\mathcal S_\infty}\le b_{\mathrm{NS}}.
+\]
+\end{block}
+\begin{block}{定理（Muon の bound-based CBS）}
+\[
+ \GNS_{\mathrm{Muon}}=\Big(\frac{b_{\mathrm{NS}}}{a_{\mathrm{NS}}}\Big)^2\kappa^{\mathrm{Nes}}_\beta\,\GNS_{\mathcal S_1},\qquad
+ B^{\mathrm{bnd}}_{\mathrm{CBS}}=\frac{\GNS_{\mathrm{Muon}}}{(1-\sqrt\tau)^2}.
+\]
+厳密 polar（$a=b=1$）では $\GNS=\kappa^{\mathrm{Nes}}_\beta\GNS_{\mathcal S_1}$。
+\end{block}
+\column{0.45\linewidth}
+\begin{itemize}
+  \item $a_{\mathrm{NS}}$ は $s_{\min}$ に依存（$f(0)=0$）。複数層：$(\sum_lc_l\nu_l)^2/(\sum_lc_l\norm{G_l}_{\mathcal S_1})^2$、$c_l=\sqrt{\max(1,m_l/n_l)}$。Sato ら 2025（大域収束率）とは別物。
+\end{itemize}
+\begin{center}\scriptsize
+\begin{tabular}{lrrr}
+\toprule
+$s_{\min}$ & $a_{\mathrm{NS}}$ & $b_{\mathrm{NS}}$ & $(b/a)^2$\\
+\midrule
+$10^{-3}$ & .4705 & 1.2024 & 6.53\\
+$\ge10^{-2}$ & .6818 & 1.1344 & 2.77\\
+\bottomrule
+\end{tabular}\\[0pt]
+（check\_muon.json）
+\end{center}
+\textbf{合成問題での検証}（$32\times16$、$\GNS_{\mathcal S_1}=41.9$、$\beta=.95$、$K=50$）：$B^{\mathrm{loc}}_{0.9}=512/256/16$（polar / NS5 / Nesterov）対 $B^{\mathrm{bnd}}(0.9)=1.59{\times}10^4/4.40{\times}10^4/560$（$30$--$170$ 倍過大）；momentum 比 $32$ 対 予測 $28.4$；下界違反なし。rank-4 信号でも実用的な $B$ では NS5 は full-rank polar と同様（$R\approx.29\approx\rho/r$）。
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------- 10
+\begin{frame}{MuonH：Hyperball retraction は CBS を変えるか}
+\scriptsize
+Hyperball（Wen et al.\ 2026）：$\hat u=u/\ell$（$\ell=\norm u_F$）、$\tilde W=W-\eta R\hat u$、$W^+=R\,\tilde W/\norm{\tilde W}_F$、$R=\norm{W_0}_F$。retraction の展開（$c=\langle\hat w,\hat u\rangle$）：
+$W^+/R=\hat w-\eta P_T\hat u-\eta^2[\tfrac12(1-c^2)\hat w+cP_T\hat u]+O(\eta^3)$。\vspace{-4pt}
+\begin{columns}[T]
+\column{0.5\linewidth}
+\begin{block}{命題（scale-invariant 層）}
+$\mathcal L(cW)=\mathcal L(W)$ なら $\langle W,\nabla\mathcal L\rangle=0$ で、$\mathcal L(W^+)=\mathcal L(W-\eta_{\mathrm{eff}}u)$ が厳密に成立（$\eta_{\mathrm{eff}}=\eta R/\ell$）。
+厳密 polar では $\ell=\sqrt{\mathrm{rank}}$ が定数なので\textbf{正規化は no-op}：$\Delta^*(B)$、$R(B)$、$B^{\mathrm{loc}}_\tau$ が Muon と同一。数値：$\Delta^*(B)$ の最大相対差 $1.4{\times}10^{-15}$（exact polar）、$4.5{\times}10^{-3}$（NS5）；$R(B)$ の差は $1.1{\times}10^{-16}$ / $1.5{\times}10^{-4}$。
+\end{block}
+\column{0.47\linewidth}
+\begin{block}{定理（一般層）：radial 項が入る}
+$\langle P_TG,p\rangle=\langle G,p\rangle-\langle\hat w,G\rangle\langle\hat w,p\rangle$ より
+\[
+ \GNS_{\mathrm{MuonH}}=\frac{(b/a)^2\rho_\ell^2\kappa_w\nu_1^2}{\big(\norm G_{\mathcal S_1}-(b/a)\rho_\ell|\langle\hat w,G\rangle|\norm{\hat w}_{\mathcal S_1}\big)_+^2}
+\]
+（$\rho_\ell=\ell_{\max}/\ell_{\min}$）。$\langle W,G\rangle=0$ なら $\GNS_{\mathrm{Muon}}$ に一致 $\Leftrightarrow\rho_\ell=1$（exact polar）。bound-based CBS は三次剰余つき二次下界（$\eta\le\tfrac12$）から定義。
+一次の整合差 $\E\langle\hat w,G\rangle\langle\hat w,u\rangle$ の符号は $\sign\langle\hat w,G\rangle$ では決まらない（radial $\pm1$ の例でどちらも正）；定理は大きさのみ bound。
+\end{block}
+\begin{itemize}
+  \item NS5：$\ell^2\le b^2\rho\le b^2r$（Gaussian $64{\times}32$：$\ell/\sqrt r=.841\pm.011$）。長さ比 $\rho_\ell=\ell_{\max}/\ell_{\min}$ なら $|D_{\mathrm{norm}}-D_{\mathrm{base}}|/D_{\mathrm{base}}\le\rho_\ell^2-1$（$A\ge0$、$\ell$ 有界のとき）。AdamH / KL-SOAP-H は更新ノルムがランダム → 正規化が batch 応答を変える（v1 命題）。
+\end{itemize}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------- 11
+\begin{frame}{SOAP / KL-SOAP (1)：回転基底 + 非線形フィルタの階層}
+\footnotesize
+回転座標 $x_t=Q^\top\hat g_{B,t}$ で $m_t=\beta_1m_{t-1}+(1-\beta_1)x_t$、$v_t=\beta_2v_{t-1}+(1-\beta_2)x_t^{\odot2}$、$u=Q\,m/\sqrt v$。
+\begin{center}\scriptsize
+\begin{tabular}{@{}llll@{}}
+\toprule
+状態の扱い & 更新の正体 & $R(B)$ の法則 & 分散因子 \\
+\midrule
+stateless ($\beta_1{=}\beta_2{=}0$) & 回転 sign 降下 $Q\sign(Q^\top\hat g_B)$ & 下界 $(1-\sqrt{\GNS_{Q,1}/B})^2$／erf & --- \\
+分母凍結 ($v=\bar v$) & 前処理 Euclidean ($P=QDQ^\top$) & 厳密 $(1+\kappa_{\beta_1,K}\GNS_{P,H}/B)^{-1}$ & $\kappa_{\beta_1,K}$ \\
+joint moments & 非線形比（v1 定理） & $1-c_K/B+o(1/B)$（信号支配） & $C_K=\sum_k(w_{1,k}-w_{2,k})^2$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\[
+ c_K=C_K\frac{\tr(H_QA\Sigma_QA)}{q}+M_K\Big\{\frac{s^\top H_Q(s\odot r)}{q}-\frac{\sum_i|\mu_i|r_i}{a}\Big\},\qquad
+ M_K=-1+3\kappa_{2,K}-2\kappa_{12,K},
+\]
+（$\mu=Q^\top g$、$\Sigma_Q=Q^\top\Sigma Q$、$H_Q=Q^\top HQ$、$s=\sign\mu$、$A=\diag|\mu_i|^{-1}$、$r_i=(\Sigma_Q)_{ii}/\mu_i^2$、$a=\norm\mu_1$、$q=s^\top H_Qs$）
+\begin{itemize}
+  \item $\GNS_{Q,1}=\norm{\sigma_Q}_1^2/\norm{Q^\top g}_1^2$、$\sigma_{Q,i}=\sqrt{(Q^\top\Sigma Q)_{ii}}$。
+  \item 分子分母の相関で一次の分散は打ち消し合う（$\beta_1=\beta_2$ で $C_K=0$）が、平均のずれ $M_K$ は残り符号不定。$c_K<0$ もあり得る。
+  \item ノイズ支配座標：$|m_i|/\sqrt{v_i}\le\rho_{\max}$（有限 $K$ では常に有限；定常極限が有限 $\Leftrightarrow\beta_1^2<\beta_2$）、対称ノイズなら $\E u_i=0$：進歩なし、曲率コストのみ。
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------- 12
+\begin{frame}{SOAP / KL-SOAP (2)：違いは基底 $Q$ だけ}
+\footnotesize
+\begin{columns}[T]
+\column{0.5\linewidth}
+\begin{block}{共有状態の null}
+同じ $(Q,m,v)$ と同じ勾配なら SOAP と KL-SOAP の更新は一致する。差は基底推定（SOAP：$\E[GG^\top],\E[G^\top G]$ の固有基底；KL-SOAP：KL-Shampoo の結合推定）からのみ生じる。
+\end{block}
+\begin{block}{基底命題（Schur--Horn + $\sqrt\cdot$ の凹性）}
+任意の直交 $Q$ に対し
+\[
+ \sum_i\sqrt{(Q^\top\Sigma Q)_{ii}}\ \ge\ \tr\,\Sigma^{1/2},
+\]
+等号は $Q$ が $\Sigma$ を対角化するとき（右辺はノイズ固有基底で達成される最小値）。Kronecker ノイズ $C_R\otimes C_L$ では $\tr\Sigma^{1/2}=\tr C_L^{1/2}\,\tr C_R^{1/2}\ge\max\{\tr C_{\mathrm{row}}^{1/2},\tr C_{\mathrm{col}}^{1/2}\}$（spectral のノイズ項以上；等号は一方の因子が rank 1）。非 Kronecker では大小不定（$zI_2$ の反例）。
+\end{block}
+\column{0.47\linewidth}
+\begin{itemize}
+  \item 信号項は $\norm g_2\le\norm{Q^\top g}_1\le\sqrt d\,\norm g_2$。基底はノイズと信号の両方を動かす。
+  \item 従って $\GNS_{Q,1}\ge\tr(\Sigma^{1/2})^2/(d\norm g_2^2)$ がどの基底でも成り立つ。
+  \item 分離可能な二次モーメント $C_R\otimes C_L$ では SOAP と KL の母集団基底は一致。非分離・平均項・有限推定で初めて差が出る。
+\end{itemize}
+\begin{center}\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+基底（非分離 $3{\times}3$） & $\norm{\sigma_Q}_1$ & $\norm{Q^\top g}_1$ & $\GNS_{Q,1}$ & $B^{\mathrm{bnd}}$\\
+\midrule
+SOAP & 4.393 & 5.050 & .757 & 287\\
+KL-SOAP & 3.752 & 3.999 & .880 & 334\\
+\bottomrule
+\end{tabular}\\[2pt]
+$\tr\Sigma^{1/2}=2.608$（$\Sigma$ 固有基底の $\GNS=.302$）、普遍下界 $.190$；分離可能例では両者 $27.50$ で一致（check\_soap.json）
+\end{center}
+\begin{itemize}\item KL はノイズ項も信号項も小さい：優劣は instance 依存。\end{itemize}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------- 13
+\begin{frame}{符号降下の厳密な crossover：$1/\sqrt B$ 下界と $1/B$ 漸近は矛盾しない}
+\footnotesize
+ガウスノイズ・対角 $H$ の下で、符号降下は厳密に
+\[
+ \Delta^*(B)=\frac{\alpha(B)^2}{2\sum_ih_i},\qquad
+ \alpha(B)=\sum_i|g_i|\,\mathrm{erf}\!\Big(\sqrt{B/2}\,\frac{|g_i|}{\sigma_i}\Big),\qquad
+ R(B)=\Big(\frac{\alpha(B)}{\norm g_1}\Big)^2.
+\]
+\begin{columns}[T]
+\column{0.5\linewidth}
+\begin{itemize}
+  \item 小 $B$（ノイズ支配）：$\alpha\approx\sqrt{2B/\pi}\sum_ig_i^2/\sigma_i$ → 進歩は $B$ に比例。$(1-\sqrt{\GNS/B})^2$ 型の下界と同じ形。
+  \item 大 $B$（信号支配）：各座標は指数的に飽和。$1/B$ 漸近（v1 定理）はこの regime の分母ゆらぎ由来。
+  \item 座標ごとの 90\% 交差：$B\ge2\,\mathrm{erf}^{-1}(0.9)^2\,\sigma_i^2/g_i^2\approx2.706\,\sigma_i^2/g_i^2$。下界型 CBS と同じ $\sigma^2/g^2$ スケール。
+  \item momentum 付きは $\sigma_i^2\to\kappa_w\sigma_i^2$。
+  \item 50 座標例（check\_foundations.json）：exact $B^{\mathrm{loc}}_{0.9}=7$ 対 下界 $866$（Gauss）/ $1360$（$\ell_1$）；momentum（$\kappa_w=.109$）では $1$ 対 $94$。
+\end{itemize}
+\column{0.47\linewidth}
+\begin{tikzpicture}[scale=0.68]
+  \draw[->] (0,0) -- (5,0) node[below] {\small $\sqrt B\,|g_i|/\sigma_i$};
+  \draw[->] (0,0) -- (0,3) node[left] {\small 整合度};
+  \draw[thick,deepblue,domain=0:4.8,samples=80] plot (\x,{2.6*(1-exp(-0.9*\x*\x))});
+  \draw[thick,accent,dashed,domain=0.6:4.8,samples=80] plot (\x,{2.6*max(0,1-0.8/\x)});
+  \draw[dashed,gray] (0,2.6) -- (5,2.6);
+  \node[deepblue,right] at (1.1,2.3) {\small exact (erf)};
+  \node[accent,right] at (2.3,1.0) {\small 下界};
+\end{tikzpicture}
+\begin{center}\small 下界は常に exact の下。飽和はもっと早い。\end{center}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------- 14
+\begin{frame}{v1 実験 (1)：方向は正しいのに batch penalty が出る（著者実装）}
+\small
+勾配 $A_tI_2$、$A_t=.1$（確率 $.99$）または $90.1$：平均 1、分散 $80.19$、常に正。sign / polar は常に $I_2$。SOAP 型は $zI_2$、$z=\bar m/\sqrt{\bar v}$ がランダム。
+\begin{columns}[T]
+\column{0.5\linewidth}
+\begin{table}
+\centering\scriptsize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+更新（無雑音履歴基準） & $B{=}1$ & $16$ & $64$ & $1024$\\
+\midrule
+SOAP, frozen refresh & .5132 & .8772 & .9665 & .9982\\
+KL-SOAP, frozen refresh & .5132 & .8772 & .9665 & .9982\\
+SOAP, $\varepsilon=10^{-4}$ & .5134 & .8772 & .9665 & .9983\\
+KL-SOAP, $\varepsilon=10^{-4}$ & .5133 & .8772 & .9665 & .9982\\
+Sign / polar & 1 & 1 & 1 & 1\\
+\bottomrule
+\end{tabular}
+\end{table}
+著者実装（SOAP: MIT、KL-SOAP: pinned commit）、$(\beta_1,\beta_2)=(.9,.98)$、3 seeds × 24 履歴 × 4 probe、$K=96$。
+\column{0.47\linewidth}
+\begin{block}{joint-history 係数の検証（$c_K=80.19\,C_K$）}
+\begin{itemize}
+  \item 有限履歴（$K=96$）予測：$2.1280$
+  \item 定常 joint：$2.3122$、population denominator：$4.2205$
+  \item 実測 $B(1-R)$：$2.4880$（$B{=}64$）、$2.1974$（$1024$）、$2.1463$（$16384$、seed SD $.0085$）
+\end{itemize}
+population denominator（分母の相関を無視）は欠損をほぼ 2 倍に見積もる。
+\end{block}
+\scriptsize 曲率で平均のずれの符号が反転する例と、正規化（Hyperball 型）の paired 比較は付録を参照。
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------- 16
+\begin{frame}{v2 検証実験 (1)：Mac mini の固定 checkpoint probe — 設計と結果}
+\scriptsize
+\textbf{設計}：teacher--student MLP（$64\to256\to256\to16$、行列層のみ）、AdamW 5 step の early-training checkpoint（損失 $2.917\to2.248$；$\GNS_{\ell_2}=130$、$\GNS_{\ell_1}=325$、$\GNS_{\mathcal S_1}=1291$、$\GNS_{Q,1}=2870$）。$B\in\{1,\dots,16384\}$（対数格子、復元抽出）、履歴 $K=20$、48 履歴、真の損失減少を共通 $\eta$（split-half）で最大化 → $R(B)$、$B^{\mathrm{loc}}_{0.9}$（補間）。SOAP は固定（母集団）基底／batch 学習基底の最小再実装（pinned コードではない）。KL-SOAP は未実施。
+\begin{center}\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+最適化器 & $\Delta^*(\infty)$ & 実測 $B^{\mathrm{loc}}_{0.9}$ & 95\% CI & $B^{\mathrm{bnd}}(0.9)$（$\kappa_w$ 込み） & exact erf \\
+\midrule
+SGD（ユークリッド厳密則$^\dagger$） & .1334 & 507 & 444--654 & 326 & --- \\
+sign & .1881 & 469 & 367--606 & $1.2{\times}10^5$ & 1969 \\
+Signum（$\beta=.9$） & .1881 & 28 & 22--41 & 8297 & 132 \\
+Muon（momentum なし） & .3364 & 2472 & 2194--2769 & $4.9{\times}10^5$ & --- \\
+Muon（Nesterov $\beta=.95$） & .3364 & 127 & 114--153 & $3.1{\times}10^4$ & --- \\
+MuonH & .3644 & 121 & 108--148 & $5.2{\times}10^4$ & --- \\
+SOAP（母集団基底） & .4069 & 369 & 348--392 & $7.3{\times}10^4$ & 1361$^\ddagger$ \\
+SOAP（batch 推定基底） & .4069 & 交差なし（非単調、plateau $.76$） & --- & $7.3{\times}10^4$ & 1361$^\ddagger$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+momentum 比：sign/Signum $17\times$（CI $11$--$24$）、Muon $19\times$（CI $15$--$23$）；予測 $1/\kappa_w=15\times$（EMA $.9$, $K{=}20$）/ $16\times$（Nesterov $.95$, $K{=}20$）と整合。probe\_main\_summary.md / review\_check\_probe.json より。\\
+$^\dagger$ SGD の 326 は下界ではなく厳密則 $9\,\tr(H\Sigma)/g^\top Hg$（HVP）；$H=I$ なら 1172。実測はその間。\quad $^\ddagger$ 回転 Signum の heuristic（SOAP の厳密式ではない）。
+\end{frame}
+
+%---------------------------------------------------------------- 16b
+\begin{frame}{v2 検証実験 (2)：$R(B)$ 曲線と解釈}
+\begin{columns}[T]
+\column{0.40\linewidth}
+\includegraphics[width=\linewidth]{figures/v2/probe_B90_bars_main.pdf}\\
+{\scriptsize 実測 $B^{\mathrm{loc}}_{0.9}$ と予測（$R(B)$ 曲線は probe\_R\_curves\_main.pdf）}
+\column{0.58\linewidth}
+\scriptsize
+\begin{itemize}
+  \item \textbf{下界は破られない}が約 $200$--$430$ 倍（2 桁以上）保守的：桁の上界として読む。
+  \item \textbf{momentum 因子 $\kappa_w$ は定量的に当たる}（$17\times$/$19\times$ 対 $15\times$/$16\times$）。
+  \item \textbf{MuonH $\approx$ Muon}（$121$ 対 $127$、CI 重なり；$R$ 差 $\le.02$、SE $.002$；$\Delta^*(\infty)$ は $8\%$ 差）。正規化層のない MLP なので scale-invariant 命題は適用外。
+  \item 固定基底 SOAP は $B\ge8192$ で $R=1.01$：予測どおり $c_K<0$ の効果。
+  \item exact erf（対角 $H$）は曲率コストを定数とするが、実測 $\E[u^\top Hu]$（sign）は $B{=}1$ の $\approx1.1{\times}10^3$ から $s^\top Hs=3.1{\times}10^4$ へ増える（ランダム符号が非対角コストを打ち消す；$\tr H=43\pm3$）。実測 $\E[u^\top Hu](B)$ を入れると予測交差は sign $320$（実測 $469$）、Signum $34$（実測 $28$）；残差は heavy tail（過剰尖度中央値 $31$）と非二次損失。
+  \item 回転座標で信号支配なのは $B{=}4096$ でも $1.4\%$（$\ell_1$ 質量 $30\%$）。
+  \item batch 推定基底の SOAP：基底統計 $gg^\top+C_{\mathrm{row}}/B$ が $B$ 依存で、大 $B$ では基底が $G$ の特異基底へ収束（$\norm{Q^\top g}_1$：$24.1\to7.9\to3.3$）→ $B^{\mathrm{loc}}$ は未定義（推定器の性質；Q12）。
+\end{itemize}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------- 17
+\begin{frame}{限界と今後}
+\begin{itemize}
+  \item \textbf{固定点・固定基底}：学習される基底 $Q$ は履歴と相関する。定理に $Q$ を代入するだけでは学習基底の効果を説明しない。
+  \item \textbf{$H\approx I$ / 二次モデル}：一般 $H$ は v1 定理で扱えるが、非ユークリッド下界側は $L_{\norm\cdot}$-平滑性で置換している。
+  \item \textbf{bound-based CBS は下界の性質}：実測の飽和はより早い（erf crossover）。regime の割合（信号支配座標の質量）を必ず報告する。
+  \item \textbf{NS5 のゲイン}：$a_{\mathrm{NS}}$ は正規化後の最小特異値に依存。低ランク・高ノイズでは保守的。
+  \item \textbf{訓練 CBS への接続}：momentum は\textbf{局所}の飽和 $B$ を下げる（状態が既に $\approx1/\kappa_w$ バッチを平均しているため）が、曲率律速の大バッチ regime では\textbf{訓練}レベルの CBS を広げる（Shallue et al.\ 2019; Zhang et al.\ 2019, NQM）。1 ステップ解析はこれを含まない。分岐訓練（共通 checkpoint、等 token、独立 LR 調整）が別途必要。
+  \item \textbf{KL-SOAP}：コードはライセンス不明（pinned commit に LICENSE なし）のため再配布せず、v2 probe 未実施。v1 の数値は pinned commit を実行したもの。
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------- 18
+\begin{frame}{まとめ}
+\begin{enumerate}
+  \item {[NG26]} の双対ノルム GNS は「線形フィルタ」で閉じる：momentum は GNS を $\kappa_w=\sum w_k^2$ 倍に縮める（Muon は Nesterov 形の $\kappa$）。
+  \item Muon の CBS は $(b_{\mathrm{NS}}/a_{\mathrm{NS}})^2\kappa^{\mathrm{Nes}}_\beta\,\GNS_{\mathcal S_1}$；MuonH は scale-invariant 層で Muon と同一、一般層では radial 項だけが加わる。
+  \item SOAP/KL-SOAP は「回転 sign 降下（下界）→ 分母凍結（ユークリッド厳密則）→ 生の joint moments（$1-c_K/B$）」の階層で記述でき、両者の差は基底 $Q$ だけ。基底命題でノイズ項の下限は $\tr\Sigma^{1/2}$。
+  \item 符号型更新の厳密 erf crossover が $1/\sqrt B$ 下界と $1/B$ 漸近を一つの図にまとめる。v1 の著者実装実験と v2 の checkpoint probe で検証：下界は破られず（約 $200$--$430$ 倍、2 桁以上保守的）、momentum 因子は定量的に一致、MuonH $\approx$ Muon。
+\end{enumerate}
+\vspace{0.5em}
+\begin{center}
+\small 三つの CBS（bound / local / training）を区別し、主張は固定点の局所進歩に限定する。
+\end{center}
+\end{frame}
+
+%================================================================ Appendix
+\appendix
+\begin{frame}[plain]
+\centering\Huge 付録：想定 Q\&A
+\end{frame}
+
+\begin{frame}{Q\&A (1)}
+\small
+\begin{block}{Q1. bound-based CBS と実測の局所 CBS が違うのはなぜ？}
+[NG26] 型の CBS は Jensen と Cauchy--Schwarz で得た\textbf{下界}の飽和点。実際の整合 $\E\langle g,p(\hat g_B)\rangle$ は $\E\norm{\hat g_B}_*-\E\langle e_B,p\rangle$ で、落とした項は非負かつ相関をもつ。ガウス符号降下の exact erf 式では飽和が指数的に速い。よって $B^{\mathrm{loc}}\le B^{\mathrm{bnd}}$ が典型で、比は regime（信号支配座標の質量）に依存する。
+\end{block}
+\begin{block}{Q2. unit Hessian（$H\approx I$）の仮定は妥当か？}
+[NG26] の定数 $d$・$\mathrm{rank}$ は $H=I$ の特殊化。本研究はノルムに関する $L_{\norm\cdot}$-平滑性で一般化し、二次モデルでは一般 $H$ を v1 定理（$\tr(HA\Sigma A)$、$s^\top H(s\odot r)$）で扱う。曲率の非等方性が平均のずれの符号を変える例（$H_\pm$）も示した。
+\end{block}
+\begin{block}{Q3. Muon の Newton--Schulz 近似は理論を壊さないか？}
+壊さない。NS5 を $Uf(S)V^\top$ と書けば $f$ のゲイン $[a_{\mathrm{NS}},b_{\mathrm{NS}}]$ で Lemma A が $a\norm G_*-b\,\E\norm E_*$ に置き換わり、GNS に $(b/a)^2$ が掛かるだけ。ただし $f(0)=0$ なので正規化後の最小特異値 $s_{\min}$ の下限が必要（低ランク・高ノイズでは保守的）。
+\end{block}
+\end{frame}
+
+\begin{frame}{Q\&A (2)}
+\small
+\begin{block}{Q4. KL-SOAP と SOAP の違いは本当に基底だけか？}
+両者は同じ augmented diagonal moment update（Lin et al.\ 2026）を使う。同じ $(Q,m,v)$ なら更新は一致（shared-state null）。母集団二次モーメントが $C_R\otimes C_L$ に分離可能なら基底も一致。差が出るのは非分離・平均項・有限推定・stale basis のとき。本理論は $Q$ を通じてのみ両者を区別する。
+\end{block}
+\begin{block}{Q5. training CBS（steps-to-target）に繋がるのか？}
+直接には繋がらない。本結果は固定点での 1 ステップ進歩の飽和点。訓練では基底・モーメント・勾配分布が軌道に沿って変わる。接続には共通 checkpoint からの分岐訓練（等 token、独立 LR 調整）が必要で、今後の課題として明記している。
+\end{block}
+\begin{block}{Q6. Hyperball の正規化は常に no-op か？}
+いいえ。厳密 polar は $\norm{UV^\top}_F=\sqrt{\mathrm{rank}}$ が定数なので Muon では no-op（NS5 では有界な変動）。Adam 型（AdamH, KL-SOAP-H）は更新ノルムがランダムなので、正規化が batch 応答を変える。v1 の magnitude--alignment 命題：$\Cov(\ell,A_g)\le\E A_g(\sqrt{\E\ell^2}-\E\ell)$ のとき正規化が有利、逆なら不利。
+\end{block}
+\end{frame}
+
+\begin{frame}{Q\&A (3)}
+\small
+\begin{block}{Q7. $\varepsilon>0$ や weight decay の影響は？}
+$\varepsilon=0$ の理論。$\varepsilon>0$ はノイズ支配座標の更新を縮めるので $\rho_{\max}$ 型の曲率コストを下げる方向。v1 の著者実装実験では $\varepsilon=10^{-4}$ と frozen refresh の対照が一致した。weight decay と damping は本解析の範囲外（v1 実験・v2 probe とも WD $=0$）。
+\end{block}
+\begin{block}{Q8. ノイズ支配座標（$|\mu_i|\lesssim\sigma_i/\sqrt B$）はどう扱うのか？}
+v1 定理の仮定（固定符号・ゼロから離れる）を満たさない。対称ノイズなら $\E u_i=0$ で進歩に寄与せず、$\E u_i^2\le\rho_{\max}^2$ の曲率コストだけを払う。二つの regime を合成した式を bound として与え、実験では信号支配座標の質量を必ず報告する。
+\end{block}
+\end{frame}
+
+\begin{frame}{Q\&A (4)}
+\small
+\begin{block}{Q9. Sato ら（2025）の Muon の CBS との関係は？}
+Sato らは収束率上界を最小化する大域的な CBS。本研究は固定点の局所 1 ステップ進歩と [NG26] の GNS に基づく量。対象も仮定も異なるので優劣ではなく補完関係として位置づける。
+\end{block}
+\begin{block}{Q10. なぜ $1/\sqrt B$ と $1/B$ が共存するのか？}
+$1/\sqrt B$ は双対ノルムの Jensen 下界（ノイズ支配 regime の $\sqrt B$ 成長を捉える）。$1/B$ は信号支配座標での分母・分子ゆらぎの二次展開。erf crossover が両者を一つの曲線でつなぐ。
+\end{block}
+\end{frame}
+
+\begin{frame}{Q\&A (5)}
+\small
+\begin{block}{Q11. 学習される基底 $Q$ とモーメントの相関は？}
+本理論は固定基底。実際の SOAP/KL-SOAP では $Q$ が同じ履歴から推定されモーメントと相関し、基底が変わるときの状態の transport も必要。定理に履歴依存の $Q$ を代入するだけでは、この依存を条件付けで消したことにならない。学習基底の効果は固定基底再構築と native 再構築の介入実験で分離する（今後の課題）。
+\end{block}
+\begin{block}{Q12. v2 probe で batch 学習基底の SOAP が飽和しないのはなぜ？}
+SOAP の基底は $\E[\hat G\hat G^\top]=GG^\top+C_{\mathrm{row}}/B$ の固有ベクトルで、$B$ に依存する。固定点で $B$ ごとに基底を再学習すると、大 $B$ ではノイズ固有基底から信号固有基底へ基底自体が移動し、$\Delta^*(\infty)$（母集団基底）とは別の方向を比べることになる。大 $B$ では基底が $G$ の特異基底へ収束し $\norm{Q^\top g}_1$ が $24.1\to7.9\to3.3$ と落ちる。自身の無雑音極限（$.134$）に対しては比が $1$ を超えるので、$B$ 依存基底では $B^{\mathrm{loc}}$ は未定義（無限ではない）。これは推定器の性質であり SOAP の効率の話ではない。固定基底理論の対象外で、$R(B)$ は非単調（最大 $.83$ at $B{=}256$、plateau $.76$）。
+\end{block}
+\end{frame}
+
+%---------------------------------------------------------------- 15
+\begin{frame}{付録：v1 実験 (2)：曲率で符号が反転、正規化は得にも損にもなる}
+\begin{columns}[T]
+\column{0.5\linewidth}
+\begin{block}{勾配分布を固定して曲率だけ変える（有限 support 厳密和）}
+$\mu=(1,.4)$、$x=\mu+\zeta(.3,.2)$、$\zeta\in\{\pm1\}$、$K=3$、$(\beta_1,\beta_2)=(.9,.98)$、$H_\pm=\begin{pmatrix}2&\pm.7\\\pm.7&1\end{pmatrix}$（同じ固有値）。
+\begin{table}
+\centering\scriptsize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+曲率 & 分散項 & $c_K$ & $B(1-R)$, $B{=}128$\\
+\midrule
+$H_+$ & $.00023365$ & $-.01051311$ & $-.01049375$\\
+$H_-$ & $.00022087$ & $+.01070763$ & $+.01074956$\\
+\bottomrule
+\end{tabular}
+\end{table}
+$R(1)=1.00838$（$H_+$、上から近づく）、$.98756$（$H_-$）。平均のずれが符号を決める。
+\end{block}
+\column{0.47\linewidth}
+\begin{block}{正規化（Hyperball 型）の paired 比較：scale-invariant 損失で有限ステップ}
+\begin{itemize}
+  \item 長さだけがノイズ：base $R(1)=.7973$、$R(4)=.9428$；正規化は全 $B$ で $R=1$。
+  \item 長さが方向情報を担う（$m=0$）：$R(8)=.9484$（base）対 $.8752$（正規化）。90\% 交差は 4 と 11。
+\end{itemize}
+条件：$\Cov(\ell,A_g)\le\E A_g(\sqrt{\E\ell^2}-\E\ell)$ なら正規化が有利。
+\end{block}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Q\&A (6)}
+\small
+\begin{block}{Q13. momentum で局所の飽和 $B$ が下がるのに、訓練では momentum が CBS を広げると言われるのはなぜ？}
+局所解析の momentum 状態は固定点で既に $\approx1/\kappa_w$ 個のバッチを平均しているので、現在のバッチの寄与が小さく、1 ステップの飽和は小さい $B$ で起きる（probe：$17\times$/$19\times$）。一方、訓練レベルの CBS は曲率律速の大バッチ regime で決まり、そこでは momentum が実効学習率を上げて step 数を減らす（Shallue et al.\ 2019; Zhang et al.\ 2019 の NQM）。両者は別の量で矛盾しない。1 ステップ解析は後者をモデル化しない。
+\end{block}
+\end{frame}
+
+\begin{frame}{参考文献（抜粋）}
+\footnotesize
+\begin{itemize}
+  \item Naganuma, Gupta, Briki, Mitliagkas, Rish, Raman, Shi. Adaptive Batch Sizes Using Non-Euclidean Gradient Noise Scales for Stochastic Sign and Spectral Descent. arXiv:2602.03001v2, 2026. [NG26]
+  \item Sato, Naganuma, Iiduka. Convergence Bound and Critical Batch Size of Muon Optimizer. arXiv:2507.01598, 2025.
+  \item Vyas et al. SOAP: Improving and Stabilizing Shampoo using Adam. arXiv:2409.11321v2, 2025.
+  \item Lin et al. Understanding and Improving Shampoo and SOAP via Kullback--Leibler Minimization. arXiv:2509.03378v10, 2026.
+  \item Wen, Dang, Lyu, Ma, Liang. Fantastic Pretraining Optimizers and Where to Find Them II: Hyperball Optimization. arXiv:2606.16899, 2026.
+  \item McCandlish et al. An Empirical Model of Large-Batch Training. arXiv:1812.06162, 2018.
+  \item Shallue et al. Measuring the Effects of Data Parallelism on Neural Network Training. JMLR 20(112), 2019.
+  \item Balles, Hennig. Dissecting Adam: The Sign, Magnitude and Variance of Stochastic Gradients. ICML 2018.
+\end{itemize}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,29 @@
+% Harness: lualatex -interaction=nonstopmode -halt-on-error paper_parts/v2/_standalone_test.tex  (run from overleaf/)
+% Usage: \def\vtwopart{muon} before \input, or edit the \input line.
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{iclr2027_conference,times}
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,graphicx}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{hyperref}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcommand{\norm}[1]{\lVert#1\rVert}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{lemma}{Lemma}
+\newtheorem{remark}{Remark}
+\newtheorem{assumption}{Assumption}
+\title{v2 part test}
+\author{test}
+\begin{document}
+\maketitle
+\ifdefined\vtwopart\input{paper_parts/v2/\vtwopart}\else\input{paper_parts/v2/foundations}\fi
+\bibliographystyle{iclr2027_conference}
+\bibliography{references_reframed,references_stateful,references_v2}
+\end{document}

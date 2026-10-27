@@ -1,0 +1,97 @@
+% v2 appendix: fixed-basis experiments with the authors' SOAP and KL-SOAP implementations (retained from v1),
+% the current-batch intervention coefficient, and implementation notes.
+\section{Fixed-basis experiments with the authors' implementations}\label{app:v1}
+The experiments in this appendix were carried out for our earlier fixed-basis analysis and are retained because they test the
+joint-moment law of the SOAP section at the level of the authors' own optimizer code.  All of them hold the
+parameters and the basis fixed.  Scripts and saved results are in \texttt{experiments/} (\texttt{soap\_state\_probe.py},
+\texttt{general\_curvature\_check.py}, \texttt{hyperball\_state\_probe.py}) with the corresponding JSON files in
+\texttt{experiments/results/}.  Relative progress is measured against the matched noiseless-history anchor $D_0$,
+obtained by feeding the population gradient through the same number of state updates.
+
+\subsection{A batch penalty with no directional uncertainty}\label{app:v1-amplitude}
+Each matrix gradient is $A_tI_2$ with $A_t=.1$ with probability $.99$ and $A_t=90.1$ otherwise, so that the mean
+amplitude is one, its variance is $80.19$, and every batch mean is positive.  Sign and exact spectral updates, and
+their momentum-matched controls, are identically $I_2$.  The SOAP-type update is $zI_2$ with random
+$z=\bar m/\sqrt{\bar v}$, and under $H=I$ the optimized progress is $D(B)=(\E z)^2/\E z^2$ with $D_\infty=1$.
+We ran the pinned implementations of SOAP and KL-SOAP with $(\beta_1,\beta_2)=(.9,.98)$, zero weight decay, FP32
+optimizer arithmetic, three seeds, 24 histories per seed, four current probes per history, and 96 actual moment
+updates per history.
+\begin{table}[h]
+\caption{Positive-amplitude gradients: local progress relative to the noiseless-history anchor.  Sign and polar
+directions, including matched momentum controls, are constant.}
+\label{tab:v1-amplitude}
+\smallskip
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Update and control & $B=1$ & $B=16$ & $B=64$ & $B=1024$\\
+\midrule
+SOAP, frozen refresh & .5132 & .8772 & .9665 & .9982\\
+KL-SOAP, frozen refresh & .5132 & .8772 & .9665 & .9982\\
+SOAP, $\varepsilon=10^{-4}$ & .5134 & .8772 & .9665 & .9983\\
+KL-SOAP, $\varepsilon=10^{-4}$ & .5133 & .8772 & .9665 & .9982\\
+Sign / polar controls & 1 & 1 & 1 & 1\\
+\bottomrule
+\end{tabular}
+\end{table}
+The two implementations agree in this identity-basis construction, which is the shared-state null of the SOAP section.
+Repeated QR updates with very small damping introduce precision artifacts; the two controls (increased damping,
+and frozen basis refresh with small damping) agree and isolate the moment effect.
+
+\subsection{Joint history versus a fixed denominator}\label{app:v1-joint}
+In the same construction the mean-shift term cancels in relative progress and the joint-moment law predicts the
+deficit coefficient $c_K=80.19\,C_K$.  For $K=96$ this equals $2.1280$, compared with $2.3122$ under stationary
+joint moments and $4.2205$ for a stationary population denominator.  The exact scalar recurrence evaluated with
+$32{,}768$ histories per seed and three seeds gives $B(1-R)=2.4880$ at $B=64$, $2.1974$ at $B=1024$, and
+$2.1463$ at $B=16{,}384$ (seed standard deviation $.0085$).  The curve approaches the finite-history coefficient,
+whereas the population-denominator approximation predicts nearly twice the observed deficit.  Selected histories
+run through both author implementations differ from the scalar recurrence by at most $3.33\times10^{-7}$ after
+removing a common scalar.
+
+\subsection{Holding the gradients fixed and changing the curvature}\label{app:v1-curvature}
+With $\mu=(1,.4)$, gradients $x=\mu+\zeta(.3,.2)$, $\zeta$ uniform on $\{-1,1\}$, decays $(.9,.98)$, and $K=3$
+updates from zero, we compare $H_\pm=\begin{psmallmatrix}2&\pm.7\\\pm.7&1\end{psmallmatrix}$, which have equal
+eigenvalues.  Expectations are full finite-support sums.
+\begin{table}[h]
+\caption{Curvature changes the sign of the batch effect with identical gradient and update distributions.}
+\label{tab:v1-curvature}
+\centering
+\smallskip
+\begin{tabular}{lrrr}
+\toprule
+Curvature & Variance term & Full $c_K$ & $B(1-R)$ at $B=128$\\
+\midrule
+$H_+$ & $.00023365$ & $-.01051311$ & $-.01049375$\\
+$H_-$ & $.00022087$ & $+.01070763$ & $+.01074956$\\
+\bottomrule
+\end{tabular}
+\end{table}
+At $B=1$, $R=1.00838$ under $H_+$ and $.98756$ under $H_-$: the variance contribution is positive in both cases
+and the mean shift changes the sign.  Sixty-digit decimal sums at $B=1,4,16$ differ from the FP64 ratios by at
+most $5.18\times10^{-16}$.
+
+\subsection{Normalization: magnitude noise versus magnitude carrying alignment}\label{app:v1-normalization}
+On the scale-invariant loss $L(w)=-t^\top w/\norm w$ at $w=e_0\in\mathbb R^4$ with $\theta=.3$, the base SOAP
+branch (identity basis, $(\beta_1,\beta_2)=(.9,.999)$, incoming second moment equal to the per-sample population
+second moment) is compared with its normalized branch, with the true finite-step loss after retraction and a
+numerically optimized common learning rate.  With magnitude noise only ($(1+\xi)g$, $\xi\sim\mathrm{Unif}[-9,9]$,
+incoming $m=g$), the base branch has $R(1)=.7973$ and $R(4)=.9428$ while the normalized branch has $R=1$.  When
+magnitude carries alignment (tangent gradients $\propto(100,1,.1)$ with probability $.1$ and $(.1,1,.1)$
+otherwise, incoming $m=0$), $R(8)=.9484$ for the base branch and $.8752$ after normalization, with integer first
+crossings 4 and 11.  These are the two sides of the magnitude--alignment condition used in the MuonH section.
+
+\section{The current-batch intervention}\label{app:current-batch}
+If the incoming moments are prescribed as $m_i=\mu_i$, $v_i=\mu_i^2$ and only the current batch is random, the exact
+coordinate map is $F_i(x_i)=(\beta_1\mu_i+(1-\beta_1)x_i)/\sqrt{\beta_2\mu_i^2+(1-\beta_2)x_i^2}$, with
+$F_i'(\mu_i)=(\beta_2-\beta_1)/|\mu_i|$ and $F_i''(\mu_i)=(1-\beta_2)(2\beta_1-3\beta_2)\,s_i/\mu_i^2$.  The
+general-curvature coefficient of the SOAP section therefore holds with $C=(\beta_2-\beta_1)^2$ and
+$M=(1-\beta_2)(2\beta_1-3\beta_2)$.  Freezing the denominator as well gives derivative $(1-\beta_1)/|\mu_i|$ and a
+third coefficient; these three experiments are different interventions, not different burn-in lengths.
+
+\section{Implementation notes for the fixed-basis probes}\label{app:implementation}
+The SOAP source is pinned at commit \texttt{a1e55353} (MIT license) and the KL-SOAP source at commit
+\texttt{a02e6221} (no license file at the pinned commit; used for comparison only).  Both are executed with
+hash verification; KL-SOAP's \texttt{torch.compile} decorator is removed for CPU execution.  Learning rates are
+optimized numerically on a grid with parabolic refinement, with selection and evaluation on independent samples
+where stated.  Precision failures of the default configuration (isotropic degenerate bases with very small
+damping under FP32 QR) are retained in the saved results and were not used as reference values.

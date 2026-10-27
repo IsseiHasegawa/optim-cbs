@@ -27,6 +27,9 @@
 ├── figures/                      # 現行稿で使う図
 ├── experiments/                  # 再現用コードと保存済み結果
 ├── notes/                        # 理論・実験・監査メモ
+├── research/                     # 研究計画・状態・実験ログ（v2 は research/v2/）
+├── reviews/                      # 各パート・実験・スライドの独立レビューと修正応答
+├── slides/                       # 日本語 Beamer 発表スライド（15分＋Q&A）
 ├── archive/
 │   ├── displacement_law/         # 旧 main / submission 系
 │   │   ├── sections/
@@ -45,6 +48,7 @@
 |---|---|---|---|---|
 | 現行 | `paper_en.tex` | ICLR形式の英語主原稿 | **LuaLaTeX** | BibTeX |
 | 現行 | `paper_ja_explained.tex` | 日本語解説 | **LuaLaTeX** | BibTeX |
+| 現行 | `slides/talk_ja.tex` | 日本語発表スライド（Beamer） | **LuaLaTeX** | なし |
 | 保管 | `archive/displacement_law/main.tex` | 分割構成の旧長稿 | **pdfLaTeX** | BibTeX |
 | 保管 | `archive/displacement_law/submission.tex` | 旧英語投稿稿 | **pdfLaTeX** | BibTeX |
 | 保管 | `archive/displacement_law/submissionJA.tex` | 旧日本語投稿稿 | **XeLaTeX** | BibTeX |
@@ -81,6 +85,10 @@ latexmk -pdf      -interaction=nonstopmode -halt-on-error archive/research_draft
 ```
 
 生成される `.aux`、`.bbl`、`.blg`、`.log`、`.out`、`.toc`、`.fdb_latexmk`、`.fls`、`.synctex.gz`、本文 PDF は `.gitignore` の対象です。これらを Overleaf にアップロードする必要はありません。`figures/` と `archive/**/figures/` にある図版 PDF は原稿入力なので Git 管理します。
+
+## v2（2026-10-02）
+
+`paper_en.tex` は v2 に置き換わりました。題目は *Critical Batch Sizes of Stateful Non-Euclidean Optimizers* で、本文は `paper_parts/v2/`、数値検証と固定 checkpoint 実験は `experiments/v2/`、図は `figures/v2/` にあります。v1 原稿は `archive/paper_en_v1_2026-09-15.tex` に保管しています。現状と残課題は [research/v2/STATUS.md](research/v2/STATUS.md)、理論の設計書は [research/v2/THEORY_BLUEPRINT.md](research/v2/THEORY_BLUEPRINT.md)（既知の誤り4点は STATUS に記載）を参照してください。スライドはローカルでは `bash slides/build.sh`、Overleaf では Main document に `slides/talk_ja.tex` を選び LuaLaTeX でコンパイルします。
 
 ## 実験と背景資料
 

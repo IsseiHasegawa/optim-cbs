@@ -1,0 +1,185 @@
+\section{Proofs and additional theoretical details}\label{app:proofs}
+
+\subsection{Correlated moment histories under general curvature}
+
+We give the finite-history argument in the fixed coordinates of
+Theorem~\ref{thm:joint}.  For each coordinate $i$, assume that there are constants
+$0<\ell_i<U_i<\infty$ such that every per-sample gradient $X_i$ satisfies
+$\ell_i\le s_iX_i\le U_i$, where $s_i=\sign(\mu_i)$.
+Samples are iid within each batch and across the $K$ history steps; coordinates
+of a sample may be correlated.  In particular, $\Sigma$ need not be diagonal.
+All statements take $B\to\infty$ at fixed $K$, decay parameters, mean, and basis.
+
+Let the normalized history weights be
+\begin{equation}\label{app:eq:weights}
+w_{j,k}=\frac{(1-\beta_j)\beta_j^k}{1-\beta_j^K},
+\qquad k=0,\ldots,K-1,\quad j\in\{1,2\}.
+\end{equation}
+Write the centered batch gradient at history step $k$ as $e_k$ and define,
+coordinatewise,
+\[
+d_1=\sum_k w_{1,k}e_k,\qquad
+d_2=\sum_k w_{2,k}e_k,\qquad
+z=\sum_k w_{2,k}e_k^{\odot2}.
+\]
+The bias-corrected moments satisfy
+$m=\mu+d_1$ and $v=\mu^{\odot2}+2\mu\odot d_2+z$.
+At zero damping, omitting either scalar bias correction only multiplies the
+entire update by a deterministic positive number.  Such a number cancels from
+the optimized local progress.  This observation does not extend to arbitrary
+coordinatewise damping or to a change in the incoming-state distribution.
+
+For one coordinate, a Taylor expansion of the actual ratio gives
+\begin{align}
+\frac{m_i}{\sqrt{v_i}}
+={}&s_i\left[
+1+\frac{d_{1,i}-d_{2,i}}{\mu_i}
+-\frac{z_i}{2\mu_i^2}
++\frac{3d_{2,i}^2}{2\mu_i^2}
+-\frac{d_{1,i}d_{2,i}}{\mu_i^2}
+\right]+\rho_i.\label{app:eq:ratio-expansion}
+\end{align}
+The fixed-sign, bounded-support assumption ensures that
+$v_i\ge\ell_i^2$ and that $m_i$ and $v_i$ stay in a fixed compact set.
+Moreover, moments of a centered iid batch average give
+$\|d_{j,i}\|_{L^p}=O(B^{-1/2})$ and $\|z_i\|_{L^p}=O(B^{-1})$
+for every fixed finite $p$.  Taylor's remainder therefore satisfies
+$\E|\rho_i|=O(B^{-3/2})$.
+The difference between the full update and its constant-plus-linear part is
+$O_{L^2}(B^{-1})$, which also controls the covariance expansion below.
+
+Independence across history steps gives
+\begin{align*}
+\E z_i&=\Sigma_{ii}/B, &
+\Cov(d_j)&=\kappa_{j,K}\Sigma/B, &
+\Cov(d_1,d_2)&=\kappa_{12,K}\Sigma/B,\\
+\kappa_{j,K}&=\sum_k w_{j,k}^2, &
+\kappa_{12,K}&=\sum_k w_{1,k}w_{2,k}.&&
+\end{align*}
+Thus, for $u=m/\sqrt v$ in the fixed coordinates,
+\begin{equation}\label{app:eq:mean-cov}
+\E u=s+\frac bB+o(B^{-1}),\qquad
+\Cov(u)=\frac VB+o(B^{-1}),
+\end{equation}
+where
+\[
+b=\frac{M_K}{2}(s\odot r),\qquad
+V=C_KA\Sigma A,
+\]
+\[
+C_K=\kappa_{1,K}+\kappa_{2,K}-2\kappa_{12,K},\qquad
+M_K=-1+3\kappa_{2,K}-2\kappa_{12,K}.
+\]
+The covariance retains the full matrix $\Sigma$: it is not a coordinatewise
+variance approximation.  In particular,
+$C_K=\sum_k(w_{1,k}-w_{2,k})^2\ge0$.
+
+Let $a=\mu^\top s=\|\mu\|_1$ and $q=s^\top Hs$.
+For sufficiently large $B$, the mean alignment is positive.  Since
+\[
+\E[u^\top Hu]
+=(\E u)^\top H(\E u)+\tr\{H\Cov(u)\},
+\]
+Equation~\eqref{app:eq:mean-cov} implies
+\[
+D(B)=\frac{a^2+2a\mu^\top b/B+o(B^{-1})}
+ {2q+2\{2s^\top Hb+\tr(HV)\}/B+o(B^{-1})}.
+\]
+Dividing by $D_\infty=a^2/(2q)$ proves
+\begin{align}
+\frac{D(B)}{D_\infty}
+&=1-\frac{c_K}{B}+o(B^{-1}),\label{app:eq:general-coefficient}\\
+c_K
+&=C_K\frac{\tr(HA\Sigma A)}q
+ +M_K\left\{
+ \frac{s^\top H(s\odot r)}q
+ -\frac{\sum_i|\mu_i|r_i}a
+ \right\}.\nonumber
+\end{align}
+The first term is nonnegative for positive definite $H$.
+The second term compares the effect of the mean shift on update energy and on
+gradient alignment; it can have either sign.
+
+If $H=\diag(h_i)$, then $q=\sum_i h_i$ and this reduces to
+\[
+c_K=C_K\E_{w^H}r+M_K\bigl(\E_{w^H}r-\E_{w^s}r\bigr),
+\quad w_i^H=\frac{h_i}{\sum_jh_j},\quad
+w_i^s=\frac{|\mu_i|}{\sum_j|\mu_j|}.
+\]
+Cross-coordinate correlations disappear from this particular corollary
+because the curvature is diagonal, not because independence was assumed.
+
+\paragraph{Stationary history.}
+The same proof applies directly to infinite geometric histories
+$w_{j,k}=(1-\beta_j)\beta_j^k$, $k\ge0$.
+The boundedness and moment estimates are retained because the weights are
+nonnegative and sum to one.  The coefficients then become
+\[
+\kappa_j=\frac{1-\beta_j}{1+\beta_j},\qquad
+\kappa_{12}=\frac{(1-\beta_1)(1-\beta_2)}{1-\beta_1\beta_2}.
+\]
+For finite histories, evaluating the geometric sums in
+Equation~\eqref{app:eq:weights} instead gives
+\[
+\kappa_{j,K}=
+\frac{1-\beta_j}{1+\beta_j}
+\frac{1-\beta_j^{2K}}{(1-\beta_j^K)^2},\qquad
+\kappa_{12,K}=
+\frac{(1-\beta_1)(1-\beta_2)}{1-\beta_1\beta_2}
+\frac{1-(\beta_1\beta_2)^K}
+ {(1-\beta_1^K)(1-\beta_2^K)}.
+\]
+A finite optimizer run uses these finite-history coefficients unless its
+initial state has the stationary distribution.  The limits above are not
+uniform as a signal coordinate approaches zero.
+
+\paragraph{Why this does not already analyze a learned basis.}
+The calculation permits an arbitrary fixed orthogonal coordinate map $Q$;
+$\mu$, $\Sigma$, and $H$ are all expressed in that map.
+When $Q$ is estimated from the same history, it is correlated with the moments,
+and changes of basis require a specification of state transport.
+Replacing $Q$ in this theorem by a random history-dependent matrix does not
+justify conditioning away those dependencies.
+
+\subsection{A current-batch intervention is a different calculation}\label{app:current-batch}
+Suppose instead that the incoming moments are prescribed as
+$m_i=\mu_i$ and $v_i=\mu_i^2$, and only the current batch is random.
+The exact update map is
+\[
+F_i(x_i)=\frac{\beta_1\mu_i+(1-\beta_1)x_i}
+ {\sqrt{\beta_2\mu_i^2+(1-\beta_2)x_i^2}}.
+\]
+For $0<\beta_2<1$, its derivatives at the mean are
+\[
+F_i'(\mu_i)=\frac{\beta_2-\beta_1}{|\mu_i|},\qquad
+F_i''(\mu_i)=
+(1-\beta_2)(2\beta_1-3\beta_2)\frac{s_i}{\mu_i^2}.
+\]
+The general-curvature formula~\eqref{app:eq:general-coefficient} consequently
+holds with $C=(\beta_2-\beta_1)^2$ and
+$M=(1-\beta_2)(2\beta_1-3\beta_2)$.
+It is not the finite-history experiment with a different burn-in length.
+Freezing the denominator itself gives derivative
+$(1-\beta_1)/|\mu_i|$ and therefore yet another coefficient.
+
+\subsection{When normalization improves expected progress}
+\begin{proof}[Proof of Proposition~\ref{prop:normalization}]
+Let $u=\ell v$, where $\ell>0$, $\|v\|=1$, and
+$A_g=g^\top v$.  Under isotropic quadratic curvature $hI$, maximization over a
+single deterministic learning rate gives
+\[
+D_{\mathrm{base}}=\frac{(\E[\ell A_g])^2}{2h\E[\ell^2]},\qquad
+D_{\mathrm{norm}}=\frac{(\E A_g)^2}{2h}.
+\]
+Assume $\E A_g>0$, $\E[\ell A_g]>0$, and $\E[\ell^2]<\infty$.
+Taking positive square roots shows that
+$D_{\mathrm{norm}}\ge D_{\mathrm{base}}$ if and only if
+$\E[\ell A_g]\le\E A_g\sqrt{\E[\ell^2]}$.
+Subtracting $\E\ell\E A_g$ gives
+\[
+\Cov(\ell,A_g)\le\E A_g\bigl(\sqrt{\E[\ell^2]}-\E\ell\bigr).
+\]
+This is an exact statement for the normalize-only quadratic comparison.
+Retraction onto a sphere is loss-neutral for an exactly scale-invariant loss,
+but the finite-step loss on that sphere need not equal this quadratic model.
+\end{proof}
