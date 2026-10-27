@@ -710,6 +710,27 @@ def test_r2_b_the_target_line_is_in_the_gns_legend(tmp_path, monkeypatch):
     assert "Val loss 3.28 (target)" in [t.get_text() for t in gns.axes[0].get_legend().get_texts()]
 
 
+def test_r3_no_todo_on_the_figures(tmp_path, monkeypatch):
+    """Spec 10-6 revision 3: no TODO in any text of the two figures (titles, axis labels, ticks, legends)."""
+    import matplotlib.pyplot as plt
+    from matplotlib.text import Text
+    by = {b: curve(b, DOWN) for b in (B1 // 4, B1 // 2, B1, 2 * B1, 4 * B1)}
+    s = AN.analyse(by, border(), {B1 // 4: 20000.0, B1 // 2: 10000.0}, HP.TABLE)
+    figs = drawn_figures(monkeypatch, by, s, tmp_path)
+    texts = []
+    for fig in figs:
+        fig.canvas.draw()  # the tick labels are made when drawn
+        ax = fig.axes[0]
+        texts.append([t.get_text() for t in fig.findobj(Text) if t.get_text()])
+        assert ax.get_title() and ax.get_xlabel() and ax.get_ylabel() and ax.get_legend().get_texts()
+        assert any(t.get_text() for t in ax.get_yticklabels())
+        plt.close(fig)
+    gns, ratio = texts
+    assert "Gradient noise scale of the Muon matrices along the per-batch tuned MuonW runs" in gns
+    assert "Measured r(b) (per-batch tuned MuonW) and r(b) predicted from the gradient noise scale" in ratio
+    assert [t for t in gns + ratio if "TODO" in t] == []
+
+
 # ----------------------------------------------------------------------------- 5. the ledger, the scripts
 
 def todo8_parents(led, root, change=None):

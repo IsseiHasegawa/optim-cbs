@@ -153,3 +153,11 @@
   2. `todo7_gns_vs_loss.png`：3.28の縦線に`label="Val loss 3.28 (target)"`を付ける。
 - 理由：結果を見たあとの表示の修正で、規則・推定量・比べ方・合否の条件は変えない。
 - テスト（`tests/test_todo7_gns.py`に足す、CPU）：(a) B_S1の予想が出ないsummaryで、ratio図の凡例に「none」の項目があり、B_S1の線のデータが0点であること（線として描かれていないこと）。(b) gns図の凡例に「Val loss 3.28 (target)」があること。
+
+## 改定3（2026-10-27、結果を見たあと、表示だけ）：集計の図2枚のタイトル
+- 変えないもの：規則・推定量・比べ方・合否の条件、集計の数値と出力（`todo7_points.csv`、`todo7_summary.json`）、凡例、軸の名前、probe・ledger・ジョブ。
+- 変えるもの（`scripts/track3_gns_analysis.py`の`plot()`のタイトル2つだけ）：
+  1. `todo7_gns_vs_loss.png`：「Gradient noise scale of the Muon matrices along the per-batch tuned MuonW runs」。
+  2. `todo7_ratio.png`：「Measured r(b) (per-batch tuned MuonW) and r(b) predicted from the gradient noise scale」。
+- 理由：図に作業の番号（TODO）を書かない（TODO8の図、spec 10-5 改定3と同じ扱い）。規則・推定量・比べ方・合否の条件は変えない。
+- テスト（`tests/test_todo7_gns.py`に足す、CPU）：`plot()`で作った図2枚の、すべての文字（タイトル、軸の名前、目盛り、凡例）に「TODO」が含まれないこと。
