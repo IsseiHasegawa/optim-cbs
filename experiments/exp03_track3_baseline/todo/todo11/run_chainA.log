@@ -1,0 +1,4 @@
+random 524288 7 draw 0 284s svd fallbacks 65
+random 524288 7 draw 1 386s svd fallbacks 0
+aligned 524288 7 draw 0 284s svd fallbacks 76
+aligned 524288 7 draw 1 385s svd fallbacks 0
