@@ -206,13 +206,13 @@ def test_add_36_appends_and_never_replaces(tmp_path):
 
 
 def test_third_party_files_have_the_spec_sha256():
-    """Spec 10-1 sec. 1.1 and 2, revision 1 R1 and R2: the committed copies, and SHA256SUMS lists exactly them, the
-    four lines of 3cbe787 first and the line of #36 last."""
+    """Spec 10-1 sec. 1.1 and 2, revision 1 R1 and R2, and spec 11-1 sec. 3: the committed copies, and SHA256SUMS
+    lists exactly them, the four lines of 3cbe787 first, then the line of #36 and the line of #37 last."""
     out = REPO / "third_party" / "modded_nanogpt"
-    for name, _, _, digest in X.CODES + [X.CODE_36]:
+    for name, _, _, digest in X.CODES + [X.CODE_36, X.CODE_37]:
         assert X.sha256((out / name).read_bytes()) == digest
     assert X.CODE_36[3] == SHA_36
-    names = [n for n, *_ in X.CODES] + [n for n, _ in X.WHOLE] + [X.CODE_36[0]]
+    names = [n for n, *_ in X.CODES] + [n for n, _ in X.WHOLE] + [X.CODE_36[0], X.CODE_37[0]]
     lines = (out / "SHA256SUMS").read_text().splitlines()
     assert [line.split("  ")[1] for line in lines] == [f"third_party/modded_nanogpt/{n}" for n in names]
     for line in lines:

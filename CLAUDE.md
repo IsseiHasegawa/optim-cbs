@@ -112,6 +112,8 @@ Exception for exp03 TODO7 (the GNS probe of TODO8's first runs, decided 2026-10-
 
 Exception for exp03 TODO11 (the 4.2 check, decided 2026-10-28, spec 13-3): the W&B group is `exp03-step5-check42`; one job measures both points, its run is named `exp03-step5-check42_muonw_j<jobid>`; `job_type` and the ledger role are `step5_check`; ledger `method=muonw_dang_tuned`.
 
+Exception for stream M (MuonH, todo9, decided 2026-10-28, spec 11-1): the W&B group is `exp03-step5-muonh-s<stage>` (s0, s2, s3); runs are named `exp03-step5-muonh-s<stage>_<role>_B<batch tokens>_K<steps>_j<jobid>`. Stage 0 roles: `dang`, `rec37`, `det-orig`, `det-copy`, `recheck`, `timing`. `job_type` and the ledger role are `step5_muonh_s0` for the training runs (`dang`, `rec37`) and `step5_muonh_s0_<role>` with `-` written as `_` for the others (e.g. `step5_muonh_s0_det_orig`); ledger `method` is `muonh_dang_tuned` (Dang et al.'s settings) or `muonh37` (the #37 record's settings). Later stages fix theirs in their spec.
+
 W&B: entity `hasegawa01-allegheny-college`, project `soap-cbs`. `job_type` carries the ledger role.
 The W&B run name is the `run_id` = run name + `_j<jobid>` (+ `_a<task>` in an array job), so a rerun of the same
 configuration gets its own name (decided 2026-10-12, spec 0-2).
@@ -181,9 +183,13 @@ hypothesis is not a reason to stop.
   (omitting it stops the job after 1 hour; the limit is 48 hours).
 - A second working tree on Bridges-2, `~/soap-cbs-repro` (pull only), is for the 1x reproduction jobs of #37 and #19
   only. While a TODO3 job is running or waiting, do not pull in `~/soap-cbs` (decided 2026-10-25, spec 10-3).
+  It was never created: TODO4 and TODO5 stage (a) were moved unrun to `experiments/archive_2026-10/` (2026-10-28).
 - A third working tree on Bridges-2, `~/soap-cbs-probe` (pull only), is for the TODO7 probe jobs and the 4.2 check
   (spec 13-3, TODO11) only. Both only read the saves, so their jobs may be submitted independently of the training
   jobs (decided 2026-10-26, spec 10-6; extended 2026-10-28, spec 13-3).
+- A fourth working tree on Bridges-2, `~/soap-cbs-muonh` (pull only), is for the stream M (MuonH, specs 11-x, todo9)
+  jobs, both training and save-reading jobs. While a stream M job is running or waiting, do not pull in it (decided
+  2026-10-28, spec 11-1).
 - Charging: H100 = 2 SU per GPU-hour, L40S and V100 = 1. Main runs use H100 only
   (L40S measured 33.1% of H100 throughput on 2026-09-25, job 47066181).
 - Mac: editing, tests and analysis.
