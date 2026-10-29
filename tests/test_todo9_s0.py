@@ -1509,8 +1509,8 @@ def test_9_det_and_recheck_sbatch_dry_runs(tree):
 SHA_11_1 = {  # spec 11-1's files (merge 57fcffd)
     "scripts/track3_sweep37_tuned.py": "82e25267bf0fc4a1d329c8a9a28bd7eeb9d28a30be5065c1204fd099b964acc2",
     "scripts/track3_sweep37_cbs.py": "0eb59aa2ade88ad720efbfd07b7548fde7fea85fe5dd16a4e50de212a9136003",
-    # spec 11-3a changed the table (it was b050e4a8...681d, merge 57fcffd)
-    "scripts/track3_muonh_hparams.py": "0da478cd64535a0e6be16a75ac8a4f7a33d80430e3c6b0d9f6468efa705d7732",
+    # spec 11-3b changed the table (it was 0da478cd...7732, merge 150ece2; spec 11-3a had changed b050e4a8...681d)
+    "scripts/track3_muonh_hparams.py": "3fc744b2f512cfe9f9621624162b33d433ed5cf0df4441481b5d094e353688aa",
     "third_party/modded_nanogpt/track3_37_muonh.py": "0e6bec478444692ce83f3c94f98f3ea1b09a899310bd38360f0637d0f7958403",
     "tests/test_sweep37.py": "aaf6211152256edafa1ac1c5c9df73f6ecf2736b260f0e990a54316fe43d9d67",
 }
