@@ -8,7 +8,10 @@ TABLE[setting][batch tokens]. Every value is written with the digits of spec 11-
          ceil(1,703,936,000 / B) of Dang et al.'s code (be3822d, llm/src/bsz_lm/recipes.py line 100).
   rec37  The code of record #37 (third_party/modded_nanogpt/track3_37_muonh.py lines 321-335); ref_val_loss is the
          mean of its 10 public logs at step 3,250 (spec 11-1 sec. 1.1).
-262144 (1/2x) is not in the table: the paper gives no MuonH value there (undecided, spec 11-1 sec. 4).
+INTERP[setting][batch tokens] holds the rows made by us, apart from TABLE (spec 11-3a sec. 2): dang_interp at 262144
+(1/2x) is decision 15's interpolation between Dang et al.'s 1/4x and 1x rows, not a value of Dang et al. (the paper
+gives no MuonH value there); its ref_val_loss is None, so no reproduction is checked against it. hparams() reads TABLE,
+then INTERP; new code reads the rows through hparams(), never TABLE directly.
 """
 from typing import NamedTuple
 
@@ -26,7 +29,7 @@ class Hparams(NamedTuple):
     aux_cooldown_frac: float  # the last fraction of K over which the AdamW groups' lr goes linearly to 0
     matrix_cooldown_frac: float  # the same for the MuonH group
     ref_steps: int  # the length of the original run the reproduction is compared with
-    ref_val_loss: float  # the reference of the reproduction check
+    ref_val_loss: float | None  # the reference of the reproduction check; None: no reproduction is checked
     ref_val_loss_alt: float | None  # recorded beside it only; None if there is none
 
 
@@ -58,15 +61,40 @@ TABLE = {
                         matrix_cooldown_frac=1.0, ref_steps=3250, ref_val_loss=3.278635, ref_val_loss_alt=None),
     },
 }
+INTERP = {
+    "dang_interp": {
+        # 1/2x, decision 15: the log midpoint of the dang rows of 1/4x and 1x (of 1 - beta for the betas). Written
+        # with the digits shown, not computed here; the closed form is above each value.
+        262144: Hparams(
+            # 0.018 x sqrt(1/2)
+            muon_lr=0.0127279,
+            muon_mu=0.95,
+            # the 1x (512K) values x sqrt(1/2)
+            adam_lr_embed=0.424264,
+            adam_lr_head=0.00441942,
+            adam_lr_scalar=0.0141421,
+            # 1 - 0.2 x 2^(-1/4)
+            adam_beta1=0.831821,
+            # 1 - sqrt(0.025 x (1 - 0.95^(1/4)) / 2)
+            adam_beta2=0.98738,
+            adam_eps=1e-10, adam_wd=0.0, aux_cooldown_frac=0.4, matrix_cooldown_frac=1.0,
+            # ceil(1,703,936,000 / B); no reproduction reference
+            ref_steps=6500, ref_val_loss=None, ref_val_loss_alt=None),
+    },
+}
 N_SAVES = 8
 
 
 def hparams(setting, batch_tokens):
-    """The row of this setting and batch; SystemExit if either is not in the table, so that the training stops
-    before it builds anything."""
-    if setting not in TABLE:
-        raise SystemExit(f"track3_muonh_hparams: setting {setting!r} is not in the table ({', '.join(TABLE)})")
-    rows = TABLE[setting]
+    """The row of this setting and batch, from TABLE or else INTERP; SystemExit if neither has it, so that the
+    training stops before it builds anything."""
+    if setting in TABLE:
+        rows = TABLE[setting]
+    elif setting in INTERP:
+        rows = INTERP[setting]
+    else:
+        raise SystemExit(f"track3_muonh_hparams: setting {setting!r} is not in the table "
+                         f"({', '.join([*TABLE, *INTERP])})")
     if batch_tokens not in rows:
         raise SystemExit(f"track3_muonh_hparams: batch tokens {batch_tokens!r} are not in the table for {setting} "
                          f"({', '.join(map(str, rows))})")
