@@ -1,0 +1,46 @@
+% v3 skeleton: RQ1, the stateless baseline on MuonW (exploratory). Budget 0.8 p.
+\section{RQ1: the stateless spectral noise scale against the measured CBS}\label{sec:rq1}
+\budget{0.8}
+\plan{Status: exploratory. The MuonW estimates (the gradient-noise probe on the saved states of the tuned MuonW runs)
+were seen before the interpolation of the knee and the averaging of Section~\ref{sec:measured} were fixed, so this
+section reports a baseline and is not a test; the test of the same question is to be pre-registered for MuonH and
+KL-SOAP-H.}
+The analysis registered before the probe values were seen called the knee undetermined within error (the first
+pair above $0.6$, $1\times$ to $2\times$, has $r=0.610$ with interval $0.5999$--$0.6194$), and the stateless spectral
+noise scale averaged over all eight checkpoints of the $1\times$ run ($14.75$M tokens, $30.8\,b^*$) gave no
+prediction at any measured pair, since its response form vanishes below $\mathfrak B$ and predicts $r>0.6$ only above
+$4.03\,\mathfrak B\approx59$M tokens. With the interpolated knee and the averaging of Section~\ref{sec:measured}, both fixed after the values were
+seen, $b^*$ lies between the pairs placed at $\tfrac12\times$ and $1\times$ (Table~\ref{tab:rq1}). The stateless
+noise scale of \citet{naganuma} exceeds $b^*$ by a factor of $14$ ($19.5$ with the half-cross-term denominator), and
+every variant of $\nu_1$, of the block weights and of the denominator exceeds it by a factor of $10$ to $31$ (point
+estimates; $9.2$ for the composite core at the upper end of the interval of $b^*$).
+Multiplying by $\kappa_w(0.95)=0.0304$ brings the ratio to $0.31$--$0.95$ ($0.94$ for the pre-registered average).
+The averaging matters more than these factors: over the averages listed in the pre-registration, the ratio with
+$\kappa_w$ ranges from $0.16$ to $4.3$ for the stateless estimator ($0.11$ to $3.1$ for the composite core), and its
+per-checkpoint value rises through training from $0.13$ to $1.1$ before the last checkpoint, taken at the end of the
+learning-rate decay ($4.5$).
+\plan{Then: the conversion through the bound's response ($x_0=4.03$ for the 0.6 criterion; it assumes that the
+progress per step follows the bound's dependence on $B$ up to a factor independent of $B$, that steps to target are
+inversely proportional to that progress, that $\mathfrak B$ is constant over the window, and that the step size is
+optimized at each $B$; in this form $r<0.5$ below $2.91\,\mathfrak B$, unlike the form of \citet{mccandlish}); the
+dependence on the probe size (not saturated at 65{,}536 sequences, Table~\ref{tab:rq1}); $(b/a)^2\rho_\ell^2$ set to
+1 because the Newton--Schulz input spectrum was not recorded for MuonW. The table decomposes the deviation into
+factors; it does not identify which factor causes it, and it says nothing about MuonH and KL-SOAP-H. The stateless
+estimator times $\kappa_w$ is a comparison, not an estimator of the draft; for 72 matrices the draft's estimator is
+the composite.}
+\input{experiments/v3/results/streamW_rq1_table}
+\begin{figure}[t]
+\centering
+\figslot{F2}{0.94\linewidth}{3.6cm}{Estimate along the $1\times$ run, without and with $\kappa_w$, against step;
+band of $b^*$ and its interval; averaging window and the pre-registered window marked. Legend: estimator, denominator.
+$x$: step; $y$: $\mathfrak B$ (tokens, log).}
+\caption{\plan{F2. Data: the probe points of the MuonW $1\times$ run (MuonH: the saved states of RQ2).}}
+\label{fig:f2}
+\end{figure}
+\plan{H1 rule (fixed on 2026-10-28; to be committed to the pre-registrations of the MuonH and KL-SOAP-H runs before
+any of their estimates is opened): on the converted ratios $C_{\mathrm{free}}=x_0\mathfrak B_{\mathrm{free}}/b^*$ and
+$C_{\mathrm{state}}=x_0\mathfrak B_{\mathrm{state}}/b^*$ ($x_0=4.03$ for the bound's response of MuonH, $0.25$ for the
+$1/B$ law of KL-SOAP-H), in each of the six cells: H1a holds if the conservative lower end of $C_{\mathrm{free}}$ is at
+least 10; H1b holds if both conservative ends of $C_{\mathrm{state}}$ lie in $[0.1,10]$. Each cell is supported,
+contradicted or undetermined; H1 is supported only if every cell supports both. The near-constancy of the remaining
+factor is described, not tested (H2 tests it within an optimizer). MuonW is not counted.}

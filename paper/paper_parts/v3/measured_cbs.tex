@@ -1,0 +1,78 @@
+% v3 skeleton: measuring the training-level CBS and the estimators (methods). Budget 0.9 p.
+% A summary in English of README_JA.md Sec. 5, which is the source (stream M's spec 11-3b and stream K's todo10 copy the
+% Japanese text); the full rules go to the pre-registration appendix (item G).
+\section{Measuring the training-level CBS}\label{sec:measured}
+\budget{0.9}
+\paragraph{Workload.}
+We use the optimization track (Track~3) of Modded-NanoGPT \citep{moddednanogpt}: a 12-layer GPT of width 768 (about
+162M parameters) with vocabulary 50{,}304 and sequence length 1{,}024, trained on FineWeb-10B tokens, with the
+track's target validation loss 3.28 on 10{,}485{,}760 validation tokens. The track fixes the batch; our batch sweep is
+a separate experiment built on it. The batch is $b\in\{\tfrac14,\tfrac12,1,2,4\}\times524{,}288$ tokens. All runs use
+one H100 with gradient accumulation over 64-sequence microbatches, which keeps the global batch and the gradient
+aggregation of the original code. At each batch the optimizer settings are the per-batch tuned values of
+\citet{dang} where they exist (128K to 2M tokens; MuonW, MuonH, KL-SOAP-H); the learning-rate schedule is defined per
+run length (step based). MuonW uses these values as they are. In the runs for RQ2 (MuonH, KL-SOAP-H), at each
+level the $1\times$ learning rate is chosen among three values, one run each, as the one that reaches the target in
+fewer steps, which with one run per value is the lowest final validation loss at the same length; it is moved to the
+other batches by $\sqrt{b/b_{1\times}}$, as the tuned values of \citet{dang} are for these two optimizers.
+\plan{Footnote: MuonH at $\tfrac12\times$ uses the log-midpoint of the tuned 128K and 512K values of \citet{dang},
+who give no 256K values (our choice, decided before any MuonH run); this point is untuned. The $\tfrac12\times$ row
+of KL-SOAP-H and its treatment of $\beta_2$ and of the basis-averaging factor $\beta_{\mathrm{sh}}$ across batches are
+fixed in its pre-registration.}
+
+\paragraph{Steps to target.}
+For each batch, runs of different lengths $K$ are trained, each with its full schedule, and the final validation
+losses are fitted by $L=\alpha+\beta\ln K$ (least squares). The steps to target are $K^*=\exp((3.28-\alpha)/\beta)$, with
+a 95\% Fieller interval that treats the run-to-run standard deviation $\sigma=0.0013$ as known; an unbounded interval
+makes the batch unidentified and $\hat\beta\ge0$ makes it unfittable. The first length is fixed in the
+pre-registration (for MuonW, the reference length of \citet{dang}, the same number of tokens at every batch); later lengths are
+placed by a fixed rule that aims $0.005$ beyond the target from the run closest to it, at most doubling or halving the
+length per run and never beyond the largest length the training data allow. A batch enters only when its runs bracket
+3.28 (at least one run above it and one at or below it); otherwise further runs are placed by the same rule, up to four
+new runs and a fifth at the largest length. A batch still above 3.28 at the largest length is reported as not reached
+($K^*$ above that length, a lower bound); a batch not bracketed for another reason, including a stop for cost or
+schedule fixed in the pre-registration, is unidentified. All three optimizers follow this rule. Extrapolated values are
+recorded and never used.
+
+\paragraph{The knee.}
+The step ratio of neighbouring batches is $r(b)=K^*(2b)/K^*(b)$. Perfect scaling gives $r=0.5$. The knee is where $r$
+first exceeds $0.6$, reading the pairs from the smallest batch; this is a per-doubling variant of the 20\% criterion
+of \citet{zhang2025cbs}, whose definition anchors linear scaling at the optimal batch. The measured CBS $b^*$ is the
+linear interpolation, in $\ln b$, of $r$ between the first pair above $0.6$ and the pair before it, with each pair
+placed at its smaller batch. A pair with a bounded $K^*$ is classified only when the bound decides the comparison
+with 0.6, and an undecided pair before the knee leaves $b^*$ undetermined. If the smallest measured pair already
+exceeds 0.6, or no pair does, $b^*$ is reported as a bound at that end of the measured range, never extrapolated. The
+values in the geometric-mean and larger coordinates ($\times\sqrt2$, $\times2$) are recorded; the conversion $x_0$ of
+Section~\ref{sec:rq1} is defined in the smaller coordinate.
+\plan{Proposal, not decided: a pair whose interval lies wholly below $0.5$ (doubling the batch more than halves the
+steps) is flagged, and the tuning and comparison conditions of both batches are checked before it is used. MuonW's
+$r$ at $\tfrac14\times$ is $0.503$ with interval $0.493$--$0.513$ and is not flagged.}
+
+\paragraph{Interval.}
+The 95\% interval of $b^*$ comes from a parametric bootstrap of the final losses (10{,}000 draws, a fixed seed per
+optimizer and level): each run's loss is its batch's fitted value plus $N(0,\sigma^2)$, every batch is refitted, and
+$b^*$ is recomputed with the rules above; a draw below or above the measured range counts as $0$ or $\infty$, and an
+end at $0$ or $\infty$ is reported as a bound. If more than 2.5\% of the draws leave $b^*$ undetermined (including draws
+in which the ratio of the knee pair is only a bound), the interval is undetermined. For MuonW, $b^*=478{,}486$ tokens with interval $446{,}832$--$524{,}936$, all draws inside the range;
+propagating the standard errors of $\ln K^*$ instead (10{,}000 normal draws, seed 20261025) gives
+$447{,}548$--$523{,}163$. The
+pre-registered reading of the same fit called the knee undetermined within error, because the interval of $r$ at
+$1\times$, $0.5999$--$0.6194$, contains $0.6$; the upper end of the interval of $b^*$, just above $524{,}288$, expresses
+the same fact. The ratio of $b^*$ between two levels uses the independent draws of the two levels, matched by index.
+\plan{Not in the interval, reported separately: the learning rate chosen from three values one run each, one seed per
+point, and tuned values that were selected by final loss at fixed tokens; the two batches next to the knee are run
+twice at the reference level.}
+
+\paragraph{Estimators along the run.}
+Selected runs (at each level the $1\times$ run with the chosen learning rate; listed in Appendix~\ref{app:plan}, item
+D) save their state at steps $\lceil Kj/8\rceil$, $j=1,\dots,8$. At a saved state the estimator is measured on a
+probe of 65{,}536 sequences (1{,}024 microbatches of 64) from a held-out region of the training data (no run of RQ2
+reads it; for MuonW, none of the probed runs read it), in the training precision; the 16-block jackknife gives the probe error. The value used for a run is the average, with
+equal weight per step, over the points from $j=1$ to the first point whose validation loss is at most 3.28, excluding
+points where the learning-rate multiplier of the next update is below $0.1$. This is a step-weighted variant of the
+average over training in \citet{mccandlish} (Sec.~2.3; App.~D.1 weights each full-batch step equally), and it drops
+the points where a vanishing learning rate inflates the noise scale (their Sec.~2.5 and App.~C). On this grid the
+window is $j=1,\dots,7$ whether or not the run reaches 3.28 (the multiplier after step $\lceil 7K/8\rceil$ is at least
+$0.125-1/K$ in every group), and a run that never reaches it is averaged over the same points; its window then ends at a
+slightly higher loss, and the loss gaps to the reference level are recorded. The plug-in denominator gives the main
+value and the half cross term the other end of the bracket.

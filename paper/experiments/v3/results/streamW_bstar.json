@@ -1,0 +1,208 @@
+{
+ "script": "paper/experiments/v3/streamW_bstar.py",
+ "definitions": "(plan sec. 3.1 and TODO8 decision E3; marked [proposal] where neither says it):\n  K*(b)   from TODO8 as it is (L = alpha + beta ln K over the batch's runs, K* = exp((3.28 - alpha) / beta)).\n  r(b)    = K*(2b) / K*(b) for the 4 neighbouring pairs, smallest first; the pair's coordinate is ln b, b the smaller\n          batch (plan sec. 3.1 / V2). b* in the geometric-mean and the larger coordinate is b* x sqrt(2) and b* x 2,\n          recorded only.\n  b*      the first pair, smallest first, whose r is above 0.6 (TODO8: \"above_0_6\" is r > 0.6); b* is the linear\n          interpolation in ln b between that pair and the one before it. If the first pair is already above 0.6 the\n          draw is \"below_range\"; if no pair is above, \"above_range\" (b* > the last pair's coordinate). A draw in which\n          r goes back to <= 0.6 after the first crossing is counted as \"recrossing\" (b* is still the first crossing).\nIntervals (README_JA.md 5.4-1, decided 2026-10-28, O4; implementation detail [proposal, 2026-10-29]): a draw's value\n  is b* if it is inside the range, 0 if it falls below the range (\"below_range\") and +inf if above (\"above_range\");\n  a draw without a K* for some batch (\"no_kstar\") is undetermined. If undetermined draws exceed 2.5% the interval is\n  undetermined; otherwise it is the 2.5% and 97.5% quantiles of the other draws, 0 and +inf included, by numpy's\n  default (linear) interpolation, an interpolation that involves +inf being +inf. With no 0, +inf or undetermined\n  draw this equals the quantiles of the draws inside the range (the 2026-10-28 version of this script; both kept).\n  (a) plan V2: ln K*(b) ~ N(ln K*hat, se(ln K*)^2), independent across b.  [proposal: draws and seeds below]\n  (b) TODO8's parametric bootstrap exactly (track3_sweep_fit.py 6.3): numpy default_rng(20261025), 10,000 draws, each\n      run's loss = its batch's fitted value + N(0, 0.0013^2), runs in the order of todo8_runs.csv, refit per batch.\n      Check: its r(b) quantiles must equal todo8_border.json's.\nCounterfactual, recorded only (2026-10-29, audit A S1): MuonW's lengths followed TODO8's rule (doubling up to K_max);\n  the plan (sec. 3.1) capped the unreached side of stage 2 at 1.3x the first run, a cap that decision W12 (2026-10-29)\n  removed, in part because of this calculation (README_JA.md 5.2-2). Under that cap the 4x batch (first run\n  K = 813) would end as \"not reached\" with K* > floor(1.3 x 813) = 1,056, so r(2) would be a lower bound\n  1,056 / K*(2x) and, per README_JA.md 5.3-1, \"undecided\" unless that bound exceeds 0.6. The same draws of (b) are\n  reclassified with this rule to count how many would leave b* undetermined.",
+ "inputs": {
+  "todo8_runs.csv": "12481bda83e0936855bd887640e0194dcbeaebc006b34ff692f76d354f1fb17f",
+  "todo8_kstar.csv": "117b4d83239cce0bb185b2603716805cd4843c0ebeed14e55f7f7ec7dc682df1",
+  "todo8_border.json": "076c82339297058da0dd862955b4f4e97a5b41fe3951b239409ff2cf590481f8"
+ },
+ "versions": {
+  "python": "3.10.12",
+  "numpy": "2.2.6",
+  "machine": "aarch64"
+ },
+ "git_head": "29361eaca4567eb54290ddb8938030c6532fe4dd",
+ "point": {
+  "kstar_steps": {
+   "1/4": 11882.107362524634,
+   "1/2": 5975.760788471144,
+   "1": 3202.2438031735437,
+   "2": 1952.543031769265,
+   "4": 1279.7300864680105
+  },
+  "se_ln_kstar": {
+   "1/4": 0.006774152349042249,
+   "1/2": 0.006993878962802731,
+   "1": 0.004681713904134198,
+   "2": 0.006548881527393668,
+   "4": 0.0054714232923348954
+  },
+  "r": {
+   "r(1/4)": 0.5029209555300174,
+   "r(1/2)": 0.5358721536095515,
+   "r(1)": 0.6097421532471143,
+   "r(2)": 0.6554170974190536
+  },
+  "status": "ok",
+  "bstar_tokens_smaller_coordinate": 478486.13481171743,
+  "bstar_over_1x": 0.9126398750528668,
+  "recorded_only": {
+   "bstar_tokens_geometric_coordinate": 676681.581258212,
+   "bstar_tokens_larger_coordinate": 956972.2696234349
+  }
+ },
+ "method_a_plan_v2": [
+  {
+   "seed": 20261025,
+   "quantiles_2p5_97p5_tokens": [
+    447547.52270693425,
+    523162.8822362892
+   ],
+   "interval_rule_5_4_1": {
+    "status": "ok",
+    "quantiles_2p5_97p5_tokens": [
+     447547.52270693425,
+     523162.8822362892
+    ],
+    "undetermined_fraction": 0.0
+   },
+   "quantiles_inside_range_only_tokens": [
+    447547.52270693425,
+    523162.8822362892
+   ],
+   "median_tokens": 477770.5848613996,
+   "counts": {
+    "ok": 10000,
+    "below_range": 0,
+    "above_range": 0,
+    "no_kstar": 0,
+    "undetermined": 0,
+    "between_coordinates": 0
+   },
+   "recrossing": 0,
+   "n": 10000
+  },
+  {
+   "seed": 20261029,
+   "quantiles_2p5_97p5_tokens": [
+    447636.96094072465,
+    523276.4627922379
+   ],
+   "interval_rule_5_4_1": {
+    "status": "ok",
+    "quantiles_2p5_97p5_tokens": [
+     447636.96094072465,
+     523276.4627922379
+    ],
+    "undetermined_fraction": 0.0
+   },
+   "quantiles_inside_range_only_tokens": [
+    447636.96094072465,
+    523276.4627922379
+   ],
+   "median_tokens": 478425.1118081833,
+   "counts": {
+    "ok": 100000,
+    "below_range": 0,
+    "above_range": 0,
+    "no_kstar": 0,
+    "undetermined": 0,
+    "between_coordinates": 0
+   },
+   "recrossing": 0,
+   "n": 100000
+  }
+ ],
+ "method_b_todo8_bootstrap": {
+  "seed": 20261025,
+  "quantiles_2p5_97p5_tokens": [
+   446832.0352291988,
+   524936.3471681918
+  ],
+  "interval_rule_5_4_1": {
+   "status": "ok",
+   "quantiles_2p5_97p5_tokens": [
+    446832.0352291988,
+    524936.3471681918
+   ],
+   "undetermined_fraction": 0.0
+  },
+  "quantiles_inside_range_only_tokens": [
+   446832.0352291988,
+   524936.3471681918
+  ],
+  "median_tokens": 479178.01935855875,
+  "counts": {
+   "ok": 10000,
+   "below_range": 0,
+   "above_range": 0,
+   "no_kstar": 0,
+   "undetermined": 0,
+   "between_coordinates": 0
+  },
+  "recrossing": 0,
+  "n": 10000,
+  "check_r_intervals_vs_todo8_border": {
+   "mine": {
+    "r(1/4)": [
+     0.49284458818351606,
+     0.5127652494111783
+    ],
+    "r(1/2)": [
+     0.5277669398735896,
+     0.5460349882737247
+    ],
+    "r(1)": [
+     0.5998901820962275,
+     0.6194489163191503
+    ],
+    "r(2)": [
+     0.6441348117039716,
+     0.6663495471777142
+    ]
+   },
+   "todo8": {
+    "r(1/4)": [
+     0.4928445881835161,
+     0.5127652494111783
+    ],
+    "r(1/2)": [
+     0.5277669398735896,
+     0.5460349882737247
+    ],
+    "r(1)": [
+     0.5998901820962275,
+     0.6194489163191503
+    ],
+    "r(2)": [
+     0.6441348117039716,
+     0.6663495471777141
+    ]
+   },
+   "max_abs_diff": 1.1102230246251565e-16
+  }
+ },
+ "counterfactual_stage2_cap_1p3": {
+  "note": "recorded only; MuonW's runs followed TODO8's rule. 4x first run K=813, cap K=1056",
+  "fitted_loss_4x_at_cap": 3.3164363173580877,
+  "point": {
+   "status": "ok",
+   "r2_lower_bound": 0.5408331508284981
+  },
+  "r2_lower_bound_quantiles_2p5_97p5": [
+   0.5335559574878247,
+   0.547450758866816
+  ],
+  "quantiles_2p5_97p5_tokens": null,
+  "interval_rule_5_4_1": {
+   "status": "undetermined",
+   "quantiles_2p5_97p5_tokens": null,
+   "undetermined_fraction": 0.0261
+  },
+  "quantiles_inside_range_only_tokens": [
+   446701.276750252,
+   516150.82780519914
+  ],
+  "median_tokens": 478551.6346755365,
+  "counts": {
+   "ok": 9739,
+   "below_range": 0,
+   "above_range": 0,
+   "no_kstar": 0,
+   "undetermined": 261,
+   "between_coordinates": 0
+  },
+  "recrossing": 0,
+  "n": 10000
+ }
+}

@@ -1,0 +1,66 @@
+% !TeX program = lualatex
+% v3 skeleton (stream W, stage 1, 2026-10-28/29; revised 2026-10-29 after the independent audit). paper_en.tex (v2)
+% is NOT changed.
+% Entry point: the proxy ../../paper_v3.tex at the project root (decided 2026-10-29, W9). Overleaf asks for the main
+% document at the root (https://docs.overleaf.com/getting-started/recompiling-your-project/the-main-document); this
+% file holds the preamble and the parts, and every path in it is relative to the project root (paper/).
+% Local build (from paper/): latexmk -lualatex paper_v3.tex   (or lualatex/bibtex/lualatex/lualatex)
+% Style: CPAL 2027 (cpal_2027.sty, fourth revision 2026/10/7, from the CPAL-2027-template.zip the user attached on
+% 2026-10-29, zip SHA-256 a274a9d5a3609a36...17543fec, sty SHA-256 3b7d991cb2ee2bab...69a1dc1b82), used unmodified
+% and without options (the anonymized submission with line numbers): at most nine pages of main text including
+% figures; acknowledgments, references and appendices do not count; natbib (numbers) and unsrtnat come with the style.
+% No formatting parameter of the style is changed here.
+% Bibliography: references_v3.bib only (self-contained copies of the cited entries; the shared .bib files of v2 are
+% not changed).
+% Design notes, labels and open decisions (Japanese): paper_parts/v3/README_JA.md.
+\PassOptionsToPackage{dvipsnames}{xcolor}
+\documentclass{article}
+\usepackage{cpal_2027}  % submission: no option ([final] and [preprint] are not for the submission)
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,array,graphicx}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\norm}[1]{\lVert#1\rVert}
+\newtheorem{assumption}{Assumption}
+% skeleton markers: plan = what the paragraph will say; open = a decision not made yet; budget = page budget
+\newcommand{\plan}[1]{{\color{NavyBlue}\small[\textit{Plan:} #1]}}
+\newcommand{\open}[1]{{\color{BrickRed}\small[\textit{Open:} #1]}}
+\newcommand{\budget}[1]{{\color{Gray}\footnotesize\hfill[budget: #1 p.]}\par}
+% \dref{label}: a result of the v2 draft by its LaTeX label (paper_parts/v2/). When the v2 parts are input in the
+% full draft, redefine as \ref{#1}; until then the label is printed.
+\newcommand{\dref}[1]{{\sffamily\scriptsize[draft #1]}}
+% \figslot{id}{width}{height}{what it shows and the axes}: a framed placeholder at the planned size
+\newcommand{\figslot}[4]{\fbox{\parbox[c][#3][c]{#2}{\centering\footnotesize\textbf{#1}\\[2pt]#4}}}
+\title{Do State-Aware Gradient Noise Scales Predict the Critical Batch Size\\of Stateful Optimizers? Muon, MuonH, and KL-SOAP-H}
+\author{Anonymous authors}
+\begin{document}
+\maketitle
+\begin{abstract}
+\plan{About 180 words, written last, only after the RQ2 and RQ3 results exist. Problem: the stateless non-Euclidean
+gradient noise scale of Naganuma et al.\ ignores optimizer state. Theory: how the state of Muon, MuonH and SOAP-type
+optimizers enters the one-step batch response. Method: state-aware estimators for MuonH and KL-SOAP-H, and a
+measurement of the training-level critical batch size with an interval on the Modded-NanoGPT optimization benchmark
+with per-batch tuned settings. Results: RQ1 (baseline ratio), RQ2 (predicted versus measured change across an
+optimizer-specific setting), RQ3 (adaptive batching).}
+\open{Working title. The title of the draft (``Critical Batch Sizes of Stateful Non-Euclidean Optimizers'') is the
+alternative.}
+\end{abstract}
+
+\input{paper_parts/v3/intro}
+\input{paper_parts/v3/related}
+\input{paper_parts/v3/background}
+\input{paper_parts/v3/estimators}
+\input{paper_parts/v3/measured_cbs}
+\input{paper_parts/v3/rq1}
+\input{paper_parts/v3/rq2}
+\input{paper_parts/v3/rq3}
+\input{paper_parts/v3/discussion}
+
+\bibliography{references_v3}
+\appendix
+\input{paper_parts/v3/appendix_plan}
+\end{document}

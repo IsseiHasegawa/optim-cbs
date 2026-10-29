@@ -1,0 +1,16 @@
+% v3 skeleton: discussion and limitations. Budget 0.6 p.
+\section{Discussion and limitations}\label{sec:discussion}
+\budget{0.6}
+\plan{Local versus training level: momentum lowers the bound-based local CBS through $\kappa_w$, while at the training
+level momentum has been reported to extend perfect scaling relative to plain SGD \citep{shallue,zhang} and the CBS
+of Muon in \citet{sato} decreases with $\beta$; say which way our measurement went and what it does not settle.}
+\plan{Scope: one workload, one seed per point, three optimizers, the tuned settings of \citet{dang} selected by final
+loss at fixed tokens, for MuonH and KL-SOAP-H the learning rate moved by $\sqrt{b/b_{1\times}}$ instead of tuned per
+batch, one H100 with gradient accumulation (wall-clock time computed, not measured on many GPUs).}
+\plan{Estimator: the probe size does not saturate the plug-in denominator, and its bias varies by a factor $1.47$
+across checkpoints even at 65{,}536 sequences in a synthetic model; $(b/a)^2\rho_\ell^2$ is measured for MuonH and set
+to 1 for MuonW; the 72-matrix composite with Hyperball is our extension; KL-SOAP-H uses a frozen-denominator plug-in
+that leaves out the live second moment and Hyperball; under live moments noise-dominated coordinates cost $O(1)$
+instead of $\kappa_1/B$, and at the reference level, where $\beta_1^2>\beta_2$ ($0.863>0.859$), the bound on that cost
+grows with the length of the history; the averaging over training is a choice, fixed before any MuonH or KL-SOAP-H
+estimate is opened.}
