@@ -1,0 +1,43 @@
+% v3 skeleton: related work and what is new. Budget 0.6 p.
+\section{Related work}\label{sec:related}
+\budget{0.6}
+\paragraph{Training-level CBS.}
+\plan{\citet{mccandlish}: the noise scale averaged over training predicts the critical batch to within an order of
+magnitude; the knee is defined per target. \citet{shallue}: steps-to-result against batch size with per-batch
+tuning (their Fig.~1); momentum extends perfect scaling to larger batches than plain SGD (Sec.~4.4, Fig.~4).
+\citet{zhang}: in a noisy quadratic model and in experiments, momentum and preconditioning raise the CBS.
+\citet{zhang2025cbs}: in pre-training, the CBS is the largest batch above the optimal one whose steps stay within
+$1.2$ times linear scaling anchored at the optimal batch (their Definition~1); our $0.6$ criterion is a per-doubling
+variant of this 20\% criterion. \citet{dang}: with per-batch tuning on the same benchmark the best optimizer still
+changes with the batch size, and no principled scaling rule for Muon works consistently; their tuned values are our
+settings.}
+\paragraph{Noise scales for non-Euclidean and stateful updates.}
+\plan{\citet{naganuma}: dual-norm noise scales for sign and spectral descent from lower bounds on the expected
+improvement, and an adaptive batch rule with a scaling factor $\theta$ (fixed at $0.6$ in their language-model runs)
+because the constant relating CBS to the noise scale is loose; extending this to preconditioned and stateful
+optimizers is stated as open. \citet{sato}: convergence bounds for Muon with Nesterov momentum and weight decay, and
+from them a lower bound on the CBS (the batch that minimizes the computational cost) that decreases as $\beta$ grows;
+their experiments confirm the dependence on $\beta$; the formula does not predict absolute values, but its ratio
+between two variants depends only on $\beta$ and the weight decay; bounds for Shampoo and SOAP are left open. These
+are different objects from ours (a worst-case convergence bound against a one-step statistic of the optimizer's
+state at a checkpoint; Remark~\dref{rem:muon-sato}). The $\beta$ factor of their bound, $(1-\beta)(1+\sqrt2\beta)^2$,
+changes by $1.38$ and $1.94$ between our MuonH levels (their result is for Muon), close to $1.52$ and $2.19$ from
+$\kappa_w$, so prediction~(a) of RQ2 does not separate the two formulas on MuonH; prediction~(b), measured from the
+state, has no counterpart in their setting.}
+\paragraph{SOAP, KL-SOAP and Hyperball.}
+\plan{\citet{soap}: SOAP has a larger measured CBS than AdamW on a 360M model (Sec.~6.3, Fig.~4, a preliminary
+analysis), with the preconditioning frequency scaled with the batch, and ablations of the frequency (Sec.~6.2,
+Fig.~1), of one-sided bases (Sec.~7.1) and of a factorized variant (Sec.~7.2.1); no predictor of the CBS from the
+optimizer state is given. \citet{lin}: KL-SOAP. \citet{hyperball}: Hyperball fixes the Frobenius norm of each weight
+matrix for a base optimizer such as Adam or Muon; MuonH and KL-SOAP-H are its Muon and KL-SOAP versions in the
+benchmark records and in \citet{dang}.}
+\paragraph{What is new here.}
+\plan{One paragraph: prior work measures how the CBS changes with the optimizer or its settings, or derives the
+direction of the change from bounds with unknown constants; we measure a state-aware estimator during training,
+predict the direction and the ratio of the change before seeing it, and test the prediction against the measured
+training-level CBS (RQ2), for MuonH and a SOAP-type optimizer, with the stateless estimator as the baseline (RQ1) and
+an adaptive schedule as the use (RQ3).}
+\open{Version of \citet{sato}: the bibliography cites v5 (2026-06-08), whose CBS result is a lower bound; v4
+(2025-11-21) gave the CBS as the minimizer of a cost estimate built from upper bounds and did not state bounds for
+Shampoo and SOAP as open. The sentences above follow v5. To be confirmed before submission. All quotes were checked
+against the arXiv PDFs with a reading tool on 2026-10-29 and are re-read in full before submission.}

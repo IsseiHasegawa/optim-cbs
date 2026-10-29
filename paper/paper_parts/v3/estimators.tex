@@ -1,0 +1,83 @@
+% v3 skeleton: the state-aware estimators and their assumptions. Budget 1.5 p.
+\section{State-aware estimators}\label{sec:estimators}
+\budget{1.5}
+\paragraph{Muon and MuonW.}
+\plan{Lemma~\dref{lem:muon-filter}: at fixed parameters, with $K$ independent batch gradients of the same batch size,
+Nesterov momentum is a linear filter that multiplies the noise covariance by $\kappa^{\mathrm{Nes}}_{\beta,K}$, with
+stationary value $\kappa_w=(1-\beta^2)^2+(1-\beta)\beta^4/(1+\beta)$ ($0.0304$ at $\beta=0.95$; within about 1\% of it
+once $K\ge5/(1-\beta)$). Theorem~\dref{thm:muon-cbs} and Corollary~\dref{cor:muon-blocks}:
+$\mathfrak B^{\mathrm{comp}}_{\mathrm{Muon}}=(b/a)^2\kappa_w(\sum_lc_l\nu_{1,l})^2/(\sum_lc_l\norm{G_l}_{\mathcal S_1})^2$,
+$\nu_{1,l}=\min\{\tr C_{\mathrm{row},l}^{1/2},\tr C_{\mathrm{col},l}^{1/2}\}$, $c_l=\sqrt{\max(1,m_l/n_l)}$ the update
+scaling of the implementation ($m_l$ the output dimension; $c_l=2$ for the MLP input matrices). Theory claim (A) for
+Muon: $\kappa_w$ and the Newton--Schulz gain ratio $(b/a)^2$. Decoupled weight decay (MuonW) is outside the theory.}
+\paragraph{MuonH.}
+\plan{Theorem~\dref{thm:muonh-cbs}: from the quadratic part of the bound (the cubic correction of the retraction is
+dropped, small for small angular steps),
+$\mathfrak B_{\mathrm{MuonH}}=(b/a)^2\rho_\ell^2\kappa_w\nu_1^2/(\norm{G}^T_{\mathcal S_1})_+^2$; the retraction removes
+the radial part of the signal. Theory claim (C), Proposition~\dref{prop:muonh-scale-invariant}: on a scale-invariant
+layer MuonH is the base step with the direction normalized by its norm, so it has the batch response of Muon when the
+update norm is constant (exact polar factor); with Newton--Schulz the difference is bounded by the spread of the norm
+(Proposition~\dref{prop:muonh-magnitude}). In the benchmark model no weight matrix is exactly scale invariant:
+$q$ and $k$ pass through RMS normalization after a linear map with a trained bias, so $W_q$ and $W_k$ are invariant
+only jointly with their biases. The radial term is therefore measured on all 72 matrices. The composite over the 72
+matrices with the Hyperball step is our extension.}
+\open{Derivation and review of the 72-matrix composite for MuonH (before the MuonH runs of RQ2 are pre-registered).}
+\paragraph{KL-SOAP-H.}
+\plan{Proposition~\dref{prop:soap-frozen}: with the second moment $\bar v$ frozen at a deterministic value and only
+the first moment random, the update is a linear preconditioned filter and, under the quadratic model,
+$R(B)=(1+\kappa_{1,K}\mathfrak B_{P,H}/B)^{-1}$ exactly. With the plug-in $H=P$:
+$\mathcal K_1=\kappa_1\,\tr(P^{-1}\widehat\Sigma)/(\norm{\widehat g}^2_{P^{-1}}-\tr(P^{-1}\widehat\Sigma)/N_{\mathrm{probe}})$,
+$P=Q\diag(\sqrt{\bar v})Q^\top$ from the state before the update, $\kappa_1=(1-\beta_1)/(1+\beta_1)$ (stationary);
+the denominator is unbiased (Lemma~\dref{lem:found-noise}(iv)); the stateless control $\mathfrak B_{P,P}$ drops
+$\kappa_1$. Theory claim (B), Theorem~\dref{thm:soap-basis}: these laws depend on the optimizer only through the
+basis, so they cover SOAP and KL-SOAP alike. What $\mathcal K_1$ leaves out (Table~\ref{tab:assumptions}): the live
+second moment (Theorem~\dref{thm:soap-joint}; at $\beta_2=0.859$ the variance factor $C$ rises from $0.0042$ to
+$0.0360$ over our $\beta_1$ levels while $\kappa_1$ falls, and a mean-shift term more than an order of magnitude
+larger sets the sign of the coefficient through a curvature-weighted ratio that we do not measure), the noise-dominated
+coordinates (Proposition~\dref{prop:soap-rho}), the Hyperball normalization and retraction (the draft has no theorem
+for Adam-type bases with Hyperball), and the basis refresh at every step.}
+\paragraph{Predictions for RQ2.}
+\plan{(a) From the formulas, before any run: the ratio of $\kappa_w$ (MuonH) or $\kappa_1$ (KL-SOAP-H) between levels.
+Raising $\beta$ lowers the bound-based local CBS of MuonH; raising $\beta_1$ lowers the local CBS of the
+frozen-denominator law, while under the live-moment law the direction is not determined. (b) From the estimator
+measured on each level's $1\times$ run with the chosen learning rate (main). Whether $B^{\mathrm{train}}$ follows is
+the question of RQ2: at the training level momentum has been reported to extend perfect scaling relative to plain
+SGD \citep{shallue,zhang}, while \citet{sato} report a CBS of Muon that decreases with $\beta$, so either outcome is
+informative.}
+\paragraph{Estimation.}
+\plan{Unbiased per-sequence covariances from 64-sequence microbatches. Denominator: the plug-in $D_0$ is biased up
+and the half cross term $D_i$ down in expectation ($\E D_i\le\norm{G}_{\mathcal S_1}\le\E D_0$, by Jensen's inequality
+and $\norm{\mathrm{polar}}_{\mathrm{op}}\le1$; also $D_i\le D_0$ in every realization), so the two bracket the
+denominator; $\mathfrak B$ with $D_i$ is then biased up in expectation, and $\mathfrak B$ with $D_0$ biased down when
+$D_0$ fluctuates little, as at 65{,}536 sequences. The plug-in numerator is biased down (concavity), which the bracket
+does not cover. For MuonH each end carries the radial term. Even at 65{,}536 sequences the bias of $D_0$ varies by a
+factor $1.47$ across checkpoints in a synthetic model of our records. Probe of 65{,}536 sequences at saved
+checkpoints for RQ1--RQ2; a fixed probe of 8{,}192 sequences at token intervals for RQ3.}
+
+\begin{table}[t]
+\caption{Assumptions of the fixed-parameter theory, the estimator they affect, and how the experiments check them.
+\plan{Final wording in the first full draft; a shorter version may stay in the main text and the full table move
+to the appendix.}}
+\label{tab:assumptions}
+\centering\scriptsize
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}}
+\toprule
+Assumption (result of the draft) & Affects & Status and check in this paper \\
+\midrule
+Fixed parameters; the $K$ batches in the state are independent draws of one batch size at one point (Ass.~\dref{ass:muon}(i); used in the proof of Prop.~\dref{prop:soap-frozen}) & $\kappa_w$, $\kappa_1$ & Not checked directly; RQ2 tests the consequence. Points with $K\lesssim5/(1-\beta)$ use the finite-$K$ factor. After a batch change (RQ3) the buffer mixes batch sizes for about $1/(1-\beta)$ steps \\
+Quadratic model or smoothness (Ass.~\dref{ass:muon}(ii); the quadratic model in Prop.~\dref{prop:soap-frozen}) & the bound, the $1/B$ law, $x_0$ & Not checked; the conversion $x_0$ is reported separately \\
+A step size optimized at each $B$ (in $\Delta^*(B)$) & the response laws, $x_0$ & Does not hold: for MuonH and KL-SOAP-H the learning rate is chosen at $1\times$ and moved by $\sqrt{b/b_{1\times}}$; MuonW uses the per-batch values of \citet{dang}; a limitation \\
+Newton--Schulz gain on normalized singular values in $[s_{\min},1]$ (Ass.~\dref{ass:muon}(iii)); the draft uses the 5-step quintic, the benchmark $(2,-1.5,0.5)\times12$ & $(b/a)^2\rho_\ell^2$ & MuonH: input spectrum and output norm recorded at each estimate point. MuonW: set to $1$, which holds only if $s_{\min}\ge10^{-3}$ (not recorded) \\
+Update norm $\ell\in[\ell_{\min},\ell_{\max}]$ with constants independent of $B$ (Thm.~\dref{thm:muonh-cbs}) & $\rho_\ell$, radial term & $\ell$ and $\norm{W_l}_F$ recorded; the radial term enters each end of the bracket \\
+Scale invariance (Prop.~\dref{prop:muonh-scale-invariant}) & MuonH against Muon & No matrix is exactly invariant ($W_q,W_k$ only jointly with their trained biases); the tangential signal is measured on all 72 matrices \\
+Multi-block form with common $(a,b,\kappa_w)$ and a joint quadratic model (Cor.~\dref{cor:muon-blocks}); with Hyperball our extension & the 72-matrix composite & Derivation and review before the MuonH pre-registration \\
+Frozen second moment $\bar v$ and the plug-in $H=P$ (Prop.~\dref{prop:soap-frozen}) & $\mathcal K_1$ & Does not hold ($\bar v$ is live, memory about $1/(1-\beta_2)\approx7$ steps); $H=I$ and $H=P^2$ recorded; the live law (Thm.~\dref{thm:soap-joint}) is stated as the competing prediction \\
+No Hyperball for Adam-type bases (the draft has no theorem) & $\mathcal K_1$, $x_0=0.25$ & Does not hold for KL-SOAP-H; a limitation \\
+Fixed basis, not correlated with the moments; no transport of state across basis changes (Rem.~\dref{rem:soap-scope}) & $\mathcal K_1$ & Does not hold (the basis is refreshed every step and only the first moment is transported); $P$ from the state before the update \\
+$\beta_1^2<\beta_2$ for a bounded cost of noise-dominated coordinates (Prop.~\dref{prop:soap-rho}) & noise-dominated coordinates & Not used by $\mathcal K_1$. At 512K the tuned KL-SOAP-H has $\beta_1^2=0.863>\beta_2=0.859$ (holds at $\beta_1=0.9$). Under live moments these coordinates cost $O(1)$, not $\kappa_1/B$, at any $\beta$; when $\beta_1^2>\beta_2$ the bound on that cost grows with the history; a limitation \\
+$\varepsilon=0$; no weight decay & SOAP-type ratio; MuonW & MuonW: weight decay $0.025$--$0.1$, does not hold. MuonH and KL-SOAP-H: no weight decay; $\varepsilon>0$ in the code \\
+Per-sequence noise independent with finite covariance (Ass.~\dref{ass:found-noise}) & every estimator & Not checked; 8-sequence microbatches gave a 3--8\% smaller numerator (6--15\% in $\mathfrak B$) at two MuonW checkpoints \\
+Local to training level & every comparison with $B^{\mathrm{train}}$ & The question of RQ1--RQ2 \\
+\bottomrule
+\end{tabular}
+\end{table}

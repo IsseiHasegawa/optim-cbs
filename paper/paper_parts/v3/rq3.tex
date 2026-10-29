@@ -1,0 +1,30 @@
+% v3 skeleton: RQ3, adaptive batching. Budget 1.2 p.
+\section{RQ3: adaptive batching with the state-aware estimator}\label{sec:rq3}
+\budget{1.2}
+\plan{Rule: Algorithm~1 of \citet{naganuma} with the state-aware estimator in place of the stateless one; increase
+only, start at $\tfrac14\times$, cap at $4\times$, exponential averages of noise and signal, learning rate moved by
+$\sqrt{B_{k+1}/B_k}$, batch updates stopped when the learning-rate multiplier falls below a pre-registered fraction.
+MuonH: a fixed probe of 8{,}192 sequences at token-based intervals with the plug-in denominator. The factor $\theta$
+is calibrated once, on the reference level's $1\times$ fixed run, so that the mean batch from the adaptation start
+$I$ to the target equals $b^*$; it is not re-tuned per level. The learning-rate schedule is token based here and step
+based in RQ2; the difference is reported. After each increase of the batch the momentum buffer mixes batch sizes
+for about $1/(1-\beta)$ steps, which the filter factor of Lemma~\dref{lem:muon-filter} does not cover.}
+\plan{Compared with: the stateless estimator calibrated the same way, the tuned fixed-batch curve of RQ2, and a simple
+schedule that doubles the batch at fixed fractions of the token budget. Reported: steps, tokens, and wall-clock time
+computed from solo-measured step times $t(B)$ and the probe cost $c$ (fixed: $K^*(B)\,t(B)$; adaptive:
+$\sum_kt(B_k)+\sum c$); the run clocks and the computed 8-GPU time are secondary.}
+\plan{Decision rule (to be pre-registered): on the two non-reference levels, the adaptive run with the state-aware
+estimator is not worse than any point of that level's fixed curve in both steps and tokens and better than at least
+one point in both, with a margin from the run-to-run $\sigma$. Secondary: the step reduction to the final loss of the
+$\tfrac14\times$ fixed run \citep{naganuma}, and the constancy of mean batch over $b^*$ across levels. The reference
+level confirms the calibration and is not evidence.}
+\begin{figure}[t]
+\centering
+\figslot{F4}{0.46\linewidth}{3.8cm}{Steps against tokens to the target: fixed-batch curve, adaptive runs (state-aware,
+stateless) and the simple schedule. Legend: method, level. $x$: tokens to 3.28; $y$: steps to 3.28.}\hfill
+\figslot{F5}{0.46\linewidth}{3.8cm}{Batch along training for the adaptive runs, with the estimate. Legend: method.
+$x$: tokens consumed; $y$: batch and estimate (tokens, log).}
+\caption{\plan{F4 (main) and F5 (main text or appendix, by the page budget).}}
+\label{fig:f4f5}
+\end{figure}
+\plan{Table T4: steps, tokens and computed wall-clock time per method and level, with the estimation cost.}

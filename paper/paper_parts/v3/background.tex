@@ -1,0 +1,20 @@
+% v3 skeleton: background (condensed foundations of the draft). Budget 0.7 p.
+\section{Local progress, noise scales, and three notions of CBS}\label{sec:background}
+\budget{0.7}
+\plan{Setting (\dref{sec:found-setting}) in a few lines: mini-batch gradient $\widehat g_B=g+e_B$ with
+$\Cov(e_B)=\Sigma/B$; one-step progress $\Delta^*(B)$ with an optimized deterministic step size; saturation ratio
+$R(B)=\Delta^*(B)/\Delta^*(\infty)$.}
+\plan{The bound-based noise scale and CBS (Proposition~\dref{prop:found-gns}):
+$\Delta^*(B)\ge\underline\Delta(B)=\underline\Delta(\infty)\,(1-\sqrt{\mathfrak B/B})_+^2$ with
+$\underline\Delta(\infty)=\norm{g}_*^2/(2L)$ the value of the lower bound at infinite batch, and
+$B^{\mathrm{bnd}}(\tau)=\mathfrak B/(1-\sqrt\tau)^2$, a property of the lower bound
+(Remark~\dref{rem:found-lb}). For spectral descent $\mathfrak B_{\mathcal S_1}=\nu_1^2/\norm{G}_{\mathcal S_1}^2$, where
+\citet{naganuma} take $\nu_1=\tr C_{\mathrm{row}}^{1/2}$ after orienting the matrix so that $m\le n$, and the draft
+takes $\nu_1=\min\{\tr C_{\mathrm{row}}^{1/2},\tr C_{\mathrm{col}}^{1/2}\}$.}
+\plan{Three notions, kept apart in every section (\dref{sec:found-three}): the bound-based $B^{\mathrm{bnd}}$, the
+exact local $B^{\mathrm{loc}}_\tau$ at a checkpoint, and the training-level knee $B^{\mathrm{train}}$ of
+steps-to-target. The theory concerns the first two; $B^{\mathrm{train}}$ is measured (Section~\ref{sec:measured}).
+Theory claim (D) stays in the main text with one number: the bound-based CBS can exceed the exact local saturation
+batch size by one to two orders of magnitude (exact Gaussian law for sign descent, Theorem~\dref{thm:found-erf}; in
+the draft's checks $866$ against $7$, and a factor $30$ to $170$ for Muon). The closed forms (the erf law, the
+extremal bases, the SOAP joint-moment expansion) and all proofs move to the appendix.}

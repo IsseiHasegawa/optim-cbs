@@ -1,0 +1,57 @@
+% v3 skeleton: introduction. Budget 1.0 p.
+\section{Introduction}\label{sec:intro}
+\budget{1.0}
+The critical batch size (CBS) is the batch size beyond which additional data parallelism stops reducing the number
+of optimizer steps needed to reach a target loss \citep{mccandlish,shallue}. For stochastic gradient descent the
+gradient noise scale predicts this knee from one-step statistics \citep{mccandlish}, and \citet{naganuma} derived the
+corresponding noise scales for sign and spectral descent and used them to adapt the batch size during training.
+Those noise scales are stateless. The optimizers used in practice carry state: Muon combines Nesterov momentum with
+a Newton--Schulz polar approximation \citep{jordan2024muon}, MuonH adds a Hyperball retraction \citep{hyperball}, and
+SOAP and KL-SOAP apply an Adam-type moment ratio in a learned Kronecker basis \citep{soap,lin}.
+
+\plan{Paragraph 2. What is known: the training-level CBS depends on the optimizer and its settings. With tuned
+settings per batch, momentum extends perfect scaling to larger batches than plain SGD \citep[Sec.~4.4]{shallue}
+\citep[Sec.~4.1]{zhang}, preconditioning enlarges the CBS further \citep{zhang}, SOAP has a larger measured CBS than
+AdamW \citep[Sec.~6.3]{soap}, and the best optimizer changes with the batch size \citep{dang}. From convergence bounds,
+\citet{sato} derive a CBS for Muon (a lower bound in the cited version) that decreases with the momentum $\beta$ and
+confirm this direction experimentally; the formula contains unknown constants and does not give absolute values.
+What is missing: an estimator computed from the optimizer's own state during training whose prediction of the change
+in the measured CBS can be checked, for stateful optimizers beyond Muon.}
+
+\plan{Paragraph 3. The three questions, as in the RQ list below, and the scope: one workload (the optimization track
+of Modded-NanoGPT), per-batch tuned settings taken from \citet{dang}, three optimizers, three levels of one
+optimizer-specific setting.}
+\begin{itemize}
+\item \textbf{RQ1 (baseline).} How far does the stateless spectral gradient noise scale of \citet{naganuma} deviate
+from the training-level CBS measured as the knee of steps-to-target, and how much of the deviation is accounted for
+by the optimizer state (the momentum filter factor $\kappa_w$) and by the conversion from a lower bound to a batch
+size?
+\item \textbf{RQ2 (main).} When one optimizer-specific setting that enters the state-aware estimator is varied over
+three levels (the momentum $\beta$ of MuonH, the first-moment $\beta_1$ of KL-SOAP-H), with the learning rate chosen
+under the same budget at each level, does the estimator predict the direction and the ratio of the change in the
+measured training-level CBS?
+\item \textbf{RQ3 (use).} Does an adaptive batch-size schedule driven by the state-aware estimator reach a common
+target validation loss with fewer optimizer steps than a tuned fixed batch without a larger token cost, and how does
+it compare with a simple increasing schedule when the estimation cost is included in wall-clock time?
+\end{itemize}
+\plan{Hypotheses, to be pre-registered for MuonH and KL-SOAP-H (Sections~\ref{sec:rq1}--\ref{sec:rq3}): H1, the stateless
+estimator exceeds the measured CBS by at least an order of magnitude after the conversion, and the state-aware one is
+within an order of magnitude; H2, the measured ratio between levels moves in the direction predicted by the filter
+factor and agrees with the ratio of the measured estimator; H3, the adaptive run is not worse than any point of the
+fixed-batch curve in both steps and tokens and better than at least one point in both.}
+
+\plan{Contributions. Theory (fixed parameters, one step; the results of the draft, with proofs in the appendix):
+(A) how the state enters the batch response: the filter factor $\kappa_w$ and the Newton--Schulz gain ratio for Muon,
+and the frozen-denominator and live-moment regimes of SOAP-type moments; (B) SOAP and KL-SOAP differ only through the
+basis; (C) on scale-invariant layers MuonH has the batch response of Muon when the update norm is constant (exact
+polar factor; with Newton--Schulz the difference is bounded by the spread of the norm), and on other layers it loses
+the radial part of the signal; (D) the
+bound-based CBS can exceed the exact local saturation batch size by one to two orders of magnitude.
+Experiments: (E1) state-aware estimators built on (A)--(C) for MuonH (our 72-matrix extension of the multi-block
+form, with the tangential signal) and KL-SOAP-H (a plug-in of the frozen-denominator law), with each assumption
+listed with how the experiments check it or why they cannot (Table~\ref{tab:assumptions}); (E2) a measurement of the
+training-level CBS with an interval (Section~\ref{sec:measured}); (E3) RQ1 on MuonW as an exploratory baseline;
+(E4) the pre-registered tests of RQ2 and RQ3 on MuonH and KL-SOAP-H.}
+\plan{Closing sentence of the introduction: we keep three objects apart throughout, the bound-based CBS, the exact
+local saturation batch size at a checkpoint, and the training-level CBS; the theory concerns the first two, and the
+experiments test how far the first predicts the third.}

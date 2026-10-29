@@ -1,0 +1,39 @@
+% v3 skeleton: RQ2, predicted versus measured change across an optimizer-specific setting. Budget 1.5 p.
+\section{RQ2: does the estimator predict the change in the CBS?}\label{sec:rq2}
+\budget{1.5}
+\plan{Design. MuonH: $\beta\in\{0.929,0.95,0.975\}$ (reference $0.95$). KL-SOAP-H: $\beta_1\in\{0.9,0.929,0.965\}$
+(reference $0.929$). The levels lie inside the one-coordinate sweeps of \citet{dang}, worsen the $1\times$ loss by at
+most 0.01, and differ by a predicted factor of at least 1.4 between neighbours. At each level the $1\times$ learning
+rate is chosen among three values ($\times\{1/\sqrt2,1,\sqrt2\}$) and moved to the other batches by
+$\sqrt{b/b_{1\times}}$ as in \citet{dang}. Five batches at the reference level; at the other levels three batches
+around the predicted knee plus one shared with the reference curve, with a pre-registered rule to add a batch when $r$
+does not cross 0.6 in range. MuonH at $\tfrac12\times$ is an untuned point.}
+\plan{Measured: $b^*$ per level with its interval. Predicted: (a) the ratio of $\kappa_w$ or $\kappa_1$ between levels,
+fixed before the runs (for KL-SOAP-H the frozen-denominator law; the live-moment law leaves the direction open);
+(b) the ratio of the estimator averaged over each level's $1\times$ run with the chosen learning rate (main), with the
+$D_0$/$D_i$ bracket.}
+\plan{Decision rule (fixed on 2026-10-28; to be committed to the pre-registrations of the MuonH and KL-SOAP-H runs
+before any of their estimates is opened). Direction (main): the 95\% interval of the measured ratio excludes 1 on the
+side predicted by $\kappa$ (raising $\beta$ or $\beta_1$ lowers the CBS); excluding 1 on the other side contradicts it;
+an interval containing 1 is reported as no detected change, not as agreement. Ratio: the whole interval lies in
+$[\rho_{\mathrm{pred}}/f,\rho_{\mathrm{pred}}f]$ with $f=\sqrt{\max(\rho_{\mathrm{pred}},1/\rho_{\mathrm{pred}})}$, a band
+that never contains 1, for the measured prediction (b); for MuonH both ends of the estimator bracket must pass.
+Prediction (a) supplies the direction and is not used for the ratio verdict; the two verdicts are reported
+separately, also when (b) lies on the other side of 1. Whether $\rho_{\mathrm{pred}}$ falls inside the interval, and
+the ratio check for (a), are reported without a verdict.}
+\begin{figure}[t]
+\centering
+\figslot{F1}{0.94\linewidth}{4.2cm}{Steps to the target against batch for every optimizer and level, in the form of
+Fig.~1 of \citet{shallue}; perfect-scaling line; $b^*$ and its interval marked. Legend: optimizer, level.
+$x$: batch (tokens, log); $y$: $K^*$ to 3.28 (log).}\\[4pt]
+\figslot{F3}{0.46\linewidth}{4.2cm}{Predicted against measured ratio of $b^*$ between levels, predictions (a) and
+(b), identity line and the band of the ratio rule. Legend: optimizer, prediction. $x$: predicted ratio (log);
+$y$: measured ratio (log), with interval.}\hfill
+\figslot{A1}{0.46\linewidth}{4.2cm}{(appendix) $r(b)$ with its interval and the line 0.6, per level. $x$: pair
+(smaller batch, log); $y$: $r(b)$.}
+\caption{\plan{F1 and F3 are the main figures of RQ2; the panel on the right goes to the appendix if the page budget
+needs it.}}
+\label{fig:f1f3}
+\end{figure}
+\plan{Table T3: $b^*$ per level with its interval, predicted ratios (a) and (b), measured ratios with intervals, and the
+two verdicts.}
