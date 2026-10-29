@@ -10,9 +10,17 @@ TABLE[setting][batch tokens]. Every value is written with the digits of spec 11-
          mean of its 10 public logs at step 3,250 (spec 11-1 sec. 1.1).
 INTERP[setting][batch tokens] holds the rows made by us, apart from TABLE (spec 11-3a sec. 2): dang_interp at 262144
 (1/2x) is decision 15's interpolation between Dang et al.'s 1/4x and 1x rows, not a value of Dang et al. (the paper
-gives no MuonH value there); its ref_val_loss is None, so no reproduction is checked against it. hparams() reads TABLE,
-then INTERP; new code reads the rows through hparams(), never TABLE directly.
+gives no MuonH value there); its ref_val_loss is None, so no reproduction is checked against it.
+STAGE2[setting][batch tokens] holds stage 2's rows (spec 11-3b sec. 3; decisions 42-1, 43-15 and 45), made by
+_stage2_rows() from the rows above, never written by hand: setting s2_mu<level>_x<mult>, the row of the batch (dang, or
+dang_interp at 1/2x) with only muon_lr times the multiplier and muon_mu the level's beta. They are not values of Dang
+et al.; ref_val_loss and ref_val_loss_alt are None, so no reproduction is checked against them. The batches outside
+1/4x-4x are [extrapolated]: 1/8x (65536) from the 1/4x row with muon_lr also times sqrt(1/2), 8x (4194304) and 16x
+(8388608) from the 4x row with muon_lr also times sqrt(2) and 2, their ref_steps ceil(1,703,936,000 / B). The base
+level's x1 inside 1/4x-4x is dang and dang_interp themselves, so s2_mu0950_x1000 has only the three batches outside.
+hparams() reads TABLE, then INTERP, then STAGE2; new code reads the rows through hparams(), never TABLE directly.
 """
+import math
 from typing import NamedTuple
 
 
@@ -83,18 +91,54 @@ INTERP = {
     },
 }
 N_SAVES = 8
+# Stage 2 (spec 11-3b sec. 3): the levels of beta (muon_mu) and the multipliers of muon_lr, by the names in the settings
+LEVELS = {"0929": 0.929, "0950": 0.95, "0975": 0.975}
+MULTS = {"0500": 0.5, "0707": math.sqrt(0.5), "1000": 1.0, "1414": math.sqrt(2.0), "2000": 2.0}
+BASE_LEVEL, BASE_MULT = "0950", "1000"
+REF_TOKENS = 1_703_936_000  # Dang et al.'s ref_steps x B
+
+
+def _stage2_bases():
+    """{batch tokens: (the row it starts from, the factor of muon_lr before the multiplier, its ref_steps)}."""
+    dang, interp = TABLE["dang"], INTERP["dang_interp"]
+    out = {65536: (dang[131072], math.sqrt(0.5), -(-REF_TOKENS // 65536))}
+    for b in sorted([*dang, *interp]):
+        row = dang[b] if b in dang else interp[b]
+        out[b] = (row, 1.0, row.ref_steps)
+    out[4194304] = (dang[2097152], math.sqrt(2.0), -(-REF_TOKENS // 4194304))
+    out[8388608] = (dang[2097152], 2.0, -(-REF_TOKENS // 8388608))
+    return out
+
+
+def _stage2_rows():
+    out = {}
+    for level, mu in LEVELS.items():
+        for mult, m in MULTS.items():
+            rows = {}
+            for b, (row, factor, ref_steps) in _stage2_bases().items():
+                if (level, mult) == (BASE_LEVEL, BASE_MULT) and (b in TABLE["dang"] or b in INTERP["dang_interp"]):
+                    continue  # dang and dang_interp themselves
+                rows[b] = row._replace(muon_lr=row.muon_lr * factor * m, muon_mu=mu, ref_steps=ref_steps,
+                                       ref_val_loss=None, ref_val_loss_alt=None)
+            out[f"s2_mu{level}_x{mult}"] = rows
+    return out
+
+
+STAGE2 = _stage2_rows()
 
 
 def hparams(setting, batch_tokens):
-    """The row of this setting and batch, from TABLE or else INTERP; SystemExit if neither has it, so that the
+    """The row of this setting and batch, from TABLE, else INTERP, else STAGE2; SystemExit if none has it, so that the
     training stops before it builds anything."""
     if setting in TABLE:
         rows = TABLE[setting]
     elif setting in INTERP:
         rows = INTERP[setting]
+    elif setting in STAGE2:
+        rows = STAGE2[setting]
     else:
         raise SystemExit(f"track3_muonh_hparams: setting {setting!r} is not in the table "
-                         f"({', '.join([*TABLE, *INTERP])})")
+                         f"({', '.join([*TABLE, *INTERP])}) or STAGE2 (s2_mu<level>_x<mult>, {len(STAGE2)} settings)")
     if batch_tokens not in rows:
         raise SystemExit(f"track3_muonh_hparams: batch tokens {batch_tokens!r} are not in the table for {setting} "
                          f"({', '.join(map(str, rows))})")
