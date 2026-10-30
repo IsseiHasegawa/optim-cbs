@@ -209,3 +209,12 @@
 8. テストの守り：commit 3の前にlossを読まないことを確かめる作り物のledgerを、`get`・`[]`のほか、`items()`・`values()`・`dict()`・`json.dumps`・`copy`でも、閉じた欄に触れたら落ちる形に強める。できない形があれば報告に書く。
 - 報告：10節の1〜9の形で、改定1の差（`git diff`の全文）、pytestの全文、8つそれぞれをどのテストで確かめたか、テストを一時的に壊して落ちることを確かめたもの（少なくとも1・2・6）。
 - 受け入れ条件：テストがすべて通る。0節の6つと、改定1で変えるファイル（ledger、計画の道具、submit、テスト）のほかは変えない。commit・merge・pushはしない。本物のrepoでネットワークにつながるgitの命令を走らせない。
+
+## 13. 改定2（2026-10-29 20:3x EDT。commit 2をtodo9.mdに足した後、commitの前。テストだけの直し）
+- 事実：`tests/test_todo9_s2.py`は、作業ツリーの`todo9.md`をそのまま「commit 1のtodo9.md」として読む（624行の`TODO9_TEXT`、`test_7_commit_1_has_no_heading_of_commit_2_or_3`）。todo9.mdの末尾に、行頭が`### 段階2 commit 2：`の節（commit 2、決定51〜67）を足したので、これらのテストは前提が崩れる。
+- 直し：
+  1. `TODO9_TEXT`を、作業ツリーのtodo9.mdのうち、行頭が`S2.COMMIT2`の最初の行より前の部分（その行がなければ全体）にする。改行の扱いは元と同じにする。
+  2. `test_7`を、(i) `## 段階2：推定量の検証`で始まる行が1つ、(ii) commit 1の部分（1と同じ切り方）に`S2.COMMIT2`・`S2.COMMIT3`で始まる行がない、(iii) ファイル全体に`S2.COMMIT2`で始まる行は0か1、(iv) 行頭が`S2.COMMIT2`の行があれば、それより後に`S2.COMMIT3`で始まる行がない（決定49。commit 3の前の今）、を確かめる形にする。
+  3. ほかのテストで、作業ツリーのtodo9.mdをcommit 1として使うものがあれば、同じく1の部分を使う。
+- 変えないもの：テスト以外のすべてのファイル（scripts、sbatch、submit、todo9.md、notebook、README、spec）。
+- 受け入れ条件：全体のpytestが通る。変えたのは`tests/test_todo9_s2.py`だけ。

@@ -621,7 +621,14 @@ def git(*args):
                           capture_output=True, text=True).stdout.strip()
 
 
-TODO9_TEXT = (EXP / "todo" / "todo9.md").read_text()
+def commit_1(text):
+    """todo9.md before its first line starting with S2.COMMIT2 (all of it without one): the part commit 1 wrote, with
+    the newlines as they are (spec 11-3b revision 2)."""
+    lines = text.splitlines(keepends=True)
+    return "".join(lines[:next((i for i, x in enumerate(lines) if x.startswith(S2.COMMIT2)), len(lines))])
+
+
+TODO9_TEXT = commit_1((EXP / "todo" / "todo9.md").read_text())
 
 
 def origin_repo(tmp, name="repo"):
@@ -1981,9 +1988,14 @@ def test_7_the_copy_of_stream_ws_sec_5_is_byte_for_byte():
 
 
 def test_7_commit_1_has_no_heading_of_commit_2_or_3():
-    text = (EXP / "todo" / "todo9.md").read_text().splitlines()
-    assert sum(x.startswith("## 段階2：推定量の検証") for x in text) == 1
-    assert not any(x.startswith((S2.COMMIT2, S2.COMMIT3)) for x in text)
+    text = (EXP / "todo" / "todo9.md").read_text()
+    whole, part = text.splitlines(), commit_1(text).splitlines()
+    assert [sum(x.startswith("## 段階2：推定量の検証") for x in t) for t in (whole, part)] == [1, 1]
+    assert not any(x.startswith((S2.COMMIT2, S2.COMMIT3)) for x in part)
+    at = [i for i, x in enumerate(whole) if x.startswith(S2.COMMIT2)]
+    assert len(at) <= 1
+    if at:  # decision 49: commit 2's section holds no commit 3 heading, and commit 3 is not made yet
+        assert not any(x.startswith(S2.COMMIT3) for x in whole[at[0] + 1:])
     assert S2.COMMIT2 == "### 段階2 commit 2：" and S2.COMMIT3 == "### 段階2 commit 3："
 
 
