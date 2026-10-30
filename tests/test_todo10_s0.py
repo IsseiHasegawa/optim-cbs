@@ -2967,13 +2967,10 @@ SHA_SPEC = {  # spec 12-2 sec. 1.1-1.3 (main 9047457)
     "scripts/track3_probe.py": "a7559b4830dc07681fda9c1e93ae5dd12c482820637a9ca6e8e08a661f319ca0",
     "scripts/track3_probe_compare.py": "cfe97c4b249abd1d7c668888663e082ca0312602c2bf834816156739429c50b4",
 }
-SEC2 = ["scripts/track3_sweep_common.py", "scripts/track3_cbs_estimators.py", "scripts/track3_cbs_probe.py",
-        "scripts/track3_sweep37_*.py", "scripts/track3_muonh_*.py", "scripts/upload_track3_muonh_wandb.py",
-        "tests/test_sweep37.py", "tests/test_todo9_*.py", "tests/test_muonh_s2_bstar.py",
-        "specs/exp03/11-3d_muonh_s2_bstar.md", "experiments/exp03_track3_baseline/todo9*", "third_party",
-        "scripts/track3_probe.py", "scripts/track3_probe_compare.py", "scripts/track3_ledger.py",
-        "scripts/track3_sweep_ledger.py", "scripts/track3_sweep19_tuned.py", "scripts/track3_klsoap_hparams.py",
-        "scripts/track3_klsoap_composite.py", "scripts/track3_gns_probe.py"]
+RELIED_ON = ["scripts/track3_sweep_common.py", "scripts/track3_cbs_estimators.py", "scripts/track3_cbs_probe.py",
+             "scripts/track3_probe.py", "scripts/track3_probe_compare.py", "scripts/track3_ledger.py",
+             "scripts/track3_sweep_ledger.py", "scripts/track3_sweep19_tuned.py", "scripts/track3_klsoap_hparams.py",
+             "scripts/track3_klsoap_composite.py", "scripts/track3_gns_probe.py"]
 GIT = ["git", "--no-optional-locks", "-C", str(REPO)]
 
 
@@ -2981,13 +2978,73 @@ def test_12_the_sha256_of_spec_12_2_sec_1():
     assert {rel: hashlib.sha256((REPO / rel).read_bytes()).hexdigest() for rel in SHA_SPEC} == SHA_SPEC
 
 
-def test_12_sec_2s_files_are_those_of_917183f():
-    """Read only: git diff against the commit the branch stands on (spec 12-2 revision 2, 0-1: 917183f, stream M's two
-    CLAUDE.md tests changed there), and no untracked file among them."""
-    assert subprocess.run(GIT + ["diff", "--quiet", "917183f", "--", *SEC2]).returncode == 0
-    untracked = subprocess.run(GIT + ["ls-files", "--others", "--exclude-standard", "--", *SEC2],
+def check_relied_on(repo, base):
+    """Spec 12-2 revision 3, 1 (candidate B): the files stream K relies on and every file third_party/ tracked at the
+    base are the base's, and the only untracked file under third_party/ is kl_opt.py. Stream M's files are not looked
+    at, so its later stages may add or change theirs."""
+    git = ["git", "--no-optional-locks", "-C", str(repo)]
+    files = subprocess.run(git + ["ls-tree", "-r", "--name-only", base, "--", *RELIED_ON, "third_party"],
+                           capture_output=True, text=True, check=True).stdout.splitlines()
+    assert set(RELIED_ON) <= set(files) and any(rel.startswith("third_party/") for rel in files), files
+    assert subprocess.run(git + ["diff", "--quiet", base, "--", *files]).returncode == 0
+    untracked = subprocess.run(git + ["ls-files", "--others", "--exclude-standard", "--", "third_party"],
                                capture_output=True, text=True, check=True).stdout
     assert untracked.strip() in ("", "third_party/kl_opt.py")
+
+
+def test_12_the_files_stream_k_relies_on_are_those_of_917183f():
+    """Read only: git diff against the commit the branch stood on (spec 12-2 revision 2, 0-1)."""
+    check_relied_on(REPO, "917183f")
+
+
+MADE_UP_THIRD = ["third_party/soap.py", "third_party/modded_nanogpt/track3_19_klsoap_h.py"]
+MADE_UP_M = ["scripts/track3_sweep37_tuned.py", "scripts/track3_muonh_ledger.py", "tests/test_todo9_s2.py"]
+
+
+@pytest.mark.parametrize("case, ok", [
+    pytest.param("now", True, id="now"),
+    pytest.param("stream-m", True, id="stream-ms-files-new-changed-and-committed"),
+    *[pytest.param(f"byte:{rel}", False, id=f"one-byte-of-{rel}") for rel in RELIED_ON + MADE_UP_THIRD],
+    pytest.param("committed", False, id="one-byte-of-a-relied-on-file-committed-after-the-base"),
+    pytest.param("untracked", False, id="another-untracked-file-under-third_party")])
+def test_12_the_relied_on_check_on_made_up_repositories(case, ok, tmp_path):
+    repo = tmp_path / "repo"
+    for rel in RELIED_ON + MADE_UP_THIRD + MADE_UP_M:
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(f"# {rel}\n")
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "base"], check=True)
+    base = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    (repo / "third_party" / "kl_opt.py").write_text("# fetched by script\n")
+
+    def one_byte(rel):
+        data = bytearray((repo / rel).read_bytes())
+        data[0] ^= 1
+        (repo / rel).write_bytes(bytes(data))
+    if case == "stream-m":
+        with open(repo / MADE_UP_M[1], "a") as f:
+            f.write("# stage 3\n")
+        subprocess.run(git + ["commit", "-q", "-am", "stream M stage 3"], check=True)
+        one_byte(MADE_UP_M[0])
+        one_byte(MADE_UP_M[2])
+        for rel in ("scripts/track3_muonh_s3.py", "tests/test_todo9_s3.py", "specs/exp03/11-4a_muonh_s3.md",
+                    "experiments/exp03_track3_baseline/todo9_s3_train.sbatch"):
+            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (repo / rel).write_text("# new\n")
+    elif case.startswith("byte:"):
+        one_byte(case[len("byte:"):])
+    elif case == "committed":
+        one_byte(RELIED_ON[0])
+        subprocess.run(git + ["commit", "-q", "-am", "changed"], check=True)
+    elif case == "untracked":
+        (repo / "third_party" / "modded_nanogpt" / "track3_99_new.py").write_text("# new\n")
+    if ok:
+        check_relied_on(repo, base)
+    else:
+        with pytest.raises(AssertionError):
+            check_relied_on(repo, base)
 
 
 def changed_lines(rel, commit):
@@ -3023,23 +3080,115 @@ def test_12_the_hooks_change_only_by_sec_11():
     assert all(line in allowed for line in added), [x for x in added if x not in allowed]
 
 
-def test_12_claude_md_gains_the_two_lines_of_sec_14_where_revision_2_puts_them():
-    """Spec 12-2 sec. 14 (read by its heading only) and revision 2, 0-2: sec. 5's line as a paragraph of its own at the
-    end of sec. 5, sec. 10's right after the fourth working tree's item; nothing removed or moved."""
+def sec_14_lines():
+    """Spec 12-2 sec. 14, read by its heading only: the lines it adds to sec. 5 and sec. 10 of CLAUDE.md."""
     import re
     text = (REPO / "specs" / "exp03" / "12-2_klsoap_stage0.md").read_text()
     sec14 = text.split("\n## 14.", 1)[1].split("\n## 15.", 1)[0]
     quotes = re.findall(r"「(.*?)」", sec14)
     (line5,) = [q for q in quotes if q.startswith("Exception for stream K")]
     (line10,) = [q for q in quotes if q.startswith("- A fifth working tree")]
-    removed, added, new = changed_lines("CLAUDE.md", "917183f")
-    assert removed == [] and sorted(added) == sorted(["", line5, line10])
-    i = new.index(line5)
-    assert new[i - 1] == "" and new[i + 1] == "" and new[i + 2] == "## 6. Files and folders"
-    assert new[i - 2].startswith("configuration gets its own name")
-    j = new.index(line10)
-    assert new[j - 3].startswith("- A fourth working tree on Bridges-2, `~/soap-cbs-muonh`")
-    assert new[j + 1].startswith("- Charging:")
+    return line5, line10
+
+
+def check_claude_md(old, new, line5, line10):
+    """Spec 12-2 revision 3, 2: other streams may add lines, so 917183f's lines need only stay in order (none removed
+    or moved). Stream K's two lines are there once each: sec. 5's as a paragraph of its own right after the paragraph
+    that ends with "configuration gets its own name", before sec. 6; sec. 10's right after the fourth working tree's
+    item (its continuation lines included), before the end of sec. 10. Whatever follows them is not looked at."""
+    rest = iter(new)
+    assert all(line in rest for line in old), "a line of 917183f's CLAUDE.md is gone or moved"
+    for line in (line5, line10):
+        head = line.split(")")[0]  # also catches a second, altered copy of the line
+        assert new.count(line) == 1 and sum(x.startswith(head) for x in new) == 1, head
+    i, j = new.index(line5), new.index(line10)
+    assert new[i - 1] == "" and new[i - 2].startswith("configuration gets its own name")
+    assert i < new.index("## 6. Files and folders")
+    (f,) = [k for k, x in enumerate(old) if x.startswith("- A fourth working tree on Bridges-2, `~/soap-cbs-muonh`")]
+    item = old[f:next(k for k in range(f + 1, len(old)) if not old[k].startswith(" "))]
+    ten = new.index("## 10. Environment")
+    end10 = next((k for k in range(ten + 1, len(new)) if new[k].startswith("## ")), len(new))  # no "## 11." yet
+    assert len(item) > 1 and new[j - len(item):j] == item and j < end10
+
+
+def at_917183f(rel):
+    return subprocess.run(GIT + ["show", f"917183f:{rel}"], capture_output=True, text=True, check=True).stdout
+
+
+def test_12_claude_md_keeps_its_lines_and_has_the_two_lines_of_sec_14_in_place():
+    check_claude_md(at_917183f("CLAUDE.md").splitlines(), (REPO / "CLAUDE.md").read_text().splitlines(),
+                    *sec_14_lines())
+
+
+def made_up_claude_md(case, line5, line10):
+    """The current CLAUDE.md changed as case says. Sec. 10 is changed before sec. 5, so i stays where line5 is."""
+    lines = (REPO / "CLAUDE.md").read_text().splitlines()
+    i, j = lines.index(line5), lines.index(line10)
+    s2 = [k for k, x in enumerate(lines) if x.startswith("Stream M's stage 2 (decided 2026-10-29, spec 11-3b) ")][0]
+    wb = [k for k, x in enumerate(lines) if x.startswith("W&B: entity ")][0]
+    other5 = "Exception for stream X (made up, spec 99-1): the W&B group is `exp03-step5-x`."
+    other10 = "- A sixth working tree on Bridges-2, `~/soap-cbs-x` (pull only), made up."
+    if case == "others-after":
+        lines.insert(j + 1, other10)
+        lines[i + 1:i + 1] = ["", other5]
+    elif case == "stream-m-stage-3":
+        lines.insert(s2 + 1, "Stream M's stage 3 (made up, spec 11-4a) has the W&B group `exp03-step5-muonh-s3`.")
+    elif case == "base-line-gone":
+        del lines[wb]
+    elif case == "base-lines-swapped":
+        lines[wb], lines[wb + 1] = lines[wb + 1], lines[wb]
+    elif case == "k5-twice":
+        lines[i + 1:i + 1] = ["", line5]
+    elif case == "k10-twice":
+        lines.insert(j + 1, line10)
+    elif case == "k5-altered-copy":
+        altered = line5.replace("Later stages", "Stage 2")
+        assert altered != line5
+        lines[i + 1:i + 1] = ["", altered]
+    elif case == "k5-gone":
+        del lines[i - 1:i + 1]
+    elif case == "k10-gone":
+        del lines[j]
+    elif case == "k5-after-sec-6":
+        six = lines.index("## 6. Files and folders")
+        lines = lines[:i - 1] + lines[i + 1:six + 2] + [line5, ""] + lines[six + 2:]
+    elif case == "k5-joined-to-the-wb-paragraph":
+        del lines[i - 1]
+    elif case == "k5-behind-another-paragraph":
+        lines[i - 1:i - 1] = ["", other5]
+    elif case == "k10-inside-the-fourth-item":
+        del lines[j]
+        lines.insert(j - 2, line10)
+    elif case == "k10-behind-another-item":
+        lines.insert(j, other10)
+    return lines
+
+
+@pytest.mark.parametrize("case, ok", [
+    pytest.param("now", True, id="now"),
+    pytest.param("others-after", True, id="other-streams-after-k-at-the-end-of-sec-5-and-in-sec-10"),
+    pytest.param("stream-m-stage-3", True, id="stream-m-stage-3-right-after-11-3b"),
+    pytest.param("base-line-gone", False, id="a-line-of-917183f-gone"),
+    pytest.param("base-lines-swapped", False, id="two-lines-of-917183f-swapped"),
+    pytest.param("k5-twice", False, id="sec-5s-line-twice"),
+    pytest.param("k10-twice", False, id="sec-10s-line-twice"),
+    pytest.param("k5-altered-copy", False, id="sec-5s-line-and-an-altered-copy"),
+    pytest.param("k5-gone", False, id="sec-5s-line-gone"),
+    pytest.param("k10-gone", False, id="sec-10s-line-gone"),
+    pytest.param("k5-after-sec-6", False, id="sec-5s-line-moved-after-sec-6s-heading"),
+    pytest.param("k5-joined-to-the-wb-paragraph", False, id="sec-5s-line-without-the-blank-line-before"),
+    pytest.param("k5-behind-another-paragraph", False, id="sec-5s-line-behind-another-streams-paragraph"),
+    pytest.param("k10-inside-the-fourth-item", False, id="sec-10s-line-inside-the-fourth-working-trees-item"),
+    pytest.param("k10-behind-another-item", False, id="sec-10s-line-behind-another-streams-item")])
+def test_12_the_claude_md_check_on_made_up_files(case, ok):
+    line5, line10 = sec_14_lines()
+    old, new = at_917183f("CLAUDE.md").splitlines(), made_up_claude_md(case, line5, line10)
+    assert (new == (REPO / "CLAUDE.md").read_text().splitlines()) == (case == "now")
+    if ok:
+        check_claude_md(old, new, line5, line10)
+    else:
+        with pytest.raises(AssertionError):
+            check_claude_md(old, new, line5, line10)
 
 
 def test_12_test_sweep19_changes_by_one_word_only():
