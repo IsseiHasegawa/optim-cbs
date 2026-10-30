@@ -2062,19 +2062,80 @@ def at_base(rel):
                           check=True).stdout.decode()
 
 
-def test_8_claude_md_only_gains_the_line_of_sec_5():
-    old, new = at_base("CLAUDE.md").splitlines(), (REPO / "CLAUDE.md").read_text().splitlines()
-    assert len(new) == len(old) + 1 and new[:116] == old[:116] and new[117:] == old[116:]
-    assert old[115].startswith("Stream M's time job (decided 2026-10-28, spec 11-3a)") and old[116] == ""
-    line = new[116]
-    for part in ("`exp03-step5-muonh-s2`",
-                 "`exp03-step5-muonh-s2_lr_mu<level>_x<mult>_B<batch tokens>_K<steps>_j<jobid>`",
-                 "`exp03-step5-muonh-s2_<sweep|repro>_mu<level>_B<batch tokens>_K<steps>_j<jobid>`",
-                 "`step5_muonh_s2_<lr|sweep|repro>`", "`muonh_s2`",
-                 "the `STAGE2` rows of spec 11-3b, not Dang et al.'s",
-                 "`exp03-todo9-s2-<role>-mu<level>[-x<mult>]-B<batch tokens>-K<steps>`", "`exp03-todo9-s2-rerun1`"):
-        assert part in line, part
-    assert "\u2014" not in line
+S2_HEAD = "Stream M's stage 2 (decided 2026-10-29, spec 11-3b) "
+S2_PARTS = ("`exp03-step5-muonh-s2`",
+            "`exp03-step5-muonh-s2_lr_mu<level>_x<mult>_B<batch tokens>_K<steps>_j<jobid>`",
+            "`exp03-step5-muonh-s2_<sweep|repro>_mu<level>_B<batch tokens>_K<steps>_j<jobid>`",
+            "`step5_muonh_s2_<lr|sweep|repro>`", "`muonh_s2`",
+            "the `STAGE2` rows of spec 11-3b, not Dang et al.'s",
+            "`exp03-todo9-s2-<role>-mu<level>[-x<mult>]-B<batch tokens>-K<steps>`", "`exp03-todo9-s2-rerun1`")
+
+
+def check_claude_md(old, new):
+    """Spec 11-3b revision 5: other streams may add lines to CLAUDE.md, so the base's lines need only stay in order
+    (none removed or moved), and 11-3b's line is there once, right after 11-3a's."""
+    rest = iter(new)
+    assert all(line in rest for line in old), "a line of the base is gone or moved"
+    at = [i for i, line in enumerate(new) if all(part in line for part in S2_PARTS)]
+    assert len(at) == 1 and "\u2014" not in new[at[0]], at
+    assert new[at[0] - 1].startswith("Stream M's time job (decided 2026-10-28, spec 11-3a)")
+
+
+def test_8_claude_md_keeps_its_lines_and_has_the_line_of_sec_5():
+    check_claude_md(at_base("CLAUDE.md").splitlines(), (REPO / "CLAUDE.md").read_text().splitlines())
+
+
+def made_up_claude_md(case):
+    """The current CLAUDE.md changed as case (a)-(h) says."""
+    lines = (REPO / "CLAUDE.md").read_text().splitlines()
+    s2 = [i for i, line in enumerate(lines) if line.startswith(S2_HEAD)][0]
+    end5 = lines.index("## 6. Files and folders") - 1  # the blank line that ends sec. 5
+    wb = [i for i, line in enumerate(lines) if line.startswith("W&B: entity ")][0]
+    if case == "b":
+        other5 = "Exception for stream K (made up, spec 12-2): the W&B group is `exp03-step5-klsoap`."
+        other10 = "- A fifth working tree on Bridges-2, `~/soap-cbs-klsoap`, made up."
+        lines = lines[:end5] + [other5] + lines[end5:] + [other10]
+    elif case == "c":
+        del lines[wb]
+    elif case == "d":
+        lines[wb], lines[wb + 1] = lines[wb + 1], lines[wb]
+    elif case == "e":
+        lines = lines[:s2] + lines[s2 + 1:end5] + [lines[s2]] + lines[end5:]
+    elif case == "f":
+        lines = lines[:end5] + [lines[s2]] + lines[end5:]
+    elif case == "g":
+        assert lines[s2].count(S2_PARTS[-1]) == 1
+        lines[s2] = lines[s2].replace(S2_PARTS[-1], "")
+    elif case == "h":
+        lines.insert(s2 + 1, "Stream M's stage 3 (made up, spec 11-4a) has the W&B group `exp03-step5-muonh-s3`.")
+    return "\n".join(lines) + "\n"
+
+
+@pytest.mark.parametrize("case, ok_s2, ok_time", [
+    pytest.param("a", True, True, id="a-now"),
+    pytest.param("b", True, True, id="b-other-streams-at-the-end-of-sec-5-and-10"),
+    pytest.param("c", False, False, id="c-a-line-of-the-base-gone"),
+    pytest.param("d", False, False, id="d-two-lines-of-the-base-swapped"),
+    pytest.param("e", False, False, id="e-11-3b-moved-to-the-end-of-sec-5"),
+    pytest.param("f", False, False, id="f-11-3b-twice"),
+    pytest.param("g", False, True, id="g-a-part-of-11-3b-gone"),  # test_todo9_time sees only 11-3b's head
+    pytest.param("h", True, True, id="h-stage-3-right-after-11-3b")])
+def test_8_the_claude_md_checks_on_made_up_files(case, ok_s2, ok_time, monkeypatch, tmp_path):
+    """Both checks of CLAUDE.md, this file's and test_todo9_time's (run as it is, on a made-up CLAUDE.md in
+    tmp_path), against their real bases."""
+    text = made_up_claude_md(case)
+    assert (text == (REPO / "CLAUDE.md").read_text()) == (case == "a")
+    (tmp_path / "CLAUDE.md").write_text(text)
+    base = T9T.at_base("CLAUDE.md")
+    monkeypatch.setattr(T9T, "at_base", lambda rel: base)
+    monkeypatch.setattr(T9T, "REPO", tmp_path)
+    for check, ok in ((lambda: check_claude_md(at_base("CLAUDE.md").splitlines(), text.splitlines()), ok_s2),
+                      (T9T.test_8_claude_md_only_gains_one_line, ok_time)):
+        if ok:
+            check()
+        else:
+            with pytest.raises(AssertionError):
+                check()
 
 
 @pytest.mark.parametrize("rel", ["experiments/exp03_track3_baseline/todo/todo9.md", "notebook/2026-10-29.md"])
