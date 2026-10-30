@@ -2,8 +2,9 @@
 optimizers, lr schedule, eval and save steps, the points of the in-training records, the reserved shards, the training
 batch's SHA-256, the state copies, a few training steps of #19's code with and without the hooks (bit for bit), u_norm,
 decision 8's composite, the radial terms, the per-block sums, the smallest save, the val loss at the save steps, the
-closed quantities, the clock around a save, the KLSOAPH_* settings, the deterministic switch and the SHA-256 of the
-files that must not change. CPU only, no GPU, no network.
+closed quantities and the allow-lists of the open outputs, the clock around a save, the KLSOAPH_* settings, the failure
+paths, the deterministic switch, the code's SHA-256 read when the hooks are built and the SHA-256 of the files that
+must not change. CPU only, no GPU, no network.
 
 The parts of #19 and of the copy run here are taken from the files themselves. Two changes are made to them, in the
 tests only: torch.distributed is a stand-in at world size 1, and the loader's device "cuda" and pin_memory are replaced
@@ -962,15 +963,19 @@ def batches(K, seed=1):
 
 
 class Spy:
-    """The hooks, with len(opt.state) of the four KLSOAPH noted right after each before_opt_step, and a snapshot of
-    the model and the state at each save."""
+    """The hooks, with len(opt.state) of the four KLSOAPH noted right after each before_opt_step, the parameters that
+    hold a p.grad right after each before_step, and a snapshot of the model and the state at each save."""
 
     def __init__(self, hooks, kl, lens):
         self.hooks, self.kl, self.lens = hooks, kl, lens
-        self.snapshots = {}
+        self.snapshots, self.held = {}, []
 
     def __getattr__(self, name):
         return getattr(self.hooks, name)
+
+    def before_step(self, step):
+        self.hooks.before_step(step)
+        self.held.append((step, [n for n, p in self.hooks.model.named_parameters() if p.grad is not None]))
 
     def before_opt_step(self, step):
         self.hooks.before_opt_step(step)
@@ -1038,12 +1043,6 @@ def same_state(a, b):
     return a == b
 
 
-LOG_LINE = re.compile(r"klsoaph_cbs: (points: probe \d+, train \d+, unorm \d+; reserved shards \d+\.\.\d+, \d+ blocks"
-                      r"|probe step \d+ m \d+ block \d+ (ok|invalid|error) \d+\.\d{3}s"
-                      r"|train step \d+ m \d+ (ok|invalid|error) \d+\.\d{3}s"
-                      r"|composite (probe|train) step \d+ (ok|invalid|no_estimate) \d+\.\d{3}s"
-                      r"|save_min step \d+ \d+\.\d{3}s"
-                      r"|wrote .*)")
 STATE_KEYS = {"step", "GG", "Q", "eigen_sqrt_inv", "exp_avg", "exp_avg_sq", "shampoo_beta"}
 
 
@@ -1103,14 +1102,17 @@ def test_hooks_do_not_change_training(small_data, tmp_path, monkeypatch):
     summary = json.loads((tmp_path / "on" / "out" / "cbs_summary.json").read_text())
     assert summary["finished"] and summary["w_frob_rel_diff_max"] <= 1e-6 and summary["errors"] == []
     assert summary["counts"]["cbs_probe"] == {"ok": 3} and summary["probe_seconds_first"] > 0
+    assert summary["counts"]["cbs_composite"] == {"invalid": 1, "done": 6}  # ok and no_estimate show as done
+    assert [(r["step"], r["source"], r["status"]) for r in ev if r["kind"] == "composite_step"] == [
+        (0, "train", "invalid")] + [(s, src, "done") for s in steps for src in ("probe", "train")]
     assert summary["points"]["probe"] == [[s, m] for m, s in enumerate(steps, 1)]
     assert summary["unorm_points"] == [1, 2, 3, 4] and summary["save_steps"] == [2, 4]
     assert [(s["step"], s["type"]) for s in summary["saves"]] == [(2, "full"), (2, "min"), (4, "full"), (4, "min")]
     assert [s["step"] for s in on.rec.saves] == [2, 4]
-    # the log and the console: status, point, block and seconds only
+    # the log and the console: status, point, block and seconds only (none for a composite)
     cbs_lines = [x for x in on.lines if x.startswith("klsoaph_cbs")]
     assert len(cbs_lines) == 1 + 7 + 7 + 2 + 1  # points, probe and train steps, composites, saves, wrote
-    assert all(LOG_LINE.fullmatch(x) for x in cbs_lines), cbs_lines
+    assert all(OPEN_LOG.fullmatch(x) for x in cbs_lines), cbs_lines
 
 
 def test_the_smallest_save_holds_the_state_and_gives_the_same_estimates(small_data, tmp_path):
@@ -1158,6 +1160,38 @@ def test_the_smallest_save_holds_the_state_and_gives_the_same_estimates(small_da
         out.append(E.klsoap_estimates(sums, states, names=names))
     assert out[0] == out[1]
     assert out[0]["K"] == 2 and len(out[0]["matrices"]) == 72
+
+
+def test_the_code_sha256_are_read_when_the_hooks_are_built(tmp_path, monkeypatch):
+    """Spec 12-1 revision 2 (d): the copy (sys.argv[0]), track3_sweep_common, this module, the table and the composite
+    are hashed once, when Hooks is built; a file changed later changes neither the smallest save nor the summary."""
+    code = tmp_path / "code"
+    code.mkdir()
+    files = {name: code / f"{name}.py" for name in ("copy", "common", "cbs", "table", "composite")}
+    for name, path in files.items():
+        path.write_text(f"# {name}\n")
+    monkeypatch.setattr(sys, "argv", [str(files["copy"])])
+    monkeypatch.setattr(S, "__file__", str(files["common"]))
+    monkeypatch.setattr(C, "__file__", str(files["cbs"]))
+    monkeypatch.setattr(C, "TABLE_FILE", files["table"])
+    monkeypatch.setattr(KC, "__file__", str(files["composite"]))
+    built = {name: S.sha256_file(path) for name, path in files.items()}
+    torch.manual_seed(0)
+    model = Tiny72()
+    saves = tmp_path / "saves"
+    saves.mkdir()
+    plan = dict(train_steps=10, batch_tokens=B1, shards=[dict(batches=10, file="s0")])
+    hooks = hooks_for(tmp_path, model, build(COPY, model, row_of("dang", B1)), config(), B1, 10, plan=plan,
+                      save_steps=(4,), save_dir=saves)
+    for name, path in files.items():
+        path.write_text(f"# {name}, changed after the hooks were built\n")
+    hooks.save(4, None)
+    hooks.finish()
+    small = torch.load(saves / "step000004_min.pt")
+    summary = json.loads((tmp_path / "out" / "cbs_summary.json").read_text())
+    for name, path in files.items():
+        assert small[f"{name}_sha256"] == summary[f"{name}_sha256"] == built[name] != S.sha256_file(path), name
+        assert Path(summary[f"{name}_file"]).resolve() == path.resolve(), name
 
 
 # ----------------------------------------------------------------------------- 11. u_norm (sec. 6.6)
@@ -1445,41 +1479,202 @@ def test_the_save_steps_get_a_val_loss(tmp_path):
 
 # ----------------------------------------------------------------------------- 17. the closed quantities
 
-MARK = 0.4567890123  # the digits 567890123 stand for every closed quantity
-MARK_TEXT = "567890123"
+# Spec 12-1 revision 2 (b): the allow-lists of the open outputs, written here. A dict admits exactly its keys (one ending
+# in "?" may be missing), Each(pattern, form) a dict of keys matching pattern, [form] a list, OneOf(...) any of its
+# forms, a set one of its strings, None the value None, a type or a tuple of types an instance (bool only where named).
+
+class Each:
+    def __init__(self, keys, form):
+        self.keys, self.form = keys, form
+
+
+class OneOf:
+    def __init__(self, *forms):
+        self.forms = forms
+
+
+def misfits(x, form, at="$"):
+    """Where x departs from form ([] if nowhere)."""
+    if isinstance(form, OneOf):
+        return [] if any(not misfits(x, f, at) for f in form.forms) else [f"{at}: {x!r:.60} fits no form"]
+    if isinstance(form, Each):
+        if not isinstance(x, dict):
+            return [f"{at}: not a dict"]
+        return [p for k, v in x.items() for p in (misfits(v, form.form, f"{at}.{k}") if re.fullmatch(form.keys, k)
+                                                   else [f"{at}: key {k!r} not allowed"])]
+    if isinstance(form, dict):
+        if not isinstance(x, dict):
+            return [f"{at}: not a dict"]
+        keys = {k.rstrip("?"): k for k in form}
+        out = [f"{at}: key {k!r} not allowed" for k in x if k not in keys]
+        out += [f"{at}: key {k!r} missing" for k, full in keys.items() if k == full and k not in x]
+        return out + [p for k, v in x.items() if k in keys for p in misfits(v, form[keys[k]], f"{at}.{k}")]
+    if isinstance(form, list):
+        if not isinstance(x, list):
+            return [f"{at}: not a list"]
+        return [p for i, v in enumerate(x) for p in misfits(v, form[0], f"{at}[{i}]")]
+    if isinstance(form, (set, frozenset)):
+        return [] if isinstance(x, str) and x in form else [f"{at}: {x!r:.60} not one of {sorted(form)}"]
+    if form is None:
+        return [] if x is None else [f"{at}: {x!r:.60} is not None"]
+    types = form if isinstance(form, tuple) else (form,)
+    if isinstance(x, bool) and bool not in types:
+        return [f"{at}: a bool"]
+    return [] if isinstance(x, types) else [f"{at}: {type(x).__name__}, not {'/'.join(t.__name__ for t in types)}"]
+
+
+NUM = (int, float)
+MEMORY = OneOf(None, dict(allocated=int, max_allocated=int))
+DET = dict(enabled=bool, warn_only=bool)
+DETERMINISM = dict(mode={"keep", "off_during_cbs"}, before=DET, during=DET, after=DET)
+W_FROB = OneOf(None, [float])
+POINT = {"ok", "invalid", "error"}  # the probe's and the microbatch record's: not of the estimates' values
+OPEN_EVENTS = {
+    "radius": dict(kind={"radius"}, step=int, when=str, names=[str], shapes=[[int]], w_frob=[float]),
+    "probe_step": {"kind": {"probe_step"}, "step": int, "m": int, "block": int, "gpu_memory_before": MEMORY,
+                   "determinism?": DETERMINISM, "status": POINT, "first_call?": OneOf(None, bool), "error?": str,
+                   "gpu_memory_after": MEMORY, "w_frob": W_FROB, "w_frob_error?": str, "seconds": float},
+    "train_batch": {"kind": {"train_batch"}, "step": int, "m": int, "collector_error?": str, "sha256?": str,
+                    "tokens?": int, "data_position?": dict(shard=int, file=str, pos=int), "error?": str,
+                    "seconds": float},
+    "train_step": {"kind": {"train_step"}, "step": int, "m": int, "gpu_memory_before": MEMORY,
+                   "determinism?": DETERMINISM, "status": POINT, "error?": str, "sync_seconds": float,
+                   "gpu_memory_after": MEMORY, "w_frob": W_FROB, "w_frob_error?": str, "seconds": float},
+    "unorm_step": dict(kind={"unorm_step"}, step=int, status={"ok", "invalid"}, seconds=float),
+    # revision 2 (a) and 8: open_status only, and no seconds
+    "composite_step": dict(kind={"composite_step"}, step=int, source={"probe", "train"},
+                           status={"done", "invalid", "error"}),
+    "save_min": dict(kind={"save_min"}, step=int, path=str, bytes=int, sha256=str, seconds=float),
+}
+CONFIG = dict(setting=str, probe={"off", "grid", "steps"}, train_cbs={"off", "grid", "steps"}, cbs_steps=[int],
+              determinism={"keep", "off_during_cbs"}, save={"min", "full", "both"})
+OPEN_SUMMARY = dict(
+    finished=bool, config=CONFIG,
+    **{f"{name}_{what}": str for name in ("copy", "common", "cbs", "table", "composite") for what in ("file", "sha256")},
+    batch_tokens=int, train_steps=int,
+    reserved=dict(shards=[dict(index=int, file=str, tokens=int)], first_index=int, n_blocks=int, seqs=int, seq_len=int),
+    points={"probe?": [[int]], "train?": [[int]]}, unorm_points=[int], save_steps=[int],
+    counts=dict(cbs_probe=Each("ok|invalid", int), cbs_train=Each("ok|invalid", int),
+                cbs_unorm=Each("ok|invalid", int), cbs_composite=Each("done|invalid|error", int)),
+    probe_seconds_median=OneOf(None, float), probe_seconds_first=OneOf(None, float),
+    train_seconds_median=OneOf(None, float), gpu_memory_max=OneOf(None, int), w_frob_rel_diff_max=OneOf(None, float),
+    saves=[dict(step=int, type={"full", "min"}, path=str, bytes=int, sha256=str, seconds=float)], errors=[str],
+    torch=str, hostname=str, start_time=str, end_time=str)
+OPEN_HPARAMS = dict(
+    setting=str, batch_tokens=int, row={k: OneOf(None, NUM) for k in HP.Hparams._fields}, table_file=str,
+    table_sha256=str, cbs_file=str, cbs_sha256=str, composite_file=str, composite_sha256=str, klsoaph_config=CONFIG,
+    groups=Each(r"adamw0_g[012]|klsoaph[1-4]_g0",
+                {k: OneOf(None, NUM, [NUM]) for k in ("lr", "initial_lr", "weight_decay", "betas", "eps", "beta1",
+                                                      "beta2", "shampoo_beta", "precondition_frequency",
+                                                      "cooldown_frac")}))
+OPEN_LOG = re.compile(r"klsoaph_cbs: (points: probe \d+, train \d+, unorm \d+; reserved shards \d+\.\.\d+, \d+ blocks"
+                      r"|probe step \d+ m \d+ block \d+ (ok|invalid|error) \d+\.\d{3}s"
+                      r"|train step \d+ m \d+ (ok|invalid|error) \d+\.\d{3}s"
+                      r"|composite (probe|train) step \d+ (done|invalid|error)"
+                      r"|save_min step \d+ \d+\.\d{3}s"
+                      r"|wrote .+"
+                      r"|cbs_summary\.json not written at exit: .+)")
+OPEN_STATUSES = {"ok", "done", "invalid", "error"}
+
+# One marker per closed quantity: 0.<ten digits> ending in 5, so that its first nine digits survive a change of the last
+# place; the nine digits are searched for. u_norm is p_norm / the marker of c_l, and its own values are searched for.
+MARKS = dict(num=0.1029384755, sig=0.2817364505, c=0.3692581475, main_num=0.4826159375, main_sig=0.5938271645,
+             main_b=0.6172839505, main_k1=0.7051627385, ip_g=0.8264019735, ip_pg=0.9375108465, alg1_N=0.1483726955,
+             alg1_M=0.2594837065, sqsum=0.3605948175)
+MARKED_IN = dict(num=("cbs_probe", "cbs_train"), sig=("cbs_probe", "cbs_train"), c=("cbs_unorm", "cbs_composite"),
+                 main_num=("cbs_composite",), main_sig=("cbs_composite",), main_b=("cbs_composite",),
+                 main_k1=("cbs_composite",), ip_g=("cbs_probe", "cbs_train"), ip_pg=("cbs_probe", "cbs_train"),
+                 alg1_N=("cbs_composite",), alg1_M=("cbs_composite",), sqsum=("metrics",))
+
+
+def digits(mark):
+    return repr(mark)[2:11]
 
 
 def test_closed_quantities_appear_only_in_the_closed_files(small_data, tmp_path, monkeypatch, capsys):
-    estimates, collect = E.klsoap_estimates, C.UNORM.collect
+    assert all(len(repr(v)) == 12 and repr(v).endswith("5") for v in MARKS.values())
+    assert all(digits(a) not in repr(b) for a, b in itertools.permutations(MARKS.values(), 2))
+    estimates, collect, composite = E.klsoap_estimates, C.UNORM.collect, KC.weighted_composite
+    radial, update = KC.radial_terms, E.Alg1Tracker.update
 
     def marked_estimates(sums, states, names=None, timer=None):
         out = estimates(sums, states, names=names)
         for m in out["matrices"]:
-            m["num"] = MARK
+            m.update(num=MARKS["num"], sig=MARKS["sig"])
         return out
 
-    def marked_collect():
+    def marked_collect():  # c_l = p_norm / u_norm is the marker
         got, problems = collect()
-        return [(n, p, MARK) for n, p, _ in got], problems
+        return [(n, p, p / MARKS["c"]) for n, p, _ in got], problems
+
+    def marked_composite(mats, weights, R, b, **kw):  # the signal term m > 0 at step 1 (ok), < 0 at step 3
+        out = composite(mats, weights, R, b, **kw)
+        if "variants" in out:
+            out["variants"]["P"].update(num=MARKS["main_num"], sig=MARKS["main_sig"], b_ph_seq=MARKS["main_b"],
+                                        k1_seq=MARKS["main_k1"], m=0.5 if out["K"] == 1 else -0.5)
+        return out
+
+    def marked_radial(sums, states, weights_W):
+        out = radial(sums, states, weights_W)
+        for r in out:
+            r.update(ip_g=MARKS["ip_g"], ip_pg=MARKS["ip_pg"])
+        return out
+
+    def marked_update(self, terms, lr_mult, invalid=None):
+        out = update(self, terms, lr_mult, invalid=invalid)
+        for a in out.values():
+            a.update(N=MARKS["alg1_N"], M=MARKS["alg1_M"])
+        return out
 
     def marked_sqsum(self):
-        return {name: torch.tensor(MARK, dtype=torch.float64) for name, _ in self.groups}
+        return {name: torch.tensor(MARKS["sqsum"], dtype=torch.float64) for name, _ in self.groups}
     monkeypatch.setattr(E, "klsoap_estimates", marked_estimates)
     monkeypatch.setattr(C.UNORM, "collect", marked_collect)
+    monkeypatch.setattr(KC, "weighted_composite", marked_composite)
+    monkeypatch.setattr(KC, "radial_terms", marked_radial)
+    monkeypatch.setattr(E.Alg1Tracker, "update", marked_update)
     monkeypatch.setattr(S.Recorder, "_sqsum", marked_sqsum)
-    kcfg = config(probe="steps", train_cbs="steps", steps=(1, 3), setting="rec19")
+    kcfg = config(probe="steps", train_cbs="steps", steps=(1, 3), setting="rec19", save="both")
     run = run_training(tmp_path, COPY, kcfg, K=4, save_at=(2,), hparams_json=True)
     out = tmp_path / "out"
-    for name in ("cbs_probe.jsonl", "cbs_train.jsonl", "cbs_unorm.jsonl", "metrics.jsonl"):
-        assert MARK_TEXT in (out / name).read_text(), name  # the closed files hold them
-    for name in ("cbs_events.jsonl", "cbs_summary.json", "hparams.json", "summary.json"):
-        assert MARK_TEXT not in (out / name).read_text(), name
-    assert (out / "hparams.json").exists() and json.loads((out / "hparams.json").read_text())["setting"] == "rec19"
-    assert run.lines and not any(MARK_TEXT in x for x in run.lines)  # the log and the console
     printed = capsys.readouterr()
-    assert MARK_TEXT not in printed.out + printed.err
-    # the composite of the marked values is closed too, and its rows are there
-    assert [r["step"] for r in jsonl(tmp_path, "cbs_composite")] == [1, 1, 3, 3]
+    closed = {name: (out / f"{name}.jsonl").read_text()
+              for name in ("cbs_probe", "cbs_train", "cbs_unorm", "cbs_composite", "metrics")}
+    opened = {name: (out / name).read_text() for name in ("cbs_events.jsonl", "cbs_summary.json", "hparams.json",
+                                                          "summary.json")}
+    opened.update(log="\n".join(run.lines), console=printed.out + printed.err)
+    # the allow-lists
+    ev = events(tmp_path)
+    assert {r["kind"] for r in ev} == set(OPEN_EVENTS)
+    for r in ev:
+        assert misfits(r, OPEN_EVENTS[r["kind"]]) == [], r
+    summary = json.loads(opened["cbs_summary.json"])
+    assert misfits(summary, OPEN_SUMMARY) == []
+    assert misfits(json.loads(opened["hparams.json"]), OPEN_HPARAMS) == []
+    lines = [x for text in (opened["log"], opened["console"]) for x in text.splitlines() if "klsoaph_cbs" in x]
+    assert lines and all(OPEN_LOG.fullmatch(x) for x in lines), lines
+    assert lines[-1] == f"klsoaph_cbs: wrote {out}"
+    # the statuses: the composite's are open_status (the closed rows keep ok and no_estimate)
+    assert [(r["step"], r["source"], r["status"]) for r in jsonl(tmp_path, "cbs_composite")] == [
+        (1, "probe", "ok"), (1, "train", "ok"), (3, "probe", "no_estimate"), (3, "train", "no_estimate")]
+    shown = [r["status"] for r in ev if r["kind"] == "composite_step"]
+    shown += [x.split()[-1] for x in lines if x.startswith("klsoaph_cbs: composite ")]
+    assert shown == ["done"] * 8 and summary["counts"]["cbs_composite"] == {"done": 4}
+    assert {r["status"] for r in ev if "status" in r} | {s for c in summary["counts"].values() for s in c} \
+        <= OPEN_STATUSES
+    # the markers: in their closed files, nowhere in the open outputs
+    for key, mark in MARKS.items():
+        for name in MARKED_IN[key]:
+            assert digits(mark) in closed[name], (key, name)
+        for name, text in opened.items():
+            assert digits(mark) not in text, (key, name)
+    unorm = jsonl(tmp_path, "cbs_unorm")
+    assert [r["step"] for r in unorm] == [1, 2, 3]
+    assert all(abs(x["c"] - MARKS["c"]) <= 2e-16 for r in unorm for x in r["matrices"])
+    u_text = {json.dumps(x["u_norm"]) for r in unorm for x in r["matrices"]}
+    assert len(u_text) >= 72 and all(len(u) >= 12 for u in u_text)
+    for u in u_text:
+        assert u in closed["cbs_unorm"] and not any(u in text for text in opened.values()), u
 
 
 # ----------------------------------------------------------------------------- 18. the clock around a save (D11)
@@ -1576,6 +1771,93 @@ def test_hooks_never_raise(tmp_path, monkeypatch):
     composite = jsonl(tmp_path, "cbs_composite")
     assert [r["reason"] for r in composite] == ["probe: RuntimeError: boom", "collector: RuntimeError: boom"]
     assert all(a["status"] == "no_estimate" for r in composite for a in r["alg1"].values())
+
+
+class FailsAfterBackward:
+    """The model as the probe sees it: microbatch `at` (from 1) raises right after its backward, so p.grad holds that
+    microbatch's gradient when the exception leaves probe_grads."""
+
+    def __init__(self, model, at):
+        self.model, self.at, self.calls = model, at, 0
+
+    def named_parameters(self):
+        return self.model.named_parameters()
+
+    def zero_grad(self, set_to_none=True):
+        self.model.zero_grad(set_to_none=set_to_none)
+
+    def __call__(self, inputs, targets):
+        loss = self.model(inputs, targets)
+        self.calls += 1
+        if self.calls == self.at:
+            loss.backward()
+            raise RuntimeError(f"microbatch {self.at} fails after its backward")
+        return loss
+
+
+def test_a_probe_failing_part_way_leaves_no_grad_and_the_training_is_19s(small_data, tmp_path, monkeypatch):
+    """Spec 12-1 revision 2 (c)(i): probe_grads raises in the third of four microbatches."""
+    probe_grads, made = P.probe_grads, []
+
+    def failing(model, *a, **kw):
+        made.append(FailsAfterBackward(model, 3))
+        return probe_grads(made[-1], *a, **kw)
+    monkeypatch.setattr(P, "probe_grads", failing)
+    steps = (1, 3, 4)
+    orig = run_training(tmp_path / "orig", ORIG)
+    on = run_training(tmp_path / "on", COPY, config(probe="steps", train_cbs="steps", steps=steps, setting="rec19"))
+    assert all(torch.equal(a, b) for a, b in zip(orig.params, on.params)) and same_state(orig.state, on.state)
+    assert torch.equal(orig.rng, on.rng)
+    assert [f.calls for f in made] == [3] * 3
+    assert on.spy.held == [(s, []) for s in range(6)]  # every p.grad None after each before_step, failed probes too
+    reason = "probe: RuntimeError: microbatch 3 fails after its backward"
+    probe = jsonl(tmp_path / "on", "cbs_probe")
+    assert [(r["step"], r["status"], r["reason"]) for r in probe] == [(s, "invalid", reason) for s in steps]
+    assert all("matrices" not in r for r in probe)
+    composite = jsonl(tmp_path / "on", "cbs_composite")
+    assert [(r["step"], r["source"]) for r in composite] == [(s, src) for s in steps for src in ("probe", "train")]
+    for r in composite:
+        if r["source"] == "probe":
+            assert (r["status"], r["reason"]) == ("invalid", reason)
+        else:
+            assert r["status"] in ("ok", "no_estimate") and r["reason"] is None
+    ev = events(tmp_path / "on")
+    assert [r["status"] for r in ev if r["kind"] == "probe_step"] == ["invalid"] * 3
+    assert [(r["source"], r["status"]) for r in ev if r["kind"] == "composite_step"] == [
+        ("probe", "invalid"), ("train", "done")] * 3
+
+
+def test_memory_and_alg1_exceptions_are_recorded_and_the_training_is_19s(small_data, tmp_path, monkeypatch):
+    """Spec 12-1 revision 2 (c)(ii): _gpu_memory and the Algorithm 1 update raise at every call."""
+    def boom(*a, **kw):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(C, "_gpu_memory", boom)
+    monkeypatch.setattr(E.Alg1Tracker, "update", boom)
+    steps = (1, 3)
+    orig = run_training(tmp_path / "orig", ORIG)
+    kcfg = config(probe="steps", train_cbs="steps", steps=steps, setting="rec19", save="both")
+    on = run_training(tmp_path / "on", COPY, kcfg, save_at=(2,))
+    assert all(torch.equal(a, b) for a, b in zip(orig.params, on.params)) and same_state(orig.state, on.state)
+    assert torch.equal(orig.rng, on.rng)
+    composite = jsonl(tmp_path / "on", "cbs_composite")
+    assert [(r["step"], r["source"], r["status"], r["reason"], r["alg1"], r["error"]) for r in composite] == [
+        (s, src, "error", None, None, "alg1: RuntimeError: boom") for s in steps for src in ("probe", "train")]
+    assert all("main" in r for r in composite)  # the composite itself was made
+    ev = events(tmp_path / "on")
+    points = [r for r in ev if r["kind"] in ("probe_step", "train_step")]
+    assert [(r["kind"], r["step"], r["status"], r["gpu_memory_before"], r["gpu_memory_after"]) for r in points] == [
+        (kind, s, "ok", None, None) for s in steps for kind in ("probe_step", "train_step")]
+    assert [r["status"] for r in ev if r["kind"] == "composite_step"] == ["error"] * 4
+    summary = json.loads((tmp_path / "on" / "out" / "cbs_summary.json").read_text())
+    assert summary["counts"]["cbs_composite"] == {"error": 4} and summary["gpu_memory_max"] is None
+    assert summary["finished"] and summary["errors"] == [
+        text for s in steps for text in (
+            f"probe_step step {s}: gpu_memory_before: RuntimeError: boom",
+            f"probe_step step {s}: gpu_memory_after: RuntimeError: boom",
+            f"train_step step {s}: gpu_memory_before: RuntimeError: boom",
+            f"train_step step {s}: gpu_memory_after: RuntimeError: boom",
+            f"composite probe step {s}: alg1: RuntimeError: boom",
+            f"composite train step {s}: alg1: RuntimeError: boom")]
 
 
 # ----------------------------------------------------------------------------- 20. the deterministic switch

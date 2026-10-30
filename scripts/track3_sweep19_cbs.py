@@ -30,7 +30,9 @@ radial terms), cbs_unorm.jsonl (p_norm, u_norm, c_l) and cbs_composite.jsonl (de
 descriptions and Algorithm 1) are closed (stream K decision 7, revisions R1 and R2) and are written nowhere else;
 cbs_events.jsonl holds the radius |W_l|_F of the 72 matrices, each point's status, block, deterministic settings,
 seconds and GPU memory, the training batch's SHA-256 and the smallest saves; cbs_summary.json is written at the end (or
-at exit). The log and the console get the status, the point, the block and the seconds only.
+at exit). The log and the console get the status, the point, the block and the seconds only. A composite point shows
+only open_status (done, invalid or error) and no seconds in the log, the console and cbs_events.jsonl, and is counted
+by open_status in cbs_summary.json (spec 12-1 revision 2 (a) and 8).
 
 Nothing here changes the training: p.grad, the parameters and the optimizer state are only read (the state through
 opt.state.get, which adds no entry), no random numbers are drawn, and an exception during training is recorded, never
@@ -141,6 +143,15 @@ def code_files():
     return dict(cbs_file=str(Path(__file__).resolve()), cbs_sha256=sweep.sha256_file(__file__),
                 table_file=str(TABLE_FILE), table_sha256=sweep.sha256_file(TABLE_FILE),
                 composite_file=str(Path(KC.__file__).resolve()), composite_sha256=sweep.sha256_file(KC.__file__))
+
+
+def run_files():
+    """code_files() with the copy that runs (sys.argv[0]) and track3_sweep_common, as Recorder records them. Hooks
+    reads them once when it is built, and the smallest saves and cbs_summary.json carry those values, so that a file
+    changed during the run does not change them (spec 12-1 revision 2 (d))."""
+    common = sweep.code_files()
+    return dict(copy_file=common["code_file"], copy_sha256=common["code_sha256"], common_file=common["common_file"],
+                common_sha256=common["common_sha256"], **code_files())
 
 
 def config_line(kcfg):
@@ -291,6 +302,14 @@ def _gpu_memory():
     return dict(allocated=torch.cuda.memory_allocated(), max_allocated=torch.cuda.max_memory_allocated())
 
 
+def open_status(status):
+    """A composite point's status in the log, the console, cbs_events.jsonl and cbs_summary.json's counts (spec 12-1
+    revision 2 (a)): ok and no_estimate both become done, since at an LR multiplier of 0.1 or more no_estimate means
+    that the main signal term sum c_l^2 (sig - num/B) is <= 0 (decision 70's "no bound"). invalid and error stay.
+    cbs_composite.jsonl keeps the detailed status."""
+    return "done" if status in ("ok", "no_estimate") else status
+
+
 class _Jsonl:
     """One JSON object per line; created exclusively, so a record is never overwritten."""
 
@@ -422,12 +441,13 @@ class Hooks:
         self.saves, self.errors = [], []
         self.gpu_max = None
         self.w_first = self.w_last = None
-        self.hparams_used = None
+        self.hparams_used = self.code = None
         self._seen = set()  # the probe's microbatch shapes run in this process (the first compiles again)
         self.finished = False
         self.start_time = sweep.now_text()
         if self.rank != 0:
             return
+        self.code = run_files()
         self.out = Path(out)
         used = self.out / "hparams.json"
         if used.exists():  # the copy writes it before the hooks; the smallest saves take the table's row from it
@@ -472,11 +492,16 @@ class Hooks:
         except Exception as e:  # noqa: BLE001 - recorded, never stops the training
             row["w_frob"], row["w_frob_error"] = None, _error(e)
 
-    def _gpu_after(self):
-        mem = _gpu_memory()
-        if mem is not None:
-            self.gpu_max = max(self.gpu_max or 0, mem["max_allocated"])
-        return mem
+    def _gpu(self, row, key, after=False):
+        """row[key] = _gpu_memory() (after: also kept for the maximum); an exception is recorded, never raised."""
+        try:
+            mem = _gpu_memory()
+            if after and mem is not None:
+                self.gpu_max = max(self.gpu_max or 0, mem["max_allocated"])
+        except Exception as e:  # noqa: BLE001 - recorded, never stops the training
+            mem = None
+            self.errors.append(f"{row.get('kind')} step {row.get('step')}: {key}: {_error(e)}")
+        row[key] = mem
 
     def _event(self, row):
         try:
@@ -497,11 +522,11 @@ class Hooks:
         except Exception as e:  # noqa: BLE001
             self.errors.append(f"{name} step {row.get('step')}: not written: {_error(e)}")
 
-    def _done(self, name, row):
+    def _done(self, name, row, status=None):
         sec = row.get("seconds")
         total = sec.get("total") if isinstance(sec, dict) else sec
-        self.done[name].append(dict(step=row.get("step"), status=row.get("status"), seconds=total,
-                                    first_call=row.get("first_call")))
+        self.done[name].append(dict(step=row.get("step"), status=row.get("status") if status is None else status,
+                                    seconds=total, first_call=row.get("first_call")))
 
     @staticmethod
     def _estimate_fields(row, est, radial):
@@ -519,14 +544,15 @@ class Hooks:
             return
         t0 = time.perf_counter()
         m = self.points["probe"][step]
-        ev = dict(kind="probe_step", step=step, m=m, block=m - 1, gpu_memory_before=_gpu_memory())
+        ev = dict(kind="probe_step", step=step, m=m, block=m - 1)
+        self._gpu(ev, "gpu_memory_before")
         try:
             row = self._probe(step, m, ev)
             ev.update(status=row["status"], first_call=row["first_call"])
         except Exception as e:  # noqa: BLE001 - recorded, never stops the training
             ev.update(status="error", error=_error(e))
             self.pending["probe"] = dict(step=step, est=None, invalid=f"probe: {_error(e)}")
-        ev["gpu_memory_after"] = self._gpu_after()
+        self._gpu(ev, "gpu_memory_after", after=True)
         self._norms_safe(ev)
         ev["seconds"] = time.perf_counter() - t0
         self._event(ev)
@@ -639,7 +665,8 @@ class Hooks:
         if step in self.points.get("train", {}):
             t0 = time.perf_counter()
             m = self.points["train"][step]
-            ev = dict(kind="train_step", step=step, m=m, gpu_memory_before=_gpu_memory())
+            ev = dict(kind="train_step", step=step, m=m)
+            self._gpu(ev, "gpu_memory_before")
             try:
                 with cbs_determinism(self.kcfg.determinism, ev):
                     row = self._train_estimate(step)
@@ -650,7 +677,7 @@ class Hooks:
             finally:
                 self.collector = None
             ev["sync_seconds"] = self.sync_seconds
-            ev["gpu_memory_after"] = self._gpu_after()
+            self._gpu(ev, "gpu_memory_after", after=True)
             self._norms_safe(ev)
             ev["seconds"] = time.perf_counter() - t0
             self._event(ev)
@@ -737,7 +764,9 @@ class Hooks:
 
     def _record_composite(self, step, source, pend, unorm):
         """One line of cbs_composite.jsonl: decision 8's composite (main c_l^2, described R_l / |U_l|_F^2 and
-        unweighted), the spread of c_l and the source's Algorithm 1 update with the main klsoap_K1 and klsoap_PP."""
+        unweighted), the spread of c_l and the source's Algorithm 1 update with the main klsoap_K1 and klsoap_PP.
+        Its status is ok, no_estimate, invalid (also an exception of the composite) or error (an exception of the
+        Algorithm 1 update, alg1 None); the open outputs get open_status and no seconds (revision 2 (a) and 8)."""
         t0 = time.perf_counter()
         lr = self.lr_mult(step)
         row = dict(kind="composite", source=source, step=step, tokens=step * self.B, lr_mult=lr)
@@ -765,14 +794,27 @@ class Hooks:
                     terms = E.alg1_terms("klsoap_h", main)
         except Exception as e:  # noqa: BLE001 - recorded, never stops the training
             invalid = f"composite: {_error(e)}"
-        alg1 = self.tracker[source].update(terms, lr, invalid=invalid)
-        status = "invalid" if invalid else ("no_estimate" if all(a["status"] == "no_estimate"
-                                                                 for a in alg1.values()) else "ok")
+        alg1 = error = None
+        try:
+            alg1 = self.tracker[source].update(terms, lr, invalid=invalid)
+        except Exception as e:  # noqa: BLE001 - recorded, never stops the training
+            error = f"alg1: {_error(e)}"
+            self.errors.append(f"composite {source} step {step}: {error}")
+        if error is not None:
+            status = "error"
+        elif invalid:
+            status = "invalid"
+        else:
+            status = "no_estimate" if all(a["status"] == "no_estimate" for a in alg1.values()) else "ok"
         row.update(status=status, reason=invalid, alg1=alg1, seconds=time.perf_counter() - t0)
+        if error is not None:
+            row["error"] = error
+        shown = open_status(status)
         self._write(COMPOSITE_FILE, row)
-        self._done(COMPOSITE_FILE, row)
-        self._event(dict(kind="composite_step", step=step, source=source, status=status, seconds=row["seconds"]))
-        self._say(f"composite {source} step {step} {status} {row['seconds']:.3f}s")
+        self._done(COMPOSITE_FILE, row, status=shown)
+        # No seconds here: the composite runs a few microseconds longer when its signal term is <= 0 (revision 2-8).
+        self._event(dict(kind="composite_step", step=step, source=source, status=shown))
+        self._say(f"composite {source} step {step} {shown}")
 
     # ------------------------------------------------------------------ saves (sec. 6.7)
 
@@ -810,9 +852,8 @@ class Hooks:
         used = self.hparams_used or {}
         payload = dict(kind="klsoaph_min", step=step, model=self.model.state_dict(), matrices=mats,
                        data_position=sweep.data_position(self.plan, step), batch_tokens=self.B, train_steps=self.K,
-                       setting=self.kcfg.setting, row=used.get("row"), copy_sha256=sweep.code_files()["code_sha256"],
-                       common_sha256=sweep.sha256_file(sweep.__file__),
-                       **{k: v for k, v in code_files().items() if k.endswith("_sha256")},
+                       setting=self.kcfg.setting, row=used.get("row"),
+                       **{k: v for k, v in self.code.items() if k.endswith("_sha256")},
                        torch=str(torch.__version__), saved_at=sweep.now_text())
         tmp = path.with_name(f".{path.name}.tmp")
         made = False
@@ -838,13 +879,14 @@ class Hooks:
     # ------------------------------------------------------------------ the end
 
     def summary(self, finished):
-        """No estimate, p_norm, u_norm or c_l: points, statuses, seconds, memory, the radius and the saves."""
+        """No estimate, p_norm, u_norm or c_l: points, statuses (the composite's as open_status), seconds, memory, the
+        radius, the saves and the code's SHA-256 read when the hooks were built."""
         probe = self.done[PROBE_FILE]
         rel = None
         if self.w_first is not None and self.w_last is not None:
             rel = max(abs(b - a) / a for a, b in zip(self.w_first, self.w_last))
         return dict(
-            finished=finished, config=self.kcfg._asdict(), **code_files(), batch_tokens=self.B, train_steps=self.K,
+            finished=finished, config=self.kcfg._asdict(), **self.code, batch_tokens=self.B, train_steps=self.K,
             reserved=dict(shards=self.res["shards"], first_index=self.res["first_index"],
                           n_blocks=len(self.res["blocks"]), seqs=self.res["seqs"], seq_len=self.res["seq_len"]),
             points={kind: [[s, m] for s, m in sorted(pts.items())] for kind, pts in self.points.items()},

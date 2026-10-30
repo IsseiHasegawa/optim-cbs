@@ -215,3 +215,38 @@
 - 食い違い：11節の1は「`origin/main`が`456a475`でなければ止めて報告する」。2026-10-30 04:3x EDTの`git fetch`で`origin/main`は`5544a46`（`456a475`に流れMのspec 11-3bの改定3・4〔`ca51332`・`60b49b9`〕を合わせたmerge）。`456a475`から作ると、流れMの`tests/test_todo9_s2.py`のtest_7が落ち、11節の3の「既存のテストが変えずに通る」を満たせない。
 - 確かめ（チャットのClaude、`git log`・`git diff --stat`・`git diff --quiet`だけ。流れMのファイルの中身は読んでいない）：`456a475..5544a46`で変わったのは`experiments/exp03_track3_baseline/todo9_s2_submit.sh`・`specs/exp03/11-3b_muonh_stage2.md`・`tests/test_todo9_s2.py`の3つだけ。1.1・1.3節の前提のファイル（#19、共有の3つ）と流れMの`scripts/track3_sweep37_cbs.py`は同じ。
 - 改める：ブランチ`feat/12-1-klsoap-copy`は`origin/main` `5544a46`から作る。11節の1の「`456a475`でなければ」は「`5544a46`でなければ」と読む。1節の照合の値（SHA-256と行番号）はそのまま有効。10節の3・8の比較は`456a475`に対して行い、あわせて`git diff 5544a46 -- <2節のファイル>`も空であることを報告する。上の3つのファイルは2節（流れMのファイル）に入り、変えない。
+
+## 改定2（2026-10-30 08:3x EDT。実装〔`d4d0a5a`、merge `df3e753`〕の独立レビュー〔確認役A agentId a9bba164446c41d89：specと決定の反映、確認役B agentId a48dcc40ba400cef3：学習の安全と盲検〕の指摘を、チャットのClaudeがコードで確かめ、ユーザーが08:27 EDTに(a)〜(e)を承認）
+- レビューの結果：学習の数値を変える誤りとspecからの外れは、どちらの確認役も見つけていない。直すのは、盲検の決まりの弱い所1つ、テストの穴、小さな頑健さの3つ。
+- ブランチ：`fix/12-1-review`（`origin/main` `df3e753`から）。変えてよいファイル：`scripts/track3_sweep19_cbs.py`、`tests/test_sweep19.py`、このspec（この節を含む。チャットのClaudeが書いたもので、Claude Codeは変えない）。ほかのファイル（2節のファイル、`scripts/track3_sweep19_tuned.py`、`scripts/track3_klsoap_hparams.py`、`scripts/track3_klsoap_composite.py`）は変えない。
+1. (a) 合成のstatusを、開いた側では粗くする【決定 2026-10-30 08:27 EDT、ユーザー。流れKの決定7の2（statusは開いてよい）の改定】
+   - 事実【照合済：`track3_sweep19_cbs.py` 768〜775行、`track3_cbs_estimators.py` 565〜597行】：`_record_composite`のstatusは、`Alg1Tracker.update`の全keyが`no_estimate`なら`no_estimate`になる。LRの倍率が0.1以上の点では、これは「主の分母Σc_l²(sig−num/B)が0以下（またはnが有限でない）」と同じ意味で、決定70の「界なし」にあたる。このstatusが、開いてよいlog・console（`_say`）、`cbs_events`のkind `composite_step`、`cbs_summary.json`の`counts`に出ている。
+   - 改める：開いてよい出力（log、console、`cbs_events.jsonl`、`cbs_summary.json`）では、合成の点のstatusを`open_status`にする：例外なら`error`、invalidなら`invalid`、それ以外（`ok`と`no_estimate`）は`done`。閉じた`cbs_composite.jsonl`の行は、今のとおり詳しいstatus（`ok`・`no_estimate`・`invalid`）と`alg1`を持つ。`cbs_summary.json`の`counts`の`cbs_composite`は`open_status`で数える。
+   - あわせて：開いてよい出力のすべての欄（status、reason、件数、秒、印）を見直し、値の意味が推定量の符号や大きさで変わるもの（上と同じ種類のもの）がほかにないかを探し、報告に一覧で書く（見つけたら、直す前に報告して止める）。
+2. (b) テスト17（閉じる量が外に出ないこと）を強める【決定 同上】
+   - 開いてよい出力の欄を許可リストで確かめる：`cbs_events.jsonl`のkindごとのkeyの集合、`cbs_summary.json`のkeyの集合（入れ子の`counts`などを含む）、`hparams.json`のkeyの集合、hooksがlog・consoleに出す行（接頭`klsoaph_cbs:`）の形。許可リストはテストの中に書く。開いた出力のstatusの値は`ok`・`done`・`invalid`・`error`のどれかで、合成の点では`ok`と`no_estimate`が出ないこと。
+   - 目印を量ごとに置く：行列ごとのnum・sig、u_norm、c_l（u_normを、c_lが決めた目印の値になるように置く）、合成の主のnum・sig・𝔅・K1、radialの`ip_g`・`ip_pg`、Algorithm 1のN・M、勾配の2乗和。それぞれ別の数字列にし、開いた出力のどこにも現れず、閉じたファイルには現れることを確かめる。
+   - テストが守りとして働くことを確かめる（実装の報告の「壊して戻す」と同じ形）：c_lを`cbs_events`に書く、合成の`no_estimate`をlogに出す、の2通りで、このテストが落ちること。
+3. (c) 失敗の経路【決定 同上】
+   - try の外にある呼び出し（`_gpu_memory`・`_gpu_after`〔522・529・653行付近〕、`_record_composite`の`self.tracker[source].update`〔768行〕）をtryで包み、例外は`self.errors`に記録して学習を続ける。
+   - テストを足す：(i) probeの`probe_grads`が数microbatchの後に例外を出す（monkeypatch）と、probeの行はinvalid、合成の行はinvalid、その後すべての`p.grad`がNoneで、学習のparameterとoptimizerの状態が#19とビット単位で同じ。(ii) `_gpu_memory`と`tracker.update`が例外を出しても、学習が続き、#19とビット単位で同じ。
+4. (d) コードのSHA-256【決定 同上】
+   - 写し（`sys.argv[0]`）、`track3_sweep_common.py`、`track3_sweep19_cbs.py`、`track3_klsoap_composite.py`、`track3_klsoap_hparams.py`のSHA-256を`Hooks`を作るときに1回だけ計算し、最小の組の保存と`cbs_summary.json`はその値を使う（今は保存のとき・終わりのときに計算し直している：813・815・847行付近）。テスト：`Hooks`を作った後にファイルを変えても、保存とsummaryのSHA-256が作ったときの値であること。
+5. (e) specの文の補い（チャットのClaudeがこの節で書く。本文は書き換えない）【決定 同上】
+   - 6.8の表に足す：保存ファイル（`<SWEEP_SAVE_DIR>/step%06d.pt`〔すべての状態〕と`step%06d_min.pt`〔最小の組〕）は閉じる。理由：Q・exp_avg_sq（とすべての状態のexp_avg）から、u_norm・c_l・推定値を計算できる。Oceanに置き、W&B・ledgerにファイルとしても値としても送らない。読むのは、後のspecで決める道具とjob（保存点からのprobe、つながりの計算し直し）だけ。
+   - 3節の`matrix_lr`の1Mの注の「差は相対8×10⁻⁵」は誤りで、正しくは相対7.9×10⁻⁶（0.025456と0.0254558の差）【計算】。値（0.0254558）は変えない。
+   - 5.2のκ₁：学習の中の`k1`と`alg1`（`klsoap_K1`のn）は、13-1の決まりどおり有限Kのκ₁を使う。定常値は`k1_stationary`に並べて記録する。段階2の判定の値は流れW 5.6の2の規則（定常値、窓の最初の点がK＜5/(1−β)なら有限K）で、保存点からのprobeのspecが記録から計算する。段階3のAlgorithm 1の入力にどちらを使うかは、段階3の事前登録で決める。最初の格子点での有限K÷定常値は、基準の水準で1×（s＝125）1.0002、2×（s＝63）1.020、4×（s＝32）1.212【計算】。
+6. 12-2に回すもの（このブランチでは実装しない）：学習の小分けの点のGPUメモリの上乗せ（約6.3 GB【計算、確認役B】）の実測と、OOMのときの扱い（段階0のrun 4で、学習の小分けをonにしてピークを測る）。時間切れ（SIGTERM・SIGKILL）のときの`cbs_summary.json`。塊ごとの和の`merged()`・`leave_out`の上乗せ（約1.36 GB）。p_normは閉じたファイルにあるが、開いてよい‖W_l‖_Fとfloat32の丸めの差しかない（情報は増えない。そのままにする）。
+7. 受け入れ条件と報告：
+   - テストがすべて通る（新しいテストと既存のテスト全体）。`git diff df3e753`が、`scripts/track3_sweep19_cbs.py`・`tests/test_sweep19.py`・このspecの3つだけ。
+   - 報告：変えたファイルの`git diff df3e753`の全文、`pytest`の出力の全文、1の見直しの一覧、2の許可リストの全文と「壊して戻す」の結果、spec外で判断した点（なければ「なし」）、`git status`。
+   - commit・merge・pushはしない（チャットのレビューの後に、ユーザーが行う）。
+8. 改定2の補い（2026-10-30 08:5x EDT。実装の前にClaude Codeが1の見直しで止めた件。チャットのClaudeの推薦、ユーザーの承認は下の答えの送信をもって）
+   - 見つかったもの【Claude Codeの測定：Mac CPU、torch 2.14.0、72行列の作り物】：`_record_composite`の秒には、主の信号の項mが0以下のときにだけ走る文字列づくり（`track3_klsoap_composite.py` 78行のnote、`track3_cbs_estimators.py` 582〜583行の理由）が入る。m＞0で中央値約98〜100 µs、m＜0で約100〜104 µs。1点から符号を当てる率は0.608（偶然なら0.5）。この秒が`cbs_events`の`composite_step`とlog（小数3桁）に出ていた。
+   - 改める（案A）：開いてよい出力から合成の秒を外す。`composite_step`の行はkind・step・source・statusだけにし、logの合成の行からも秒を除く。秒は閉じた`cbs_composite.jsonl`に今のまま残す。理由：合成の秒（約0.1 ms）は費用と時間上限に効かない。
+   - probe（`probe_step`）と学習の小分け（`train_step`）の秒は残す。符号による差（重みなしの合成の文字列で約1 µs【推論】）は、秒の桁のGPUの計算の揺れに埋もれる【推論】。秒は費用と時間上限に要る。
+   - 例外の読み方：内側のtryで捕まえた例外は今のままinvalid。新しくtryで包む`tracker.update`の例外だけを`error`にし、そのとき閉じた行のstatusも`error`、`alg1`はNone。
+   - (d)のSHA-256：`cbs_summary.json`にも、写しと`track3_sweep_common.py`のSHA-256とパスを足す（最小の組と同じ5つにそろえる）。
+   - (b)の目印：合成の主の値・radial・Algorithm 1のN・Mは、テストの中でそれぞれの関数の返り値を目印に置き換えて同じ経路に流す。u_normは実のp_normから「p_norm÷目印」とし、c_lが目印になるようにする（u_norm自身の72個の値でも探す）。合成のstatusは、片方の点のmを負にして、閉じた側に`ok`と`no_estimate`の両方が出て、開いた側では`done`だけになることを確かめる。
+   - テストのPython：作業ツリーに`.venv`がないので、`~/Documents/soap-cbs/.venv/bin/python`を`PYTHONDONTWRITEBYTECODE=1`と`-p no:cacheprovider`で、何も書き込まない形で使ってよい。
+   - 12-2に回す：`cbs_summary.json`の`errors`（例外の本文）も、`cbs_events`の例外の本文と同じく、12-2の道具で種類だけを出す。
