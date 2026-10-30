@@ -1815,6 +1815,30 @@ def test_6_submit_refuses_without_commit_1_or_origin(tree, monkeypatch):
     assert res.returncode == 1 and "not $HOME/soap-cbs-muonh" in res.stderr
 
 
+@pytest.mark.parametrize("pad", [0, 1 << 20])
+def test_6_submit_finds_the_stage_2_section_of_a_large_todo9_md(tree, monkeypatch, pad):
+    # revision 3: grep -q stops at the first match, so git show piped into it failed under pipefail (SIGPIPE) once
+    # todo9.md outgrew the pipe with the section near its front (origin/main's after commit 2). Whether the unpadded
+    # file trips it depends on grep and the pipe (Bridges-2's did, the Mac's BSD grep did not); 1 MiB more always does.
+    tree_project(tree, monkeypatch)
+    text = (EXP / "todo" / "todo9.md").read_text() + "-\n" * (pad // 2)
+    body = text.encode()
+    assert body.index("\n## 段階2：推定量の検証".encode()) < 1 << 16 < len(body) - pad
+    (tree.repo / S2.TODO9).write_text(text)
+    git("-C", str(tree.repo), "commit", "-q", "-am", "origin/main's todo9.md")
+    res = submit(tree, "lr", "0950", "0707")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "HEAD's todo9.md has the stage-2 section (commit 1)" in res.stdout
+
+
+def test_6_submit_refuses_without_todo9_md_in_head(tree, monkeypatch):
+    tree_project(tree, monkeypatch)
+    git("-C", str(tree.repo), "rm", "-q", S2.TODO9)
+    git("-C", str(tree.repo), "commit", "-q", "-m", "no todo9.md")
+    res = submit(tree, "lr", "0950", "0707")
+    assert res.returncode == 1 and "HEAD's todo9.md has no stage-2 section" in res.stderr
+
+
 def tree_plan(tree, entries, name="plan.json", origin=None, inputs=None, levels=()):
     path = tree.project / "plans" / name
     path.parent.mkdir(exist_ok=True)

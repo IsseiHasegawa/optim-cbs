@@ -218,3 +218,12 @@
   3. ほかのテストで、作業ツリーのtodo9.mdをcommit 1として使うものがあれば、同じく1の部分を使う。
 - 変えないもの：テスト以外のすべてのファイル（scripts、sbatch、submit、todo9.md、notebook、README、spec）。
 - 受け入れ条件：全体のpytestが通る。変えたのは`tests/test_todo9_s2.py`だけ。
+
+## 14. 改定3（2026-10-29 21:0x EDT。commit 2の後、1×以外の1本目の投入の前。submitの1行の直し）
+- 事実【照合済：Bridges-2の出力とMacでの再現】：`todo9_s2_submit.sh` 96行の`git show "HEAD:$DIR/todo/todo9.md" | grep -q '^## 段階2：推定量の検証'`は、`set -euo pipefail`（40行）の下で、todo9.mdがcommit 2で106,171 bytesになった後、`grep -q`が最初の一致（48,432 byte目）で読むのをやめ、`git show`がSIGPIPEで141を返し、pipelineが失敗する。その結果、HEADのtodo9.mdに段階2の節があるのに「HEAD's todo9.md has no stage-2 section (commit 1)」で止まる（2026-10-29 21:00 EDT、`DRY_RUN=1 … plan`）。Macで`set -o pipefail`のもとで同じpipelineを走らせると、status 141（PIPESTATUS 141 0）。
+- 直し：
+  1. 96行の確かめを、pipeの途中で読むのをやめない形にする（例：`git show … > 一時ファイル`か変数に入れてから`grep -q`、または`grep -c`で数えて1以上か）。確かめる中身（HEADのtodo9.mdに、行頭が`## 段階2：推定量の検証`の行がある）は変えない。`git show`自体の失敗（HEADにファイルがない）は、今と同じく止める。
+  2. `todo9_s2_submit.sh`・`todo9_s2_run.sbatch`のほかの所に、`set -o pipefail`のもとで、読む側が途中でやめうるpipeline（`| grep -q`、`| head`、`| grep -m`など）があれば挙げ、同じ問題が起きうるか（書く側の出力が64 KBを超えうるか）を報告する。直すのは問題が起きうるものだけ。
+  3. テスト：64 KBより大きく、一致の行が前の方にあるtodo9.md（今の`origin/main`の形）を一時のrepoに置いて、submitの`DRY_RUN`がこの確かめを通ることを確かめるテストを足す（今のコードで落ち、直すと通ること）。段階2の節がないtodo9.mdで止まるテスト（`test_6_submit_refuses_without_commit_1_or_origin`）は変えずに通ること。
+- 変えないもの：ほかのscripts、ledger、計画の道具、sbatchの中身（2で直すと決めたものを除く）、todo9.md、notebook、README、このspecの0〜13節。
+- 受け入れ条件：全体のpytestが通る。変えたのは`todo9_s2_submit.sh`（と2で直したもの）と`tests/test_todo9_s2.py`だけ。

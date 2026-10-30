@@ -93,7 +93,10 @@ fi
 sha256sum -c third_party/modded_nanogpt/SHA256SUMS > /dev/null \
     || { echo "ERROR: third_party/modded_nanogpt differs from SHA256SUMS; nothing is submitted" >&2; exit 1; }
 echo "third_party/modded_nanogpt matches SHA256SUMS"
-if ! git --no-optional-locks show "HEAD:$DIR/todo/todo9.md" | grep -q '^## 段階2：推定量の検証'; then
+# Read whole first (revision 3): grep -q stops at the first match, and under pipefail a git show piped into it then
+# fails with SIGPIPE once todo9.md outgrows the pipe.
+if ! TODO9_HEAD=$(git --no-optional-locks show "HEAD:$DIR/todo/todo9.md") \
+        || ! grep -q '^## 段階2：推定量の検証' <<< "$TODO9_HEAD"; then
     echo "ERROR: HEAD's todo9.md has no stage-2 section (commit 1); nothing is submitted" >&2
     exit 1
 fi
