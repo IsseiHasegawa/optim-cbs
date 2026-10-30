@@ -120,6 +120,8 @@ W&B: entity `hasegawa01-allegheny-college`, project `soap-cbs`. `job_type` carri
 The W&B run name is the `run_id` = run name + `_j<jobid>` (+ `_a<task>` in an array job), so a rerun of the same
 configuration gets its own name (decided 2026-10-12, spec 0-2).
 
+Exception for stream K (KL-SOAP-H, todo10, decided 2026-10-30, spec 12-2): the W&B group is `exp03-step5-klsoap-s<stage>` (s0, s2, s3); runs are named `exp03-step5-klsoap-s<stage>_<role>_B<batch tokens>_K<steps>_j<jobid>`. Stage 0 roles: `dang`, `rec19`, `det-orig1`, `det-orig2`, `det-orig3`, `det-copy`, `recheck`, `timing`. `job_type` and the ledger role are `step5_klsoap_s0` for the training runs (`dang`, `rec19`) and `step5_klsoap_s0_<role>` with `-` written as `_` for the others; ledger `method` is `klsoaph_dang_tuned` (Dang et al.'s settings), `klsoaph_dang_interp` (stream K decision 2's 1/2x row) or `klsoaph19` (the #19 record's settings). Jobs are named `exp03-todo10-s0-<unit>`. Later stages fix theirs in their spec.
+
 ## 6. Files and folders
 
 ```
@@ -192,6 +194,7 @@ hypothesis is not a reason to stop.
 - A fourth working tree on Bridges-2, `~/soap-cbs-muonh` (pull only), is for the stream M (MuonH, specs 11-x, todo9)
   jobs, both training and save-reading jobs. While a stream M job is running or waiting, do not pull in it (decided
   2026-10-28, spec 11-1).
+- A fifth working tree on Bridges-2, `~/soap-cbs-klsoap` (pull only), is for the stream K (KL-SOAP-H, specs 12-x, todo10) jobs, both training and save-reading jobs. While a stream K job is running or waiting, do not pull in it (decided 2026-10-29, rule 5 between the streams; spec 12-2).
 - Charging: H100 = 2 SU per GPU-hour, L40S and V100 = 1. Main runs use H100 only
   (L40S measured 33.1% of H100 throughput on 2026-09-25, job 47066181).
 - Mac: editing, tests and analysis.

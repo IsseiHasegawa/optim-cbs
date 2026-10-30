@@ -30,7 +30,8 @@ radial terms), cbs_unorm.jsonl (p_norm, u_norm, c_l) and cbs_composite.jsonl (de
 descriptions and Algorithm 1) are closed (stream K decision 7, revisions R1 and R2) and are written nowhere else;
 cbs_events.jsonl holds the radius |W_l|_F of the 72 matrices, each point's status, block, deterministic settings,
 seconds and GPU memory, the training batch's SHA-256 and the smallest saves; cbs_summary.json is written at the end (or
-at exit). The log and the console get the status, the point, the block and the seconds only. A composite point shows
+at exit, or at SIGTERM with terminated "SIGTERM": spec 12-2 sec. 11). The log and the console get the status, the
+point, the block and the seconds only. A composite point shows
 only open_status (done, invalid or error) and no seconds in the log, the console and cbs_events.jsonl, and is counted
 by open_status in cbs_summary.json (spec 12-1 revision 2 (a) and 8).
 
@@ -47,6 +48,7 @@ import json
 import math
 import os
 import re
+import signal
 import socket
 import statistics
 import sys
@@ -443,7 +445,7 @@ class Hooks:
         self.w_first = self.w_last = None
         self.hparams_used = self.code = None
         self._seen = set()  # the probe's microbatch shapes run in this process (the first compiles again)
-        self.finished = False
+        self.finished = self.terminated = False
         self.start_time = sweep.now_text()
         if self.rank != 0:
             return
@@ -460,6 +462,7 @@ class Hooks:
             if on:
                 self.files[name] = _Jsonl(self.out / f"{name}.jsonl")
         atexit.register(self._at_exit)
+        self._install_sigterm()
         self.w_first = self.w_last = self._norms()
         self._event(dict(kind="radius", step=0, when="before step 0", names=self.names,
                          shapes=[list(p.shape) for p in self.params], w_frob=self.w_first))
@@ -902,8 +905,7 @@ class Hooks:
     def _write_summary(self, finished):
         for f in [self.events] + list(self.files.values()):
             f.close()
-        with open(self.out / SUMMARY_FILE, "w") as f:
-            f.write(json.dumps(self.summary(finished), indent=1) + "\n")
+        self._replace_summary(self.summary(finished))
 
     def finish(self):
         if self.rank != 0 or self.finished:
@@ -911,12 +913,68 @@ class Hooks:
         self._write_summary(True)
         self.finished = True
         atexit.unregister(self._at_exit)
+        self._restore_sigterm()
         self.print0(f"klsoaph_cbs: wrote {self.out}", console=True, log=False)
 
     def _at_exit(self):
-        if self.finished:
+        if self.finished or self.terminated:
             return
         try:
             self._write_summary(False)
         except Exception as e:  # nothing may hide the run's own exit status
             print(f"klsoaph_cbs: {SUMMARY_FILE} not written at exit: {_error(e)}", file=sys.stderr)
+
+    # ------------------------------------------------------------------ the time limit (spec 12-2 sec. 11, K-e)
+
+    def _install_sigterm(self):
+        """The job sends SIGTERM 300 s before its time limit, and the default action ends the process without atexit:
+        this handler writes cbs_summary.json first. The previous handler (SIG_DFL for None) and this pid are kept, so
+        that the process then ends as it would have."""
+        self._term_pid, self._term_seen, self._term_prev = os.getpid(), False, None
+        try:
+            prev = signal.getsignal(signal.SIGTERM)
+            self._term_prev = signal.SIG_DFL if prev is None else prev
+            signal.signal(signal.SIGTERM, self._on_sigterm)
+        except Exception as e:  # noqa: BLE001 - not the main thread, for one: recorded, never stops the training
+            self._term_prev = None
+            self.errors.append(f"SIGTERM handler not installed: {_error(e)}")
+
+    def _replace_summary(self, summary):
+        """cbs_summary.json whole or not at all: written to a temporary file, then put in place by os.replace, so that
+        a second SIGTERM in the middle of a write never leaves half a summary (spec 12-2 revision 2, should 4)."""
+        tmp = self.out / f".{SUMMARY_FILE}.tmp"
+        with open(tmp, "w") as f:
+            f.write(json.dumps(summary, indent=1) + "\n")
+        os.replace(tmp, self.out / SUMMARY_FILE)
+
+    def _on_sigterm(self, signum, frame):
+        """(0) a forked child (another pid), (1) a second call and a call after finish() (its summary is written) write
+        nothing; (2) otherwise cbs_summary.json with finished false and terminated SIGTERM (summary(): no estimate, no
+        CUDA call), the records only flushed, never closed (the signal may have come inside one of their writes), and
+        atexit marked not to write it again; (3) always, the previous handler back and SIGTERM sent again."""
+        try:
+            if os.getpid() == self._term_pid and not self._term_seen and not self.finished:
+                self._term_seen = True
+                for f in [self.events] + list(self.files.values()):
+                    try:
+                        f.file.flush()
+                    except Exception:  # noqa: BLE001 - a reentrant call inside the buffer it interrupted
+                        pass
+                try:
+                    self._replace_summary(dict(self.summary(False), terminated="SIGTERM"))
+                    self.terminated = True
+                except Exception as e:  # noqa: BLE001 - the signal is sent again in any case
+                    print(f"klsoaph_cbs: {SUMMARY_FILE} not written at SIGTERM: {_error(e)}", file=sys.stderr)
+        finally:
+            signal.signal(signal.SIGTERM, self._term_prev)
+            os.kill(os.getpid(), signal.SIGTERM)
+
+    def _restore_sigterm(self):
+        """After the final summary there is nothing left for the handler: the previous one goes back, if this handler
+        is still the one installed in this process."""
+        try:
+            if self._term_prev is not None and os.getpid() == self._term_pid and \
+                    signal.getsignal(signal.SIGTERM) == self._on_sigterm:
+                signal.signal(signal.SIGTERM, self._term_prev)
+        except Exception:  # noqa: BLE001 - the summary is written; nothing may stop the end of the run
+            pass
