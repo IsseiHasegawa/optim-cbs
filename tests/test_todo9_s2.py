@@ -2011,16 +2011,48 @@ def test_7_the_copy_of_stream_ws_sec_5_is_byte_for_byte():
     assert (EXP / "todo" / "todo9_s2_streamW_sec5.md").read_bytes() == b"".join(lines[start:end])
 
 
-def test_7_commit_1_has_no_heading_of_commit_2_or_3():
-    text = (EXP / "todo" / "todo9.md").read_text()
+def check_commit_headings(text):
+    """todo9.md's commit headings (spec 11-3b revision 4): commit 1's part has the stage-2 heading and neither commit
+    heading; at most one of each, commit 3's only after commit 2's; no other heading of a commit inside either section
+    (decision 49)."""
     whole, part = text.splitlines(), commit_1(text).splitlines()
     assert [sum(x.startswith("## 段階2：推定量の検証") for x in t) for t in (whole, part)] == [1, 1]
     assert not any(x.startswith((S2.COMMIT2, S2.COMMIT3)) for x in part)
-    at = [i for i, x in enumerate(whole) if x.startswith(S2.COMMIT2)]
-    assert len(at) <= 1
-    if at:  # decision 49: commit 2's section holds no commit 3 heading, and commit 3 is not made yet
-        assert not any(x.startswith(S2.COMMIT3) for x in whole[at[0] + 1:])
+    c2 = [i for i, x in enumerate(whole) if x.startswith(S2.COMMIT2)]
+    c3 = [i for i, x in enumerate(whole) if x.startswith(S2.COMMIT3)]
+    assert len(c2) <= 1 and len(c3) <= 1
+    assert not c3 or (c2 and c2[0] < c3[0])  # commit 3 is added only after commit 2
+    if c2:  # commit 2's section ends at commit 3's heading, or at the end
+        assert not any(x.startswith("### 段階2 commit") for x in whole[c2[0] + 1:(c3 + [len(whole)])[0]])
+    if c3:
+        assert not any(x.startswith("### 段階2 commit") for x in whole[c3[0] + 1:])
+
+
+def test_7_commit_1_has_no_heading_of_commit_2_or_3():
+    check_commit_headings((EXP / "todo" / "todo9.md").read_text())
     assert S2.COMMIT2 == "### 段階2 commit 2：" and S2.COMMIT3 == "### 段階2 commit 3："
+
+
+MADE_UP_1 = "## 段階0\n- 中身\n\n## 段階2：推定量の検証（RQ1・RQ2）\n- 中身\n"
+MADE_UP_2 = f"\n{S2.COMMIT2}守る選択\n- 中身\n"
+MADE_UP_3 = f"\n{S2.COMMIT3}合成の重み\n- 中身\n"
+
+
+@pytest.mark.parametrize("text, ok", [
+    pytest.param(MADE_UP_1, True, id="a-neither"),
+    pytest.param(MADE_UP_1 + MADE_UP_2, True, id="b-commit-2-only"),
+    pytest.param(MADE_UP_1 + MADE_UP_2 + MADE_UP_3, True, id="c-commit-3-after-commit-2"),
+    pytest.param(MADE_UP_1 + MADE_UP_3 + MADE_UP_2, False, id="d-commit-3-before-commit-2"),
+    pytest.param(MADE_UP_1 + MADE_UP_2 + MADE_UP_3 + MADE_UP_3, False, id="e-two-commit-3"),
+    pytest.param(MADE_UP_1 + MADE_UP_2 + "\n### 段階2 commit 2の補足\n" + MADE_UP_3, False, id="f-another-in-commit-2"),
+    pytest.param(MADE_UP_1 + MADE_UP_3, False, id="g-commit-3-only"),
+    pytest.param(MADE_UP_1 + MADE_UP_2 + MADE_UP_3 + "\n### 段階2 commit 4：\n", False, id="h-another-in-commit-3")])
+def test_7_the_commit_headings_on_made_up_todo9_md(text, ok):
+    if ok:
+        check_commit_headings(text)
+    else:
+        with pytest.raises(AssertionError):
+            check_commit_headings(text)
 
 
 # ----------------------------------------------------------------------------- 8. the files that may change
