@@ -1553,13 +1553,17 @@ def at_base(rel):
 
 
 def test_8_claude_md_only_gains_one_line():
-    """Against 29361ea only two lines are added and none removed: 11-3a's (line 116) and, by spec 11-3b sec. 5
-    (decision 46-2), 11-3b's (line 117)."""
+    """Against 29361ea no line is removed or moved (other streams may add theirs: spec 11-3b revision 5), and 11-3a's
+    line follows the stream M exception (line 115 of 29361ea), then, by spec 11-3b sec. 5 (decision 46-2), 11-3b's;
+    each is there once."""
     old, new = at_base("CLAUDE.md").splitlines(), (REPO / "CLAUDE.md").read_text().splitlines()
-    assert len(new) == len(old) + 2 and new[:115] == old[:115] and new[117:] == old[115:]
+    rest = iter(new)
+    assert all(line in rest for line in old), "a line of 29361ea's CLAUDE.md is gone or moved"
     assert len(old[114].encode()) + 1 == 630 and old[114].startswith("Exception for stream M (MuonH, todo9")
-    assert new[115] == CLAUDE_LINE and new[116].startswith("Stream M's stage 2 (decided 2026-10-29, spec 11-3b) ")
-    assert new[117] == ""
+    s2 = "Stream M's stage 2 (decided 2026-10-29, spec 11-3b) "
+    assert new.count(CLAUDE_LINE) == 1 and sum(line.startswith(s2) for line in new) == 1
+    i = new.index(CLAUDE_LINE)
+    assert new[i - 1] == old[114] and new[i + 1].startswith(s2)
 
 
 def test_8_todo9_md_only_gains_its_end():
