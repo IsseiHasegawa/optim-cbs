@@ -1972,7 +1972,7 @@ def test_the_modules_import_no_training_code():
     assert imports_of(REPO / "scripts" / "track3_sweep19_cbs.py") <= {
         "atexit", "contextlib", "hashlib", "json", "math", "os", "re", "socket", "statistics", "sys", "time",
         "collections", "pathlib", "typing", "torch", "torch.distributed", "track3_cbs_estimators", "track3_cbs_probe",
-        "track3_sweep_common", "track3_klsoap_composite"}
+        "track3_sweep_common", "track3_klsoap_composite", "signal"}
     assert imports_of(REPO / "scripts" / "track3_klsoap_composite.py") <= {
         "math", "statistics", "torch", "track3_cbs_estimators"}
     assert imports_of(REPO / "scripts" / "track3_klsoap_hparams.py") <= {"typing"}
