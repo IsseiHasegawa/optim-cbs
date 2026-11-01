@@ -1437,13 +1437,79 @@ SHA_9 = {"scripts/track3_sweep37_tuned.py": "82e25267bf0fc4a1", "scripts/track3_
          "scripts/track3_muonh_check.py": "140ce909a761893a"}
 
 
+def kept_unchanged(repo, base, items):
+    """{item: the number of files base has under it}, after checking, read only, that each item has a file in base,
+    that every such file is in the working tree, and that git diff of the working tree against base shows none of them
+    changed. A file base does not have (a new test, tracked or not) is not looked at."""
+    git = ["git", "--no-optional-locks", "-C", str(repo)]
+    counts, files = {}, []
+    for item in items:
+        got = subprocess.run(git + ["ls-tree", "-r", "--name-only", base, "--", item], capture_output=True, text=True,
+                             check=True).stdout.splitlines()
+        assert got, f"{base} has no file at {item}"
+        counts[item] = len(got)
+        files += got
+    missing = [f for f in files if not (Path(repo) / f).is_file()]
+    assert not missing, missing
+    assert subprocess.run(git + ["diff", "--quiet", base, "--", *files]).returncode == 0
+    return counts
+
+
 def test_the_files_of_sec_9_are_main_fb632b4s():
-    """Read only: git diff against fb632b4 is empty for them (the new tests are untracked files, not diffs). Revision 1
-    item 6: the branch took in fb632b4, where stream K changed tests/test_todo10_s0.py after 22541a1."""
-    out = subprocess.run(["git", "--no-optional-locks", "-C", str(REPO), "diff", "--stat", "fb632b4", "--", *KEPT],
-                         capture_output=True, text=True, check=True).stdout
-    assert out == ""
+    """The files fb632b4 has under the items of KEPT are in the working tree byte for byte, before the branch's commit
+    and after it; the branch's new files are not compared. Revision 1 item 6: the branch took in fb632b4, where stream
+    K changed tests/test_todo10_s0.py after 22541a1."""
+    counts = kept_unchanged(REPO, "fb632b4", KEPT)
+    assert counts["tests/"] == 50 and counts["experiments/exp03_track3_baseline/results/"] == 25
+    assert all(n == 1 for item, n in counts.items() if not item.endswith("/"))
     for rel_, prefix in SHA_9.items():
         assert S.sha256_file(REPO / rel_).startswith(prefix), rel_
     import track3_muonh_s2_ledger as S2L
     assert set(SHA_9) == {S2L.REPO.joinpath(x).relative_to(REPO).as_posix() for x in S2L.CODE_FILES_S2}
+
+
+def test_kept_unchanged_on_a_made_up_repository(tmp_path):
+    """The check above on a repository in tmp_path: new files pass, committed or not; a base file changed by one byte,
+    committed or not, or removed fails; an item base has no file at fails."""
+    repo = tmp_path / "r"
+    (repo / "kept" / "dir").mkdir(parents=True)
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    for rel_, text in (("kept/a.py", "a = 1\n"), ("kept/dir/b.txt", "b\n"), ("kept/dir/c.txt", "c\n"),
+                       ("other.txt", "o\n")):
+        (repo / rel_).write_text(text)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "base"], check=True)
+    base = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    items = ["kept/a.py", "kept/dir/"]
+    assert kept_unchanged(repo, base, items) == {"kept/a.py": 1, "kept/dir/": 2}
+    # (a) a new file, untracked and then committed
+    (repo / "kept" / "dir" / "new.txt").write_text("new\n")
+    assert kept_unchanged(repo, base, items) == {"kept/a.py": 1, "kept/dir/": 2}
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "new file"], check=True)
+    assert kept_unchanged(repo, base, items) == {"kept/a.py": 1, "kept/dir/": 2}
+    # a file outside the items may change
+    (repo / "other.txt").write_text("changed\n")
+    kept_unchanged(repo, base, items)
+    # (b) one byte of a base file, in the working tree and then committed
+    (repo / "kept" / "dir" / "b.txt").write_text("B\n")
+    with pytest.raises(AssertionError):
+        kept_unchanged(repo, base, items)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "changed"], check=True)
+    with pytest.raises(AssertionError):
+        kept_unchanged(repo, base, items)
+    (repo / "kept" / "dir" / "b.txt").write_text("b\n")
+    kept_unchanged(repo, base, items)  # the working tree as base again
+    # (c) a base file removed, in the working tree and then committed
+    (repo / "kept" / "a.py").unlink()
+    with pytest.raises(AssertionError, match="kept/a.py"):
+        kept_unchanged(repo, base, items)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "removed"], check=True)
+    with pytest.raises(AssertionError, match="kept/a.py"):
+        kept_unchanged(repo, base, items)
+    # an item base has no file at (a mistyped item)
+    with pytest.raises(AssertionError, match="has no file at kept/none.py"):
+        kept_unchanged(repo, base, ["kept/none.py"])
