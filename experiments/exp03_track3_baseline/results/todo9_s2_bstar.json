@@ -1,0 +1,1146 @@
+{
+ "script": "scripts/track3_muonh_s2_bstar.py",
+ "spec": "specs/exp03/11-3d_muonh_s2_bstar.md",
+ "plan": {
+  "path": "logs/11-3d/plan_20261101T1354.json",
+  "sha256": "b0d2f913d670f61404c5be8df7853b472c7cdfb0f702dd3207c834cf9cbf50e6",
+  "origin_main": "1227eaf6de724bb8fae4697db2feb4c5a154386a",
+  "inputs": {
+   "digest": "b15578cf85a6ebb13696c72f13fefccc4da82b2fca88a87f5e11682c710dec03",
+   "files": {
+    "exp03-step5-muonh-s2_lr_mu0929_x0707_B524288_K3250_j50019155.json": "cdb1e0c903b79e320779d0e08969217865b8d1a073e232f291bc9bacdbd1a1d9",
+    "exp03-step5-muonh-s2_lr_mu0929_x1000_B524288_K3250_j50019167.json": "0193d7ac3ff08bc250816b231cb73b84bf15d54fda58ff559e3f888ddf149b39",
+    "exp03-step5-muonh-s2_lr_mu0929_x1414_B524288_K3250_j50019169.json": "dbc563373d9ff820284744ab39745757321fdf0ba3a6878641208dedfad169b2",
+    "exp03-step5-muonh-s2_lr_mu0950_x0707_B524288_K3250_j50018899.json": "908a490c38231f02d4a99fd3fd1ea171ae6c2cbcdb4ecca00eb38d9882a69e4e",
+    "exp03-step5-muonh-s2_lr_mu0950_x1414_B524288_K3250_j50018910.json": "0e76131514e1185dfc60c5d925f7cb11b82223429f28d0e15b8092c965da5034",
+    "exp03-step5-muonh-s2_lr_mu0975_x0500_B524288_K3250_j50024958.json": "a24cd5de60b0cce3b727ae9f4681fc00e67f44a1168a03466f6b7e808a253ef4",
+    "exp03-step5-muonh-s2_lr_mu0975_x0707_B524288_K3250_j50019172.json": "45152fc9639af0da477423b8b701e9d6c21df605cba0b6dd9dfbf120b8ace4d8",
+    "exp03-step5-muonh-s2_lr_mu0975_x1000_B524288_K3250_j50019177.json": "4bea8427abd362d4448a365479c8b65bdaf36959af40056e0861257d8b175439",
+    "exp03-step5-muonh-s2_lr_mu0975_x1414_B524288_K3250_j50019180.json": "3fb9cac059cec165df6f0b9d730e7f5fc6b34e27eebd6ed80b8fdc6653e81fcb",
+    "exp03-step5-muonh-s2_repro_mu0950_B1048576_K1625_j50033739.json": "11ba12a4e1ba174b3e3babccd039cac97e1deef7e5d2205d3310c09bb303d2de",
+    "exp03-step5-muonh-s2_repro_mu0950_B1048576_K2000_j50033740.json": "2d24313e1d62141248754deec9715a78eca3e70f00b5124e2f1c803086957213",
+    "exp03-step5-muonh-s2_repro_mu0950_B524288_K3100_j50033737.json": "5cdc90be5e04854b41620bde804f0366172fcad0070575e284877d64c21c63de",
+    "exp03-step5-muonh-s2_repro_mu0950_B524288_K3250_j50033738.json": "43ba9c28d4ba7a37f98668eb3d5a9d87e45b4dab80a68715a82358d6b649452e",
+    "exp03-step5-muonh-s2_sweep_mu0929_B1048576_K1625_j50024831.json": "a58b4c4f3c23295f00c8263f2f737a37e90033b91d5d37c7c73a11c33a0578b3",
+    "exp03-step5-muonh-s2_sweep_mu0929_B1048576_K2050_j50028497.json": "90280ec89f941d0a5c290b9e98e290da2ebe66d5c6636ba76b2999f61a2ddd88",
+    "exp03-step5-muonh-s2_sweep_mu0929_B131072_K11800_j50028495.json": "5bb2a33cee58d2fc200f9cbb328a4c5c4cd294950a9fa66b367ec2b5e4259824",
+    "exp03-step5-muonh-s2_sweep_mu0929_B131072_K13000_j50024828.json": "c3e50182f272ba61b45b0211d8d3396fdc18eb21399049f9961d7c098086785d",
+    "exp03-step5-muonh-s2_sweep_mu0929_B2097152_K1550_j50028499.json": "ff6b4a14dec89bc1dfe4857e1ebe37c6f9920de88920ccbc41d72164b10e4366",
+    "exp03-step5-muonh-s2_sweep_mu0929_B2097152_K813_j50024839.json": "e71fe6d490efa6d84c123d184b822a2b877b709508690cd827ebaec89cb48add",
+    "exp03-step5-muonh-s2_sweep_mu0929_B262144_K6000_j50028496.json": "f925668ef97de89b7af2ec5b49f293159e2edb3e198ece754992423040b80d5c",
+    "exp03-step5-muonh-s2_sweep_mu0929_B262144_K6500_j50024829.json": "cf8711459a077eb64683ab0291cd12d166266509f5b6f6a55ba0b7e13cc6d016",
+    "exp03-step5-muonh-s2_sweep_mu0929_B524288_K3400_j50024830.json": "2728cfbc714139c69b090cbce825d55cc8aea5b9a2735657518a3f8b3b2e5b8d",
+    "exp03-step5-muonh-s2_sweep_mu0950_B1048576_K1625_j50024854.json": "bd36ff3c9d2814ea2e09c6caa44af2823f9483efe7ba95ebaed3f85decada786",
+    "exp03-step5-muonh-s2_sweep_mu0950_B1048576_K2000_j50030892.json": "fa75ee6f279d25c2e1a37d8bb9631045d9108dcf2b5150a89610d11970771c42",
+    "exp03-step5-muonh-s2_sweep_mu0950_B131072_K11525_j50028502.json": "8b440891fac5cff3df7cf25a16cf9fc5f0eedb59d04cbf8523346fba1e31984e",
+    "exp03-step5-muonh-s2_sweep_mu0950_B131072_K13000_j50024850.json": "2911b7313034c4bb7a51741db13d1e3adc5da8f6d254a83615f0f4126e1688c7",
+    "exp03-step5-muonh-s2_sweep_mu0950_B2097152_K1550_j50030894.json": "e7e6a8fe3a376f3c061730a24a5479e2bcedbee84f9c6cab1e6826310a15905f",
+    "exp03-step5-muonh-s2_sweep_mu0950_B2097152_K813_j50024855.json": "69603ee49f1191e5909e5a93f9fae059591b30e66f3b7523930dcaafee051362",
+    "exp03-step5-muonh-s2_sweep_mu0950_B262144_K5900_j50028504.json": "3a3f994eec594e2e1dccaf01fa15cd3a1a2bd582b2d9d908e15c115a23a7438f",
+    "exp03-step5-muonh-s2_sweep_mu0950_B262144_K6500_j50024852.json": "36e35f943f0a2c0ed48aae78d9c35fb73ed79aa763b6509744687fc241584ddf",
+    "exp03-step5-muonh-s2_sweep_mu0950_B524288_K3100_j50024853.json": "8ce5aa2d73adbced79d51f4b0f2003beefbe0734986372b552c82ca13c0892e2",
+    "exp03-step5-muonh-s2_sweep_mu0975_B1048576_K1625_j50033744.json": "bcca122e0082e61ae9a53033fe0cd876af65f78da37d7a8313d496ab9cd09b45",
+    "exp03-step5-muonh-s2_sweep_mu0975_B1048576_K2125_j50037002.json": "7b886896fe9feca46f60479b35ca08cc99144b55a98adbc84baec4a3a491eacf",
+    "exp03-step5-muonh-s2_sweep_mu0975_B131072_K11525_j50037000.json": "563f41bb9efabea46d9bd49c133f3cba5895ce9aa28a2123f0419c29d301b2c7",
+    "exp03-step5-muonh-s2_sweep_mu0975_B131072_K13000_j50033741.json": "147f291081c0f99301cc50b58a39c341188da60abcea99a7a38ef6dccfe25cf1",
+    "exp03-step5-muonh-s2_sweep_mu0975_B2097152_K1625_j50037004.json": "664aba727968a23bf7f2d4863d68b10c143c66b1ef6d18726d3ba60009684110",
+    "exp03-step5-muonh-s2_sweep_mu0975_B2097152_K813_j50033745.json": "e7e01215c6fcecbaf08b89959500f3d5cce72a32323eaef0969cdf55f3fe1ea7",
+    "exp03-step5-muonh-s2_sweep_mu0975_B262144_K5925_j50037001.json": "e3f5ebb2e7ab3453d0c3e86821618d81a6fb6256ae693c724e894949027af37c",
+    "exp03-step5-muonh-s2_sweep_mu0975_B262144_K6500_j50033742.json": "92a73c8a44fd187b71506408c36f3f279ccd3aa1e9316ec9e897b07ab2d21429",
+    "exp03-step5-muonh-s2_sweep_mu0975_B524288_K3400_j50033743.json": "a0eff2d4fa9360b8456af5af1838d14e1e48d71069e13beb6c98af64e18f52fb",
+    "exp03-step5-muonh-s0_dang_B524288_K3250_j49993242.json": "0a1e25daea4aa598839eea99734ff6771339c638c1e9cb3d5d8b5964e81a932f"
+   }
+  },
+  "generated_at": "2026-11-01T14:17:20-05:00"
+ },
+ "versions": {
+  "python": "3.14.10",
+  "numpy": "2.5.3",
+  "machine": "arm64"
+ },
+ "constants": {
+  "target": 3.28,
+  "sigma": 0.0013,
+  "r_limit": 0.6,
+  "r_mark": 0.5,
+  "n_draws": 10000,
+  "seed_rule": "20261025 + 100 x 1 + l",
+  "seeds": {
+   "0950": 20261125,
+   "0929": 20261126,
+   "0975": 20261127
+  },
+  "deadline": "2026-11-07T23:59:00-05:00"
+ },
+ "final_flag": false,
+ "levels": [
+  {
+   "level": "0929",
+   "beta": 0.929,
+   "ell": 1,
+   "seed": 20261126,
+   "points_digest": "9d2b8b7363ef48ecd61fdae128632a3a965b01ee9528f9aa8708b00690c11360",
+   "n_points": 10,
+   "lr": {
+    "state": "selected",
+    "selected": "1000"
+   },
+   "state": "final",
+   "final_by": "rules",
+   "extras_decided": {
+    "65536": "not_added",
+    "4194304": "not_added",
+    "8388608": "not_added"
+   },
+   "batches": [
+    {
+     "b": "1/4",
+     "batch_tokens": 131072,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 72375,
+     "kstar_kind": "value",
+     "kstar_used": 12233.146378757237,
+     "fit": {
+      "n": 2,
+      "alpha": 4.764639226948048,
+      "beta": -0.15774057554508467,
+      "kstar": 12233.146378757237,
+      "kstar_low": 12076.566321519478,
+      "kstar_high": 12373.701286479738,
+      "se_ln_kstar": 0.006014820472778764
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 13000,
+       "L": 3.270409345626831,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0929_B131072_K13000_j50024828",
+       "job": "50024828"
+      },
+      {
+       "K": 11800,
+       "L": 3.285686492919922,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0929_B131072_K11800_j50028495",
+       "job": "50028495"
+      }
+     ]
+    },
+    {
+     "b": "1/2",
+     "batch_tokens": 262144,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 36175,
+     "kstar_kind": "value",
+     "kstar_used": 6221.372437905754,
+     "fit": {
+      "n": 2,
+      "alpha": 4.727997702764506,
+      "beta": -0.1657554757387379,
+      "kstar": 6221.372437905754,
+      "kstar_low": 6149.310184223409,
+      "kstar_high": 6290.480376955133,
+      "se_ln_kstar": 0.005570567744664816
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 6500,
+       "L": 3.272737979888916,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0929_B262144_K6500_j50024829",
+       "job": "50024829"
+      },
+      {
+       "K": 6000,
+       "L": 3.2860054969787598,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0929_B262144_K6000_j50028496",
+       "job": "50028496"
+      }
+     ]
+    },
+    {
+     "b": "1",
+     "batch_tokens": 524288,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 18050,
+     "kstar_kind": "value",
+     "kstar_used": 3297.141023568104,
+     "fit": {
+      "n": 2,
+      "alpha": 4.534916536896515,
+      "beta": -0.15491245685180532,
+      "kstar": 3297.141023568104,
+      "kstar_low": 3239.339437432043,
+      "kstar_high": 3336.208506897496,
+      "se_ln_kstar": 0.006310106221585447
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 3250,
+       "L": 3.282230854034424,
+       "run_id": "exp03-step5-muonh-s2_lr_mu0929_x1000_B524288_K3250_j50019167",
+       "job": "50019167"
+      },
+      {
+       "K": 3400,
+       "L": 3.2752411365509033,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0929_B524288_K3400_j50024830",
+       "job": "50024830"
+      }
+     ]
+    },
+    {
+     "b": "2",
+     "batch_tokens": 1048576,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 9025,
+     "kstar_kind": "value",
+     "kstar_used": 1919.4650541837805,
+     "fit": {
+      "n": 2,
+      "alpha": 4.623830721306828,
+      "beta": -0.177760046537226,
+      "kstar": 1919.4650541837805,
+      "kstar_low": 1899.0170564037971,
+      "kstar_high": 1941.6332119216581,
+      "se_ln_kstar": 0.0056364850425528875
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 1625,
+       "L": 3.3096039295196533,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0929_B1048576_K1625_j50024831",
+       "job": "50024831"
+      },
+      {
+       "K": 2050,
+       "L": 3.2683045864105225,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0929_B1048576_K2050_j50028497",
+       "job": "50028497"
+      }
+     ]
+    },
+    {
+     "b": "4",
+     "batch_tokens": 2097152,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 4450,
+     "kstar_kind": "value",
+     "kstar_used": 1309.6527014017554,
+     "fit": {
+      "n": 2,
+      "alpha": 4.6883862687843845,
+      "beta": -0.19622192692443863,
+      "kstar": 1309.6527014017554,
+      "kstar_low": 1296.5487452365921,
+      "kstar_high": 1323.2197188904731,
+      "se_ln_kstar": 0.005191899106913842
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 813,
+       "L": 3.373555898666382,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0929_B2097152_K813_j50024839",
+       "job": "50024839"
+      },
+      {
+       "K": 1550,
+       "L": 3.2469379901885986,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0929_B2097152_K1550_j50028499",
+       "job": "50028499"
+      }
+     ]
+    }
+   ],
+   "pairs": [
+    {
+     "b": "1/4",
+     "lo": 131072,
+     "hi": 262144,
+     "r": 0.508566826986483,
+     "state": "not_exceeds",
+     "bound": null,
+     "why": null,
+     "r_interval": {
+      "n": 10000,
+      "n_undetermined": 0,
+      "undetermined_fraction": 0.0,
+      "status": "ok",
+      "lo": 0.5002485131408214,
+      "hi": 0.5171255129800821
+     },
+     "n_no_kstar": 0,
+     "mark_0_5": "not_marked"
+    },
+    {
+     "b": "1/2",
+     "lo": 262144,
+     "hi": 524288,
+     "r": 0.5299700438249269,
+     "state": "not_exceeds",
+     "bound": null,
+     "why": null,
+     "r_interval": {
+      "n": 10000,
+      "n_undetermined": 1,
+      "undetermined_fraction": 0.0001,
+      "status": "ok",
+      "lo": 0.5190769383179958,
+      "hi": 0.5390846805019089
+     },
+     "n_no_kstar": 1,
+     "mark_0_5": "not_marked"
+    },
+    {
+     "b": "1",
+     "lo": 524288,
+     "hi": 1048576,
+     "r": 0.5821604354995321,
+     "state": "not_exceeds",
+     "bound": null,
+     "why": null,
+     "r_interval": {
+      "n": 10000,
+      "n_undetermined": 1,
+      "undetermined_fraction": 0.0001,
+      "status": "ok",
+      "lo": 0.5726649552530776,
+      "hi": 0.5941103931559123
+     },
+     "n_no_kstar": 1,
+     "mark_0_5": "not_marked"
+    },
+    {
+     "b": "2",
+     "lo": 1048576,
+     "hi": 2097152,
+     "r": 0.6823008830231935,
+     "state": "exceeds",
+     "bound": null,
+     "why": null,
+     "r_interval": {
+      "n": 10000,
+      "n_undetermined": 0,
+      "undetermined_fraction": 0.0,
+      "status": "ok",
+      "lo": 0.6720385980679517,
+      "hi": 0.6924290768444589
+     },
+     "n_no_kstar": 0,
+     "mark_0_5": "not_marked"
+    }
+   ],
+   "point": {
+    "status": "ok",
+    "text": "593194.4",
+    "recrossing": false,
+    "knee_pair": "2",
+    "range_coordinates": [
+     131072,
+     1048576
+    ],
+    "bstar_tokens_smaller_coordinate": 593194.3964980323,
+    "bstar_over_1x": 1.1314285211525579,
+    "recorded_only": {
+     "bstar_tokens_geometric_coordinate": 838903.5606512405,
+     "bstar_tokens_larger_coordinate": 1186388.7929960645
+    }
+   },
+   "draws": {
+    "seed": 20261126,
+    "n": 10000,
+    "noise_sha256": "4ff6d4d46da3a1884fbb46277e9f200071b3eeb4d348571e97276063f615cfcc",
+    "interval": {
+     "n": 10000,
+     "n_undetermined": 1,
+     "undetermined_fraction": 0.0001,
+     "status": "ok",
+     "lo": 550150.5185918099,
+     "hi": 619717.1317235163,
+     "text": "[550150.5, 619717.1]"
+    },
+    "quantiles_inside_range_only_tokens": [
+     550150.5185918099,
+     619717.1317235163
+    ],
+    "median_tokens": 592988.5609720957,
+    "counts": {
+     "ok": 9999,
+     "below_range": 0,
+     "above_range": 0,
+     "undetermined": 1,
+     "between_coordinates": 0,
+     "ok_undecided_after_knee": 0
+    },
+    "recrossing": 0,
+    "decision86_sensitivity": {
+     "rule": "every draw in which an identified batch has no K* is undetermined (streamW_bstar.py's knee); recorded only",
+     "n_undetermined": 1,
+     "status": "ok"
+    }
+   },
+   "marked": [],
+   "not_determinable": []
+  },
+  {
+   "level": "0950",
+   "beta": 0.95,
+   "ell": 0,
+   "seed": 20261125,
+   "points_digest": "46e80cac60385c81d6842723689f8303c208156741d14fe790111211fa0866fe",
+   "n_points": 10,
+   "lr": {
+    "state": "selected",
+    "selected": "1000"
+   },
+   "state": "final",
+   "final_by": "rules",
+   "extras_decided": {
+    "65536": "not_added",
+    "4194304": "not_added",
+    "8388608": "not_added"
+   },
+   "batches": [
+    {
+     "b": "1/4",
+     "batch_tokens": 131072,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 72375,
+     "kstar_kind": "value",
+     "kstar_used": 11764.893279017566,
+     "fit": {
+      "n": 2,
+      "alpha": 4.5292571256633565,
+      "beta": -0.13328430124156054,
+      "kstar": 11764.893279017566,
+      "kstar_low": 11545.324313354859,
+      "kstar_high": 11938.335520441595,
+      "se_ln_kstar": 0.008255464083574924
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 13000,
+       "L": 3.2666943073272705,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0950_B131072_K13000_j50024850",
+       "job": "50024850"
+      },
+      {
+       "K": 11525,
+       "L": 3.282745838165283,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0950_B131072_K11525_j50028502",
+       "job": "50028502"
+      }
+     ]
+    },
+    {
+     "b": "1/2",
+     "batch_tokens": 262144,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 36175,
+     "kstar_kind": "value",
+     "kstar_used": 6031.691157402495,
+     "fit": {
+      "n": 2,
+      "alpha": 4.384379457086818,
+      "beta": -0.12687042217749003,
+      "kstar": 6031.691157402495,
+      "kstar_low": 5914.791762081926,
+      "kstar_high": 6120.475589897515,
+      "se_ln_kstar": 0.00824868855182912
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 6500,
+       "L": 3.2705132961273193,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0950_B262144_K6500_j50024852",
+       "job": "50024852"
+      },
+      {
+       "K": 5900,
+       "L": 3.2828006744384766,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0950_B262144_K5900_j50028504",
+       "job": "50028504"
+      }
+     ]
+    },
+    {
+     "b": "1",
+     "batch_tokens": 524288,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 18050,
+     "kstar_kind": "value",
+     "kstar_used": 3203.1689155342906,
+     "fit": {
+      "n": 2,
+      "alpha": 4.741708516533766,
+      "beta": -0.1810861459785849,
+      "kstar": 3203.1689155342906,
+      "kstar_low": 3171.4370415951116,
+      "kstar_high": 3247.9528273218752,
+      "se_ln_kstar": 0.005440696676860694
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 3250,
+       "L": 3.277371644973755,
+       "run_id": "exp03-step5-muonh-s0_dang_B524288_K3250_j49993242",
+       "job": "49993242"
+      },
+      {
+       "K": 3100,
+       "L": 3.28592848777771,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0950_B524288_K3100_j50024853",
+       "job": "50024853"
+      }
+     ]
+    },
+    {
+     "b": "2",
+     "batch_tokens": 1048576,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 9025,
+     "kstar_kind": "value",
+     "kstar_used": 1889.2547791649972,
+     "fit": {
+      "n": 2,
+      "alpha": 4.612844948223776,
+      "beta": -0.17667761788309058,
+      "kstar": 1889.2547791649972,
+      "kstar_low": 1868.96936015421,
+      "kstar_high": 1911.504665556231,
+      "se_ln_kstar": 0.005708245206836031
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 1625,
+       "L": 3.3066208362579346,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0950_B1048576_K1625_j50024854",
+       "job": "50024854"
+      },
+      {
+       "K": 2000,
+       "L": 3.2699356079101562,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0950_B1048576_K2000_j50030892",
+       "job": "50030892"
+      }
+     ]
+    },
+    {
+     "b": "4",
+     "batch_tokens": 2097152,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 4450,
+     "kstar_kind": "value",
+     "kstar_used": 1309.3506330767257,
+     "fit": {
+      "n": 2,
+      "alpha": 4.6783222277927905,
+      "beta": -0.1948260264662717,
+      "kstar": 1309.3506330767257,
+      "kstar_low": 1296.1608368654147,
+      "kstar_high": 1323.009474560567,
+      "se_ln_kstar": 0.005227644970880415
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 813,
+       "L": 3.372845411300659,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0950_B2097152_K813_j50024855",
+       "job": "50024855"
+      },
+      {
+       "K": 1550,
+       "L": 3.2471282482147217,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0950_B2097152_K1550_j50030894",
+       "job": "50030894"
+      }
+     ]
+    }
+   ],
+   "pairs": [
+    {
+     "b": "1/4",
+     "lo": 131072,
+     "hi": 262144,
+     "r": 0.5126855819559271,
+     "state": "not_exceeds",
+     "bound": null,
+     "why": null,
+     "r_interval": {
+      "n": 10000,
+      "n_undetermined": 0,
+      "undetermined_fraction": 0.0,
+      "status": "ok",
+      "lo": 0.5001953006260923,
+      "hi": 0.5251147092781057
+     },
+     "n_no_kstar": 0,
+     "mark_0_5": "not_marked"
+    },
+    {
+     "b": "1/2",
+     "lo": 262144,
+     "hi": 524288,
+     "r": 0.5310565199617602,
+     "state": "not_exceeds",
+     "bound": null,
+     "why": null,
+     "r_interval": {
+      "n": 10000,
+      "n_undetermined": 0,
+      "undetermined_fraction": 0.0,
+      "status": "ok",
+      "lo": 0.5217356688911735,
+      "hi": 0.5439225622747148
+     },
+     "n_no_kstar": 0,
+     "mark_0_5": "not_marked"
+    },
+    {
+     "b": "1",
+     "lo": 524288,
+     "hi": 1048576,
+     "r": 0.5898080397829624,
+     "state": "not_exceeds",
+     "bound": null,
+     "why": null,
+     "r_interval": {
+      "n": 10000,
+      "n_undetermined": 0,
+      "undetermined_fraction": 0.0,
+      "status": "ok",
+      "lo": 0.5795362845476494,
+      "hi": 0.5989099213250795
+     },
+     "n_no_kstar": 0,
+     "mark_0_5": "not_marked"
+    },
+    {
+     "b": "2",
+     "lo": 1048576,
+     "hi": 2097152,
+     "r": 0.6930513806377272,
+     "state": "exceeds",
+     "bound": null,
+     "why": null,
+     "r_interval": {
+      "n": 10000,
+      "n_undetermined": 0,
+      "undetermined_fraction": 0.0,
+      "status": "ok",
+      "lo": 0.6825489480093963,
+      "hi": 0.7035303616210021
+     },
+     "n_no_kstar": 0,
+     "mark_0_5": "not_marked"
+    }
+   ],
+   "point": {
+    "status": "ok",
+    "text": "561418.8",
+    "recrossing": false,
+    "knee_pair": "2",
+    "range_coordinates": [
+     131072,
+     1048576
+    ],
+    "bstar_tokens_smaller_coordinate": 561418.7984089896,
+    "bstar_over_1x": 1.0708213775806228,
+    "recorded_only": {
+     "bstar_tokens_geometric_coordinate": 793966.0788811997,
+     "bstar_tokens_larger_coordinate": 1122837.5968179791
+    }
+   },
+   "draws": {
+    "seed": 20261125,
+    "n": 10000,
+    "noise_sha256": "20a9bcd68bb24c1afb1a4fde4b31c01876ff747b36d58d471d596c9f2e514cb8",
+    "interval": {
+     "n": 10000,
+     "n_undetermined": 0,
+     "undetermined_fraction": 0.0,
+     "status": "ok",
+     "lo": 528843.301910812,
+     "hi": 591551.4632409061,
+     "text": "[528843.3, 591551.5]"
+    },
+    "quantiles_inside_range_only_tokens": [
+     528843.301910812,
+     591551.4632409061
+    ],
+    "median_tokens": 561571.569208974,
+    "counts": {
+     "ok": 10000,
+     "below_range": 0,
+     "above_range": 0,
+     "undetermined": 0,
+     "between_coordinates": 0,
+     "ok_undecided_after_knee": 0
+    },
+    "recrossing": 0,
+    "decision86_sensitivity": {
+     "rule": "every draw in which an identified batch has no K* is undetermined (streamW_bstar.py's knee); recorded only",
+     "n_undetermined": 0,
+     "status": "ok"
+    }
+   },
+   "marked": [],
+   "not_determinable": [],
+   "a7": {
+    "state": "recorded",
+    "note": "recorded only; not added to the interval (stream W 5.8, decision 84)",
+    "batches": [
+     {
+      "b": "1",
+      "batch_tokens": 524288,
+      "state": "identified",
+      "fit": {
+       "n": 4,
+       "alpha": 4.834385538695422,
+       "beta": -0.19251440233527187,
+       "kstar": 3210.320279295346,
+       "kstar_low": 3188.749229817448,
+       "kstar_high": 3238.284949983309,
+       "se_ln_kstar": 0.003745275523863425
+      },
+      "kstar_first_runs": 3203.1689155342906
+     },
+     {
+      "b": "2",
+      "batch_tokens": 1048576,
+      "state": "identified",
+      "fit": {
+       "n": 4,
+       "alpha": 4.639776256207469,
+       "beta": -0.18019293628477692,
+       "kstar": 1893.5790160129059,
+       "kstar_low": 1879.2145501138075,
+       "kstar_high": 1908.9272357198658,
+       "se_ln_kstar": 0.003990928974889366
+      },
+      "kstar_first_runs": 1889.2547791649972
+     }
+    ],
+    "status_all_runs": "ok",
+    "text_all_runs": "561903.0",
+    "status_first_runs": "ok",
+    "bstar_all_runs": 561902.9853200461,
+    "bstar_first_runs": 561418.7984089896,
+    "difference": 484.1869110565167,
+    "ratio": 1.0008624344472052,
+    "same_k": [
+     {
+      "batch_tokens": 524288,
+      "K": 3100,
+      "run_id": "exp03-step5-muonh-s2_sweep_mu0950_B524288_K3100_j50024853",
+      "repro_run_id": "exp03-step5-muonh-s2_repro_mu0950_B524288_K3100_j50033737",
+      "L": 3.28592848777771,
+      "L_repro": 3.2875354290008545,
+      "delta_L": 0.0016069412231445312
+     },
+     {
+      "batch_tokens": 524288,
+      "K": 3250,
+      "run_id": "exp03-step5-muonh-s0_dang_B524288_K3250_j49993242",
+      "repro_run_id": "exp03-step5-muonh-s2_repro_mu0950_B524288_K3250_j50033738",
+      "L": 3.277371644973755,
+      "L_repro": 3.2778985500335693,
+      "delta_L": 0.0005269050598144531
+     },
+     {
+      "batch_tokens": 1048576,
+      "K": 1625,
+      "run_id": "exp03-step5-muonh-s2_sweep_mu0950_B1048576_K1625_j50024854",
+      "repro_run_id": "exp03-step5-muonh-s2_repro_mu0950_B1048576_K1625_j50033739",
+      "L": 3.3066208362579346,
+      "L_repro": 3.308504104614258,
+      "delta_L": 0.0018832683563232422
+     },
+     {
+      "batch_tokens": 1048576,
+      "K": 2000,
+      "run_id": "exp03-step5-muonh-s2_sweep_mu0950_B1048576_K2000_j50030892",
+      "repro_run_id": "exp03-step5-muonh-s2_repro_mu0950_B1048576_K2000_j50033740",
+      "L": 3.2699356079101562,
+      "L_repro": 3.2703590393066406,
+      "delta_L": 0.000423431396484375
+     }
+    ],
+    "sigma": 0.0013,
+    "sqrt2_sigma": 0.0018384776310850237
+   },
+   "calibration_target_decision_61": {
+    "kind": "point",
+    "tokens": 561418.7984089896
+   }
+  },
+  {
+   "level": "0975",
+   "beta": 0.975,
+   "ell": 2,
+   "seed": 20261127,
+   "points_digest": "6ceb87fa5729b671916e8c74a9cc54a1938b8508d02a6afbd3050f20d661ea25",
+   "n_points": 10,
+   "lr": {
+    "state": "selected",
+    "selected": "0707"
+   },
+   "state": "final",
+   "final_by": "rules",
+   "extras_decided": {
+    "65536": "not_added",
+    "4194304": "not_added",
+    "8388608": "not_added"
+   },
+   "batches": [
+    {
+     "b": "1/4",
+     "batch_tokens": 131072,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 72375,
+     "kstar_kind": "value",
+     "kstar_used": 11715.94945209223,
+     "fit": {
+      "n": 2,
+      "alpha": 4.48418780432711,
+      "beta": -0.12853298563844515,
+      "kstar": 11715.94945209223,
+      "kstar_low": 11478.159869081815,
+      "kstar_high": 11898.817342522121,
+      "se_ln_kstar": 0.008842440039442992
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 13000,
+       "L": 3.2666327953338623,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0975_B131072_K13000_j50033741",
+       "job": "50033741"
+      },
+      {
+       "K": 11525,
+       "L": 3.2821121215820312,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0975_B131072_K11525_j50037000",
+       "job": "50037000"
+      }
+     ]
+    },
+    {
+     "b": "1/2",
+     "batch_tokens": 262144,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 36175,
+     "kstar_kind": "value",
+     "kstar_used": 6114.764266657824,
+     "fit": {
+      "n": 2,
+      "alpha": 4.529926267580109,
+      "beta": -0.14336546281223417,
+      "kstar": 6114.764266657824,
+      "kstar_low": 6024.136046255586,
+      "kstar_high": 6192.1829285024305,
+      "se_ln_kstar": 0.0067307016177040446
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 6500,
+       "L": 3.2712409496307373,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0975_B262144_K6500_j50033742",
+       "job": "50033742"
+      },
+      {
+       "K": 5925,
+       "L": 3.284519672393799,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0975_B262144_K5925_j50037001",
+       "job": "50037001"
+      }
+     ]
+    },
+    {
+     "b": "1",
+     "batch_tokens": 524288,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 18050,
+     "kstar_kind": "value",
+     "kstar_used": 3286.3004675851284,
+     "fit": {
+      "n": 2,
+      "alpha": 4.556099719366815,
+      "beta": -0.15759146956196887,
+      "kstar": 3286.3004675851284,
+      "kstar_low": 3223.3285217772677,
+      "kstar_high": 3324.087616182418,
+      "se_ln_kstar": 0.006541632747083095
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 3250,
+       "L": 3.281750440597534,
+       "run_id": "exp03-step5-muonh-s2_lr_mu0975_x0707_B524288_K3250_j50019172",
+       "job": "50019172"
+      },
+      {
+       "K": 3400,
+       "L": 3.274639844894409,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0975_B524288_K3400_j50033743",
+       "job": "50033743"
+      }
+     ]
+    },
+    {
+     "b": "2",
+     "batch_tokens": 1048576,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 9025,
+     "kstar_kind": "value",
+     "kstar_used": 1970.661635758692,
+     "fit": {
+      "n": 2,
+      "alpha": 4.674314772382211,
+      "beta": -0.18379803154187424,
+      "kstar": 1970.661635758692,
+      "kstar_low": 1950.2357391838523,
+      "kstar_high": 1992.557808374197,
+      "se_ln_kstar": 0.005459754031820583
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 1625,
+       "L": 3.3154475688934326,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0975_B1048576_K1625_j50033744",
+       "job": "50033744"
+      },
+      {
+       "K": 2125,
+       "L": 3.266141176223755,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0975_B1048576_K2125_j50037002",
+       "job": "50037002"
+      }
+     ]
+    },
+    {
+     "b": "4",
+     "batch_tokens": 2097152,
+     "state": "identified",
+     "reason": "2: both sides, the Fieller interval is bounded",
+     "k_max": 4450,
+     "kstar_kind": "value",
+     "kstar_used": 1342.614116735421,
+     "fit": {
+      "n": 2,
+      "alpha": 4.800145906117297,
+      "beta": -0.21106178919031535,
+      "kstar": 1342.614116735421,
+      "kstar_low": 1330.2319103560867,
+      "kstar_high": 1355.367690179195,
+      "se_ln_kstar": 0.004773682891182062
+     },
+     "fit_used": true,
+     "points": [
+      {
+       "K": 813,
+       "L": 3.3858776092529297,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0975_B2097152_K813_j50033745",
+       "job": "50033745"
+      },
+      {
+       "K": 1625,
+       "L": 3.239710569381714,
+       "run_id": "exp03-step5-muonh-s2_sweep_mu0975_B2097152_K1625_j50037004",
+       "job": "50037004"
+      }
+     ]
+    }
+   ],
+   "pairs": [
+    {
+     "b": "1/4",
+     "lo": 131072,
+     "hi": 262144,
+     "r": 0.5219179454180601,
+     "state": "not_exceeds",
+     "bound": null,
+     "why": null,
+     "r_interval": {
+      "n": 10000,
+      "n_undetermined": 0,
+      "undetermined_fraction": 0.0,
+      "status": "ok",
+      "lo": 0.5107320353442056,
+      "hi": 0.5345361065391699
+     },
+     "n_no_kstar": 0,
+     "mark_0_5": "not_marked"
+    },
+    {
+     "b": "1/2",
+     "lo": 262144,
+     "hi": 524288,
+     "r": 0.5374369843665842,
+     "state": "not_exceeds",
+     "bound": null,
+     "why": null,
+     "r_interval": {
+      "n": 10000,
+      "n_undetermined": 0,
+      "undetermined_fraction": 0.0,
+      "status": "ok",
+      "lo": 0.5254443382060472,
+      "hi": 0.5475131920937627
+     },
+     "n_no_kstar": 0,
+     "mark_0_5": "not_marked"
+    },
+    {
+     "b": "1",
+     "lo": 524288,
+     "hi": 1048576,
+     "r": 0.5996596036170706,
+     "state": "not_exceeds",
+     "bound": null,
+     "why": null,
+     "r_interval": {
+      "n": 10000,
+      "n_undetermined": 0,
+      "undetermined_fraction": 0.0,
+      "status": "ok",
+      "lo": 0.5905359140311366,
+      "hi": 0.613146179430457
+     },
+     "n_no_kstar": 0,
+     "mark_0_5": "not_marked"
+    },
+    {
+     "b": "2",
+     "lo": 1048576,
+     "hi": 2097152,
+     "r": 0.6813011895969261,
+     "state": "exceeds",
+     "bound": null,
+     "why": null,
+     "r_interval": {
+      "n": 10000,
+      "n_undetermined": 0,
+      "undetermined_fraction": 0.0,
+      "status": "ok",
+      "lo": 0.6715973004280921,
+      "hi": 0.6910764336168498
+     },
+     "n_no_kstar": 0,
+     "mark_0_5": "not_marked"
+    }
+   ],
+   "point": {
+    "status": "ok",
+    "text": "525805.4",
+    "recrossing": false,
+    "knee_pair": "2",
+    "range_coordinates": [
+     131072,
+     1048576
+    ],
+    "bstar_tokens_smaller_coordinate": 525805.3878097937,
+    "bstar_over_1x": 1.0028941875644564,
+    "recorded_only": {
+     "bstar_tokens_geometric_coordinate": 743601.1106094552,
+     "bstar_tokens_larger_coordinate": 1051610.7756195874
+    }
+   },
+   "draws": {
+    "seed": 20261127,
+    "n": 10000,
+    "noise_sha256": "b5383ead2d5ebd8b117cea57663afd34783cbce134559c94435f74966c2eff9f",
+    "interval": {
+     "n": 10000,
+     "n_undetermined": 0,
+     "undetermined_fraction": 0.0,
+     "status": "ok",
+     "lo": 470292.07082912175,
+     "hi": 561834.7997286128,
+     "text": "[470292.1, 561834.8]"
+    },
+    "quantiles_inside_range_only_tokens": [
+     470292.07082912175,
+     561834.7997286128
+    ],
+    "median_tokens": 524246.5977515017,
+    "counts": {
+     "ok": 10000,
+     "below_range": 0,
+     "above_range": 0,
+     "undetermined": 0,
+     "between_coordinates": 0,
+     "ok_undecided_after_knee": 0
+    },
+    "recrossing": 0,
+    "decision86_sensitivity": {
+     "rule": "every draw in which an identified batch has no K* is undetermined (streamW_bstar.py's knee); recorded only",
+     "n_undetermined": 0,
+     "status": "ok"
+    }
+   },
+   "marked": [],
+   "not_determinable": []
+  }
+ ],
+ "rho_obs": [
+  {
+   "level": "0929",
+   "state": "final",
+   "point": 1.0565987426482546,
+   "point_bstar": [
+    "ok",
+    "ok"
+   ],
+   "interval": {
+    "n": 10000,
+    "n_undetermined": 1,
+    "undetermined_fraction": 0.0001,
+    "status": "ok",
+    "lo": 0.9632508483506614,
+    "hi": 1.1367146840397457
+   }
+  },
+  {
+   "level": "0975",
+   "state": "final",
+   "point": 0.9365653399919613,
+   "point_bstar": [
+    "ok",
+    "ok"
+   ],
+   "interval": {
+    "n": 10000,
+    "n_undetermined": 0,
+    "undetermined_fraction": 0.0,
+    "status": "ok",
+    "lo": 0.8279625529406129,
+    "hi": 1.0231578259071068
+   }
+  }
+ ]
+}
