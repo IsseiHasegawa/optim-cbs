@@ -2,7 +2,7 @@
 #SBATCH --job-name=exp03-todo12-s1-check
 #SBATCH --partition=GPU-shared
 #SBATCH --gpus=h100-80:1
-#SBATCH --time=04:00:00
+#SBATCH --time=06:00:00
 #SBATCH --output=logs/%x-%j.out
 #SBATCH --no-requeue
 #SBATCH --signal=B:USR1@300
