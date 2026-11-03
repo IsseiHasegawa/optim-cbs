@@ -1395,31 +1395,110 @@ def at_base(rel):
 
 
 def test_the_spec_is_the_one_given():
-    """The body (sec. 0-11) is the 173 lines given; revision 1 follows a blank line. The whole is the spec with item 6
-    of revision 1 corrected (2026-10-31): a later change of the spec changes these two values too."""
+    """The body (sec. 0-11) is the 173 lines given; revision 1 follows a blank line, and revision 2 (2026-11-02)
+    follows revision 1. The whole is the spec with revision 2 added: a later change of the spec changes these two
+    values too."""
     data = SPEC.read_bytes()
     lines = data.splitlines(keepends=True)
     assert hashlib.sha256(b"".join(lines[:173])).hexdigest() == SPEC_SHA
-    assert b"".join(lines[173:]).decode().startswith("\n## 12. 改定1（")
-    assert hashlib.sha256(data).hexdigest() == "dedb15b30eed2568a238cf1a033bf8c4f5aa5f01e31a13bba19664021d9a3c37"
-    assert len(lines) == 191
+    rest = b"".join(lines[173:]).decode()
+    assert rest.startswith("\n## 12. 改定1（")
+    assert rest.count("\n## 13. 改定2（") == 1 and rest.index("\n## 13. 改定2（") > 0
+    assert hashlib.sha256(data).hexdigest() == "3f74d248be8925bd5d80e8a7fb5106c34186461b4d9f779bd13cd7b910bc08c1"
+    assert len(lines) == 198
 
 
-def test_claude_md_gains_the_two_lines_of_sec_9_where_sec_10_m_puts_them():
+PREV5 = "Stream M's stage 2 (decided 2026-10-29, spec 11-3b) "
+PREV10 = "- A fifth working tree on Bridges-2, "
+
+
+def lines_of_sec_9():
+    """The two lines sec. 9 quotes: (the sec-5 line, the sec-10 line)."""
     sec9 = SPEC.read_text().split("\n## 9.", 1)[1].split("\n## 10.", 1)[0]
     quotes = re.findall(r"「(.*?)」", sec9)
     (line5,) = [q for q in quotes if q.startswith("Stream M's stage 3")]
     (line10,) = [q for q in quotes if q.startswith("A sixth working tree")]
-    line10 = "- " + line10
-    old, new = at_base("CLAUDE.md").splitlines(), (REPO / "CLAUDE.md").read_text().splitlines()
+    return line5, "- " + line10
+
+
+def check_claude_md_s3(old, new, line5, line10):
+    """Revision 2 of the spec (the form of 11-3b's revision 5): other streams may add lines to CLAUDE.md, so neither
+    the number of lines nor the line after the sec-10 line is looked at."""
     rest = iter(new)
-    assert all(x in rest for x in old)  # nothing removed or moved
-    assert len(new) == len(old) + 2 and new.count(line5) == 1 and new.count(line10) == 1
+    assert all(x in rest for x in old), "base: a line of the base is gone or moved"
+    assert new.count(line5) == 1 and new.count(line10) == 1, f"count: {new.count(line5)}, {new.count(line10)}"
     i, j = new.index(line5), new.index(line10)
-    assert new[i - 1].startswith("Stream M's stage 2 (decided 2026-10-29, spec 11-3b) ")
-    assert new[j - 1].startswith("- A fifth working tree on Bridges-2, `~/soap-cbs-klsoap`")
-    assert new[j + 1].startswith("- Charging:")
-    assert "\u2014" not in line5 + line10
+    heads = {h: [k for k, x in enumerate(new) if x.startswith(h)] for h in ("## 5.", "## 6.", "## 10.")}
+    # One heading each, so that "the section" names one range.
+    assert all(len(at) == 1 for at in heads.values()), f"headings: {heads}"
+    (h5,), (h6,), (h10,) = heads.values()
+    assert h5 < i < h6, f"sec 5: line {i}, headings {h5}, {h6}"
+    assert h10 < j, f"sec 10: line {j}, heading {h10}"
+    assert new[i - 1].startswith(PREV5), f"before the sec-5 line: {new[i - 1][:60]}"
+    assert new[j - 1].startswith(PREV10), f"before the sec-10 line: {new[j - 1][:60]}"
+    assert "\u2014" not in line5 + line10, "em dash"
+
+
+def test_claude_md_keeps_its_lines_and_has_the_two_lines_of_sec_9():
+    check_claude_md_s3(at_base("CLAUDE.md").splitlines(), (REPO / "CLAUDE.md").read_text().splitlines(),
+                       *lines_of_sec_9())
+
+
+def made_up_claude_md_s3(case):
+    """(the current CLAUDE.md changed as case says, in memory only; the sec-5 line; the sec-10 line)."""
+    line5, line10 = lines_of_sec_9()
+    lines = (REPO / "CLAUDE.md").read_text().splitlines()
+    i, j = lines.index(line5), lines.index(line10)
+    assert i < j
+    wb = [k for k, x in enumerate(lines) if x.startswith("W&B: entity ")][0]
+    old = at_base("CLAUDE.md").splitlines()
+    assert old.count(lines[wb]) == 1 and lines[wb] != lines[wb + 1] and lines[wb + 1] in old
+    other5 = "Exception for another stream (made up): the W&B group is `exp03-other`."
+    other10 = "- A seventh working tree on Bridges-2, `~/soap-cbs-other` (made up), pull only."
+    if case == "others-after-m":
+        lines.insert(j + 1, other10)
+        lines.insert(i + 1, other5)
+    elif case == "a-line-between-sec-5-and-its-previous":
+        lines.insert(i, other5)
+    elif case == "a-line-between-sec-10-and-its-previous":
+        lines.insert(j, other10)
+    elif case == "the-sec-5-line-gone":
+        del lines[i]
+    elif case == "the-sec-10-line-twice":
+        lines.insert(j + 1, line10)
+    elif case == "a-line-of-the-base-gone":
+        del lines[wb]
+    elif case == "two-lines-of-the-base-swapped":
+        lines[wb], lines[wb + 1] = lines[wb + 1], lines[wb]
+    elif case == "an-em-dash-in-the-sec-5-line":
+        # In the quote of sec. 9 too: otherwise the line fails the count, not the em-dash check.
+        line5 = line5.replace(" (decided", " \u2014 (decided", 1)
+        lines[i] = line5
+    else:
+        assert case == "now", case
+    return lines, line5, line10
+
+
+@pytest.mark.parametrize("case, fails_at", [
+    ("now", None),
+    ("others-after-m", None),
+    ("a-line-between-sec-5-and-its-previous", "before the sec-5 line"),
+    ("a-line-between-sec-10-and-its-previous", "before the sec-10 line"),
+    ("the-sec-5-line-gone", "count"),
+    ("the-sec-10-line-twice", "count"),
+    ("a-line-of-the-base-gone", "base"),
+    ("two-lines-of-the-base-swapped", "base"),
+    ("an-em-dash-in-the-sec-5-line", "em dash")])
+def test_the_claude_md_check_on_made_up_files(case, fails_at):
+    """Revision 2, item 3 of the spec, against the real base. A failing case must fail at the check it is about."""
+    lines, line5, line10 = made_up_claude_md_s3(case)
+    assert (lines == (REPO / "CLAUDE.md").read_text().splitlines()) == (case == "now")
+    old = at_base("CLAUDE.md").splitlines()
+    if fails_at is None:
+        check_claude_md_s3(old, lines, line5, line10)
+    else:
+        with pytest.raises(AssertionError, match=f"^{re.escape(fails_at)}"):
+            check_claude_md_s3(old, lines, line5, line10)
 
 
 KEPT = ["scripts/track3_sweep37_tuned.py", "scripts/track3_sweep_common.py", "scripts/track3_muonh_hparams.py",
