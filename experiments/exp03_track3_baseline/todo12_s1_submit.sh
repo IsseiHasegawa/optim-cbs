@@ -69,7 +69,7 @@ if [ -n "$RETRY" ]; then
          "values (todo12.md)."
 fi
 CAP_H=$("${LEDGER[@]}" cap-h)
-echo "CAP_H $CAP_H h (spec 14-1 sec. 8; expected about 2.3 h, sec. 14)"
+echo "CAP_H $CAP_H h (spec 14-1 sec. 8; expected about 2.3-3 h, sec. 14)"
 echo "the 17 sub-runs (scripts/track3_cmp_ledger.py s1-env; <jobid> is the job's id, run dir <jobdir>/<sub-run>):"
 for s in $("${LEDGER[@]}" s1-plan); do
     ENV_TEXT=$("${LEDGER[@]}" s1-env --sub-run "$s" --run-dir "<jobdir>/$s" --job-id "<jobid>" --project "$PROJECT")
@@ -133,10 +133,11 @@ printf '%s\n' "$SACCT" | awk -F'|' '
     }
     END { printf "  spent: %.2f SU\n", total }'
 echo "cap of the job to submit now: $((CAP_H * 2)) SU (H100, $CAP_H h)"
+# the cap of the cost line comes from CAP_H at 2 SU per H100 hour (spec 14-1 revision 3, R28)
+echo "cost (spec 14-1 sec. 14, todo12.md) [guess]: about 2.3-3 h, about 5 SU; cap $CAP_H h, $((CAP_H * 2)) SU;" \
+     "Ocean about 57 GB of saves"
 cat <<'EOF'
-cost (spec 14-1 sec. 14, todo12.md) [guess]: about 2.3 h, about 5 SU; cap 4 h, 8 SU; Ocean about 57 GB of saves
 REMINDER: compare spent + running caps + planned caps + reserve with the remaining SU (sacct; projects lags)
-REMINDER: confirm the thresholds of B0-B7 with the user and commit them before submitting (todo12.md)
 REMINDER: before submitting, check the Ocean allocation left with projects (the job checks only df's free space)
 REMINDER: TODO12 jobs run from ~/soap-cbs-muoncmp; do not pull there while one of them is running or waiting
 EOF

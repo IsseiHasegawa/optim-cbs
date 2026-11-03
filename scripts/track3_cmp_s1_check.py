@@ -1,14 +1,15 @@
-"""exp03 TODO12 stage 1: the analysis of the check job (spec 14-1 sec. 9 with revisions 1 and 2, todo/todo12.md tests
-B0-B7, ctl and the record's values). CPU only: every save is read with map_location="cpu".
+"""exp03 TODO12 stage 1: the analysis of the check job (spec 14-1 sec. 9 with revisions 1 to 3, todo/todo12.md tests
+B0-B7, ctl, the record's values and the record's rows). CPU only: every save is read with map_location="cpu".
 
     python scripts/track3_cmp_s1_check.py b0 --out <job dir>/b0_shards.json
         (run where data/fineweb10B is) B0: the shard plan and the reserved-shard check of every condition of stage 3-1
         (both pairs, both methods, every batch of the table, K = 1, 2 and 4 x ref_steps), without a GPU
     python scripts/track3_cmp_s1_check.py check <job dir>
-        ctl, B1-B7, the record's values and the copy of B0, written to <job dir>/todo12_s1_check.json (never
-        replaced); the comparisons of ctl, B4 and B5 are scripts/track3_probe_compare.py itself (run unchanged, outputs
-        in <job dir>/analysis/). <job dir> is the job's $PROJECT/runs/exp03/exp03-todo12-s1-check_j<jobid> (CLAUDE.md
-        sec. 6); the sub-runs' ledgers are read from $PROJECT/ledger/runs/ of the same $PROJECT
+        ctl, B1-B7, the record's values, the record's rows, the values recorded only and the copy of B0, written to
+        <job dir>/todo12_s1_check.json (never replaced); the comparisons of ctl, B4 and B5 are
+        scripts/track3_probe_compare.py itself (run unchanged, outputs in <job dir>/analysis/). <job dir> is the job's
+        $PROJECT/runs/exp03/exp03-todo12-s1-check_j<jobid> (CLAUDE.md sec. 6); the sub-runs' ledgers are read from
+        $PROJECT/ledger/runs/ of the same $PROJECT
     python scripts/track3_cmp_s1_check.py thresholds
         prints the thresholds below and whether they are confirmed
 
@@ -20,7 +21,8 @@ named in the order of the line that makes them (embed, head, the parameters with
 The verdicts: pass, fail, held (revision 2, R10: a bitwise verdict of a pair whose ctl does not agree; never counted
 as a pass) and missing (an input is absent; for ctl, B4 and B5 also a run that did not reach PROBE_STOP or whose ledger
 is not complete, R13). verdicts.stage1 is incomplete while a verdict is anything but pass or fail or a ctl does not
-agree, else fail if a verdict is fail, else pass.
+agree, else fail if a verdict is fail, else pass. recorded_only holds values that are not verdicts (revision 3, R22):
+it is outside verdicts, so stage1 never counts it.
 
 Exit 0: written (the verdicts are in the file, they do not set the exit code); 1: an input could not be read at all;
 2: the output exists.
@@ -68,6 +70,10 @@ B6_STEPS = 250  # rows of the matrix record and the last eval of the short runs
 B6_EVALS = (0, 125, 250)  # R9: the val loss goes down in this order
 B6_ZERO_ROWS = (0, 1)  # R9: the rows where pair w's 24 "proj" matrices are still 0
 RECORD_RUNS = ("det-muonw", "det-muon1", "det-muonh", "det-muon2")  # R16
+# The record's rows: spec 14-1 revision 3, R21, 2026-11-03 02:10 EST, before any result. Every sub-run with the record
+# but seed1-muonw (no rows; it serves B1 only): 12 sub-runs
+RECORD_ROW_RUNS = tuple(s["name"] for s in CL.S1_SUBRUNS if s["record"] and s["name"] != "seed1-muonw")
+NORM_DRIFT_RUNS = ("det-muonh", "det2-muonh", "rst-muon2", "short-muonh")  # R22, recorded only: those with Hyperball
 B2_KEYS = {"w": {(1, 0, "weight_decay")}, "h": {(1, 0, "lr"), (1, 0, "initial_lr"), (1, 0, "hyperball")}}
 ZERO_INIT = (".attn.proj.weight", ".mlp.proj.weight")  # pair w: "proj" weights start at 0 (#36 lines 281-282)
 N_ZERO_INIT = 24
@@ -690,6 +696,55 @@ def record_values(job, sub):
                 verdict=PASS if ok else FAIL)
 
 
+def record_rows(job, sub):
+    """Spec 14-1 revision 3, R21: <sub>'s matrix record has exactly PROBE_STOP rows (the probe stops just before the
+    update s = PROBE_STOP, so the updates 0 to PROBE_STOP - 1 are recorded) and its step column is exactly 0, 1, ...,
+    PROBE_STOP - 1, so every flush wrote its rows in order, none twice and none left out. missing if a file of the
+    record is absent, or the run did not reach PROBE_STOP or its ledger is not complete (as R13)."""
+    stop = max(CL.S1_BY_NAME[sub]["probe_steps"])
+    d = Path(job) / sub / "sweep"
+    problems = run_finished(job, sub) + [f"{sub}: no {d / f}" for f in ("matrix_geometry.json", "matrix_geometry.f64")
+                                         if not (d / f).is_file()]
+    if problems:
+        return dict(probe_stop=stop, verdict=MISSING, problems=problems)
+    geo, problem = geometry(job, sub)
+    if problem:  # both files are there but do not fit together: no correct flush writes that
+        return dict(probe_stop=stop, rows=None, verdict=FAIL, problem=problem)
+    steps = geo[0][:, 0]
+    want = torch.arange(stop, dtype=torch.float64)
+    common = min(len(steps), stop)
+    differ = (steps[:common] != want[:common]).nonzero()  # a nan step differs too
+    first = int(differ[0]) if len(differ) else (common if len(steps) != stop else None)
+    out = dict(probe_stop=stop, rows=len(steps), rows_equal_probe_stop=len(steps) == stop, first_differing_row=first)
+    if first is not None:
+        out.update(step_at_first_differing_row=float(steps[first]) if first < len(steps) else None,
+                   expected_at_first_differing_row=first if first < stop else None)
+    return dict(out, verdict=PASS if first is None else FAIL)
+
+
+def norm_drift(job, sub):
+    """Spec 14-1 revision 3, R22, recorded only (never a verdict: its limit was not checked): from the record's norm
+    columns, | |W_t| / |W_0| - 1 | over every row t >= 1 and every matrix (|W_0|: row 0 of the record, float64); the
+    largest with its row, step and matrix, and the largest of the last row. A nan counts as the largest."""
+    geo, problem = geometry(job, sub)
+    if problem:
+        return dict(problem=problem)
+    rows, meta = geo
+    if len(rows) < 2:
+        return dict(rows=len(rows), problem=f"{sub}: the record has {len(rows)} rows, at least 2 are needed")
+    n = (meta["values_per_row"] - 1) // 2
+    names = meta["names"]
+    norms = rows[:, 1:1 + n]
+    dev = (norms[1:] / norms[0] - 1).abs()
+    key = torch.where(torch.isnan(dev), torch.full_like(dev, math.inf), dev)
+    r, j = divmod(int(key.argmax()), n)
+    last = int(key[-1].argmax())
+    return dict(rows=len(rows), max=float(dev[r, j]), max_row=r + 1, max_step=float(rows[r + 1, 0]),
+                max_matrix=names[j], last_row=len(rows) - 1, last_step=float(rows[-1, 0]),
+                last_row_max=float(dev[-1, last]), last_row_max_matrix=names[last],
+                nonfinite_values=int((~torch.isfinite(dev)).sum()))
+
+
 def held_if_ctl(result, hold):
     """todo12.md "合格しなかったとき" and spec 14-1 revision 2, R10: a bitwise verdict of a pair whose ctl does not
     agree is held (its own value kept as verdict_bitwise); a held verdict is never counted as a pass."""
@@ -769,6 +824,21 @@ def check(job):
             result["record_values"][sub] = record_values(job, sub)
         except Exception as e:  # noqa: BLE001 - one run that cannot be read leaves the others
             result["record_values"][sub] = dict(verdict=MISSING, problem=f"{type(e).__name__}: {e}")
+    result["record_rows"] = {}
+    for sub in RECORD_ROW_RUNS:
+        try:
+            result["record_rows"][sub] = record_rows(job, sub)
+        except Exception as e:  # noqa: BLE001 - one run that cannot be read leaves the others
+            result["record_rows"][sub] = dict(verdict=MISSING, problem=f"{type(e).__name__}: {e}")
+    # R22: outside verdicts, so stage1 never counts it, whatever it holds
+    drift = {}
+    for sub in NORM_DRIFT_RUNS:
+        try:
+            drift[sub] = norm_drift(job, sub)
+        except Exception as e:  # noqa: BLE001 - a value recorded only never stops the analysis
+            drift[sub] = dict(problem=f"{type(e).__name__}: {e}")
+    result["recorded_only"] = dict(note="not verdicts, not counted in stage1 (spec 14-1 revision 3, R22)",
+                                   hyperball_norm_drift=drift)
     result["verdicts"] = dict(
         B0=result["B0"].get("verdict"), ctl={p: result["ctl"][p]["verdict"] for p in CTL},
         B1=result["B1"]["verdict"],
@@ -778,6 +848,7 @@ def check(job):
         B5={p: result["B5"][p]["verdict"] for p in PAIRS}, B6=result["B6"]["verdict"],
         B7={p: result["B7"][p]["verdict"] for p in PAIRS},
         record_values={s: result["record_values"][s]["verdict"] for s in RECORD_RUNS},
+        record_rows={s: result["record_rows"][s]["verdict"] for s in RECORD_ROW_RUNS},
         provisional=not THRESHOLDS_CONFIRMED)
     result["stage1"] = stage1_verdict(result["verdicts"], {p: result["B2"][p].get("verdict") for p in PAIRS},
                                       result["ctl"])

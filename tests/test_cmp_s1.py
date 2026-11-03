@@ -845,7 +845,7 @@ def started(tmp_path, sub="det-muonw", job="77"):
     (tmp_path / "manifest.json").write_text("{}\n")
     (tmp_path / "pip.txt").write_text("torch==2.14.0\n")
     work = tmp_path / f"exp03-todo12-s1-check_j{job}" / sub
-    rec = CL.start_record(sub, job, "c" * 40, "NVIDIA H100", 4, tmp_path / "manifest.json", VERSIONS,
+    rec = CL.start_record(sub, job, "c" * 40, "NVIDIA H100", 6, tmp_path / "manifest.json", VERSIONS,
                           tmp_path / "pip.txt", work, "node1", tmp_path / "project", tree_clean=True)
     led = tmp_path / "ledger"
     return CL.start(led, rec), rec, work
@@ -879,7 +879,7 @@ def test_ledger_start_and_finish(tmp_path):
     assert rec["wandb_group"] == "exp03-step6-muoncmp-s1" and rec["cluster"] == "bridges2"
     assert set(rec["code_sha256"]) == {"scripts/track3_cmp_w.py", *CL.CODE}
     assert rec["env"] == CL.s1_env("det-muonw", work, "77", tmp_path / "project") and rec["deterministic"] is True
-    assert rec["status"] == "running" and rec["tree_clean"] is True and rec["cap_h"] == 4
+    assert rec["status"] == "running" and rec["tree_clean"] is True and rec["cap_h"] == 6
     with pytest.raises(CL.LedgerError, match="exists"):
         CL.start(path.parent, rec)
     fake_run(work, rec)
@@ -911,11 +911,11 @@ def test_ledger_finish_names_what_is_missing(tmp_path):
 def test_ledger_refusals(tmp_path):
     (tmp_path / "m.json").write_text("{}")
     (tmp_path / "p.txt").write_text("x")
-    args = ("det-muonw", "1", "c" * 40, "gpu", 4, tmp_path / "m.json", VERSIONS, tmp_path / "p.txt",
+    args = ("det-muonw", "1", "c" * 40, "gpu", 6, tmp_path / "m.json", VERSIONS, tmp_path / "p.txt",
             tmp_path / "det-muonw", "h", tmp_path)
     with pytest.raises(CL.LedgerError, match="not clean"):
         CL.start_record(*args, tree_clean=False)
-    with pytest.raises(CL.LedgerError, match="time limit is 4 h"):
+    with pytest.raises(CL.LedgerError, match="time limit is 6 h"):
         CL.start_record(*args[:4], 3, *args[5:], tree_clean=True)
     with pytest.raises(CL.LedgerError, match="must end in /det-muonw"):
         CL.start_record(*args[:8], tmp_path / "other", *args[9:], tree_clean=True)
@@ -1004,10 +1004,12 @@ def probe_run(job, sub, path, pair, method, *, restore=False, seed=0, grads="cop
     """A stand-in of one det sub-run on the tiny model: the saves of the sub-run's PROBE_STEPS the way track3_probe.py
     makes them (s = 0 before the first update, s = 1 after it; the stand-in makes one update, so s = 50 is that state
     again, with differ_at_50 changed a little), probe/probe_meta.json of a run that reached PROBE_STOP,
-    sweep/hparams.json with cmp.params and cmp.init_sha256, and with record the matrix record of the update made by
-    cmp.MatrixRecorder itself (1 row). grads "copy": the gradients of a copy's step 0 (pair w: 0 but the head's, since
-    the head starts at 0; pair h: random), "random": every gradient random. tamper0(opts) changes the optimizers
-    before the save at s = 0, tamper(opts) before the update, after(opts) just after it."""
+    sweep/hparams.json with cmp.params and cmp.init_sha256, and with record the matrix record made by
+    cmp.MatrixRecorder itself: row 0 of the update, then rows 1 to PROBE_STOP - 1 of the weights after it, written by
+    three flushes (PROBE_STOP rows with steps 0, 1, ..., as a run's record; R21). grads "copy": the gradients of a
+    copy's step 0 (pair w: 0 but the head's, since the head starts at 0; pair h: random), "random": every gradient
+    random. tamper0(opts) changes the optimizers before the save at s = 0, tamper(opts) before the update, after(opts)
+    just after it."""
     steps = list(CL.S1_BY_NAME[sub]["probe_steps"]) if steps is None else list(steps)
     model = Tiny()
     init_like(path, model, seed)
@@ -1041,6 +1043,12 @@ def probe_run(job, sub, path, pair, method, *, restore=False, seed=0, grads="cop
         if after:
             after(opts)
         mrec.after_step(0)
+        mrec.flush()
+        for k in range(1, max(steps)):
+            mrec.before_step()
+            mrec.after_step(k)
+            if k == 25:
+                mrec.flush()
         mrec.finish()
         save(1)
         if differ_at_50:
@@ -1412,11 +1420,18 @@ def ledger_record(root, sub, status="complete"):
 
 def short_run(job, sub):
     """A stand-in of a short run (normal mode): hparams.json with the copy's initial-weight hash, the evals of steps 0,
-    125 and 250, and with the record 250 rows (pair w: the 24 matrices at 0 in rows 0 and 1)."""
+    125 and 250, with the record 250 rows (pair w: the 24 matrices at 0 in rows 0 and 1), and the probe's meta of a run
+    that reached PROBE_STOP 250 with its save there (a placeholder: only its presence is read, R13 and R21)."""
     s = CL.S1_BY_NAME[sub]
     pair = CL.PAIR_OF[s["method"]]
     model = Tiny()
     init_like(CW if pair == "w" else CH, model, s["seed"])
+    probe = job / sub / "probe"
+    probe.mkdir(parents=True)
+    steps = list(s["probe_steps"])
+    for k in steps:
+        (probe / f"s{k:06d}.pt").write_bytes(b"placeholder")
+    (probe / "probe_meta.json").write_text(json.dumps(dict(stop=max(steps), saved=steps, stopped_at=max(steps))))
     d = job / sub / "sweep"
     d.mkdir(parents=True)
     (d / "hparams.json").write_text(json.dumps(dict(cmp=dict(init_sha256=cmp.init_hash(model), params=[
@@ -1464,17 +1479,21 @@ def checked(job):
     return json.loads((job / A.OUT_NAME).read_text())
 
 
+ALL_PASS = dict(
+    B0="pass", ctl=dict(w="pass", h="pass"), B1="pass", B2=dict(w=dict(b2_0="pass", b2_1="pass", b2_w="pass"),
+                                                                h=dict(b2_0="pass", b2_1="pass", b2_h="pass")),
+    B3=dict(w="pass", h="pass"), B4=dict(w="pass", h="pass"), B5=dict(w="pass", h="pass"), B6="pass",
+    B7=dict(w="pass", h="pass"), record_values={s: "pass" for s in A.RECORD_RUNS},
+    record_rows={s: "pass" for s in A.RECORD_ROW_RUNS}, provisional=False, stage1="pass")
+
+
 def test_analysis_check_end_to_end(s1_job):
     """Every sub-run as stand-ins (the det ones made by the copies' own code on the tiny model), then check(): ctl, B4
-    and B5 through track3_probe_compare.py itself, B1, B2 and B3 from the saves, B6, B7, the record's values."""
+    and B5 through track3_probe_compare.py itself, B1, B2 and B3 from the saves, B6, B7, the record's values and
+    rows, the values recorded only."""
     out = checked(s1_job)
     v = out["verdicts"]
-    assert v == dict(
-        B0="pass", ctl=dict(w="pass", h="pass"), B1="pass", B2=dict(w=dict(b2_0="pass", b2_1="pass", b2_w="pass"),
-                                                                    h=dict(b2_0="pass", b2_1="pass", b2_h="pass")),
-        B3=dict(w="pass", h="pass"), B4=dict(w="pass", h="pass"), B5=dict(w="pass", h="pass"), B6="pass",
-        B7=dict(w="pass", h="pass"), record_values={s: "pass" for s in A.RECORD_RUNS}, provisional=False,
-        stage1="pass")
+    assert v == ALL_PASS
     assert out["stage1"] == dict(verdict="pass", not_judged=[], ctl_not_agreeing=[], failed=[], held=[], missing=[])
     for p in A.PAIRS:
         assert out["ctl"][p]["first_differing_s"] is None and out["ctl"][p]["held"] == []
@@ -1488,7 +1507,18 @@ def test_analysis_check_end_to_end(s1_job):
     assert all(rv[s]["norm_rel_max"] <= A.RECORD_REL_MAX for s in A.RECORD_RUNS)
     assert rv["det-muonh"]["angles_compared"] is True and rv["det-muonh"]["angle_rel_max"] <= A.RECORD_REL_MAX
     assert rv["det-muonw"]["angles_compared"] is False and rv["det-muonw"]["angle_rel_max"] is None
-    assert out["B5"]["w"]["record_rows_of_recorded_run"] == 1
+    assert out["B5"]["w"]["record_rows_of_recorded_run"] == 50
+    rr = out["record_rows"]
+    assert {s: rr[s]["rows"] for s in A.RECORD_ROW_RUNS} == {s: 250 if s.startswith("short") else 50
+                                                             for s in A.RECORD_ROW_RUNS}
+    assert all(rr[s]["first_differing_row"] is None for s in A.RECORD_ROW_RUNS)
+    # R22: outside verdicts; det-muonh's rows 1 to 49 hold |W_1|, so its largest drift is B2-h's norm value
+    assert "recorded_only" not in v and not any(k.startswith("recorded_only") for k, _ in A.leaves(v))
+    drift = out["recorded_only"]["hyperball_norm_drift"]
+    assert list(drift) == ["det-muonh", "det2-muonh", "rst-muon2", "short-muonh"]
+    assert drift["det-muonh"]["max"] == pytest.approx(out["B2"]["h"]["b2_h"]["norm_max"], rel=1e-6)
+    assert 0 < drift["det-muonh"]["max"] <= A.B2H_NORM_MAX and drift["det-muonh"]["last_row"] == 49
+    assert drift["short-muonh"]["max"] == 0.0 and drift["short-muonh"]["last_step"] == 249.0
     assert sorted(p.name for p in (s1_job / "analysis").iterdir()) == [
         "compare_b4_h.json", "compare_b4_w.json", "compare_b5_h.json", "compare_b5_w.json", "compare_ctl_h.json",
         "compare_ctl_w.json"]
@@ -1601,6 +1631,124 @@ def test_analysis_b1_every_seed_0_run(s1_job):
     assert r["seed1_differs"] is None
 
 
+def read_record(d):
+    return torch.frombuffer(bytearray((d / "matrix_geometry.f64").read_bytes()), dtype=torch.float64).reshape(-1, 145)
+
+
+def rewrite_record(d, t):
+    """The record's rows replaced by t, with matrix_geometry.json's rows to match."""
+    write_rows(d, t)
+    meta = json.loads((d / "matrix_geometry.json").read_text())
+    (d / "matrix_geometry.json").write_text(json.dumps(dict(meta, rows=len(t))))
+
+
+def test_analysis_record_rows_the_12_sub_runs():
+    """R21: every sub-run with the record but seed1-muonw (no rows, B1 only)."""
+    assert A.RECORD_ROW_RUNS == ("det-muonw", "det2-muonw", "det-muon1", "det-muonh", "det2-muonh", "det-muon2",
+                                 "rst-muon1", "rst-muon2", "short-muonw", "short-muon1", "short-muonh", "short-muon2")
+    assert "seed1-muonw" not in A.RECORD_ROW_RUNS and CL.S1_BY_NAME["seed1-muonw"]["record"] is True
+
+
+def test_analysis_record_rows(s1_job):
+    """R21: PROBE_STOP rows (50 in det mode, 250 in normal mode) with the steps 0, 1, ..., PROBE_STOP - 1 exactly. A
+    row twice, a row left out, two rows swapped and a row count other than PROBE_STOP fail."""
+    for sub, stop in (("det-muonw", 50), ("short-muon1", 250)):
+        r = A.record_rows(s1_job, sub)
+        assert r == dict(probe_stop=stop, rows=stop, rows_equal_probe_stop=True, first_differing_row=None,
+                         verdict="pass"), r
+    def step_9_twice(t):
+        t[10, 0] = 9.0
+        return t
+
+    cases = {  # sub-run: (the change, rows, first differing row, step there, step expected there)
+        "det-muonw": (step_9_twice, 50, 10, 9.0, 10),
+        "det-muon1": (lambda t: torch.cat([t[:20], t[21:]]), 49, 20, 21.0, 20),  # step 20 left out
+        "det-muonh": (lambda t: t[[*range(30), 31, 30, *range(32, 50)]], 50, 30, 31.0, 30),  # 30 and 31 swapped
+        "det2-muonh": (lambda t: t[:49], 49, 49, None, 49),  # one row short of PROBE_STOP
+        "short-muonw": (lambda t: torch.cat([t, t[-1:] + torch.eye(1, 145, dtype=t.dtype)]), 251, 250, 250.0, None),
+    }
+    for sub, (change, rows, first, step, expected) in cases.items():
+        d = s1_job / sub / "sweep"
+        rewrite_record(d, change(read_record(d)))
+        r = A.record_rows(s1_job, sub)
+        assert r["verdict"] == "fail" and r["rows"] == rows and r["first_differing_row"] == first, (sub, r)
+        assert r["step_at_first_differing_row"] == step and r["expected_at_first_differing_row"] == expected, (sub, r)
+    # the extra row's step is 250, the next number: only the row count fails there
+    assert A.record_rows(s1_job, "short-muonw")["rows_equal_probe_stop"] is False
+    d = s1_job / "rst-muon1" / "sweep"  # the data file and the meta disagree: no correct flush writes that
+    write_rows(d, read_record(d)[:40])
+    r = A.record_rows(s1_job, "rst-muon1")
+    assert r["verdict"] == "fail" and "bytes" in r["problem"]
+
+
+def test_analysis_record_rows_missing(s1_job):
+    """R21: missing, not fail, if a file of the record is absent or the run did not reach PROBE_STOP or its ledger is
+    not complete (as R13)."""
+    (s1_job / "det-muon2" / "sweep" / "matrix_geometry.f64").unlink()
+    (s1_job / "short-muon2" / "sweep" / "matrix_geometry.json").unlink()
+    ledger_record(s1_job.parents[2], "rst-muon2", status="failed")
+    probe = s1_job / "det2-muonw" / "probe"
+    meta = json.loads((probe / "probe_meta.json").read_text())
+    (probe / "probe_meta.json").write_text(json.dumps(dict(meta, stopped_at=None)))
+    for sub, why in (("det-muon2", "no "), ("short-muon2", "no "), ("rst-muon2", "status 'failed'"),
+                     ("det2-muonw", "stopped_at None")):
+        r = A.record_rows(s1_job, sub)
+        assert r["verdict"] == "missing" and any(why in p for p in r["problems"]), (sub, r)
+    out = checked(s1_job)
+    assert {s for s, x in out["verdicts"]["record_rows"].items() if x == "missing"} == {
+        "det-muon2", "short-muon2", "rst-muon2", "det2-muonw"}
+    assert out["verdicts"]["stage1"] == "incomplete" and "record_rows.det-muon2" in out["stage1"]["missing"]
+
+
+def test_analysis_norm_drift_values(tmp_path):
+    """R22: | |W_t| / |W_0| - 1 | over the rows t >= 1 of the record's norm columns; the largest with its row, step and
+    matrix, and the largest of the last row."""
+    d = tmp_path / "det-muonh" / "sweep"
+    t = geometry_rows(d, 50)
+    names = json.loads((d / "matrix_geometry.json").read_text())["names"]
+    t[7, 1 + 5] = 1.003
+    t[49, 1 + 60], t[49, 1 + 61] = 0.999, 1.0005
+    write_rows(d, t)
+    r = A.norm_drift(tmp_path, "det-muonh")
+    assert r["max"] == pytest.approx(0.003, rel=1e-9) and (r["max_row"], r["max_step"]) == (7, 7.0)
+    assert r["max_matrix"] == names[5] == "blocks.0.mlp.proj.weight" and r["rows"] == 50
+    assert r["last_row_max"] == pytest.approx(0.001, rel=1e-9) and r["last_row_max_matrix"] == names[60]
+    assert (r["last_row"], r["last_step"], r["nonfinite_values"]) == (49, 49.0, 0)
+    t[0, 1 + 5] = 2.0  # |W_0| is row 0: every later row of that matrix is 1 / 2 - 1 off
+    t[3, 1 + 2] = math.nan
+    write_rows(d, t)
+    r = A.norm_drift(tmp_path, "det-muonh")
+    assert math.isnan(r["max"]) and (r["max_row"], r["max_matrix"]) == (3, names[2]) and r["nonfinite_values"] == 1
+    assert r["last_row_max"] == 0.5 and r["last_row_max_matrix"] == names[5]
+    assert "problem" in A.norm_drift(tmp_path, "det2-muonh")
+
+
+def test_analysis_recorded_only_never_changes_stage1(s1_job, monkeypatch):
+    """R22: whatever recorded_only holds, or if its values cannot be made, the verdicts and stage 1 stay the same."""
+    for sub, change in (("det-muonh", lambda t: t[1:, 1:73].mul_(2.0)), ("det2-muonh", lambda t: t[5, 1:73].fill_(
+            math.nan)), ("rst-muon2", lambda t: t[1:, 1:73].fill_(0.0))):
+        d = s1_job / sub / "sweep"
+        t = read_record(d)
+        change(t)
+        write_rows(d, t)
+    root = s1_job.parents[2]
+    shutil.copytree(root, root.parent / "again")
+    out = checked(s1_job)
+    assert out["verdicts"] == ALL_PASS
+    drift = out["recorded_only"]["hyperball_norm_drift"]
+    assert drift["det-muonh"]["max"] == pytest.approx(1.0) and drift["det2-muonh"]["max"] == "nan"
+    assert drift["rst-muon2"]["max"] == 1.0
+
+    def cannot(job, sub):
+        raise RuntimeError("no value")
+
+    monkeypatch.setattr(A, "norm_drift", cannot)
+    out = checked(job_dir(root.parent / "again"))
+    assert out["verdicts"] == ALL_PASS and out["stage1"]["verdict"] == "pass"
+    assert all(x == dict(problem="RuntimeError: no value")
+               for x in out["recorded_only"]["hyperball_norm_drift"].values())
+
+
 def test_b0_on_shards_with_the_real_sizes(tmp_path, monkeypatch):
     write_shards(tmp_path, [100_000_000] * 102 + [55_324_043])
     monkeypatch.chdir(tmp_path)
@@ -1624,7 +1772,7 @@ exec REALPY -B "$@"
 """.replace("REALPY", sys.executable)
 FAKE_SQUEUE = """#!/bin/sh
 case " $* " in
-    *" -j "*) echo "${FAKE_LIMIT:-4:00:00}" ;;
+    *" -j "*) echo "${FAKE_LIMIT:-6:00:00}" ;;
     *" -t RUNNING "*) [ -n "$FAKE_RUNNING" ] && printf '%s\\n' "$FAKE_RUNNING" ;;
     *) [ -n "$FAKE_QUEUE" ] && printf '%s\\n' "$FAKE_QUEUE" ;;
 esac
@@ -1697,9 +1845,10 @@ class Tree:
             experiment="exp03", todo="todo12", stage=1, role=CL.ROLE1, job_id=job, sub_run=sub, status=status,
             run_id=rid)))
 
-    def set_constant(self, name, value):
-        """<name> = <value> in the tree's copy of the analysis (the whole line), committed (the tree stays clean)."""
-        path = self.repo / "scripts" / "track3_cmp_s1_check.py"
+    def set_constant(self, name, value, script="track3_cmp_s1_check.py"):
+        """<name> = <value> in the tree's copy of scripts/<script> (the whole line), committed (the tree stays
+        clean)."""
+        path = self.repo / "scripts" / script
         lines = path.read_text().split("\n")
         at = [i for i, line in enumerate(lines) if line.startswith(f"{name} = ")]
         assert len(at) == 1, (name, at)
@@ -1722,10 +1871,10 @@ def test_scripts_bash_syntax(name):
 def test_sbatch_header():
     text = (EXP / "todo12_s1_check.sbatch").read_text().splitlines()
     for line in ["#SBATCH --job-name=exp03-todo12-s1-check", "#SBATCH --partition=GPU-shared",
-                 "#SBATCH --gpus=h100-80:1", "#SBATCH --time=04:00:00", "#SBATCH --no-requeue",
+                 "#SBATCH --gpus=h100-80:1", "#SBATCH --time=06:00:00", "#SBATCH --no-requeue",
                  "#SBATCH --signal=B:USR1@300", "#SBATCH --output=logs/%x-%j.out"]:
         assert line in text, line
-    assert CL.CAP_H == 4
+    assert CL.CAP_H == 6  # spec 14-1 revision 3, R19
 
 
 def submit_env_lines(out):
@@ -1742,9 +1891,16 @@ def test_submit_dry_run(tree):
     res = tree.run("todo12_s1_submit.sh", FAKE_SACCT="7|exp03-todo12-s1-check|01:00:00|gres/gpu:h100-80=1")
     assert res.returncode == 0, res.stderr
     print(res.stdout)  # the DRY_RUN display (pytest -s)
-    want = ("DRY_RUN: sbatch --job-name=exp03-todo12-s1-check --time=04:00:00 --export=ALL,CAP_H=4,RETRY_OF= "
+    want = ("DRY_RUN: sbatch --job-name=exp03-todo12-s1-check --time=06:00:00 --export=ALL,CAP_H=6,RETRY_OF= "
             "experiments/exp03_track3_baseline/todo12_s1_check.sbatch")
-    assert want in res.stdout.splitlines() and "CAP_H 4 h" in res.stdout and "spent: 2.00 SU" in res.stdout
+    lines = res.stdout.splitlines()
+    assert want in lines and "spent: 2.00 SU" in res.stdout
+    # spec 14-1 revision 3: CAP_H 6 (R19); the cap of the cost line from CAP_H, the old reminder gone (R28)
+    assert "CAP_H 6 h (spec 14-1 sec. 8; expected about 2.3-3 h, sec. 14)" in lines
+    assert "cap of the job to submit now: 12 SU (H100, 6 h)" in lines
+    assert ("cost (spec 14-1 sec. 14, todo12.md) [guess]: about 2.3-3 h, about 5 SU; cap 6 h, 12 SU; Ocean about 57 GB "
+            "of saves") in lines
+    assert "confirm the thresholds" not in res.stdout and "cap 4 h" not in res.stdout
     envs = submit_env_lines(res.stdout)
     assert list(envs) == [s["name"] for s in CL.S1_SUBRUNS]
     for s in CL.S1_SUBRUNS:
@@ -1762,6 +1918,19 @@ def test_submit_dry_run(tree):
     assert ("REMINDER: before submitting, check the Ocean allocation left with projects (the job checks only df's "
             "free space)") in res.stdout.splitlines()
     assert not (tree.tmp / "calls.txt").exists() and not (tree.project / "runs").exists()
+
+
+def test_submit_cost_line_follows_cap_h(tree):
+    """Spec 14-1 revision 3, R28: the cap of the cost line (hours and SU at 2 SU per H100 hour) comes from CAP_H."""
+    tree.set_constant("CAP_H", "5", script="track3_cmp_ledger.py")
+    res = tree.run("todo12_s1_submit.sh")
+    assert res.returncode == 0, res.stderr
+    lines = res.stdout.splitlines()
+    assert ("cost (spec 14-1 sec. 14, todo12.md) [guess]: about 2.3-3 h, about 5 SU; cap 5 h, 10 SU; Ocean about 57 GB "
+            "of saves") in lines
+    assert "CAP_H 5 h (spec 14-1 sec. 8; expected about 2.3-3 h, sec. 14)" in lines
+    assert any(x.startswith("DRY_RUN: sbatch --job-name=exp03-todo12-s1-check --time=05:00:00 --export=ALL,CAP_H=5,")
+               for x in lines)
 
 
 def test_submit_refuses_while_the_thresholds_are_not_confirmed(tree):
@@ -1819,7 +1988,7 @@ def test_submit_asks_for_yes(tree):
     res = tree.run("todo12_s1_submit.sh", dry=False, stdin="yes\n")
     assert res.returncode == 0 and "exp03-todo12-s1-check 9001" in res.stdout
     assert (tree.tmp / "calls.txt").read_text().split() == [
-        "--job-name=exp03-todo12-s1-check", "--time=04:00:00", "--export=ALL,CAP_H=4,RETRY_OF=",
+        "--job-name=exp03-todo12-s1-check", "--time=06:00:00", "--export=ALL,CAP_H=6,RETRY_OF=",
         "experiments/exp03_track3_baseline/todo12_s1_check.sbatch"]
 
 
@@ -1838,7 +2007,7 @@ def run_lines(out):
 
 
 def test_sbatch_dry_run(tree):
-    res = tree.run("todo12_s1_check.sbatch", CAP_H="4", CMP_METHOD="muon2", SWEEP_TRAIN_STEPS="1", PROBE_SEED="9",
+    res = tree.run("todo12_s1_check.sbatch", CAP_H="6", CMP_METHOD="muon2", SWEEP_TRAIN_STEPS="1", PROBE_SEED="9",
                    CUBLAS_WORKSPACE_CONFIG=":16:8")
     assert res.returncode == 0, res.stderr
     print(res.stdout)
@@ -1863,12 +2032,12 @@ def test_sbatch_dry_run(tree):
 
 
 @pytest.mark.parametrize("kw, err", [
-    (dict(CAP_H="3"), "spec 14-1 sec. 8 gives 4"), (dict(FAKE_LIMIT="2:00:00"), "time limit is '2:00:00'"),
+    (dict(CAP_H="3"), "spec 14-1 sec. 8 gives 6"), (dict(FAKE_LIMIT="2:00:00"), "time limit is '2:00:00'"),
     (dict(RETRY_OF="x"), "RETRY_OF must be"), (dict(FAKE_DF_KB=str(57 * 1024 * 1024)), "at most the 57 GB"),
     (dict(FAKE_RUNNING="77 REPO"), "are running from"), (dict(SLURM_JOB_NAME="other"), "job name is 'other'"),
 ])
 def test_sbatch_refusals(tree, kw, err):
-    args = dict(CAP_H="4")
+    args = dict(CAP_H="6")
     args.update({k: v.replace("REPO", str(tree.repo)) for k, v in kw.items()})
     res = tree.run("todo12_s1_check.sbatch", **args)
     assert res.returncode == 1 and err in res.stderr, res.stderr
@@ -1876,10 +2045,10 @@ def test_sbatch_refusals(tree, kw, err):
 
 def test_sbatch_refuses_a_dirty_tree_and_an_existing_ledger(tree):
     tree.ledger_file("det-muonw", "40", status="failed")
-    res = tree.run("todo12_s1_check.sbatch", CAP_H="4")
+    res = tree.run("todo12_s1_check.sbatch", CAP_H="6")
     assert res.returncode == 1 and "valid stage 1 ledgers exist" in res.stderr
     (tree.repo / "scripts" / "track3_cmp_w.py").write_text("changed\n")
-    res = tree.run("todo12_s1_check.sbatch", CAP_H="4")
+    res = tree.run("todo12_s1_check.sbatch", CAP_H="6")
     assert res.returncode == 1 and "working tree is not clean" in res.stderr
 
 

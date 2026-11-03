@@ -47,7 +47,9 @@ MAX_ID = 64
 MAX_TEST = 7  # spec 14-1 revision 1, R3: the <test> of a training run's name
 GROUP_PREFIX = "exp03-step6-muoncmp-s"  # + the stage
 STAGE1, ROLE1, JOB_NAME1 = 1, "step6_muoncmp_s1_check", "exp03-todo12-s1-check"
-CAP_H = 4  # spec 14-1 sec. 8 [guess, sec. 14]: about 2.3 h expected; SU are counted from the elapsed time
+# spec 14-1 revision 3, R19 (was 4) [guess, sec. 14]: about 2.3-3 h expected (2.3 h without the 17 W&B uploads);
+# SU are counted from the elapsed time, so the longer limit costs nothing unless it is used (12 SU at most)
+CAP_H = 6
 MODEL_PARAMETERS = SL.MODEL_PARAMETERS  # the same model as #36 and #37
 COPIES = {"w": "scripts/track3_cmp_w.py", "h": "scripts/track3_cmp_h.py"}
 PAIR_OF = {"muonw": "w", "muon1": "w", "muonh": "h", "muon2": "h"}
