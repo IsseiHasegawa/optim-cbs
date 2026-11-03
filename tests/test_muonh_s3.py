@@ -1428,7 +1428,7 @@ KEPT = ["scripts/track3_sweep37_tuned.py", "scripts/track3_sweep_common.py", "sc
         "scripts/track3_muonh_s2_check.py", "scripts/track3_muonh_check.py", "scripts/track3_muonh_s2_ledger.py",
         "scripts/track3_muonh_s2_plan.py", "scripts/upload_track3_muonh_wandb.py",
         "experiments/exp03_track3_baseline/todo9_s2_run.sbatch", "experiments/exp03_track3_baseline/todo9_s2_submit.sh",
-        "experiments/exp03_track3_baseline/todo/todo9.md", "tests/", "experiments/exp03_track3_baseline/results/"]
+        "tests/", "experiments/exp03_track3_baseline/results/"]
 SHA_9 = {"scripts/track3_sweep37_tuned.py": "82e25267bf0fc4a1", "scripts/track3_sweep_common.py": "a2b14edab38b23c2",
          "scripts/track3_muonh_hparams.py": "3fc744b2f512cfe9", "scripts/track3_sweep37_cbs.py": "0eb59aa2ade88ad7",
          "scripts/track3_cbs_probe.py": "70503978f486d528", "scripts/track3_cbs_estimators.py": "ca8270a9005133c3",
@@ -1458,7 +1458,8 @@ def kept_unchanged(repo, base, items):
 def test_the_files_of_sec_9_are_main_fb632b4s():
     """The files fb632b4 has under the items of KEPT are in the working tree byte for byte, before the branch's commit
     and after it; the branch's new files are not compared. Revision 1 item 6: the branch took in fb632b4, where stream
-    K changed tests/test_todo10_s0.py after 22541a1."""
+    K changed tests/test_todo10_s0.py after 22541a1. todo9.md is not in KEPT: it is checked by
+    test_todo9_md_only_gains_its_end_after_fb632b4 below (it may only gain its end)."""
     counts = kept_unchanged(REPO, "fb632b4", KEPT)
     assert counts["tests/"] == 50 and counts["experiments/exp03_track3_baseline/results/"] == 25
     assert all(n == 1 for item, n in counts.items() if not item.endswith("/"))
@@ -1513,3 +1514,63 @@ def test_kept_unchanged_on_a_made_up_repository(tmp_path):
     # an item base has no file at (a mistyped item)
     with pytest.raises(AssertionError, match="has no file at kept/none.py"):
         kept_unchanged(repo, base, ["kept/none.py"])
+
+
+TODO9 = "experiments/exp03_track3_baseline/todo/todo9.md"
+LIST_HEAD = "## 段階2：11-3cの選択の一覧（決定96）"
+
+
+def only_gains_its_end(repo, base, rel_, head):
+    """The number of bytes rel_ gained after base, after checking, read only, that rel_ at base is the start of rel_ in
+    the working tree byte for byte and that what follows it, if anything, opens with a blank line and then the line
+    head."""
+    old = subprocess.run(["git", "--no-optional-locks", "-C", str(repo), "show", f"{base}:{rel_}"],
+                         capture_output=True, check=True).stdout
+    new = (Path(repo) / rel_).read_bytes()
+    assert new.startswith(old), f"{rel_} differs from {base} before its end"
+    added = new[len(old):]
+    if added:
+        assert added.split(b"\n")[:2] == [b"", head.encode()], \
+            f"the end {rel_} gained does not open with a blank line and {head}"
+    return len(added)
+
+
+def test_todo9_md_only_gains_its_end_after_fb632b4():
+    """fb632b4's todo9.md is the start of the working tree's todo9.md, and what follows it, if anything, opens with a
+    blank line and the heading of the list of 11-3c's choices. Spec 11-4a line 11 leaves that list (decision 96, its
+    own commit) and any change of todo9.md out of 11-4a, so no byte fb632b4 has may change while the list may be added
+    at the end (the user's decision D6, 2026-11-01)."""
+    only_gains_its_end(REPO, "fb632b4", TODO9, LIST_HEAD)
+
+
+def test_only_gains_its_end_on_a_made_up_repository(tmp_path):
+    """The check above on a repository in tmp_path: the file as base and the file with an end under the heading pass,
+    committed or not; one byte changed before the end fails, and so does an end that opens with another heading or
+    without the blank line."""
+    repo = tmp_path / "r"
+    (repo / "todo").mkdir(parents=True)
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    doc, rel_ = repo / "todo" / "t.md", "todo/t.md"
+    old = "# t\n\n## 段階2 commit 3\n- 1\n".encode()
+    end = f"\n{LIST_HEAD}\n- C1\n".encode()
+    doc.write_bytes(old)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "base"], check=True)
+    base = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    assert only_gains_its_end(repo, base, rel_, LIST_HEAD) == 0
+    # (a) an end added, in the working tree and then committed
+    doc.write_bytes(old + end)
+    assert only_gains_its_end(repo, base, rel_, LIST_HEAD) == len(end)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "end"], check=True)
+    assert only_gains_its_end(repo, base, rel_, LIST_HEAD) == len(end)
+    # (b) one byte before the end changed, the end kept
+    doc.write_bytes(old.replace(b"- 1", b"- 2") + end)
+    with pytest.raises(AssertionError, match="before its end"):
+        only_gains_its_end(repo, base, rel_, LIST_HEAD)
+    # (c) an end under another heading, without the blank line, or with two blank lines
+    for other in ("\n## 段階2：11-3cの選択の一覧（決定97）\n- C1\n", f"{LIST_HEAD}\n- C1\n", f"\n\n{LIST_HEAD}\n- C1\n"):
+        doc.write_bytes(old + other.encode())
+        with pytest.raises(AssertionError, match="does not open with"):
+            only_gains_its_end(repo, base, rel_, LIST_HEAD)
