@@ -1,0 +1,3289 @@
+{
+ "analysis": "exp03 TODO12 stage 1 check (spec 14-1 sec. 9)",
+ "job_dir": "/ocean/projects/cis260285p/ihasegaw/runs/exp03/exp03-todo12-s1-check_j50181561",
+ "thresholds": {
+  "confirmed": true,
+  "b2w_max_ulp": 4,
+  "b2h_norm_max": 1e-05,
+  "b2h_angle_rel_max": 0.02,
+  "b7_limit": 0.02,
+  "record_rel_max": 1e-09,
+  "status": "confirmed with the user (2026-11-03 00:32 EST, spec 14-1 revision 2)"
+ },
+ "problems": [],
+ "B0": {
+  "test": "B0",
+  "cwd": "/ocean/projects/cis260285p/ihasegaw/runs/exp03/exp03-todo12-s1-check_j50181561/b0",
+  "conditions": 66,
+  "failed": 0,
+  "max_shards_used": 70,
+  "rows": [
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "rec",
+    "batch_tokens": 524288,
+    "train_steps": 3250,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "rec",
+    "batch_tokens": 524288,
+    "train_steps": 6500,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "rec",
+    "batch_tokens": 524288,
+    "train_steps": 13000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "rec",
+    "batch_tokens": 524288,
+    "train_steps": 3250,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "rec",
+    "batch_tokens": 524288,
+    "train_steps": 6500,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "rec",
+    "batch_tokens": 524288,
+    "train_steps": 13000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 131072,
+    "train_steps": 13000,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 131072,
+    "train_steps": 26000,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 131072,
+    "train_steps": 52000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 131072,
+    "train_steps": 13000,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 131072,
+    "train_steps": 26000,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 131072,
+    "train_steps": 52000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 262144,
+    "train_steps": 6500,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 262144,
+    "train_steps": 13000,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 262144,
+    "train_steps": 26000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 262144,
+    "train_steps": 6500,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 262144,
+    "train_steps": 13000,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 262144,
+    "train_steps": 26000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 524288,
+    "train_steps": 3250,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 524288,
+    "train_steps": 6500,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 524288,
+    "train_steps": 13000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 524288,
+    "train_steps": 3250,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 524288,
+    "train_steps": 6500,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 524288,
+    "train_steps": 13000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 1048576,
+    "train_steps": 1625,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 1048576,
+    "train_steps": 3250,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 1048576,
+    "train_steps": 6500,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 1048576,
+    "train_steps": 1625,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 1048576,
+    "train_steps": 3250,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 1048576,
+    "train_steps": 6500,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 2097152,
+    "train_steps": 813,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1704984576,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 2097152,
+    "train_steps": 1626,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3409969152,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muonw",
+    "setting": "dang",
+    "batch_tokens": 2097152,
+    "train_steps": 3252,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 70,
+    "consumed_tokens": 6819938304,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 2097152,
+    "train_steps": 813,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1704984576,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 2097152,
+    "train_steps": 1626,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3409969152,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "w",
+    "method": "muon1",
+    "setting": "dang",
+    "batch_tokens": 2097152,
+    "train_steps": 3252,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 70,
+    "consumed_tokens": 6819938304,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "rec",
+    "batch_tokens": 524288,
+    "train_steps": 3250,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "rec",
+    "batch_tokens": 524288,
+    "train_steps": 6500,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "rec",
+    "batch_tokens": 524288,
+    "train_steps": 13000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "rec",
+    "batch_tokens": 524288,
+    "train_steps": 3250,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "rec",
+    "batch_tokens": 524288,
+    "train_steps": 6500,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "rec",
+    "batch_tokens": 524288,
+    "train_steps": 13000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "dang",
+    "batch_tokens": 131072,
+    "train_steps": 13000,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "dang",
+    "batch_tokens": 131072,
+    "train_steps": 26000,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "dang",
+    "batch_tokens": 131072,
+    "train_steps": 52000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "dang",
+    "batch_tokens": 131072,
+    "train_steps": 13000,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "dang",
+    "batch_tokens": 131072,
+    "train_steps": 26000,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "dang",
+    "batch_tokens": 131072,
+    "train_steps": 52000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "dang",
+    "batch_tokens": 524288,
+    "train_steps": 3250,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "dang",
+    "batch_tokens": 524288,
+    "train_steps": 6500,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "dang",
+    "batch_tokens": 524288,
+    "train_steps": 13000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "dang",
+    "batch_tokens": 524288,
+    "train_steps": 3250,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "dang",
+    "batch_tokens": 524288,
+    "train_steps": 6500,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "dang",
+    "batch_tokens": 524288,
+    "train_steps": 13000,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "dang",
+    "batch_tokens": 1048576,
+    "train_steps": 1625,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "dang",
+    "batch_tokens": 1048576,
+    "train_steps": 3250,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "dang",
+    "batch_tokens": 1048576,
+    "train_steps": 6500,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "dang",
+    "batch_tokens": 1048576,
+    "train_steps": 1625,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1703936000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "dang",
+    "batch_tokens": 1048576,
+    "train_steps": 3250,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3407872000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "dang",
+    "batch_tokens": 1048576,
+    "train_steps": 6500,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 69,
+    "consumed_tokens": 6815744000,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "dang",
+    "batch_tokens": 2097152,
+    "train_steps": 813,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1704984576,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "dang",
+    "batch_tokens": 2097152,
+    "train_steps": 1626,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3409969152,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muonh",
+    "setting": "dang",
+    "batch_tokens": 2097152,
+    "train_steps": 3252,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 70,
+    "consumed_tokens": 6819938304,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "dang",
+    "batch_tokens": 2097152,
+    "train_steps": 813,
+    "k_mult": 1,
+    "ok": true,
+    "shards_used": 18,
+    "consumed_tokens": 1704984576,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "dang",
+    "batch_tokens": 2097152,
+    "train_steps": 1626,
+    "k_mult": 2,
+    "ok": true,
+    "shards_used": 35,
+    "consumed_tokens": 3409969152,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   },
+   {
+    "pair": "h",
+    "method": "muon2",
+    "setting": "dang",
+    "batch_tokens": 2097152,
+    "train_steps": 3252,
+    "k_mult": 4,
+    "ok": true,
+    "shards_used": 70,
+    "consumed_tokens": 6819938304,
+    "first_reserved_index": 95,
+    "n_blocks": 83
+   }
+  ],
+  "verdict": "pass",
+  "made": "2026-11-04T05:15:23-0500"
+ },
+ "ctl": {
+  "w": {
+   "runs": [
+    "det-muonw",
+    "det2-muonw"
+   ],
+   "file": "/ocean/projects/cis260285p/ihasegaw/runs/exp03/exp03-todo12-s1-check_j50181561/analysis/compare_ctl_w.json",
+   "reused": false,
+   "verdict": "pass",
+   "reasons": [],
+   "differing_total": 0,
+   "first_difference": null,
+   "steps": [
+    0,
+    1,
+    50
+   ],
+   "per_step": [
+    {
+     "s": 0,
+     "tensors": 173,
+     "tensors_b": 173,
+     "differing": 0
+    },
+    {
+     "s": 1,
+     "tensors": 548,
+     "tensors_b": 548,
+     "differing": 0
+    },
+    {
+     "s": 50,
+     "tensors": 548,
+     "tensors_b": 548,
+     "differing": 0
+    }
+   ],
+   "config_s0_differing": 0,
+   "val_loss_common_steps": [
+    0,
+    25,
+    50
+   ],
+   "val_loss_differing_steps": [],
+   "first_differing_s": null,
+   "agree_at_s0_s1": true,
+   "held": []
+  },
+  "h": {
+   "runs": [
+    "det-muonh",
+    "det2-muonh"
+   ],
+   "file": "/ocean/projects/cis260285p/ihasegaw/runs/exp03/exp03-todo12-s1-check_j50181561/analysis/compare_ctl_h.json",
+   "reused": false,
+   "verdict": "pass",
+   "reasons": [],
+   "differing_total": 0,
+   "first_difference": null,
+   "steps": [
+    0,
+    1,
+    50
+   ],
+   "per_step": [
+    {
+     "s": 0,
+     "tensors": 173,
+     "tensors_b": 173,
+     "differing": 0
+    },
+    {
+     "s": 1,
+     "tensors": 548,
+     "tensors_b": 548,
+     "differing": 0
+    },
+    {
+     "s": 50,
+     "tensors": 548,
+     "tensors_b": 548,
+     "differing": 0
+    }
+   ],
+   "config_s0_differing": 0,
+   "val_loss_common_steps": [
+    0,
+    25,
+    50
+   ],
+   "val_loss_differing_steps": [],
+   "first_differing_s": null,
+   "agree_at_s0_s1": true,
+   "held": []
+  }
+ },
+ "B1": {
+  "init_sha256": {
+   "det-muonw": "8e39ab9492b15a6ffd64e4999a715103dec2687dddaf28da2f0ffce7ffaaf9f6",
+   "det2-muonw": "8e39ab9492b15a6ffd64e4999a715103dec2687dddaf28da2f0ffce7ffaaf9f6",
+   "det-muon1": "8e39ab9492b15a6ffd64e4999a715103dec2687dddaf28da2f0ffce7ffaaf9f6",
+   "det-muonh": "b9c8101f6768089d5451d05f8aa46cd446426298c51eb97d0fee1d171bb48134",
+   "det2-muonh": "b9c8101f6768089d5451d05f8aa46cd446426298c51eb97d0fee1d171bb48134",
+   "det-muon2": "b9c8101f6768089d5451d05f8aa46cd446426298c51eb97d0fee1d171bb48134",
+   "rst-muon1": "8e39ab9492b15a6ffd64e4999a715103dec2687dddaf28da2f0ffce7ffaaf9f6",
+   "rst-muon2": "b9c8101f6768089d5451d05f8aa46cd446426298c51eb97d0fee1d171bb48134",
+   "norec-muonw": "8e39ab9492b15a6ffd64e4999a715103dec2687dddaf28da2f0ffce7ffaaf9f6",
+   "norec-muonh": "b9c8101f6768089d5451d05f8aa46cd446426298c51eb97d0fee1d171bb48134",
+   "seed1-muonw": "26a9eb7c2a00d7e5dbbbf4e7ca1e9d6c1813bc9d3fd3e912daec451696309322",
+   "short-muonw": "8e39ab9492b15a6ffd64e4999a715103dec2687dddaf28da2f0ffce7ffaaf9f6",
+   "short-muon1": "8e39ab9492b15a6ffd64e4999a715103dec2687dddaf28da2f0ffce7ffaaf9f6",
+   "short-muonh": "b9c8101f6768089d5451d05f8aa46cd446426298c51eb97d0fee1d171bb48134",
+   "short-muon2": "b9c8101f6768089d5451d05f8aa46cd446426298c51eb97d0fee1d171bb48134",
+   "shortnorec-muonw": "8e39ab9492b15a6ffd64e4999a715103dec2687dddaf28da2f0ffce7ffaaf9f6",
+   "shortnorec-muonh": "b9c8101f6768089d5451d05f8aa46cd446426298c51eb97d0fee1d171bb48134"
+  },
+  "seed0": {
+   "w": {
+    "sub_runs": [
+     "det-muonw",
+     "det2-muonw",
+     "det-muon1",
+     "rst-muon1",
+     "norec-muonw",
+     "short-muonw",
+     "short-muon1",
+     "shortnorec-muonw"
+    ],
+    "absent": [],
+    "distinct_hashes": [
+     "8e39ab9492b15a6ffd64e4999a715103dec2687dddaf28da2f0ffce7ffaaf9f6"
+    ],
+    "same": true
+   },
+   "h": {
+    "sub_runs": [
+     "det-muonh",
+     "det2-muonh",
+     "det-muon2",
+     "rst-muon2",
+     "norec-muonh",
+     "short-muonh",
+     "short-muon2",
+     "shortnorec-muonh"
+    ],
+    "absent": [],
+    "distinct_hashes": [
+     "b9c8101f6768089d5451d05f8aa46cd446426298c51eb97d0fee1d171bb48134"
+    ],
+    "same": true
+   }
+  },
+  "seed1_differs": true,
+  "problems": [],
+  "verdict": "pass"
+ },
+ "B2": {
+  "w": {
+   "runs": [
+    "det-muonw",
+    "det-muon1"
+   ],
+   "name_problems": [],
+   "b2_0": {
+    "differing": [
+     {
+      "optimizer": 1,
+      "group": 0,
+      "key": "weight_decay",
+      "a": "0.05",
+      "b": "0.0"
+     }
+    ],
+    "expected": [
+     [
+      1,
+      0,
+      "weight_decay"
+     ]
+    ],
+    "keys_differ_as_decided": true,
+    "values_against_resolve": {
+     "det-muonw": {
+      "compared": 19,
+      "differing": []
+     },
+     "det-muon1": {
+      "compared": 19,
+      "differing": []
+     }
+    },
+    "keys_compared_with_resolve": [
+     {
+      "optimizer": 0,
+      "group": 0,
+      "group_name": "embed",
+      "key": "lr"
+     },
+     {
+      "optimizer": 0,
+      "group": 0,
+      "group_name": "embed",
+      "key": "initial_lr"
+     },
+     {
+      "optimizer": 0,
+      "group": 0,
+      "group_name": "embed",
+      "key": "betas"
+     },
+     {
+      "optimizer": 0,
+      "group": 0,
+      "group_name": "embed",
+      "key": "eps"
+     },
+     {
+      "optimizer": 0,
+      "group": 0,
+      "group_name": "embed",
+      "key": "weight_decay"
+     },
+     {
+      "optimizer": 0,
+      "group": 1,
+      "group_name": "head",
+      "key": "lr"
+     },
+     {
+      "optimizer": 0,
+      "group": 1,
+      "group_name": "head",
+      "key": "initial_lr"
+     },
+     {
+      "optimizer": 0,
+      "group": 1,
+      "group_name": "head",
+      "key": "betas"
+     },
+     {
+      "optimizer": 0,
+      "group": 1,
+      "group_name": "head",
+      "key": "eps"
+     },
+     {
+      "optimizer": 0,
+      "group": 1,
+      "group_name": "head",
+      "key": "weight_decay"
+     },
+     {
+      "optimizer": 0,
+      "group": 2,
+      "group_name": "scalars",
+      "key": "lr"
+     },
+     {
+      "optimizer": 0,
+      "group": 2,
+      "group_name": "scalars",
+      "key": "initial_lr"
+     },
+     {
+      "optimizer": 0,
+      "group": 2,
+      "group_name": "scalars",
+      "key": "betas"
+     },
+     {
+      "optimizer": 0,
+      "group": 2,
+      "group_name": "scalars",
+      "key": "eps"
+     },
+     {
+      "optimizer": 0,
+      "group": 2,
+      "group_name": "scalars",
+      "key": "weight_decay"
+     },
+     {
+      "optimizer": 1,
+      "group": 0,
+      "group_name": "matrices",
+      "key": "lr"
+     },
+     {
+      "optimizer": 1,
+      "group": 0,
+      "group_name": "matrices",
+      "key": "initial_lr"
+     },
+     {
+      "optimizer": 1,
+      "group": 0,
+      "group_name": "matrices",
+      "key": "mu"
+     },
+     {
+      "optimizer": 1,
+      "group": 0,
+      "group_name": "matrices",
+      "key": "weight_decay"
+     }
+    ],
+    "values_equal_resolve": true,
+    "verdict": "pass"
+   },
+   "w0_same_in_pair": true,
+   "b2_1": {
+    "matrices": 72,
+    "differing": [],
+    "verdict": "pass"
+   },
+   "b2_w": {
+    "lr": 0.025,
+    "weight_decay": 0.05,
+    "measure": "ulps of max(|W_0|, |ref|) (spec 14-1 revision 1, R1)",
+    "max_ulp": 0.0,
+    "max_matrix": "blocks.0.mlp.fc.weight",
+    "threshold_ulp": 4,
+    "at_max": {
+     "w0": 0.02886549010872841,
+     "ref": 0.028829406946897507
+    },
+    "ulp_ok": true,
+    "per_matrix_ulp": {
+     "blocks.0.mlp.fc.weight": 0.0,
+     "blocks.1.mlp.fc.weight": 0.0,
+     "blocks.2.mlp.fc.weight": 0.0,
+     "blocks.3.mlp.fc.weight": 0.0,
+     "blocks.4.mlp.fc.weight": 0.0,
+     "blocks.5.mlp.fc.weight": 0.0,
+     "blocks.6.mlp.fc.weight": 0.0,
+     "blocks.7.mlp.fc.weight": 0.0,
+     "blocks.8.mlp.fc.weight": 0.0,
+     "blocks.9.mlp.fc.weight": 0.0,
+     "blocks.10.mlp.fc.weight": 0.0,
+     "blocks.11.mlp.fc.weight": 0.0,
+     "blocks.0.attn.q.weight": 0.0,
+     "blocks.0.attn.k.weight": 0.0,
+     "blocks.0.attn.v.weight": 0.0,
+     "blocks.1.attn.q.weight": 0.0,
+     "blocks.1.attn.k.weight": 0.0,
+     "blocks.1.attn.v.weight": 0.0,
+     "blocks.2.attn.q.weight": 0.0,
+     "blocks.2.attn.k.weight": 0.0,
+     "blocks.2.attn.v.weight": 0.0,
+     "blocks.3.attn.q.weight": 0.0,
+     "blocks.3.attn.k.weight": 0.0,
+     "blocks.3.attn.v.weight": 0.0,
+     "blocks.4.attn.q.weight": 0.0,
+     "blocks.4.attn.k.weight": 0.0,
+     "blocks.4.attn.v.weight": 0.0,
+     "blocks.5.attn.q.weight": 0.0,
+     "blocks.5.attn.k.weight": 0.0,
+     "blocks.5.attn.v.weight": 0.0,
+     "blocks.6.attn.q.weight": 0.0,
+     "blocks.6.attn.k.weight": 0.0,
+     "blocks.6.attn.v.weight": 0.0,
+     "blocks.7.attn.q.weight": 0.0,
+     "blocks.7.attn.k.weight": 0.0,
+     "blocks.7.attn.v.weight": 0.0,
+     "blocks.8.attn.q.weight": 0.0,
+     "blocks.8.attn.k.weight": 0.0,
+     "blocks.8.attn.v.weight": 0.0,
+     "blocks.9.attn.q.weight": 0.0,
+     "blocks.9.attn.k.weight": 0.0,
+     "blocks.9.attn.v.weight": 0.0,
+     "blocks.10.attn.q.weight": 0.0,
+     "blocks.10.attn.k.weight": 0.0,
+     "blocks.10.attn.v.weight": 0.0,
+     "blocks.11.attn.q.weight": 0.0,
+     "blocks.11.attn.k.weight": 0.0,
+     "blocks.11.attn.v.weight": 0.0
+    },
+    "zero_norm_matrices": [
+     "blocks.0.mlp.proj.weight",
+     "blocks.1.mlp.proj.weight",
+     "blocks.2.mlp.proj.weight",
+     "blocks.3.mlp.proj.weight",
+     "blocks.4.mlp.proj.weight",
+     "blocks.5.mlp.proj.weight",
+     "blocks.6.mlp.proj.weight",
+     "blocks.7.mlp.proj.weight",
+     "blocks.8.mlp.proj.weight",
+     "blocks.9.mlp.proj.weight",
+     "blocks.10.mlp.proj.weight",
+     "blocks.11.mlp.proj.weight",
+     "blocks.0.attn.proj.weight",
+     "blocks.1.attn.proj.weight",
+     "blocks.2.attn.proj.weight",
+     "blocks.3.attn.proj.weight",
+     "blocks.4.attn.proj.weight",
+     "blocks.5.attn.proj.weight",
+     "blocks.6.attn.proj.weight",
+     "blocks.7.attn.proj.weight",
+     "blocks.8.attn.proj.weight",
+     "blocks.9.attn.proj.weight",
+     "blocks.10.attn.proj.weight",
+     "blocks.11.attn.proj.weight"
+    ],
+    "zero_norm_differing": [],
+    "zero_norm_ok": true,
+    "momentum_not_zero_at_s1": {
+     "det-muonw": [],
+     "det-muon1": []
+    },
+    "zero_norm_matrices_not_zero_at_s1": {
+     "det-muonw": [],
+     "det-muon1": []
+    },
+    "start_ok": true,
+    "verdict": "pass",
+    "reference_only": {
+     "note": "not the verdict: the same difference in ulps of ref (the measure before R1)",
+     "max_ulp_ref_scale": 0.0,
+     "max_matrix": "blocks.0.mlp.fc.weight",
+     "per_matrix": {
+      "blocks.0.mlp.fc.weight": 0.0,
+      "blocks.1.mlp.fc.weight": 0.0,
+      "blocks.2.mlp.fc.weight": 0.0,
+      "blocks.3.mlp.fc.weight": 0.0,
+      "blocks.4.mlp.fc.weight": 0.0,
+      "blocks.5.mlp.fc.weight": 0.0,
+      "blocks.6.mlp.fc.weight": 0.0,
+      "blocks.7.mlp.fc.weight": 0.0,
+      "blocks.8.mlp.fc.weight": 0.0,
+      "blocks.9.mlp.fc.weight": 0.0,
+      "blocks.10.mlp.fc.weight": 0.0,
+      "blocks.11.mlp.fc.weight": 0.0,
+      "blocks.0.attn.q.weight": 0.0,
+      "blocks.0.attn.k.weight": 0.0,
+      "blocks.0.attn.v.weight": 0.0,
+      "blocks.1.attn.q.weight": 0.0,
+      "blocks.1.attn.k.weight": 0.0,
+      "blocks.1.attn.v.weight": 0.0,
+      "blocks.2.attn.q.weight": 0.0,
+      "blocks.2.attn.k.weight": 0.0,
+      "blocks.2.attn.v.weight": 0.0,
+      "blocks.3.attn.q.weight": 0.0,
+      "blocks.3.attn.k.weight": 0.0,
+      "blocks.3.attn.v.weight": 0.0,
+      "blocks.4.attn.q.weight": 0.0,
+      "blocks.4.attn.k.weight": 0.0,
+      "blocks.4.attn.v.weight": 0.0,
+      "blocks.5.attn.q.weight": 0.0,
+      "blocks.5.attn.k.weight": 0.0,
+      "blocks.5.attn.v.weight": 0.0,
+      "blocks.6.attn.q.weight": 0.0,
+      "blocks.6.attn.k.weight": 0.0,
+      "blocks.6.attn.v.weight": 0.0,
+      "blocks.7.attn.q.weight": 0.0,
+      "blocks.7.attn.k.weight": 0.0,
+      "blocks.7.attn.v.weight": 0.0,
+      "blocks.8.attn.q.weight": 0.0,
+      "blocks.8.attn.k.weight": 0.0,
+      "blocks.8.attn.v.weight": 0.0,
+      "blocks.9.attn.q.weight": 0.0,
+      "blocks.9.attn.k.weight": 0.0,
+      "blocks.9.attn.v.weight": 0.0,
+      "blocks.10.attn.q.weight": 0.0,
+      "blocks.10.attn.k.weight": 0.0,
+      "blocks.10.attn.v.weight": 0.0,
+      "blocks.11.attn.q.weight": 0.0,
+      "blocks.11.attn.k.weight": 0.0,
+      "blocks.11.attn.v.weight": 0.0
+     }
+    }
+   },
+   "verdict": "pass"
+  },
+  "h": {
+   "runs": [
+    "det-muonh",
+    "det-muon2"
+   ],
+   "name_problems": [],
+   "b2_0": {
+    "differing": [
+     {
+      "optimizer": 1,
+      "group": 0,
+      "key": "hyperball",
+      "a": "True",
+      "b": "False"
+     },
+     {
+      "optimizer": 1,
+      "group": 0,
+      "key": "initial_lr",
+      "a": "0.018",
+      "b": "0.025"
+     },
+     {
+      "optimizer": 1,
+      "group": 0,
+      "key": "lr",
+      "a": "0.018",
+      "b": "0.025"
+     }
+    ],
+    "expected": [
+     [
+      1,
+      0,
+      "hyperball"
+     ],
+     [
+      1,
+      0,
+      "initial_lr"
+     ],
+     [
+      1,
+      0,
+      "lr"
+     ]
+    ],
+    "keys_differ_as_decided": true,
+    "values_against_resolve": {
+     "det-muonh": {
+      "compared": 20,
+      "differing": []
+     },
+     "det-muon2": {
+      "compared": 20,
+      "differing": []
+     }
+    },
+    "keys_compared_with_resolve": [
+     {
+      "optimizer": 0,
+      "group": 0,
+      "group_name": "embed",
+      "key": "lr"
+     },
+     {
+      "optimizer": 0,
+      "group": 0,
+      "group_name": "embed",
+      "key": "initial_lr"
+     },
+     {
+      "optimizer": 0,
+      "group": 0,
+      "group_name": "embed",
+      "key": "betas"
+     },
+     {
+      "optimizer": 0,
+      "group": 0,
+      "group_name": "embed",
+      "key": "eps"
+     },
+     {
+      "optimizer": 0,
+      "group": 0,
+      "group_name": "embed",
+      "key": "weight_decay"
+     },
+     {
+      "optimizer": 0,
+      "group": 1,
+      "group_name": "head",
+      "key": "lr"
+     },
+     {
+      "optimizer": 0,
+      "group": 1,
+      "group_name": "head",
+      "key": "initial_lr"
+     },
+     {
+      "optimizer": 0,
+      "group": 1,
+      "group_name": "head",
+      "key": "betas"
+     },
+     {
+      "optimizer": 0,
+      "group": 1,
+      "group_name": "head",
+      "key": "eps"
+     },
+     {
+      "optimizer": 0,
+      "group": 1,
+      "group_name": "head",
+      "key": "weight_decay"
+     },
+     {
+      "optimizer": 0,
+      "group": 2,
+      "group_name": "scalars",
+      "key": "lr"
+     },
+     {
+      "optimizer": 0,
+      "group": 2,
+      "group_name": "scalars",
+      "key": "initial_lr"
+     },
+     {
+      "optimizer": 0,
+      "group": 2,
+      "group_name": "scalars",
+      "key": "betas"
+     },
+     {
+      "optimizer": 0,
+      "group": 2,
+      "group_name": "scalars",
+      "key": "eps"
+     },
+     {
+      "optimizer": 0,
+      "group": 2,
+      "group_name": "scalars",
+      "key": "weight_decay"
+     },
+     {
+      "optimizer": 1,
+      "group": 0,
+      "group_name": "matrices",
+      "key": "lr"
+     },
+     {
+      "optimizer": 1,
+      "group": 0,
+      "group_name": "matrices",
+      "key": "initial_lr"
+     },
+     {
+      "optimizer": 1,
+      "group": 0,
+      "group_name": "matrices",
+      "key": "mu"
+     },
+     {
+      "optimizer": 1,
+      "group": 0,
+      "group_name": "matrices",
+      "key": "hyperball"
+     },
+     {
+      "optimizer": 1,
+      "group": 0,
+      "group_name": "matrices",
+      "key": "cooldown_frac"
+     }
+    ],
+    "values_equal_resolve": true,
+    "verdict": "pass"
+   },
+   "w0_same_in_pair": true,
+   "b2_1": {
+    "matrices": 72,
+    "differing": [],
+    "verdict": "pass"
+   },
+   "b2_h": {
+    "lr_muonh": 0.018,
+    "lr_muon2": 0.025,
+    "norm_max": 1.2495358381325872e-07,
+    "norm_max_matrix": "blocks.7.mlp.proj.weight",
+    "angle_rel_max": 0.005654674138662719,
+    "angle_rel_max_matrix": "blocks.7.attn.proj.weight",
+    "thresholds": {
+     "norm": 1e-05,
+     "angle_rel": 0.02
+    },
+    "per_matrix": {
+     "norm": {
+      "blocks.0.mlp.fc.weight": 1.680099770418053e-08,
+      "blocks.1.mlp.fc.weight": 1.6086297405237815e-08,
+      "blocks.2.mlp.fc.weight": 3.057352082613818e-08,
+      "blocks.3.mlp.fc.weight": 1.5154182575471964e-08,
+      "blocks.4.mlp.fc.weight": 8.968006337539691e-08,
+      "blocks.5.mlp.fc.weight": 3.4764585321589436e-08,
+      "blocks.6.mlp.fc.weight": 9.025765246306605e-08,
+      "blocks.7.mlp.fc.weight": 2.595974102348464e-09,
+      "blocks.8.mlp.fc.weight": 1.8267205526001362e-08,
+      "blocks.9.mlp.fc.weight": 2.5255035174254203e-08,
+      "blocks.10.mlp.fc.weight": 1.4607294929191994e-08,
+      "blocks.11.mlp.fc.weight": 8.376753313221741e-08,
+      "blocks.0.mlp.proj.weight": 4.8379511508045425e-09,
+      "blocks.1.mlp.proj.weight": 7.303576310402349e-08,
+      "blocks.2.mlp.proj.weight": 2.7762484422488853e-08,
+      "blocks.3.mlp.proj.weight": 5.754065734997482e-08,
+      "blocks.4.mlp.proj.weight": 1.9139136275825308e-08,
+      "blocks.5.mlp.proj.weight": 4.1831832886529696e-08,
+      "blocks.6.mlp.proj.weight": 3.3380609609778844e-08,
+      "blocks.7.mlp.proj.weight": 1.2495358381325872e-07,
+      "blocks.8.mlp.proj.weight": 5.47198060196763e-08,
+      "blocks.9.mlp.proj.weight": 5.6157706707082866e-08,
+      "blocks.10.mlp.proj.weight": 5.5874552318258e-08,
+      "blocks.11.mlp.proj.weight": 7.425436243657657e-08,
+      "blocks.0.attn.q.weight": 2.013548772161755e-08,
+      "blocks.0.attn.k.weight": 2.1749844258955875e-08,
+      "blocks.0.attn.v.weight": 5.7862143520992504e-08,
+      "blocks.0.attn.proj.weight": 4.543293363745704e-08,
+      "blocks.1.attn.q.weight": 3.949690574600595e-09,
+      "blocks.1.attn.k.weight": 8.985684329942956e-08,
+      "blocks.1.attn.v.weight": 3.16957393664552e-09,
+      "blocks.1.attn.proj.weight": 3.7007073627748355e-08,
+      "blocks.2.attn.q.weight": 7.81335329769206e-09,
+      "blocks.2.attn.k.weight": 4.14401712944823e-09,
+      "blocks.2.attn.v.weight": 5.63135080788868e-08,
+      "blocks.2.attn.proj.weight": 7.903297150058108e-08,
+      "blocks.3.attn.q.weight": 3.7451433620994123e-08,
+      "blocks.3.attn.k.weight": 4.4281629252296284e-08,
+      "blocks.3.attn.v.weight": 1.4313004892407832e-08,
+      "blocks.3.attn.proj.weight": 1.43409650821269e-08,
+      "blocks.4.attn.q.weight": 1.6865282059796982e-08,
+      "blocks.4.attn.k.weight": 3.687308069988404e-08,
+      "blocks.4.attn.v.weight": 1.6933112578776388e-08,
+      "blocks.4.attn.proj.weight": 6.084256332083982e-08,
+      "blocks.5.attn.q.weight": 1.1443971326130509e-08,
+      "blocks.5.attn.k.weight": 6.8767264105318304e-09,
+      "blocks.5.attn.v.weight": 4.363548411490115e-09,
+      "blocks.5.attn.proj.weight": 8.821250985224793e-08,
+      "blocks.6.attn.q.weight": 1.2948613958840838e-08,
+      "blocks.6.attn.k.weight": 5.209073439260692e-08,
+      "blocks.6.attn.v.weight": 1.808201921527086e-08,
+      "blocks.6.attn.proj.weight": 4.334514969173142e-10,
+      "blocks.7.attn.q.weight": 7.356007247771856e-09,
+      "blocks.7.attn.k.weight": 1.165975005434916e-08,
+      "blocks.7.attn.v.weight": 4.367072303779196e-08,
+      "blocks.7.attn.proj.weight": 4.25327590924951e-08,
+      "blocks.8.attn.q.weight": 4.6998066549619466e-08,
+      "blocks.8.attn.k.weight": 2.6634087713084398e-08,
+      "blocks.8.attn.v.weight": 2.8287380660074746e-08,
+      "blocks.8.attn.proj.weight": 3.733959275109555e-08,
+      "blocks.9.attn.q.weight": 1.3722157854445527e-08,
+      "blocks.9.attn.k.weight": 3.8568353399881516e-08,
+      "blocks.9.attn.v.weight": 2.701244405933778e-08,
+      "blocks.9.attn.proj.weight": 3.4963057671255626e-08,
+      "blocks.10.attn.q.weight": 3.311316931764452e-08,
+      "blocks.10.attn.k.weight": 1.2571869767441513e-08,
+      "blocks.10.attn.v.weight": 8.04691246969469e-09,
+      "blocks.10.attn.proj.weight": 4.506357875744271e-08,
+      "blocks.11.attn.q.weight": 1.0272453110360402e-08,
+      "blocks.11.attn.k.weight": 1.6319206430637223e-08,
+      "blocks.11.attn.v.weight": 1.6160965232714375e-08,
+      "blocks.11.attn.proj.weight": 2.5473622988769762e-08
+     },
+     "angle_rel": {
+      "blocks.0.mlp.fc.weight": 0.0016843668946694423,
+      "blocks.1.mlp.fc.weight": 0.0006492990030324552,
+      "blocks.2.mlp.fc.weight": 0.0005406888544079447,
+      "blocks.3.mlp.fc.weight": 0.002012706853085855,
+      "blocks.4.mlp.fc.weight": 0.0008554287675472949,
+      "blocks.5.mlp.fc.weight": 0.001365132475297015,
+      "blocks.6.mlp.fc.weight": 0.0010319718829991942,
+      "blocks.7.mlp.fc.weight": 0.0008330710222833604,
+      "blocks.8.mlp.fc.weight": 0.0011533203048754714,
+      "blocks.9.mlp.fc.weight": 0.0013584086040878685,
+      "blocks.10.mlp.fc.weight": 0.0014853459413004533,
+      "blocks.11.mlp.fc.weight": 0.0005308470304181689,
+      "blocks.0.mlp.proj.weight": 9.541728225381796e-05,
+      "blocks.1.mlp.proj.weight": 0.0023905144325129246,
+      "blocks.2.mlp.proj.weight": 0.0003222618253374554,
+      "blocks.3.mlp.proj.weight": 0.0011710089315384309,
+      "blocks.4.mlp.proj.weight": 0.0022892978891455584,
+      "blocks.5.mlp.proj.weight": 0.0009668916045968423,
+      "blocks.6.mlp.proj.weight": 0.0009388813700581533,
+      "blocks.7.mlp.proj.weight": 0.0007076721513485928,
+      "blocks.8.mlp.proj.weight": 0.0017894603447350388,
+      "blocks.9.mlp.proj.weight": 0.0010430344269034553,
+      "blocks.10.mlp.proj.weight": 0.003381966158213623,
+      "blocks.11.mlp.proj.weight": 0.0016698862797583924,
+      "blocks.0.attn.q.weight": 0.0018003023523521788,
+      "blocks.0.attn.k.weight": 0.0023266198677854844,
+      "blocks.0.attn.v.weight": 0.0003929121996966156,
+      "blocks.0.attn.proj.weight": 0.00341954965904534,
+      "blocks.1.attn.q.weight": 0.00024983963494706884,
+      "blocks.1.attn.k.weight": 0.0010287079540007849,
+      "blocks.1.attn.v.weight": 0.0009410154890401312,
+      "blocks.1.attn.proj.weight": 0.0023130516264904255,
+      "blocks.2.attn.q.weight": 0.0008968597068079731,
+      "blocks.2.attn.k.weight": 0.0009041274280957579,
+      "blocks.2.attn.v.weight": 0.0016159393529298072,
+      "blocks.2.attn.proj.weight": 0.000386899007909669,
+      "blocks.3.attn.q.weight": 0.00035747246303508007,
+      "blocks.3.attn.k.weight": 0.0030311874448090137,
+      "blocks.3.attn.v.weight": 0.0017719652454117885,
+      "blocks.3.attn.proj.weight": 0.003802020686486718,
+      "blocks.4.attn.q.weight": 0.0006975596370361048,
+      "blocks.4.attn.k.weight": 0.00010063819472061475,
+      "blocks.4.attn.v.weight": 0.0037748268487675096,
+      "blocks.4.attn.proj.weight": 0.0028885126343003442,
+      "blocks.5.attn.q.weight": 0.004551502686493625,
+      "blocks.5.attn.k.weight": 0.0013529804076661822,
+      "blocks.5.attn.v.weight": 0.0019375994475799851,
+      "blocks.5.attn.proj.weight": 0.0019251672552793586,
+      "blocks.6.attn.q.weight": 0.003710300979783754,
+      "blocks.6.attn.k.weight": 0.00036528796675416864,
+      "blocks.6.attn.v.weight": 0.0008482040090844745,
+      "blocks.6.attn.proj.weight": 0.0011223246938176779,
+      "blocks.7.attn.q.weight": 0.00093936017717966,
+      "blocks.7.attn.k.weight": 0.0012694753667465974,
+      "blocks.7.attn.v.weight": 0.0017438323813538936,
+      "blocks.7.attn.proj.weight": 0.005654674138662719,
+      "blocks.8.attn.q.weight": 0.0014311364645481772,
+      "blocks.8.attn.k.weight": 0.0006717911423785861,
+      "blocks.8.attn.v.weight": 0.0004152170148694623,
+      "blocks.8.attn.proj.weight": 7.094802078388973e-05,
+      "blocks.9.attn.q.weight": 0.0026474449950352197,
+      "blocks.9.attn.k.weight": 0.0013224046206257167,
+      "blocks.9.attn.v.weight": 0.0005441142645514763,
+      "blocks.9.attn.proj.weight": 0.0006445495761195907,
+      "blocks.10.attn.q.weight": 0.001813687543368081,
+      "blocks.10.attn.k.weight": 0.003421371901407233,
+      "blocks.10.attn.v.weight": 0.0007789411581056171,
+      "blocks.10.attn.proj.weight": 0.0005040345924209877,
+      "blocks.11.attn.q.weight": 0.0020155295125022787,
+      "blocks.11.attn.k.weight": 0.0007156940207269091,
+      "blocks.11.attn.v.weight": 0.0028980667954063843,
+      "blocks.11.attn.proj.weight": 0.00020827136817436198
+     },
+     "phi_real": {
+      "blocks.0.mlp.fc.weight": 0.017968150739041733,
+      "blocks.1.mlp.fc.weight": 0.017987848501305328,
+      "blocks.2.mlp.fc.weight": 0.017986558958683407,
+      "blocks.3.mlp.fc.weight": 0.017963267429649963,
+      "blocks.4.mlp.fc.weight": 0.017982752226114767,
+      "blocks.5.mlp.fc.weight": 0.01802226532523269,
+      "blocks.6.mlp.fc.weight": 0.018015549748031486,
+      "blocks.7.mlp.fc.weight": 0.01798260586402997,
+      "blocks.8.mlp.fc.weight": 0.017979262032282405,
+      "blocks.9.mlp.fc.weight": 0.01802342500680423,
+      "blocks.10.mlp.fc.weight": 0.0180221909310926,
+      "blocks.11.mlp.fc.weight": 0.018003983133612702,
+      "blocks.0.mlp.proj.weight": 0.017996617936676142,
+      "blocks.1.mlp.proj.weight": 0.01795504373663704,
+      "blocks.2.mlp.proj.weight": 0.017992327781956374,
+      "blocks.3.mlp.proj.weight": 0.018019491969396922,
+      "blocks.4.mlp.proj.weight": 0.017956923190154437,
+      "blocks.5.mlp.proj.weight": 0.01798057470368884,
+      "blocks.6.mlp.proj.weight": 0.01801470947549993,
+      "blocks.7.mlp.proj.weight": 0.017984828273580836,
+      "blocks.8.mlp.proj.weight": 0.018030434512092332,
+      "blocks.9.mlp.proj.weight": 0.018017027289422283,
+      "blocks.10.mlp.proj.weight": 0.017937643102439425,
+      "blocks.11.mlp.proj.weight": 0.018028483399032562,
+      "blocks.0.attn.q.weight": 0.017964935521191182,
+      "blocks.0.attn.k.weight": 0.017954612619493958,
+      "blocks.0.attn.v.weight": 0.018004954355581405,
+      "blocks.0.attn.proj.weight": 0.01793582388019513,
+      "blocks.1.attn.q.weight": 0.01800466432437261,
+      "blocks.1.attn.k.weight": 0.01801589890114477,
+      "blocks.1.attn.v.weight": 0.017980814323844924,
+      "blocks.1.attn.proj.weight": 0.018039349801050326,
+      "blocks.2.attn.q.weight": 0.01801210078632127,
+      "blocks.2.attn.k.weight": 0.017982294461586022,
+      "blocks.2.attn.v.weight": 0.01796963944321248,
+      "blocks.2.attn.proj.weight": 0.01800529034230187,
+      "blocks.3.attn.q.weight": 0.01800200523629544,
+      "blocks.3.attn.k.weight": 0.017944851465639428,
+      "blocks.3.attn.v.weight": 0.018030076247913706,
+      "blocks.3.attn.proj.weight": 0.01792960458993296,
+      "blocks.4.attn.q.weight": 0.017987839424029074,
+      "blocks.4.attn.k.weight": 0.017998940901969025,
+      "blocks.4.attn.v.weight": 0.017930617918153275,
+      "blocks.4.attn.proj.weight": 0.018050780880598593,
+      "blocks.5.attn.q.weight": 0.017913367563508913,
+      "blocks.5.attn.k.weight": 0.017973909225351477,
+      "blocks.5.attn.v.weight": 0.017963971586918013,
+      "blocks.5.attn.proj.weight": 0.018033686409386913,
+      "blocks.6.attn.q.weight": 0.017933693874126334,
+      "blocks.6.attn.k.weight": 0.01800543042942131,
+      "blocks.6.attn.v.weight": 0.01801289660659885,
+      "blocks.6.attn.proj.weight": 0.018017842599782057,
+      "blocks.7.attn.q.weight": 0.017983305729986868,
+      "blocks.7.attn.k.weight": 0.018020694923714872,
+      "blocks.7.attn.v.weight": 0.01796641908459869,
+      "blocks.7.attn.proj.weight": 0.01789603506766213,
+      "blocks.8.attn.q.weight": 0.017965814325058397,
+      "blocks.8.attn.k.weight": 0.01800799986044226,
+      "blocks.8.attn.v.weight": 0.018005528183342993,
+      "blocks.8.attn.proj.weight": 0.01799689453586609,
+      "blocks.9.attn.q.weight": 0.01795331241337135,
+      "blocks.9.attn.k.weight": 0.01797637934691906,
+      "blocks.9.attn.v.weight": 0.017988517802744713,
+      "blocks.9.attn.proj.weight": 0.01800968192288242,
+      "blocks.10.attn.q.weight": 0.01796683261852382,
+      "blocks.10.attn.k.weight": 0.01793752331692008,
+      "blocks.10.attn.v.weight": 0.017983691403341235,
+      "blocks.10.attn.proj.weight": 0.018007070760173053,
+      "blocks.11.attn.q.weight": 0.01796456699319768,
+      "blocks.11.attn.k.weight": 0.018013002478065487,
+      "blocks.11.attn.v.weight": 0.017946945765230312,
+      "blocks.11.attn.proj.weight": 0.018001980233464988
+     },
+     "phi_pred": {
+      "blocks.0.mlp.fc.weight": 0.01799846676060811,
+      "blocks.1.mlp.fc.weight": 0.017999535581813646,
+      "blocks.2.mlp.fc.weight": 0.0179962893517566,
+      "blocks.3.mlp.fc.weight": 0.017999495136864014,
+      "blocks.4.mlp.fc.weight": 0.01799814835998448,
+      "blocks.5.mlp.fc.weight": 0.017997696085825406,
+      "blocks.6.mlp.fc.weight": 0.017996977373403163,
+      "blocks.7.mlp.fc.weight": 0.01799759914234613,
+      "blocks.8.mlp.fc.weight": 0.018000021822939003,
+      "blocks.9.mlp.fc.weight": 0.017998975044239373,
+      "blocks.10.mlp.fc.weight": 0.01799546144547274,
+      "blocks.11.mlp.fc.weight": 0.0179944308434354,
+      "blocks.0.mlp.proj.weight": 0.017998335288914504,
+      "blocks.1.mlp.proj.weight": 0.017998068378854044,
+      "blocks.2.mlp.proj.weight": 0.017998127891503346,
+      "blocks.3.mlp.proj.weight": 0.017998415663900952,
+      "blocks.4.mlp.proj.weight": 0.01799812626261602,
+      "blocks.5.mlp.proj.weight": 0.01799797679635296,
+      "blocks.6.mlp.proj.weight": 0.01799781166542545,
+      "blocks.7.mlp.proj.weight": 0.01799756464887494,
+      "blocks.8.mlp.proj.weight": 0.017998227397888287,
+      "blocks.9.mlp.proj.weight": 0.017998254490364664,
+      "blocks.10.mlp.proj.weight": 0.01799851346587918,
+      "blocks.11.mlp.proj.weight": 0.01799842807093968,
+      "blocks.0.attn.q.weight": 0.0179973361678302,
+      "blocks.0.attn.k.weight": 0.01799648359577817,
+      "blocks.0.attn.v.weight": 0.0179978827678732,
+      "blocks.0.attn.proj.weight": 0.017997366769595815,
+      "blocks.1.attn.q.weight": 0.018000167169178075,
+      "blocks.1.attn.k.weight": 0.017997384848200213,
+      "blocks.1.attn.v.weight": 0.01799775048581996,
+      "blocks.1.attn.proj.weight": 0.017997720145195364,
+      "blocks.2.attn.q.weight": 0.01799596093407421,
+      "blocks.2.attn.k.weight": 0.017998567460093123,
+      "blocks.2.attn.v.weight": 0.01799872429009538,
+      "blocks.2.attn.proj.weight": 0.017998326807516007,
+      "blocks.3.attn.q.weight": 0.017995572314736367,
+      "blocks.3.attn.k.weight": 0.017999411054441607,
+      "blocks.3.attn.v.weight": 0.017998184091223533,
+      "blocks.3.attn.proj.weight": 0.017998033485561143,
+      "blocks.4.attn.q.weight": 0.018000395773571393,
+      "blocks.4.attn.k.weight": 0.01799712970332553,
+      "blocks.4.attn.v.weight": 0.01799855936327691,
+      "blocks.4.attn.proj.weight": 0.017998791144974203,
+      "blocks.5.attn.q.weight": 0.017995273097355713,
+      "blocks.5.attn.k.weight": 0.017998260519206034,
+      "blocks.5.attn.v.weight": 0.017998846141258393,
+      "blocks.5.attn.proj.weight": 0.017999035256085278,
+      "blocks.6.attn.q.weight": 0.0180004810767018,
+      "blocks.6.attn.k.weight": 0.017998855664031893,
+      "blocks.6.attn.v.weight": 0.017997630943878233,
+      "blocks.6.attn.proj.weight": 0.017997643400163528,
+      "blocks.7.attn.q.weight": 0.018000214414588628,
+      "blocks.7.attn.k.weight": 0.01799784710016674,
+      "blocks.7.attn.v.weight": 0.01799780423842292,
+      "blocks.7.attn.proj.weight": 0.017997806800328597,
+      "blocks.8.attn.q.weight": 0.017991562706501877,
+      "blocks.8.attn.k.weight": 0.017995910367258495,
+      "blocks.8.attn.v.weight": 0.017998055084637293,
+      "blocks.8.attn.proj.weight": 0.017998171470509652,
+      "blocks.9.attn.q.weight": 0.018000968988626073,
+      "blocks.9.attn.k.weight": 0.018000182871920997,
+      "blocks.9.attn.v.weight": 0.017998310940465254,
+      "blocks.9.attn.proj.weight": 0.01799808126723066,
+      "blocks.10.attn.q.weight": 0.017999478047645963,
+      "blocks.10.attn.k.weight": 0.01799910494884253,
+      "blocks.10.attn.v.weight": 0.017997710560848753,
+      "blocks.10.attn.proj.weight": 0.0179979991460091,
+      "blocks.11.attn.q.weight": 0.01800084823406351,
+      "blocks.11.attn.k.weight": 0.018000119899880776,
+      "blocks.11.attn.v.weight": 0.017999108383583696,
+      "blocks.11.attn.proj.weight": 0.017998231717120543
+     }
+    },
+    "verdict": "pass"
+   },
+   "verdict": "pass"
+  }
+ },
+ "B3": {
+  "w": {
+   "runs": [
+    "det-muonw",
+    "det-muon1"
+   ],
+   "tensors": 101,
+   "differing": [],
+   "verdict": "pass"
+  },
+  "h": {
+   "runs": [
+    "det-muonh",
+    "det-muon2"
+   ],
+   "tensors": 101,
+   "differing": [],
+   "verdict": "pass"
+  }
+ },
+ "B4": {
+  "w": {
+   "runs": [
+    "det-muonw",
+    "rst-muon1"
+   ],
+   "file": "/ocean/projects/cis260285p/ihasegaw/runs/exp03/exp03-todo12-s1-check_j50181561/analysis/compare_b4_w.json",
+   "reused": false,
+   "verdict": "pass",
+   "reasons": [],
+   "differing_total": 0,
+   "first_difference": null,
+   "steps": [
+    0,
+    1,
+    50
+   ],
+   "per_step": [
+    {
+     "s": 0,
+     "tensors": 173,
+     "tensors_b": 173,
+     "differing": 0
+    },
+    {
+     "s": 1,
+     "tensors": 548,
+     "tensors_b": 548,
+     "differing": 0
+    },
+    {
+     "s": 50,
+     "tensors": 548,
+     "tensors_b": 548,
+     "differing": 0
+    }
+   ],
+   "config_s0_differing": 0,
+   "val_loss_common_steps": [
+    0,
+    25,
+    50
+   ],
+   "val_loss_differing_steps": []
+  },
+  "h": {
+   "runs": [
+    "det-muonh",
+    "rst-muon2"
+   ],
+   "file": "/ocean/projects/cis260285p/ihasegaw/runs/exp03/exp03-todo12-s1-check_j50181561/analysis/compare_b4_h.json",
+   "reused": false,
+   "verdict": "pass",
+   "reasons": [],
+   "differing_total": 0,
+   "first_difference": null,
+   "steps": [
+    0,
+    1,
+    50
+   ],
+   "per_step": [
+    {
+     "s": 0,
+     "tensors": 173,
+     "tensors_b": 173,
+     "differing": 0
+    },
+    {
+     "s": 1,
+     "tensors": 548,
+     "tensors_b": 548,
+     "differing": 0
+    },
+    {
+     "s": 50,
+     "tensors": 548,
+     "tensors_b": 548,
+     "differing": 0
+    }
+   ],
+   "config_s0_differing": 0,
+   "val_loss_common_steps": [
+    0,
+    25,
+    50
+   ],
+   "val_loss_differing_steps": []
+  }
+ },
+ "B5": {
+  "w": {
+   "runs": [
+    "det-muonw",
+    "norec-muonw"
+   ],
+   "file": "/ocean/projects/cis260285p/ihasegaw/runs/exp03/exp03-todo12-s1-check_j50181561/analysis/compare_b5_w.json",
+   "reused": false,
+   "verdict": "pass",
+   "reasons": [],
+   "differing_total": 0,
+   "first_difference": null,
+   "steps": [
+    0,
+    1,
+    50
+   ],
+   "per_step": [
+    {
+     "s": 0,
+     "tensors": 173,
+     "tensors_b": 173,
+     "differing": 0
+    },
+    {
+     "s": 1,
+     "tensors": 548,
+     "tensors_b": 548,
+     "differing": 0
+    },
+    {
+     "s": 50,
+     "tensors": 548,
+     "tensors_b": 548,
+     "differing": 0
+    }
+   ],
+   "config_s0_differing": 0,
+   "val_loss_common_steps": [
+    0,
+    25,
+    50
+   ],
+   "val_loss_differing_steps": [],
+   "record_rows_of_recorded_run": 50
+  },
+  "h": {
+   "runs": [
+    "det-muonh",
+    "norec-muonh"
+   ],
+   "file": "/ocean/projects/cis260285p/ihasegaw/runs/exp03/exp03-todo12-s1-check_j50181561/analysis/compare_b5_h.json",
+   "reused": false,
+   "verdict": "pass",
+   "reasons": [],
+   "differing_total": 0,
+   "first_difference": null,
+   "steps": [
+    0,
+    1,
+    50
+   ],
+   "per_step": [
+    {
+     "s": 0,
+     "tensors": 173,
+     "tensors_b": 173,
+     "differing": 0
+    },
+    {
+     "s": 1,
+     "tensors": 548,
+     "tensors_b": 548,
+     "differing": 0
+    },
+    {
+     "s": 50,
+     "tensors": 548,
+     "tensors_b": 548,
+     "differing": 0
+    }
+   ],
+   "config_s0_differing": 0,
+   "val_loss_common_steps": [
+    0,
+    25,
+    50
+   ],
+   "val_loss_differing_steps": [],
+   "record_rows_of_recorded_run": 50
+  }
+ },
+ "B6": {
+  "short-muonw": {
+   "val_loss": {
+    "0": 10.825833320617676,
+    "125": 4.584633827209473,
+    "250": 4.096084117889404
+   },
+   "val_loss_all_finite": true,
+   "val_loss_drops_0_125_250": true,
+   "matrix_rows": 250,
+   "nonfinite_entries": 0,
+   "first_nonfinite": [],
+   "excluded_angles": [
+    [
+     0,
+     "blocks.0.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.0.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.1.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.1.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.2.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.2.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.3.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.3.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.4.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.4.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.5.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.5.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.6.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.6.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.7.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.7.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.8.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.8.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.9.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.9.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.10.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.10.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.11.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.11.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.0.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.0.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.1.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.1.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.2.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.2.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.3.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.3.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.4.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.4.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.5.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.5.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.6.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.6.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.7.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.7.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.8.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.8.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.9.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.9.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.10.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.10.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.11.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.11.mlp.proj.weight"
+    ]
+   ],
+   "excluded_ok": true,
+   "zero_init_norm_not_above_0_from_row_2": [],
+   "verdict": "pass"
+  },
+  "short-muon1": {
+   "val_loss": {
+    "0": 10.825833320617676,
+    "125": 4.601321220397949,
+    "250": 4.0951032638549805
+   },
+   "val_loss_all_finite": true,
+   "val_loss_drops_0_125_250": true,
+   "matrix_rows": 250,
+   "nonfinite_entries": 0,
+   "first_nonfinite": [],
+   "excluded_angles": [
+    [
+     0,
+     "blocks.0.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.0.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.1.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.1.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.2.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.2.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.3.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.3.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.4.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.4.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.5.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.5.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.6.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.6.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.7.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.7.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.8.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.8.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.9.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.9.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.10.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.10.mlp.proj.weight"
+    ],
+    [
+     0,
+     "blocks.11.attn.proj.weight"
+    ],
+    [
+     0,
+     "blocks.11.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.0.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.0.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.1.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.1.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.2.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.2.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.3.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.3.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.4.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.4.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.5.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.5.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.6.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.6.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.7.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.7.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.8.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.8.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.9.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.9.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.10.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.10.mlp.proj.weight"
+    ],
+    [
+     1,
+     "blocks.11.attn.proj.weight"
+    ],
+    [
+     1,
+     "blocks.11.mlp.proj.weight"
+    ]
+   ],
+   "excluded_ok": true,
+   "zero_init_norm_not_above_0_from_row_2": [],
+   "verdict": "pass"
+  },
+  "short-muonh": {
+   "val_loss": {
+    "0": 10.985347747802734,
+    "125": 4.798529148101807,
+    "250": 4.182694911956787
+   },
+   "val_loss_all_finite": true,
+   "val_loss_drops_0_125_250": true,
+   "matrix_rows": 250,
+   "nonfinite_entries": 0,
+   "first_nonfinite": [],
+   "excluded_angles": [],
+   "excluded_ok": true,
+   "zero_init_norm_not_above_0_from_row_2": [],
+   "verdict": "pass"
+  },
+  "short-muon2": {
+   "val_loss": {
+    "0": 10.985346794128418,
+    "125": 4.757054328918457,
+    "250": 4.160118103027344
+   },
+   "val_loss_all_finite": true,
+   "val_loss_drops_0_125_250": true,
+   "matrix_rows": 250,
+   "nonfinite_entries": 0,
+   "first_nonfinite": [],
+   "excluded_angles": [],
+   "excluded_ok": true,
+   "zero_init_norm_not_above_0_from_row_2": [],
+   "verdict": "pass"
+  },
+  "verdict": "pass"
+ },
+ "B7": {
+  "w": {
+   "short-muonw": {
+    "train_time_s": {
+     "125": 174.71946859918535,
+     "250": 312.9517000634223
+    },
+    "seconds_per_step": 1.1058578517138957
+   },
+   "shortnorec-muonw": {
+    "train_time_s": {
+     "125": 179.45055199414492,
+     "250": 315.2176665337756
+    },
+    "seconds_per_step": 1.0861369163170458
+   },
+   "record_seconds": {
+    "total": 1.4341774090528487,
+    "before_step": 0.1139475201368332,
+    "after_step": 1.3202298889160156,
+    "calls_timed": {
+     "before_step": 251,
+     "after_step": 250
+    },
+    "how": "CUDA events around before_step and after_step, read at flush"
+   },
+   "record_seconds_per_step": 0.005736709636211395,
+   "difference_s": 0.019720935396849937,
+   "ratio": 1.018156951578187,
+   "recorded_only": "difference_s and ratio (the runs with and without the record) are not judged (R14)",
+   "r": 0.005281755504327998,
+   "verdict": "pass"
+  },
+  "h": {
+   "short-muonh": {
+    "train_time_s": {
+     "125": 180.71415413264185,
+     "250": 318.40501751191914
+    },
+    "seconds_per_step": 1.1015269070342184
+   },
+   "shortnorec-muonh": {
+    "train_time_s": {
+     "125": 185.0513643519953,
+     "250": 321.90896125510335
+    },
+    "seconds_per_step": 1.0948607752248645
+   },
+   "record_seconds": {
+    "total": 1.3867345234155655,
+    "before_step": 0.11100489580631256,
+    "after_step": 1.275729627609253,
+    "calls_timed": {
+     "before_step": 251,
+     "after_step": 250
+    },
+    "how": "CUDA events around before_step and after_step, read at flush"
+   },
+   "record_seconds_per_step": 0.0055469380936622615,
+   "difference_s": 0.006666131809353937,
+   "ratio": 1.0060885657429683,
+   "recorded_only": "difference_s and ratio (the runs with and without the record) are not judged (R14)",
+   "r": 0.005066341053749981,
+   "verdict": "pass"
+  },
+  "limit": 0.02
+ },
+ "record_values": {
+  "det-muonw": {
+   "pair": "w",
+   "threshold_rel": 1e-09,
+   "record_names_in_model_order": true,
+   "norm_rel_max": 4.237812970033345e-15,
+   "norm_rel_max_matrix": "blocks.11.mlp.fc.weight",
+   "angle_rel_max": null,
+   "angle_rel_max_matrix": null,
+   "angles_compared": false,
+   "per_matrix": {
+    "norm_rel": {
+     "blocks.0.attn.q.weight": 0.0,
+     "blocks.0.attn.k.weight": 0.0,
+     "blocks.0.attn.v.weight": 0.0,
+     "blocks.0.attn.proj.weight": 0.0,
+     "blocks.0.mlp.fc.weight": 4.014344210969263e-15,
+     "blocks.0.mlp.proj.weight": 0.0,
+     "blocks.1.attn.q.weight": 1.1162714596461643e-16,
+     "blocks.1.attn.k.weight": 1.1165969679717826e-16,
+     "blocks.1.attn.v.weight": 1.1162905471173782e-16,
+     "blocks.1.attn.proj.weight": 0.0,
+     "blocks.1.mlp.fc.weight": 4.015048547462525e-15,
+     "blocks.1.mlp.proj.weight": 0.0,
+     "blocks.2.attn.q.weight": 1.117136831485759e-16,
+     "blocks.2.attn.k.weight": 1.1159969424942265e-16,
+     "blocks.2.attn.v.weight": 0.0,
+     "blocks.2.attn.proj.weight": 0.0,
+     "blocks.2.mlp.fc.weight": 4.014211195440232e-15,
+     "blocks.2.mlp.proj.weight": 0.0,
+     "blocks.3.attn.q.weight": 0.0,
+     "blocks.3.attn.k.weight": 0.0,
+     "blocks.3.attn.v.weight": 0.0,
+     "blocks.3.attn.proj.weight": 0.0,
+     "blocks.3.mlp.fc.weight": 4.0169573128010354e-15,
+     "blocks.3.mlp.proj.weight": 0.0,
+     "blocks.4.attn.q.weight": 0.0,
+     "blocks.4.attn.k.weight": 1.1179289145504882e-16,
+     "blocks.4.attn.v.weight": 0.0,
+     "blocks.4.attn.proj.weight": 0.0,
+     "blocks.4.mlp.fc.weight": 4.014337697722083e-15,
+     "blocks.4.mlp.proj.weight": 0.0,
+     "blocks.5.attn.q.weight": 1.1160449775463755e-16,
+     "blocks.5.attn.k.weight": 0.0,
+     "blocks.5.attn.v.weight": 1.1164721830375098e-16,
+     "blocks.5.attn.proj.weight": 0.0,
+     "blocks.5.mlp.fc.weight": 3.79080803222864e-15,
+     "blocks.5.mlp.proj.weight": 0.0,
+     "blocks.6.attn.q.weight": 1.1155837517243933e-16,
+     "blocks.6.attn.k.weight": 1.1157284277574597e-16,
+     "blocks.6.attn.v.weight": 1.1152693900197688e-16,
+     "blocks.6.attn.proj.weight": 0.0,
+     "blocks.6.mlp.fc.weight": 3.7962720403674294e-15,
+     "blocks.6.mlp.proj.weight": 0.0,
+     "blocks.7.attn.q.weight": 0.0,
+     "blocks.7.attn.k.weight": 0.0,
+     "blocks.7.attn.v.weight": 1.115702678010228e-16,
+     "blocks.7.attn.proj.weight": 0.0,
+     "blocks.7.mlp.fc.weight": 3.906476035707176e-15,
+     "blocks.7.mlp.proj.weight": 0.0,
+     "blocks.8.attn.q.weight": 0.0,
+     "blocks.8.attn.k.weight": 0.0,
+     "blocks.8.attn.v.weight": 0.0,
+     "blocks.8.attn.proj.weight": 0.0,
+     "blocks.8.mlp.fc.weight": 4.016656683167438e-15,
+     "blocks.8.mlp.proj.weight": 0.0,
+     "blocks.9.attn.q.weight": 0.0,
+     "blocks.9.attn.k.weight": 0.0,
+     "blocks.9.attn.v.weight": 1.1158768742093425e-16,
+     "blocks.9.attn.proj.weight": 0.0,
+     "blocks.9.mlp.fc.weight": 3.9032566953665916e-15,
+     "blocks.9.mlp.proj.weight": 0.0,
+     "blocks.10.attn.q.weight": 0.0,
+     "blocks.10.attn.k.weight": 1.114892267294368e-16,
+     "blocks.10.attn.v.weight": 2.231415724941997e-16,
+     "blocks.10.attn.proj.weight": 0.0,
+     "blocks.10.mlp.fc.weight": 4.016448117440247e-15,
+     "blocks.10.mlp.proj.weight": 0.0,
+     "blocks.11.attn.q.weight": 1.1170762227445678e-16,
+     "blocks.11.attn.k.weight": 0.0,
+     "blocks.11.attn.v.weight": 1.1158806750196831e-16,
+     "blocks.11.attn.proj.weight": 0.0,
+     "blocks.11.mlp.fc.weight": 4.237812970033345e-15,
+     "blocks.11.mlp.proj.weight": 0.0
+    },
+    "angle_rel": {}
+   },
+   "verdict": "pass"
+  },
+  "det-muon1": {
+   "pair": "w",
+   "threshold_rel": 1e-09,
+   "record_names_in_model_order": true,
+   "norm_rel_max": 4.237812970033345e-15,
+   "norm_rel_max_matrix": "blocks.11.mlp.fc.weight",
+   "angle_rel_max": null,
+   "angle_rel_max_matrix": null,
+   "angles_compared": false,
+   "per_matrix": {
+    "norm_rel": {
+     "blocks.0.attn.q.weight": 0.0,
+     "blocks.0.attn.k.weight": 0.0,
+     "blocks.0.attn.v.weight": 0.0,
+     "blocks.0.attn.proj.weight": 0.0,
+     "blocks.0.mlp.fc.weight": 4.014344210969263e-15,
+     "blocks.0.mlp.proj.weight": 0.0,
+     "blocks.1.attn.q.weight": 1.1162714596461643e-16,
+     "blocks.1.attn.k.weight": 1.1165969679717826e-16,
+     "blocks.1.attn.v.weight": 1.1162905471173782e-16,
+     "blocks.1.attn.proj.weight": 0.0,
+     "blocks.1.mlp.fc.weight": 4.015048547462525e-15,
+     "blocks.1.mlp.proj.weight": 0.0,
+     "blocks.2.attn.q.weight": 1.117136831485759e-16,
+     "blocks.2.attn.k.weight": 1.1159969424942265e-16,
+     "blocks.2.attn.v.weight": 0.0,
+     "blocks.2.attn.proj.weight": 0.0,
+     "blocks.2.mlp.fc.weight": 4.014211195440232e-15,
+     "blocks.2.mlp.proj.weight": 0.0,
+     "blocks.3.attn.q.weight": 0.0,
+     "blocks.3.attn.k.weight": 0.0,
+     "blocks.3.attn.v.weight": 0.0,
+     "blocks.3.attn.proj.weight": 0.0,
+     "blocks.3.mlp.fc.weight": 4.0169573128010354e-15,
+     "blocks.3.mlp.proj.weight": 0.0,
+     "blocks.4.attn.q.weight": 0.0,
+     "blocks.4.attn.k.weight": 1.1179289145504882e-16,
+     "blocks.4.attn.v.weight": 0.0,
+     "blocks.4.attn.proj.weight": 0.0,
+     "blocks.4.mlp.fc.weight": 4.014337697722083e-15,
+     "blocks.4.mlp.proj.weight": 0.0,
+     "blocks.5.attn.q.weight": 1.1160449775463755e-16,
+     "blocks.5.attn.k.weight": 0.0,
+     "blocks.5.attn.v.weight": 1.1164721830375098e-16,
+     "blocks.5.attn.proj.weight": 0.0,
+     "blocks.5.mlp.fc.weight": 3.79080803222864e-15,
+     "blocks.5.mlp.proj.weight": 0.0,
+     "blocks.6.attn.q.weight": 1.1155837517243933e-16,
+     "blocks.6.attn.k.weight": 1.1157284277574597e-16,
+     "blocks.6.attn.v.weight": 1.1152693900197688e-16,
+     "blocks.6.attn.proj.weight": 0.0,
+     "blocks.6.mlp.fc.weight": 3.7962720403674294e-15,
+     "blocks.6.mlp.proj.weight": 0.0,
+     "blocks.7.attn.q.weight": 0.0,
+     "blocks.7.attn.k.weight": 0.0,
+     "blocks.7.attn.v.weight": 1.115702678010228e-16,
+     "blocks.7.attn.proj.weight": 0.0,
+     "blocks.7.mlp.fc.weight": 3.906476035707176e-15,
+     "blocks.7.mlp.proj.weight": 0.0,
+     "blocks.8.attn.q.weight": 0.0,
+     "blocks.8.attn.k.weight": 0.0,
+     "blocks.8.attn.v.weight": 0.0,
+     "blocks.8.attn.proj.weight": 0.0,
+     "blocks.8.mlp.fc.weight": 4.016656683167438e-15,
+     "blocks.8.mlp.proj.weight": 0.0,
+     "blocks.9.attn.q.weight": 0.0,
+     "blocks.9.attn.k.weight": 0.0,
+     "blocks.9.attn.v.weight": 1.1158768742093425e-16,
+     "blocks.9.attn.proj.weight": 0.0,
+     "blocks.9.mlp.fc.weight": 3.9032566953665916e-15,
+     "blocks.9.mlp.proj.weight": 0.0,
+     "blocks.10.attn.q.weight": 0.0,
+     "blocks.10.attn.k.weight": 1.114892267294368e-16,
+     "blocks.10.attn.v.weight": 2.231415724941997e-16,
+     "blocks.10.attn.proj.weight": 0.0,
+     "blocks.10.mlp.fc.weight": 4.016448117440247e-15,
+     "blocks.10.mlp.proj.weight": 0.0,
+     "blocks.11.attn.q.weight": 1.1170762227445678e-16,
+     "blocks.11.attn.k.weight": 0.0,
+     "blocks.11.attn.v.weight": 1.1158806750196831e-16,
+     "blocks.11.attn.proj.weight": 0.0,
+     "blocks.11.mlp.fc.weight": 4.237812970033345e-15,
+     "blocks.11.mlp.proj.weight": 0.0
+    },
+    "angle_rel": {}
+   },
+   "verdict": "pass"
+  },
+  "det-muonh": {
+   "pair": "h",
+   "threshold_rel": 1e-09,
+   "record_names_in_model_order": true,
+   "norm_rel_max": 3.719126558472621e-15,
+   "norm_rel_max_matrix": "blocks.5.mlp.proj.weight",
+   "angle_rel_max": 4.052061026507596e-15,
+   "angle_rel_max_matrix": "blocks.5.mlp.proj.weight",
+   "angles_compared": true,
+   "per_matrix": {
+    "norm_rel": {
+     "blocks.0.attn.q.weight": 0.0,
+     "blocks.0.attn.k.weight": 0.0,
+     "blocks.0.attn.v.weight": 0.0,
+     "blocks.0.attn.proj.weight": 7.136191094264003e-16,
+     "blocks.0.mlp.fc.weight": 3.422208926960442e-15,
+     "blocks.0.mlp.proj.weight": 3.4241747256233454e-15,
+     "blocks.1.attn.q.weight": 0.0,
+     "blocks.1.attn.k.weight": 1.1155313126654536e-16,
+     "blocks.1.attn.v.weight": 0.0,
+     "blocks.1.attn.proj.weight": 7.15182251665977e-16,
+     "blocks.1.mlp.fc.weight": 3.5710299259780455e-15,
+     "blocks.1.mlp.proj.weight": 3.568187729324459e-15,
+     "blocks.2.attn.q.weight": 0.0,
+     "blocks.2.attn.k.weight": 0.0,
+     "blocks.2.attn.v.weight": 0.0,
+     "blocks.2.attn.proj.weight": 7.140356705349917e-16,
+     "blocks.2.mlp.fc.weight": 3.2760264660797198e-15,
+     "blocks.2.mlp.proj.weight": 3.5689017402363054e-15,
+     "blocks.3.attn.q.weight": 1.114413776279724e-16,
+     "blocks.3.attn.k.weight": 1.116855364980043e-16,
+     "blocks.3.attn.v.weight": 0.0,
+     "blocks.3.attn.proj.weight": 7.143036545590883e-16,
+     "blocks.3.mlp.fc.weight": 3.570094268504005e-15,
+     "blocks.3.mlp.proj.weight": 3.567819324644451e-15,
+     "blocks.4.attn.q.weight": 1.1155837517243933e-16,
+     "blocks.4.attn.k.weight": 1.1157284277574597e-16,
+     "blocks.4.attn.v.weight": 1.1152693900197688e-16,
+     "blocks.4.attn.proj.weight": 8.933391278427997e-16,
+     "blocks.4.mlp.fc.weight": 3.4234112422109885e-15,
+     "blocks.4.mlp.proj.weight": 3.4217960801814333e-15,
+     "blocks.5.attn.q.weight": 0.0,
+     "blocks.5.attn.k.weight": 0.0,
+     "blocks.5.attn.v.weight": 1.1160134794280598e-16,
+     "blocks.5.attn.proj.weight": 5.3615620771035845e-16,
+     "blocks.5.mlp.fc.weight": 3.570402503597438e-15,
+     "blocks.5.mlp.proj.weight": 3.719126558472621e-15,
+     "blocks.6.attn.q.weight": 0.0,
+     "blocks.6.attn.k.weight": 0.0,
+     "blocks.6.attn.v.weight": 1.1158768742093425e-16,
+     "blocks.6.attn.proj.weight": 7.136712504391478e-16,
+     "blocks.6.mlp.fc.weight": 3.717088211626148e-15,
+     "blocks.6.mlp.proj.weight": 3.569465057253985e-15,
+     "blocks.7.attn.q.weight": 0.0,
+     "blocks.7.attn.k.weight": 1.1160973146744584e-16,
+     "blocks.7.attn.v.weight": 0.0,
+     "blocks.7.attn.proj.weight": 7.132742470083471e-16,
+     "blocks.7.mlp.fc.weight": 3.570745599195799e-15,
+     "blocks.7.mlp.proj.weight": 3.568684606341085e-15,
+     "blocks.8.attn.q.weight": 1.11585079702396e-16,
+     "blocks.8.attn.k.weight": 0.0,
+     "blocks.8.attn.v.weight": 1.1154324838313988e-16,
+     "blocks.8.attn.proj.weight": 7.146121838940953e-16,
+     "blocks.8.mlp.fc.weight": 3.4238439954040373e-15,
+     "blocks.8.mlp.proj.weight": 3.570737968687072e-15,
+     "blocks.9.attn.q.weight": 0.0,
+     "blocks.9.attn.k.weight": 0.0,
+     "blocks.9.attn.v.weight": 0.0,
+     "blocks.9.attn.proj.weight": 7.146789938276583e-16,
+     "blocks.9.mlp.fc.weight": 3.571128713528491e-15,
+     "blocks.9.mlp.proj.weight": 3.418681174285333e-15,
+     "blocks.10.attn.q.weight": 1.1184454888450404e-16,
+     "blocks.10.attn.k.weight": 0.0,
+     "blocks.10.attn.v.weight": 0.0,
+     "blocks.10.attn.proj.weight": 8.938283404161445e-16,
+     "blocks.10.mlp.fc.weight": 3.5709059143793095e-15,
+     "blocks.10.mlp.proj.weight": 3.566607149229291e-15,
+     "blocks.11.attn.q.weight": 0.0,
+     "blocks.11.attn.k.weight": 0.0,
+     "blocks.11.attn.v.weight": 1.117491244204803e-16,
+     "blocks.11.attn.proj.weight": 7.144259370014594e-16,
+     "blocks.11.mlp.fc.weight": 3.5702930828225066e-15,
+     "blocks.11.mlp.proj.weight": 3.569802968578184e-15
+    },
+    "angle_rel": {
+     "blocks.0.attn.q.weight": 0.0,
+     "blocks.0.attn.k.weight": 0.0,
+     "blocks.0.attn.v.weight": 0.0,
+     "blocks.0.attn.proj.weight": 9.671836028075084e-16,
+     "blocks.0.mlp.fc.weight": 3.2825079798032105e-15,
+     "blocks.0.mlp.proj.weight": 3.277315681798864e-15,
+     "blocks.1.attn.q.weight": 0.0,
+     "blocks.1.attn.k.weight": 0.0,
+     "blocks.1.attn.v.weight": 0.0,
+     "blocks.1.attn.proj.weight": 9.616330383902219e-16,
+     "blocks.1.mlp.fc.weight": 3.8575452219334024e-15,
+     "blocks.1.mlp.proj.weight": 3.4781338353265345e-15,
+     "blocks.2.attn.q.weight": 0.0,
+     "blocks.2.attn.k.weight": 0.0,
+     "blocks.2.attn.v.weight": 1.9307270815965644e-16,
+     "blocks.2.attn.proj.weight": 5.78071258945897e-16,
+     "blocks.2.mlp.fc.weight": 3.66493069844772e-15,
+     "blocks.2.mlp.proj.weight": 3.470926379953635e-15,
+     "blocks.3.attn.q.weight": 1.92725582867766e-16,
+     "blocks.3.attn.k.weight": 1.9333940760651415e-16,
+     "blocks.3.attn.v.weight": 0.0,
+     "blocks.3.attn.proj.weight": 3.8700763695610164e-16,
+     "blocks.3.mlp.fc.weight": 3.476541524516065e-15,
+     "blocks.3.mlp.proj.weight": 3.658232551676365e-15,
+     "blocks.4.attn.q.weight": 3.8575471685820697e-16,
+     "blocks.4.attn.k.weight": 1.9275839455498564e-16,
+     "blocks.4.attn.v.weight": 1.9349288283261476e-16,
+     "blocks.4.attn.proj.weight": 1.3454336864605456e-15,
+     "blocks.4.mlp.fc.weight": 3.66570652023941e-15,
+     "blocks.4.mlp.proj.weight": 3.2845603647483323e-15,
+     "blocks.5.attn.q.weight": 1.9367921412058666e-16,
+     "blocks.5.attn.k.weight": 1.9302684287845955e-16,
+     "blocks.5.attn.v.weight": 1.9313362499861588e-16,
+     "blocks.5.attn.proj.weight": 5.77161020746323e-16,
+     "blocks.5.mlp.fc.weight": 3.657669604654295e-15,
+     "blocks.5.mlp.proj.weight": 4.052061026507596e-15,
+     "blocks.6.attn.q.weight": 0.0,
+     "blocks.6.attn.k.weight": 3.8537784093008447e-16,
+     "blocks.6.attn.v.weight": 1.9260905270963558e-16,
+     "blocks.6.attn.proj.weight": 5.776685415148838e-16,
+     "blocks.6.mlp.fc.weight": 3.273871683524734e-15,
+     "blocks.6.mlp.proj.weight": 3.081434719041858e-15,
+     "blocks.7.attn.q.weight": 1.9292598391231086e-16,
+     "blocks.7.attn.k.weight": 0.0,
+     "blocks.7.attn.v.weight": 1.9310731513146767e-16,
+     "blocks.7.attn.proj.weight": 3.8773358890236566e-16,
+     "blocks.7.mlp.fc.weight": 3.858669848170823e-15,
+     "blocks.7.mlp.proj.weight": 3.8581930271195595e-15,
+     "blocks.8.attn.q.weight": 0.0,
+     "blocks.8.attn.k.weight": 1.9266142707913193e-16,
+     "blocks.8.attn.v.weight": 3.853757486729234e-16,
+     "blocks.8.attn.proj.weight": 3.8556062492218734e-16,
+     "blocks.8.mlp.fc.weight": 3.2804793699157218e-15,
+     "blocks.8.mlp.proj.weight": 3.271168986174758e-15,
+     "blocks.9.attn.q.weight": 0.0,
+     "blocks.9.attn.k.weight": 0.0,
+     "blocks.9.attn.v.weight": 0.0,
+     "blocks.9.attn.proj.weight": 9.632171647477755e-16,
+     "blocks.9.mlp.fc.weight": 3.657434259150669e-15,
+     "blocks.9.mlp.proj.weight": 3.4661680937692315e-15,
+     "blocks.10.attn.q.weight": 0.0,
+     "blocks.10.attn.k.weight": 0.0,
+     "blocks.10.attn.v.weight": 0.0,
+     "blocks.10.attn.proj.weight": 9.633568385889632e-16,
+     "blocks.10.mlp.fc.weight": 3.465174981995322e-15,
+     "blocks.10.mlp.proj.weight": 3.481507842391634e-15,
+     "blocks.11.attn.q.weight": 1.931272238995422e-16,
+     "blocks.11.attn.k.weight": 1.926079206494517e-16,
+     "blocks.11.attn.v.weight": 3.8663369214333736e-16,
+     "blocks.11.attn.proj.weight": 5.781775516291335e-16,
+     "blocks.11.mlp.fc.weight": 4.04679261529646e-15,
+     "blocks.11.mlp.proj.weight": 3.4639655345893503e-15
+    }
+   },
+   "verdict": "pass"
+  },
+  "det-muon2": {
+   "pair": "h",
+   "threshold_rel": 1e-09,
+   "record_names_in_model_order": true,
+   "norm_rel_max": 3.719126558472621e-15,
+   "norm_rel_max_matrix": "blocks.5.mlp.proj.weight",
+   "angle_rel_max": 3.715185506045386e-15,
+   "angle_rel_max_matrix": "blocks.6.mlp.fc.weight",
+   "angles_compared": true,
+   "per_matrix": {
+    "norm_rel": {
+     "blocks.0.attn.q.weight": 0.0,
+     "blocks.0.attn.k.weight": 0.0,
+     "blocks.0.attn.v.weight": 0.0,
+     "blocks.0.attn.proj.weight": 7.136191094264003e-16,
+     "blocks.0.mlp.fc.weight": 3.422208926960442e-15,
+     "blocks.0.mlp.proj.weight": 3.4241747256233454e-15,
+     "blocks.1.attn.q.weight": 0.0,
+     "blocks.1.attn.k.weight": 1.1155313126654536e-16,
+     "blocks.1.attn.v.weight": 0.0,
+     "blocks.1.attn.proj.weight": 7.15182251665977e-16,
+     "blocks.1.mlp.fc.weight": 3.5710299259780455e-15,
+     "blocks.1.mlp.proj.weight": 3.568187729324459e-15,
+     "blocks.2.attn.q.weight": 0.0,
+     "blocks.2.attn.k.weight": 0.0,
+     "blocks.2.attn.v.weight": 0.0,
+     "blocks.2.attn.proj.weight": 7.140356705349917e-16,
+     "blocks.2.mlp.fc.weight": 3.2760264660797198e-15,
+     "blocks.2.mlp.proj.weight": 3.5689017402363054e-15,
+     "blocks.3.attn.q.weight": 1.114413776279724e-16,
+     "blocks.3.attn.k.weight": 1.116855364980043e-16,
+     "blocks.3.attn.v.weight": 0.0,
+     "blocks.3.attn.proj.weight": 7.143036545590883e-16,
+     "blocks.3.mlp.fc.weight": 3.570094268504005e-15,
+     "blocks.3.mlp.proj.weight": 3.567819324644451e-15,
+     "blocks.4.attn.q.weight": 1.1155837517243933e-16,
+     "blocks.4.attn.k.weight": 1.1157284277574597e-16,
+     "blocks.4.attn.v.weight": 1.1152693900197688e-16,
+     "blocks.4.attn.proj.weight": 8.933391278427997e-16,
+     "blocks.4.mlp.fc.weight": 3.4234112422109885e-15,
+     "blocks.4.mlp.proj.weight": 3.4217960801814333e-15,
+     "blocks.5.attn.q.weight": 0.0,
+     "blocks.5.attn.k.weight": 0.0,
+     "blocks.5.attn.v.weight": 1.1160134794280598e-16,
+     "blocks.5.attn.proj.weight": 5.3615620771035845e-16,
+     "blocks.5.mlp.fc.weight": 3.570402503597438e-15,
+     "blocks.5.mlp.proj.weight": 3.719126558472621e-15,
+     "blocks.6.attn.q.weight": 0.0,
+     "blocks.6.attn.k.weight": 0.0,
+     "blocks.6.attn.v.weight": 1.1158768742093425e-16,
+     "blocks.6.attn.proj.weight": 7.136712504391478e-16,
+     "blocks.6.mlp.fc.weight": 3.717088211626148e-15,
+     "blocks.6.mlp.proj.weight": 3.569465057253985e-15,
+     "blocks.7.attn.q.weight": 0.0,
+     "blocks.7.attn.k.weight": 1.1160973146744584e-16,
+     "blocks.7.attn.v.weight": 0.0,
+     "blocks.7.attn.proj.weight": 7.132742470083471e-16,
+     "blocks.7.mlp.fc.weight": 3.570745599195799e-15,
+     "blocks.7.mlp.proj.weight": 3.568684606341085e-15,
+     "blocks.8.attn.q.weight": 1.11585079702396e-16,
+     "blocks.8.attn.k.weight": 0.0,
+     "blocks.8.attn.v.weight": 1.1154324838313988e-16,
+     "blocks.8.attn.proj.weight": 7.146121838940953e-16,
+     "blocks.8.mlp.fc.weight": 3.4238439954040373e-15,
+     "blocks.8.mlp.proj.weight": 3.570737968687072e-15,
+     "blocks.9.attn.q.weight": 0.0,
+     "blocks.9.attn.k.weight": 0.0,
+     "blocks.9.attn.v.weight": 0.0,
+     "blocks.9.attn.proj.weight": 7.146789938276583e-16,
+     "blocks.9.mlp.fc.weight": 3.571128713528491e-15,
+     "blocks.9.mlp.proj.weight": 3.418681174285333e-15,
+     "blocks.10.attn.q.weight": 1.1184454888450404e-16,
+     "blocks.10.attn.k.weight": 0.0,
+     "blocks.10.attn.v.weight": 0.0,
+     "blocks.10.attn.proj.weight": 8.938283404161445e-16,
+     "blocks.10.mlp.fc.weight": 3.5709059143793095e-15,
+     "blocks.10.mlp.proj.weight": 3.566607149229291e-15,
+     "blocks.11.attn.q.weight": 0.0,
+     "blocks.11.attn.k.weight": 0.0,
+     "blocks.11.attn.v.weight": 1.117491244204803e-16,
+     "blocks.11.attn.proj.weight": 7.144259370014594e-16,
+     "blocks.11.mlp.fc.weight": 3.5702930828225066e-15,
+     "blocks.11.mlp.proj.weight": 3.569802968578184e-15
+    },
+    "angle_rel": {
+     "blocks.0.attn.q.weight": 3.249272517777777e-16,
+     "blocks.0.attn.k.weight": 1.6256620426698183e-16,
+     "blocks.0.attn.v.weight": 3.317773377658342e-16,
+     "blocks.0.attn.proj.weight": 8.319005272711425e-16,
+     "blocks.0.mlp.fc.weight": 3.2301808736224144e-15,
+     "blocks.0.mlp.proj.weight": 3.1050467308732683e-15,
+     "blocks.1.attn.q.weight": 0.0,
+     "blocks.1.attn.k.weight": 1.6428110198424188e-16,
+     "blocks.1.attn.v.weight": 4.0441278449452144e-16,
+     "blocks.1.attn.proj.weight": 7.506925322883236e-16,
+     "blocks.1.mlp.fc.weight": 3.3460105860628966e-15,
+     "blocks.1.mlp.proj.weight": 3.4713139224509854e-15,
+     "blocks.2.attn.q.weight": 1.6584375756011252e-16,
+     "blocks.2.attn.k.weight": 1.6608772266479816e-16,
+     "blocks.2.attn.v.weight": 0.0,
+     "blocks.2.attn.proj.weight": 4.136115637004311e-16,
+     "blocks.2.mlp.fc.weight": 3.107601872463574e-15,
+     "blocks.2.mlp.proj.weight": 3.479152854596612e-15,
+     "blocks.3.attn.q.weight": 0.0,
+     "blocks.3.attn.k.weight": 0.0,
+     "blocks.3.attn.v.weight": 2.352070894948411e-16,
+     "blocks.3.attn.proj.weight": 4.344775752591347e-16,
+     "blocks.3.mlp.fc.weight": 3.350606536806982e-15,
+     "blocks.3.mlp.proj.weight": 2.8882489096866973e-15,
+     "blocks.4.attn.q.weight": 5.075319291595745e-16,
+     "blocks.4.attn.k.weight": 5.098510370853795e-16,
+     "blocks.4.attn.v.weight": 0.0,
+     "blocks.4.attn.proj.weight": 6.071337112543815e-16,
+     "blocks.4.mlp.fc.weight": 3.2275946163730814e-15,
+     "blocks.4.mlp.proj.weight": 3.2605383596089173e-15,
+     "blocks.5.attn.q.weight": 1.6914923007322866e-16,
+     "blocks.5.attn.k.weight": 1.6822961896426322e-16,
+     "blocks.5.attn.v.weight": 0.0,
+     "blocks.5.attn.proj.weight": 4.72016221601021e-16,
+     "blocks.5.mlp.fc.weight": 3.474138003849713e-15,
+     "blocks.5.mlp.proj.weight": 3.650944290514077e-15,
+     "blocks.6.attn.q.weight": 1.7214658557385447e-16,
+     "blocks.6.attn.k.weight": 0.0,
+     "blocks.6.attn.v.weight": 1.3477677613007525e-16,
+     "blocks.6.attn.proj.weight": 4.935921282305677e-16,
+     "blocks.6.mlp.fc.weight": 3.715185506045386e-15,
+     "blocks.6.mlp.proj.weight": 3.3098640630412278e-15,
+     "blocks.7.attn.q.weight": 1.704771195653664e-16,
+     "blocks.7.attn.k.weight": 1.7135910037216185e-16,
+     "blocks.7.attn.v.weight": 2.656634710644861e-16,
+     "blocks.7.attn.proj.weight": 3.3633857817607324e-16,
+     "blocks.7.mlp.fc.weight": 3.601836695542526e-15,
+     "blocks.7.mlp.proj.weight": 3.3308876489170845e-15,
+     "blocks.8.attn.q.weight": 1.7193475717879716e-16,
+     "blocks.8.attn.k.weight": 1.714985393046401e-16,
+     "blocks.8.attn.v.weight": 1.379736980861979e-16,
+     "blocks.8.attn.proj.weight": 3.4485961521206146e-16,
+     "blocks.8.mlp.fc.weight": 3.0018000497077278e-15,
+     "blocks.8.mlp.proj.weight": 3.602038678367627e-15,
+     "blocks.9.attn.q.weight": 1.7280830689921808e-16,
+     "blocks.9.attn.k.weight": 1.7261720580331426e-16,
+     "blocks.9.attn.v.weight": 1.4315841876736298e-16,
+     "blocks.9.attn.proj.weight": 5.198408449362091e-16,
+     "blocks.9.mlp.fc.weight": 3.6101399036495916e-15,
+     "blocks.9.mlp.proj.weight": 3.5137426124758767e-15,
+     "blocks.10.attn.q.weight": 3.447852623964954e-16,
+     "blocks.10.attn.k.weight": 1.721372373233333e-16,
+     "blocks.10.attn.v.weight": 1.4260775956958536e-16,
+     "blocks.10.attn.proj.weight": 6.979502774156647e-16,
+     "blocks.10.mlp.fc.weight": 3.4904140004730814e-15,
+     "blocks.10.mlp.proj.weight": 3.277261941835787e-15,
+     "blocks.11.attn.q.weight": 3.4709659470867123e-16,
+     "blocks.11.attn.k.weight": 0.0,
+     "blocks.11.attn.v.weight": 0.0,
+     "blocks.11.attn.proj.weight": 6.981295934861544e-16,
+     "blocks.11.mlp.fc.weight": 3.253036104642025e-15,
+     "blocks.11.mlp.proj.weight": 3.211362100473255e-15
+    }
+   },
+   "verdict": "pass"
+  }
+ },
+ "record_rows": {
+  "det-muonw": {
+   "probe_stop": 50,
+   "rows": 50,
+   "rows_equal_probe_stop": true,
+   "first_differing_row": null,
+   "verdict": "pass"
+  },
+  "det2-muonw": {
+   "probe_stop": 50,
+   "rows": 50,
+   "rows_equal_probe_stop": true,
+   "first_differing_row": null,
+   "verdict": "pass"
+  },
+  "det-muon1": {
+   "probe_stop": 50,
+   "rows": 50,
+   "rows_equal_probe_stop": true,
+   "first_differing_row": null,
+   "verdict": "pass"
+  },
+  "det-muonh": {
+   "probe_stop": 50,
+   "rows": 50,
+   "rows_equal_probe_stop": true,
+   "first_differing_row": null,
+   "verdict": "pass"
+  },
+  "det2-muonh": {
+   "probe_stop": 50,
+   "rows": 50,
+   "rows_equal_probe_stop": true,
+   "first_differing_row": null,
+   "verdict": "pass"
+  },
+  "det-muon2": {
+   "probe_stop": 50,
+   "rows": 50,
+   "rows_equal_probe_stop": true,
+   "first_differing_row": null,
+   "verdict": "pass"
+  },
+  "rst-muon1": {
+   "probe_stop": 50,
+   "rows": 50,
+   "rows_equal_probe_stop": true,
+   "first_differing_row": null,
+   "verdict": "pass"
+  },
+  "rst-muon2": {
+   "probe_stop": 50,
+   "rows": 50,
+   "rows_equal_probe_stop": true,
+   "first_differing_row": null,
+   "verdict": "pass"
+  },
+  "short-muonw": {
+   "probe_stop": 250,
+   "rows": 250,
+   "rows_equal_probe_stop": true,
+   "first_differing_row": null,
+   "verdict": "pass"
+  },
+  "short-muon1": {
+   "probe_stop": 250,
+   "rows": 250,
+   "rows_equal_probe_stop": true,
+   "first_differing_row": null,
+   "verdict": "pass"
+  },
+  "short-muonh": {
+   "probe_stop": 250,
+   "rows": 250,
+   "rows_equal_probe_stop": true,
+   "first_differing_row": null,
+   "verdict": "pass"
+  },
+  "short-muon2": {
+   "probe_stop": 250,
+   "rows": 250,
+   "rows_equal_probe_stop": true,
+   "first_differing_row": null,
+   "verdict": "pass"
+  }
+ },
+ "recorded_only": {
+  "note": "not verdicts, not counted in stage1 (spec 14-1 revision 3, R22)",
+  "hyperball_norm_drift": {
+   "det-muonh": {
+    "rows": 50,
+    "max": 1.1195909332961662e-06,
+    "max_row": 49,
+    "max_step": 49.0,
+    "max_matrix": "blocks.9.attn.v.weight",
+    "last_row": 49,
+    "last_step": 49.0,
+    "last_row_max": 1.1195909332961662e-06,
+    "last_row_max_matrix": "blocks.9.attn.v.weight",
+    "nonfinite_values": 0
+   },
+   "det2-muonh": {
+    "rows": 50,
+    "max": 1.1195909332961662e-06,
+    "max_row": 49,
+    "max_step": 49.0,
+    "max_matrix": "blocks.9.attn.v.weight",
+    "last_row": 49,
+    "last_step": 49.0,
+    "last_row_max": 1.1195909332961662e-06,
+    "last_row_max_matrix": "blocks.9.attn.v.weight",
+    "nonfinite_values": 0
+   },
+   "rst-muon2": {
+    "rows": 50,
+    "max": 1.1195909332961662e-06,
+    "max_row": 49,
+    "max_step": 49.0,
+    "max_matrix": "blocks.9.attn.v.weight",
+    "last_row": 49,
+    "last_step": 49.0,
+    "last_row_max": 1.1195909332961662e-06,
+    "last_row_max_matrix": "blocks.9.attn.v.weight",
+    "nonfinite_values": 0
+   },
+   "short-muonh": {
+    "rows": 250,
+    "max": 4.495563774131739e-06,
+    "max_row": 240,
+    "max_step": 240.0,
+    "max_matrix": "blocks.9.attn.v.weight",
+    "last_row": 249,
+    "last_step": 249.0,
+    "last_row_max": 4.3958824154088916e-06,
+    "last_row_max_matrix": "blocks.9.attn.v.weight",
+    "nonfinite_values": 0
+   }
+  }
+ },
+ "verdicts": {
+  "B0": "pass",
+  "ctl": {
+   "w": "pass",
+   "h": "pass"
+  },
+  "B1": "pass",
+  "B2": {
+   "w": {
+    "b2_0": "pass",
+    "b2_1": "pass",
+    "b2_w": "pass"
+   },
+   "h": {
+    "b2_0": "pass",
+    "b2_1": "pass",
+    "b2_h": "pass"
+   }
+  },
+  "B3": {
+   "w": "pass",
+   "h": "pass"
+  },
+  "B4": {
+   "w": "pass",
+   "h": "pass"
+  },
+  "B5": {
+   "w": "pass",
+   "h": "pass"
+  },
+  "B6": "pass",
+  "B7": {
+   "w": "pass",
+   "h": "pass"
+  },
+  "record_values": {
+   "det-muonw": "pass",
+   "det-muon1": "pass",
+   "det-muonh": "pass",
+   "det-muon2": "pass"
+  },
+  "record_rows": {
+   "det-muonw": "pass",
+   "det2-muonw": "pass",
+   "det-muon1": "pass",
+   "det-muonh": "pass",
+   "det2-muonh": "pass",
+   "det-muon2": "pass",
+   "rst-muon1": "pass",
+   "rst-muon2": "pass",
+   "short-muonw": "pass",
+   "short-muon1": "pass",
+   "short-muonh": "pass",
+   "short-muon2": "pass"
+  },
+  "provisional": false,
+  "stage1": "pass"
+ },
+ "stage1": {
+  "verdict": "pass",
+  "not_judged": [],
+  "ctl_not_agreeing": [],
+  "failed": [],
+  "held": [],
+  "missing": []
+ },
+ "seconds": 61.62821521330625
+}
