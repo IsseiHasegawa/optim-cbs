@@ -49,7 +49,7 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 - [x] 11. TODO11（4.2の確認）事前登録：[todo/todo11.md](todo/todo11.md)（完了：2026-10-28、job 49977153、約0.94 SU。主の判定は合格：8,192系列のprobeと65,536系列の参照の𝔅の比が、2点とも合成のモデルの予測の範囲に入った。分子の比は予測の1から外れた（−2.9%・−7.8%。8系列の小分けが近い系列の勾配の相関を取りこぼす、結果を見た後の探索）。実データの分散でもM2・M3は基準を満たす。todo/todo11.mdの結果の節、results/check42_*）
 - [ ] 9. MuonH（流れM）：段階0（再現とpilot）・段階2（推定量の検証）・段階3（適応batch）。事前登録：[todo/todo9.md](todo/todo9.md)
 - [ ] 10. KL-SOAP-H（流れK）：段階0（再現とpilot、Bridges-2）・段階2（推定量の検証、Bridges-2）・段階3（適応batch、Anvil）。事前登録：[todo/todo10.md](todo/todo10.md)
-- [ ] 12. MuonW・MuonH・Muonの比較（WD、Hyperball、momentum）。段階1〜4。事前登録：[todo/todo12.md](todo/todo12.md)（段階1は合格：2026-11-04、job 50181561、ctl・B0〜B7・記録の値・記録の行の番号がすべてpass。todo/todo12.mdの段階1の結果の節、results/todo12_s1_check_j50181561.json）
+- [ ] 12. MuonW・MuonH・Muonの比較（WD、Hyperball、momentum）。段階1〜4。事前登録：[todo/todo12.md](todo/todo12.md)（段階1は合格：2026-11-04、job 50181561、ctl・B0〜B7・記録の値・記録の行の番号がすべてpass。todo/todo12.mdの段階1の結果の節、results/todo12_s1_check_j50181561.json。段階2は合格：2026-11-05、job 50255262、50255265〜50255269、MuonW・MuonHとも公開記録と有意な差なし〔統計量0.000095と0.000600、基準0.004〕、J3も合格。todo/todo12.mdの段階2の結果の節、results/todo12_s2_check.json）
 
 2026-10-25改定：旧TODO2〜8（記録・途中経過の保存・seedの追加、SOAP-WとKL-SOAP-Wの組み込み、Dangらの再現、LR・WD・scheduleの調整、3 seedでの確定）は、長沼さんの指示（2026-10-24夜：#36を基準に固定し、KL-SOAPやMuonHを1つずつ比べ、共通のval lossに達するstep数をbatch別に測る。独自にLR・WDの探索を広げない）と、手順4の計画（2026-10-25 10:14 EDT承認）で置き換えた。
 

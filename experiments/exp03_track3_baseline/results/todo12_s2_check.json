@@ -1,0 +1,1055 @@
+{
+ "todo": "todo12",
+ "stage": 2,
+ "test": "repro",
+ "ledger_dir": "/ocean/projects/cis260285p/ihasegaw/ledger/runs",
+ "made": "2026-11-05T09:32:41-0500",
+ "script": {
+  "path": "scripts/track3_cmp_s2_check.py",
+  "commit": "807b2e2e96c8a3f369a9bfd5d67595e2da9274ce",
+  "tree_clean": true
+ },
+ "rule": {
+  "j1": "pass if (mean of the 3 - reference)^2 x 30/13 < (1/250)^2 in exact fractions, fail otherwise; stopped if a run diverged or ran to step K with the record check not passed; incomplete with fewer than 3 judged runs",
+  "j3": "every judged run: status complete, run_check_ok, matrix_rows 3250, wandb_status ok and a wandb_url; incomplete with fewer than 3 judged runs or when J1 is stopped or incomplete"
+ },
+ "verdicts": {
+  "muonw": {
+   "method": "muonw",
+   "record": "#36",
+   "reference_mean": "3278659/1000000",
+   "reference_mean_float": 3.278659,
+   "runs": [
+    {
+     "run_id": "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s0_j50255262",
+     "seed": 0,
+     "final_val_loss_text": "3.27771"
+    },
+    {
+     "run_id": "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s1_j50255265",
+     "seed": 1,
+     "final_val_loss_text": "3.27896"
+    },
+    {
+     "run_id": "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s2_j50255266",
+     "seed": 2,
+     "final_val_loss_text": "3.27912"
+    }
+   ],
+   "verdict": "pass",
+   "mean": "983579/300000",
+   "mean_float": 3.2785966666666666,
+   "diff": "-187/3000000",
+   "diff_float": -6.233333333333334e-05,
+   "statistic": 9.469113082232283e-05,
+   "compared": {
+    "lhs": "diff^2 x 30/13",
+    "lhs_value": "34969/3900000000000",
+    "rhs": "(1/250)^2",
+    "rhs_value": "1/62500",
+    "lhs_less": true
+   },
+   "threshold": 0.004
+  },
+  "muonh": {
+   "method": "muonh",
+   "record": "#37",
+   "reference_mean": "655727/200000",
+   "reference_mean_float": 3.278635,
+   "runs": [
+    {
+     "run_id": "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s0_j50255267",
+     "seed": 0,
+     "final_val_loss_text": "3.27695"
+    },
+    {
+     "run_id": "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s1_j50255268",
+     "seed": 1,
+     "final_val_loss_text": "3.27989"
+    },
+    {
+     "run_id": "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s2_j50255269",
+     "seed": 2,
+     "final_val_loss_text": "3.28025"
+    }
+   ],
+   "verdict": "pass",
+   "mean": "327903/100000",
+   "mean_float": 3.27903,
+   "diff": "79/200000",
+   "diff_float": 0.000395,
+   "statistic": 0.0006000480749970724,
+   "compared": {
+    "lhs": "diff^2 x 30/13",
+    "lhs_value": "18723/52000000000",
+    "rhs": "(1/250)^2",
+    "rhs_value": "1/62500",
+    "lhs_less": true
+   },
+   "threshold": 0.004
+  }
+ },
+ "machinery": {
+  "muonw": {
+   "method": "muonw",
+   "verdict": "pass",
+   "runs": [
+    "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s0_j50255262",
+    "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s1_j50255265",
+    "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s2_j50255266"
+   ],
+   "failed": []
+  },
+  "muonh": {
+   "method": "muonh",
+   "verdict": "pass",
+   "runs": [
+    "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s0_j50255267",
+    "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s1_j50255268",
+    "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s2_j50255269"
+   ],
+   "failed": []
+  }
+ },
+ "pairs": {
+  "w": {
+   "method": "muonw",
+   "j1": "pass",
+   "j3": "pass",
+   "to_stage3": true
+  },
+  "h": {
+   "method": "muonh",
+   "j1": "pass",
+   "j3": "pass",
+   "to_stage3": true
+  }
+ },
+ "judged_runs": [
+  {
+   "run_id": "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s0_j50255262",
+   "method": "muonw",
+   "seed": 0,
+   "job_id": "50255262",
+   "ledger": "/ocean/projects/cis260285p/ihasegaw/ledger/runs/exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s0_j50255262.json",
+   "ledger_sha256": "029ddae92a42b6ca52e3cf5deaca54ea29b36b9e2a5473a97628e3bf5f18a9f2"
+  },
+  {
+   "run_id": "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s1_j50255265",
+   "method": "muonw",
+   "seed": 1,
+   "job_id": "50255265",
+   "ledger": "/ocean/projects/cis260285p/ihasegaw/ledger/runs/exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s1_j50255265.json",
+   "ledger_sha256": "10ca60e7a87eb0bc32e2b358a714ccf58a7e43b0286503c8f1f7778af79012c0"
+  },
+  {
+   "run_id": "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s2_j50255266",
+   "method": "muonw",
+   "seed": 2,
+   "job_id": "50255266",
+   "ledger": "/ocean/projects/cis260285p/ihasegaw/ledger/runs/exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s2_j50255266.json",
+   "ledger_sha256": "cdfae4b84f3a207605526085dcbb7250fbec8ef22455bad81088fa6f543531c1"
+  },
+  {
+   "run_id": "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s0_j50255267",
+   "method": "muonh",
+   "seed": 0,
+   "job_id": "50255267",
+   "ledger": "/ocean/projects/cis260285p/ihasegaw/ledger/runs/exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s0_j50255267.json",
+   "ledger_sha256": "a605b58bc29276123bc6de4816022f6e4dfbd297fbe8edfebc0efca2bdf311ad"
+  },
+  {
+   "run_id": "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s1_j50255268",
+   "method": "muonh",
+   "seed": 1,
+   "job_id": "50255268",
+   "ledger": "/ocean/projects/cis260285p/ihasegaw/ledger/runs/exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s1_j50255268.json",
+   "ledger_sha256": "c565859b0d6f29330f1c1008510e5adbf7e1d35be723551789d55ec3260a9915"
+  },
+  {
+   "run_id": "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s2_j50255269",
+   "method": "muonh",
+   "seed": 2,
+   "job_id": "50255269",
+   "ledger": "/ocean/projects/cis260285p/ihasegaw/ledger/runs/exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s2_j50255269.json",
+   "ledger_sha256": "7c107a998c448cc1b91eb1e6aaee8bd19905a4c2e139dbd17c121b0852249384"
+  }
+ ],
+ "excluded_runs": [],
+ "step_k_not_judged": [],
+ "invalid_step_k_or_diverged": [],
+ "reference": {
+  "muonw": {
+   "record": "#36",
+   "commit": "4ea6b937337a4889b8cfe3f38a93d120048d8f71",
+   "logs": [
+    {
+     "path": "records/track_3_optimization/results/20260610_tuned_baseline_3250/263ea3c4-2b13-4adf-8a71-0410386b20e1.txt",
+     "sha256": "0755b91d9ac3ff993da40dedffa71515c644b2c0c61850d878e00713d0319646",
+     "val_loss_3250": "3.27722"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260610_tuned_baseline_3250/556e61b9-efe1-44af-a16c-58e4a3371aea.txt",
+     "sha256": "00ec5da65eb0854d19a811f383ee4d25408d4aeabec7f5087e1c7e9d2b87121e",
+     "val_loss_3250": "3.27941"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260610_tuned_baseline_3250/55cb8434-a6e6-4056-aeca-e105682c8ff7.txt",
+     "sha256": "539001bc238b672e130e29ba25737ef6efa0b6b9f5cc6b3bc11b859ebb2b70a4",
+     "val_loss_3250": "3.27699"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260610_tuned_baseline_3250/629ead24-9ba5-4853-b60f-2fc4344fe066.txt",
+     "sha256": "516bec49c3ae477cb3d33e10031c0f84fb8be08e636045c324a7460f31d2a974",
+     "val_loss_3250": "3.28091"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260610_tuned_baseline_3250/78db13a0-5ec8-46bd-871c-8a19e9f61015.txt",
+     "sha256": "3c4134269210ceb58f110f2a56d82ed584065b816360c3fdff0751d538ffb17f",
+     "val_loss_3250": "3.27822"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260610_tuned_baseline_3250/a7c375e8-c0f3-404b-8522-7b1fd91c7236.txt",
+     "sha256": "4dddba4f068e7d0eb625ca9f338f662dd8151fd98f4e4fafceb65b905202509f",
+     "val_loss_3250": "3.28034"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260610_tuned_baseline_3250/b199590f-f4a3-47a6-bc5a-aeef94b92000.txt",
+     "sha256": "b3cb9fb940c207076eae1f458f18bb4ede1f7875c85b87503aaf75c1cdbe96ff",
+     "val_loss_3250": "3.27873"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260610_tuned_baseline_3250/c67512ee-2070-4733-9769-573116e14ad5.txt",
+     "sha256": "0d6a2b69a55634f306463fa50226e75e2eb55efabbcc9f93af6117350f8bdbc1",
+     "val_loss_3250": "3.27932"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260610_tuned_baseline_3250/f0bcca7d-a146-4cf8-a7c3-ba36733928f4.txt",
+     "sha256": "0ea6ab1e0e057efff674f1b4c1c92577e66f78dcae04a14e59066a297a90c7b8",
+     "val_loss_3250": "3.27720"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260610_tuned_baseline_3250/fc5b73a0-d67d-4b00-a5dc-934fa01c1505.txt",
+     "sha256": "5628e7b555b80931b4384bbfd545b5838ecd709760fdfa5b15838b888433f57d",
+     "val_loss_3250": "3.27825"
+    }
+   ],
+   "mean": "3278659/1000000",
+   "mean_float": 3.278659
+  },
+  "muonh": {
+   "record": "#37",
+   "commit": "4ea6b937337a4889b8cfe3f38a93d120048d8f71",
+   "logs": [
+    {
+     "path": "records/track_3_optimization/results/20260611_muonh_tuned_aux_3250/50b78dd2-73fc-4762-a232-ef3c0af7b214.txt",
+     "sha256": "3f3f55598e13f71e23de415652e4a2b2595f89419e208bbf184478652e361eac",
+     "val_loss_3250": "3.27796"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260611_muonh_tuned_aux_3250/6a9f2a78-47e2-4153-b817-8727d4d19bd8.txt",
+     "sha256": "3b891427dcc15ade4cef8166d80e3e90c470dab5637be311d668406292330aba",
+     "val_loss_3250": "3.27833"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260611_muonh_tuned_aux_3250/6e92fa16-0420-4f78-adf8-c02cfc4b4ea5.txt",
+     "sha256": "f3182fbfd8aa2cf3ace8e38f9c1c06ed533781c879c2ed3b8c66d24c4dd2eb3f",
+     "val_loss_3250": "3.27826"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260611_muonh_tuned_aux_3250/8a063d14-af51-4efc-a1db-beb115251a21.txt",
+     "sha256": "0266f15492bcdfd88312a3012a4490cb3b853d0cf75eca60dffdbaf3592b103c",
+     "val_loss_3250": "3.27747"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260611_muonh_tuned_aux_3250/93140757-20a2-4f9a-92d3-af71f1a6baad.txt",
+     "sha256": "7016302e24eea1a5b3e88a36118a5986f65cc3eda07194897fcecb6f49fb70df",
+     "val_loss_3250": "3.28087"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260611_muonh_tuned_aux_3250/9e0afb2c-4fb8-446e-a6b9-e876d191d2bd.txt",
+     "sha256": "86d8395aa0c89fd2458a5813c61593e082a41af9c976e94240eb4201b952d707",
+     "val_loss_3250": "3.27716"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260611_muonh_tuned_aux_3250/bb99661c-92e0-4691-8168-246d3b47a340.txt",
+     "sha256": "23879b6455b4fd8c3c41c21ebdd54a87f3bdd28bb4a64ab72a36b33eb73eb19a",
+     "val_loss_3250": "3.28056"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260611_muonh_tuned_aux_3250/eeb36a9a-3a2f-4b6b-bebc-0bc1e37997a0.txt",
+     "sha256": "de4a0416c0484f5dd51c8abb8706994e74d4325866e6965e4cc6ec61d680a8e5",
+     "val_loss_3250": "3.27945"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260611_muonh_tuned_aux_3250/f02084f1-2e1e-403c-8ba9-812017e6e638.txt",
+     "sha256": "cbd0ec586f5377bbce81f607d20df8099216abc0ea42ae7cd979086a723fb370",
+     "val_loss_3250": "3.27802"
+    },
+    {
+     "path": "records/track_3_optimization/results/20260611_muonh_tuned_aux_3250/f6649181-6de2-4d67-b243-2b18adb9d594.txt",
+     "sha256": "30ea192771f8624bed67c08f7617b394365d9d83dc73cd0df41f5c52547090e9",
+     "val_loss_3250": "3.27827"
+    }
+   ],
+   "mean": "655727/200000",
+   "mean_float": 3.278635
+  }
+ },
+ "recorded_only": {
+  "muonw": {
+   "runs": [
+    {
+     "run_id": "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s0_j50255262",
+     "seed": 0,
+     "final_val_loss_text": "3.27771",
+     "within_record_range": true,
+     "elapsed_s": 3964.396917104721,
+     "step_seconds": 1.0976105600000001,
+     "gpu_memory_used_max_mib": 36025,
+     "commit": "807b2e2e96c8a3f369a9bfd5d67595e2da9274ce",
+     "job_id": "50255262",
+     "retry_of": null,
+     "val_curve": [
+      [
+       0,
+       "10.82583"
+      ],
+      [
+       125,
+       "4.58697"
+      ],
+      [
+       250,
+       "4.09450"
+      ],
+      [
+       375,
+       "3.92836"
+      ],
+      [
+       500,
+       "3.82883"
+      ],
+      [
+       625,
+       "3.76389"
+      ],
+      [
+       750,
+       "3.72181"
+      ],
+      [
+       875,
+       "3.68665"
+      ],
+      [
+       1000,
+       "3.65159"
+      ],
+      [
+       1125,
+       "3.62320"
+      ],
+      [
+       1250,
+       "3.59211"
+      ],
+      [
+       1375,
+       "3.56808"
+      ],
+      [
+       1500,
+       "3.53904"
+      ],
+      [
+       1625,
+       "3.52038"
+      ],
+      [
+       1750,
+       "3.49645"
+      ],
+      [
+       1875,
+       "3.47596"
+      ],
+      [
+       2000,
+       "3.45561"
+      ],
+      [
+       2125,
+       "3.43637"
+      ],
+      [
+       2250,
+       "3.41736"
+      ],
+      [
+       2375,
+       "3.39887"
+      ],
+      [
+       2500,
+       "3.38037"
+      ],
+      [
+       2625,
+       "3.36030"
+      ],
+      [
+       2750,
+       "3.34144"
+      ],
+      [
+       2875,
+       "3.32248"
+      ],
+      [
+       3000,
+       "3.30397"
+      ],
+      [
+       3125,
+       "3.28727"
+      ],
+      [
+       3250,
+       "3.27771"
+      ]
+     ]
+    },
+    {
+     "run_id": "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s1_j50255265",
+     "seed": 1,
+     "final_val_loss_text": "3.27896",
+     "within_record_range": true,
+     "elapsed_s": 3943.483168363571,
+     "step_seconds": 1.09115808,
+     "gpu_memory_used_max_mib": 36025,
+     "commit": "807b2e2e96c8a3f369a9bfd5d67595e2da9274ce",
+     "job_id": "50255265",
+     "retry_of": null,
+     "val_curve": [
+      [
+       0,
+       "10.82583"
+      ],
+      [
+       125,
+       "4.56868"
+      ],
+      [
+       250,
+       "4.09603"
+      ],
+      [
+       375,
+       "3.92532"
+      ],
+      [
+       500,
+       "3.82634"
+      ],
+      [
+       625,
+       "3.76451"
+      ],
+      [
+       750,
+       "3.72035"
+      ],
+      [
+       875,
+       "3.68370"
+      ],
+      [
+       1000,
+       "3.65146"
+      ],
+      [
+       1125,
+       "3.62311"
+      ],
+      [
+       1250,
+       "3.59170"
+      ],
+      [
+       1375,
+       "3.56716"
+      ],
+      [
+       1500,
+       "3.53866"
+      ],
+      [
+       1625,
+       "3.51887"
+      ],
+      [
+       1750,
+       "3.49697"
+      ],
+      [
+       1875,
+       "3.47645"
+      ],
+      [
+       2000,
+       "3.45649"
+      ],
+      [
+       2125,
+       "3.43742"
+      ],
+      [
+       2250,
+       "3.41803"
+      ],
+      [
+       2375,
+       "3.39930"
+      ],
+      [
+       2500,
+       "3.38143"
+      ],
+      [
+       2625,
+       "3.36131"
+      ],
+      [
+       2750,
+       "3.34254"
+      ],
+      [
+       2875,
+       "3.32376"
+      ],
+      [
+       3000,
+       "3.30528"
+      ],
+      [
+       3125,
+       "3.28848"
+      ],
+      [
+       3250,
+       "3.27896"
+      ]
+     ]
+    },
+    {
+     "run_id": "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s2_j50255266",
+     "seed": 2,
+     "final_val_loss_text": "3.27912",
+     "within_record_range": true,
+     "elapsed_s": 3795.3519110679626,
+     "step_seconds": 1.0898832,
+     "gpu_memory_used_max_mib": 36025,
+     "commit": "807b2e2e96c8a3f369a9bfd5d67595e2da9274ce",
+     "job_id": "50255266",
+     "retry_of": null,
+     "val_curve": [
+      [
+       0,
+       "10.82583"
+      ],
+      [
+       125,
+       "4.58928"
+      ],
+      [
+       250,
+       "4.10323"
+      ],
+      [
+       375,
+       "3.92335"
+      ],
+      [
+       500,
+       "3.82672"
+      ],
+      [
+       625,
+       "3.76294"
+      ],
+      [
+       750,
+       "3.72219"
+      ],
+      [
+       875,
+       "3.68251"
+      ],
+      [
+       1000,
+       "3.65384"
+      ],
+      [
+       1125,
+       "3.62583"
+      ],
+      [
+       1250,
+       "3.59311"
+      ],
+      [
+       1375,
+       "3.56882"
+      ],
+      [
+       1500,
+       "3.53910"
+      ],
+      [
+       1625,
+       "3.52000"
+      ],
+      [
+       1750,
+       "3.49778"
+      ],
+      [
+       1875,
+       "3.47749"
+      ],
+      [
+       2000,
+       "3.45599"
+      ],
+      [
+       2125,
+       "3.43686"
+      ],
+      [
+       2250,
+       "3.41804"
+      ],
+      [
+       2375,
+       "3.39992"
+      ],
+      [
+       2500,
+       "3.38139"
+      ],
+      [
+       2625,
+       "3.36153"
+      ],
+      [
+       2750,
+       "3.34262"
+      ],
+      [
+       2875,
+       "3.32404"
+      ],
+      [
+       3000,
+       "3.30531"
+      ],
+      [
+       3125,
+       "3.28857"
+      ],
+      [
+       3250,
+       "3.27912"
+      ]
+     ]
+    }
+   ],
+   "std_n_minus_1": 0.0007720319509795778,
+   "record_min": "327699/100000",
+   "record_max": "328091/100000",
+   "record_std_n_minus_1": 0.0013434487129937059
+  },
+  "muonh": {
+   "runs": [
+    {
+     "run_id": "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s0_j50255267",
+     "seed": 0,
+     "final_val_loss_text": "3.27695",
+     "within_record_range": false,
+     "elapsed_s": 4076.3622403144836,
+     "step_seconds": 1.1357798399999999,
+     "gpu_memory_used_max_mib": 36025,
+     "commit": "807b2e2e96c8a3f369a9bfd5d67595e2da9274ce",
+     "job_id": "50255267",
+     "retry_of": null,
+     "val_curve": [
+      [
+       0,
+       "10.98535"
+      ],
+      [
+       125,
+       "4.80262"
+      ],
+      [
+       250,
+       "4.18013"
+      ],
+      [
+       375,
+       "3.99102"
+      ],
+      [
+       500,
+       "3.88147"
+      ],
+      [
+       625,
+       "3.81523"
+      ],
+      [
+       750,
+       "3.76709"
+      ],
+      [
+       875,
+       "3.71975"
+      ],
+      [
+       1000,
+       "3.67993"
+      ],
+      [
+       1125,
+       "3.64850"
+      ],
+      [
+       1250,
+       "3.62295"
+      ],
+      [
+       1375,
+       "3.59235"
+      ],
+      [
+       1500,
+       "3.56440"
+      ],
+      [
+       1625,
+       "3.53983"
+      ],
+      [
+       1750,
+       "3.51287"
+      ],
+      [
+       1875,
+       "3.49046"
+      ],
+      [
+       2000,
+       "3.46648"
+      ],
+      [
+       2125,
+       "3.44531"
+      ],
+      [
+       2250,
+       "3.42328"
+      ],
+      [
+       2375,
+       "3.40303"
+      ],
+      [
+       2500,
+       "3.38197"
+      ],
+      [
+       2625,
+       "3.36037"
+      ],
+      [
+       2750,
+       "3.34054"
+      ],
+      [
+       2875,
+       "3.32104"
+      ],
+      [
+       3000,
+       "3.30236"
+      ],
+      [
+       3125,
+       "3.28596"
+      ],
+      [
+       3250,
+       "3.27695"
+      ]
+     ]
+    },
+    {
+     "run_id": "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s1_j50255268",
+     "seed": 1,
+     "final_val_loss_text": "3.27989",
+     "within_record_range": true,
+     "elapsed_s": 3879.3812465667725,
+     "step_seconds": 1.09323328,
+     "gpu_memory_used_max_mib": 36025,
+     "commit": "807b2e2e96c8a3f369a9bfd5d67595e2da9274ce",
+     "job_id": "50255268",
+     "retry_of": null,
+     "val_curve": [
+      [
+       0,
+       "10.99622"
+      ],
+      [
+       125,
+       "4.80872"
+      ],
+      [
+       250,
+       "4.18566"
+      ],
+      [
+       375,
+       "4.00980"
+      ],
+      [
+       500,
+       "3.89003"
+      ],
+      [
+       625,
+       "3.82089"
+      ],
+      [
+       750,
+       "3.76315"
+      ],
+      [
+       875,
+       "3.72129"
+      ],
+      [
+       1000,
+       "3.68192"
+      ],
+      [
+       1125,
+       "3.65630"
+      ],
+      [
+       1250,
+       "3.61900"
+      ],
+      [
+       1375,
+       "3.59341"
+      ],
+      [
+       1500,
+       "3.56597"
+      ],
+      [
+       1625,
+       "3.54136"
+      ],
+      [
+       1750,
+       "3.51638"
+      ],
+      [
+       1875,
+       "3.49246"
+      ],
+      [
+       2000,
+       "3.46844"
+      ],
+      [
+       2125,
+       "3.44761"
+      ],
+      [
+       2250,
+       "3.42591"
+      ],
+      [
+       2375,
+       "3.40560"
+      ],
+      [
+       2500,
+       "3.38408"
+      ],
+      [
+       2625,
+       "3.36293"
+      ],
+      [
+       2750,
+       "3.34318"
+      ],
+      [
+       2875,
+       "3.32361"
+      ],
+      [
+       3000,
+       "3.30523"
+      ],
+      [
+       3125,
+       "3.28894"
+      ],
+      [
+       3250,
+       "3.27989"
+      ]
+     ]
+    },
+    {
+     "run_id": "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s2_j50255269",
+     "seed": 2,
+     "final_val_loss_text": "3.28025",
+     "within_record_range": true,
+     "elapsed_s": 3947.44447016716,
+     "step_seconds": 1.10985216,
+     "gpu_memory_used_max_mib": 36025,
+     "commit": "807b2e2e96c8a3f369a9bfd5d67595e2da9274ce",
+     "job_id": "50255269",
+     "retry_of": null,
+     "val_curve": [
+      [
+       0,
+       "10.97569"
+      ],
+      [
+       125,
+       "4.81718"
+      ],
+      [
+       250,
+       "4.18404"
+      ],
+      [
+       375,
+       "3.99077"
+      ],
+      [
+       500,
+       "3.88237"
+      ],
+      [
+       625,
+       "3.82283"
+      ],
+      [
+       750,
+       "3.76605"
+      ],
+      [
+       875,
+       "3.71925"
+      ],
+      [
+       1000,
+       "3.68436"
+      ],
+      [
+       1125,
+       "3.65160"
+      ],
+      [
+       1250,
+       "3.62008"
+      ],
+      [
+       1375,
+       "3.59413"
+      ],
+      [
+       1500,
+       "3.56578"
+      ],
+      [
+       1625,
+       "3.54325"
+      ],
+      [
+       1750,
+       "3.51608"
+      ],
+      [
+       1875,
+       "3.49343"
+      ],
+      [
+       2000,
+       "3.46882"
+      ],
+      [
+       2125,
+       "3.44770"
+      ],
+      [
+       2250,
+       "3.42624"
+      ],
+      [
+       2375,
+       "3.40555"
+      ],
+      [
+       2500,
+       "3.38450"
+      ],
+      [
+       2625,
+       "3.36333"
+      ],
+      [
+       2750,
+       "3.34349"
+      ],
+      [
+       2875,
+       "3.32378"
+      ],
+      [
+       3000,
+       "3.30545"
+      ],
+      [
+       3125,
+       "3.28917"
+      ],
+      [
+       3250,
+       "3.28025"
+      ]
+     ]
+    }
+   ],
+   "std_n_minus_1": 0.00181030384190058,
+   "record_min": "81929/25000",
+   "record_max": "328087/100000",
+   "record_std_n_minus_1": 0.0012516056354405995
+  }
+ },
+ "judged_commits": {
+  "commits": [
+   "807b2e2e96c8a3f369a9bfd5d67595e2da9274ce"
+  ],
+  "all_same": true
+ }
+}
