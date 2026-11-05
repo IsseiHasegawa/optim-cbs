@@ -58,6 +58,7 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 ・W&B：entity hasegawa01-allegheny-college、project soap-cbs、group exp03-baseline-<段階>、手順4（TODO2以降）はgroup exp03-step4-todo<N>（CLAUDE.md 5節）
 ・ブランチ：feat/10-<n>-<内容>
 ・TODO12（MuonW・MuonH・Muonの比較、spec 14-x、2026-11-02決定）：W&B group exp03-step6-muoncmp-s<段階>、段階1のテストのjobのrun exp03-step6-muoncmp-s1_check_<sub-run>_j<jobid>、学習のrun exp03-step6-muoncmp-s<段階>_<テスト>_<手法>_B<batch tokens>_K<steps>_s<seed>_j<jobid>、job_type・ledgerのrole step6_muoncmp_s<段階>_<テスト>、ledgerのmethod <手法>_rec36・<手法>_rec37・<手法>_dang、job名 exp03-todo12-s<段階>-<テスト>、ブランチ feat/14-<n>-<内容>（CLAUDE.md 5節）
+・TODO12 段階2（MuonWとMuonHの再現、spec 14-3、2026-11-04決定 T12）：<テスト>＝repro、run exp03-step6-muoncmp-s2_repro_<手法>_B524288_K3250_s<seed>_j<jobid>（最長61文字）、job名 exp03-todo12-s2-repro、W&B group exp03-step6-muoncmp-s2、ledgerのroleとjob_type step6_muoncmp_s2_repro、ledgerのmethod muonw_rec36・muonh_rec37、stage=2
 
 ## 出典
 ・Track 3：https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_3_optimization
