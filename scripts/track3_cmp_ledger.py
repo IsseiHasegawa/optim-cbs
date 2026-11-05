@@ -20,13 +20,17 @@ One run = one file, $PROJECT/ledger/runs/<run_id>.json (CLAUDE.md sec. 6).
     invalidate --job <job> --reason <text>
                             marks every TODO12 ledger of the job invalid (nothing removed) and tags its W&B runs
                             invalid; a training ledger (stage 2 or 3) only while no job of its stage and test is in
-                            squeue -u $USER (spec 14-3 revision 3, R14; refused if the queue cannot be read)
+                            squeue -u $USER (spec 14-3 revision 3, R14; refused if the queue cannot be read), and the
+                            ledger of a stage 3-1 condition's run only while no job of its condition (method, B, beta)
+                            is (spec 14-4 sec. 6)
     run-id --sub-run <s> --job-id <job>     cap-h
 
 The training runs of stage 2 on, one run per job of todo12_train.sbatch (spec 14-3 sec. 4). A run is named by its
 identity: --stage --test --method --setting --seed --batch-tokens --train-steps --record-matrix [--mu] [--lr-mult]
 [--save-steps] (stage 2 refuses --mu, --lr-mult, --save-steps and a record off).
-    train-code-check        the seven files training reads against TRAIN_CODE_SHA256 (spec 14-3 sec. 1)
+    train-code-check --stage <2|3>
+                            the seven files training reads against the stage's table: TRAIN_CODE_SHA256 for stage 2
+                            (spec 14-3 sec. 1), TRAIN_CODE_SHA256_S3 for stage 3 (spec 14-4 sec. 4)
     train-run-id ...        the run_id (at most 64 characters)
     train-env <identity> --run-dir <dir> --job-id <job> --project <dir>
                             the run's environment, one KEY=VALUE per line (the job runs it with exactly these)
@@ -38,13 +42,14 @@ identity: --stage --test --method --setting --seed --batch-tokens --train-steps 
                             should be there and cannot be read refuses too), it did not diverge (the ledger's mark, and
                             no NaN or Inf in the log's val lines, read from the log even if train-finish did not run)
                             and its job is not in the queue; at most MAX_RETRIES + 1 runs of one identity, valid and
-                            invalid, in the method's generation (revision 4, R19; the same without a retry). The reason
+                            invalid, in the method's generation (revision 4, R19; the same without a retry), and for a
+                            stage 3-1 condition's run in the condition's generation (spec 14-4 sec. 6). The reason
                             (time limit, node failure, ...) is printed only and never decides (T11)
     train-start <identity> ...
                             the ledger with status running and every required field filled; refused unless
                             SLURM_CLUSTER_NAME is EXPECTED_CLUSTER, which becomes cluster (R10); SLURM_JOB_ID and the
                             run's environment (env_snapshot, R7: no value of a name with KEY, TOKEN, SECRET or PASSWORD)
-                            are recorded
+                            are recorded; seed_role is development for a stage 3-1 run (spec 14-4 sec. 4), else repeat
     train-finish --run-id <id> --torchrun-exit <code> --run-check <json> [--stopped-cap] [--tree-changed <head>
                  [--tree-note <text>]]
                             complete or failed, the reasons in status_note and missing_outputs; the record check's
@@ -455,11 +460,13 @@ def queue_job_names():
     return [x.strip() for x in res.stdout.splitlines() if x.strip()]
 
 
-def invalidate(ledger_dir, job, reason, queue_names=queue_job_names):
+def invalidate(ledger_dir, job, reason, queue_names=queue_job_names, queue_jobs=None):
     """Mark every TODO12 ledger of the job invalid (as scripts/track3_sweep_ledger.py invalidate, not changed). A
     training ledger (stage 2 or 3) is marked only while no job of its stage and test is in the queue (spec 14-3
     revision 3, R14): then every run of the generation it ends started before the mark, which the verdict and missing
-    compare with. Stage 1's ledgers are marked as before."""
+    compare with. The ledger of a stage 3-1 condition's run is marked only while no job of the same condition (method,
+    B and beta, told by the job's name and --comment) is in the queue (spec 14-4 sec. 6, V4), and the queue is then
+    read with queue_jobs (squeue -o "%j|%k"). Stage 1's ledgers are marked as before."""
     job = str(job)
     if not re.fullmatch(r"[0-9]+", job):
         raise LedgerError(f"--job must be a job id, not {job!r}")
@@ -471,7 +478,22 @@ def invalidate(ledger_dir, job, reason, queue_names=queue_job_names):
              and r.get("job_id") == job]
     if not found:
         raise LedgerError(f"no TODO12 ledger of job {job} in {ledger_dir}; nothing is written")
-    names = sorted({train_job_name(r["stage"], r["test"]) for _, r in found if is_train(r)})
+    names = sorted({train_job_name(r["stage"], r["test"]) for _, r in found
+                    if is_train(r) and s31_condition(r) is None})
+    s31 = [r for _, r in found if is_train(r) and s31_condition(r) is not None]
+    if s31:
+        try:
+            queued = (queue_jobs or queue_name_comments)()
+            jobs = [(n, s31_queue_condition(n, c)) for n, c in queued]
+        except LedgerError as e:
+            raise LedgerError(f"{e}; a stage 3-1 ledger is marked only when the jobs of its condition are known to be "
+                              "out of the queue (spec 14-4 sec. 6); nothing is written")
+        busy = sorted({n for r in s31 for n, c in jobs
+                       if c == (r["cmp_method"], r["batch_tokens"], s31_beta(r["test"]))})
+        if busy:
+            raise LedgerError(f"a job of the same stage 3-1 condition is in the queue ({', '.join(busy)}; squeue -u "
+                              "$USER); its ledgers are marked invalid only when no job of the condition waits or runs "
+                              "(spec 14-4 sec. 6, V4); nothing is written")
     if names:
         try:
             queued = set(queue_names())
@@ -504,7 +526,8 @@ def invalidate(ledger_dir, job, reason, queue_names=queue_job_names):
 # ----------------------------------------------------------------------------- training runs (spec 14-3 sec. 4)
 
 # Spec 14-3 sec. 1: the files training reads, with the SHA-256 stage 1 tested (todo12.md stage 1, "結果の使い道").
-# When stage 3 adds rows to the table, stage 3's spec changes the value of track3_cmp_hparams.py here.
+# Stage 3's table is TRAIN_CODE_SHA256_S3 (spec 14-4 sec. 4). Stage 2's is not changed, so that stage 2's verdict can
+# be made again in the same way.
 TRAIN_CODE_SHA256 = {
     "scripts/track3_cmp_w.py": "fce8b6d80d8908ca49d852a2719b89f97d0953960511d425ede0e4345113a414",
     "scripts/track3_cmp_h.py": "965cd44233802e45d8f9a6a9124dc3ed6bc1edf44417056d1669b580522794aa",
@@ -514,7 +537,18 @@ TRAIN_CODE_SHA256 = {
     "scripts/track3_cbs_probe.py": "70503978f486d5286e4ff9b2c1cf641d767c39f13aa8fe4f6ea7071b0f161881",
     "scripts/track3_cbs_estimators.py": "ca8270a9005133c328791791cd803d5a6bc7b55e2f50f1b4eb6609bf0a698551",
 }
+# Spec 14-4 sec. 3 and 4 (U13): the table with the rows of todo12.md stage 3-1 (U2, U3); the other six are stage 2's
+TRAIN_CODE_SHA256_S3 = {
+    **TRAIN_CODE_SHA256,
+    "scripts/track3_cmp_hparams.py": "47e4cd354b32e5229acf2e1cf0eeb700ef882a433343bc8e6a9b5eb8f8f62a12",
+}
+TRAIN_CODE_BY_STAGE = {2: TRAIN_CODE_SHA256, 3: TRAIN_CODE_SHA256_S3}
 TRAIN_STAGES = (2, 3)
+# Spec 14-4 sec. 5 (U17, the review's S5): the tests of stage 3-1, which no other part of stage 3 uses. A condition's
+# run is lr<beta><point>; the two runs checked against Dang et al. (E2) are dref.
+S31_TEST = re.compile(r"lr(95|975|929)(c|n1|p1|n2|p2)")
+DREF_TEST = "dref"
+S31_JOB_PREFIX = "exp03-todo12-s3-"
 SETTINGS = ("rec", "dang")
 TEST_NAME = re.compile(r"[a-z0-9]{1,7}")  # spec 14-3 sec. 3: T12_TEST, 1-7 lower-case letters and digits
 MB_TOKENS = 65536  # the batch tokens are a positive multiple of one microbatch (track3_sweep_common.MB_TOKENS)
@@ -669,10 +703,14 @@ def train_code_files(copy):
     return {rel: sha256_file(REPO / rel) for rel in dict.fromkeys((*TRAIN_CODE_SHA256, copy, *CODE))}
 
 
-def train_code_check():
-    """[(path, SHA-256 now, expected, ok)] of the seven files training reads."""
+def train_code_check(stage):
+    """[(path, SHA-256 now, expected, ok)] of the seven files training reads, against the table of the stage (spec
+    14-4 sec. 4); LedgerError for a stage without one."""
+    if stage not in TRAIN_CODE_BY_STAGE:
+        raise LedgerError(f"no table of the code training reads for stage {stage!r} (only "
+                          f"{', '.join(map(str, TRAIN_CODE_BY_STAGE))})")
     out = []
-    for rel, want in TRAIN_CODE_SHA256.items():
+    for rel, want in TRAIN_CODE_BY_STAGE[stage].items():
         try:
             got = sha256_file(REPO / rel)
         except OSError as e:
@@ -684,6 +722,17 @@ def train_code_check():
 def is_train(rec):
     return (rec.get("stage") in TRAIN_STAGES and isinstance(rec.get("test"), str)
             and rec.get("role") == train_role(rec.get("stage"), rec.get("test")))
+
+
+def is_s31_test(test):
+    """True for a test of stage 3-1 (spec 14-4 sec. 5): a condition's run (S31_TEST) or a run checked against Dang et
+    al. (dref)."""
+    return isinstance(test, str) and (S31_TEST.fullmatch(test) is not None or test == DREF_TEST)
+
+
+def is_s31_condition_test(test):
+    """True for the test of a condition's run of stage 3-1 (S31_TEST; dref is not one)."""
+    return isinstance(test, str) and S31_TEST.fullmatch(test) is not None
 
 
 def train_runs(ledger_dir, tid=None, valid_only=True):
@@ -855,14 +904,22 @@ def retry_case(rec, in_queue=job_in_queue, repo=None):
 def train_precheck(ledger_dir, tid, retry_of_job=None, in_queue=job_in_queue, repo=None):
     """Lines to print; LedgerError if the run may not start (spec 14-3 sec. 4 and revision 1, R1: a retry only of the
     identity's latest valid run and retry_case's (1)-(4); revision 4, R19: at most MAX_RETRIES + 1 runs of the identity,
-    valid and invalid, in the method's generation, with or without a retry)."""
+    valid and invalid, in the method's generation, with or without a retry; for a run of a stage 3-1 condition, in the
+    condition's generation, spec 14-4 sec. 6)."""
     runs = train_runs(ledger_dir, tid)
-    generation, since = train_generation(ledger_dir, tid, repo)
+    cond = s31_condition(tid)
+    if cond is not None:
+        # V4: 3-1's points are counted per condition (method, B, beta); a test holds several batches
+        generation, since = s31_generation(ledger_dir, cond, repo)
+        generation = [r for r in generation if ledger_train_id(r) == tid]
+        rule = "todo12.md stage 3-1, U12; spec 14-4 sec. 6"
+    else:
+        generation, since = train_generation(ledger_dir, tid, repo)
+        rule = "todo12.md stage 2, spec 14-3 revision 4 R19"
     if len(generation) > MAX_RETRIES:
         raise LedgerError(f"this identity has {len(generation)} runs, valid and invalid, "
                           f"{'since ' + since if since else 'in all'} ({', '.join(r['run_id'] for r in generation)}); "
-                          f"at most {MAX_RETRIES + 1}, the first and {MAX_RETRIES} retries (todo12.md stage 2, spec "
-                          "14-3 revision 4 R19), ask the user")
+                          f"at most {MAX_RETRIES + 1}, the first and {MAX_RETRIES} retries ({rule}), ask the user")
     if not retry_of_job:
         if runs:
             raise LedgerError(f"a valid ledger of the same run exists ({', '.join(r['run_id'] for r in runs)}); a run "
@@ -974,6 +1031,113 @@ def train_blocked(ledger_dir, stage, test, repo=None):
     return out
 
 
+# ----------------------------------------------------------------------------- stage 3-1 (spec 14-4 sec. 6)
+
+def s31_condition(x):
+    """(cmp_method, setting, batch_tokens, mu) of a run of a stage 3-1 condition (spec 14-4 sec. 6, V4: the method, B
+    and beta), from a ledger or a TrainId whose test is S31_TEST; None for any other run (dref included)."""
+    if isinstance(x, TrainId):
+        stage, test, key = x.stage, x.test, (x.cmp_method, x.setting, x.batch_tokens, x.mu)
+    else:
+        stage, test = x.get("stage"), x.get("test")
+        key = (x.get("cmp_method"), x.get("setting"), x.get("batch_tokens"), x.get("mu"))
+    return key if stage == 3 and is_s31_condition_test(test) else None
+
+
+def s31_runs(ledger_dir, condition):
+    """The ledgers, valid and invalid, of the condition's stage 3-1 runs (every S31_TEST of it)."""
+    return [r for r in train_runs(ledger_dir, valid_only=False) if s31_condition(r) == condition]
+
+
+def latest_mark(counted, what):
+    """The record with the latest invalidated_at of counted ([(record, why)]); LedgerError if one cannot be read."""
+    unknown = [r["run_id"] for r, _ in counted if epoch_of(r.get("invalidated_at")) is None]
+    if unknown:
+        raise LedgerError(f"the invalidated_at of {', '.join(unknown)} cannot be read, so {what}; ask the user")
+    return max((r for r, _ in counted), key=lambda r: epoch_of(r["invalidated_at"]))
+
+
+def s31_generation(ledger_dir, condition, repo=None):
+    """(runs, since) of a stage 3-1 condition (spec 14-4 sec. 6, V4, D3): its runs, valid and invalid, of the current
+    generation, which starts after the latest invalidated_at of its invalid runs that reached step K or diverged (or
+    whether they did cannot be told, as R14 and R16 count them); all its runs if there is none (since None).
+    LedgerError if that time cannot be read."""
+    runs = s31_runs(ledger_dir, condition)
+    counted = counted_invalid(runs, condition[0], repo)
+    if not counted:
+        return runs, None
+    last = latest_mark(counted, "the runs of this condition's generation cannot be counted (spec 14-4 sec. 6)")
+    return [r for r in runs if started_after(r, epoch_of(last["invalidated_at"]))], last["invalidated_at"]
+
+
+def s31_blocked(ledger_dir, repo=None):
+    """{condition: why} of the stage 3-1 conditions that missing, ext and retry must not submit (spec 14-4 sec. 6): an
+    invalid run of the condition reached step K or diverged (or whether it did cannot be told), and a valid run of it
+    did not start after the latest invalidated_at of those runs, or that time cannot be read. Such a condition goes on
+    only with all its points run anew after a revision record (todo12.md stage 3-1, D3)."""
+    runs = [r for r in train_runs(ledger_dir, valid_only=False) if s31_condition(r) is not None]
+    out = {}
+    for cond in sorted({s31_condition(r) for r in runs}, key=repr):
+        mine = [r for r in runs if s31_condition(r) == cond]
+        reached = counted_invalid(mine, cond[0], repo)
+        if not reached:
+            continue
+        seen = "; ".join(r["run_id"] + ": " + w for r, w in reached)
+        try:
+            top_run = latest_mark(reached, "the condition's generation cannot be told")
+        except LedgerError as e:
+            out[cond] = f"invalid run(s) that reached step K or diverged ({seen}): {e} (spec 14-4 sec. 6)"
+            continue
+        top = epoch_of(top_run["invalidated_at"])
+        older = sorted(r["run_id"] for r in mine if not SL.is_invalid(r) and not started_after(r, top))
+        if older:
+            out[cond] = (f"invalid run(s) that reached step K or diverged ({seen}), the latest marked at "
+                         f"{top_run['invalidated_at']}, and valid runs that did not start after it ({', '.join(older)})"
+                         ": spec 14-4 sec. 6, rerun all the condition's points after a revision record and the earlier "
+                         "runs marked invalid (D3)")
+    return out
+
+
+def s31_beta(test):
+    """The beta text of a stage 3-1 condition's test (95, 975 or 929), or None for another test."""
+    m = S31_TEST.fullmatch(test) if isinstance(test, str) else None
+    return m[1] if m else None
+
+
+def s31_queue_condition(name, comment):
+    """(method, B, beta text) of a queued stage 3-1 condition job, told by its name exp03-todo12-s3-<test> and its
+    --comment "<HEAD> <method> B<B> <test>" (spec 14-4 sec. 6 and 8); None if the name is not one of such a job;
+    LedgerError if it is and the comment cannot be read (then the condition cannot be told)."""
+    if not name.startswith(S31_JOB_PREFIX) or not is_s31_condition_test(name[len(S31_JOB_PREFIX):]):
+        return None
+    test = name[len(S31_JOB_PREFIX):]
+    words = comment.split()
+    if (len(words) != 4 or words[1] not in PAIR_OF or not re.fullmatch(r"B[1-9][0-9]*", words[2])
+            or words[3] != test):
+        raise LedgerError(f"the queued job {name} has the comment {comment!r}, not '<HEAD> <method> B<B> {test}'; its "
+                          "condition cannot be told")
+    return words[1], int(words[2][1:]), s31_beta(test)
+
+
+def queue_name_comments():
+    """[(name, comment)] of this user's jobs, squeue -u $USER -h -o "%j|%k" (spec 14-4 sec. 6); LedgerError if squeue
+    cannot tell."""
+    user = os.environ.get("USER") or getpass.getuser()
+    try:
+        res = subprocess.run(["squeue", "-u", user, "-h", "-o", "%j|%k"], capture_output=True, text=True)
+    except OSError as e:
+        raise LedgerError(f"squeue cannot be run ({type(e).__name__}: {e}); whether a job is in the queue is unknown")
+    if res.returncode != 0:
+        raise LedgerError(f"squeue -u {user} failed (exit {res.returncode}: {res.stderr.strip()}); whether a job is in "
+                          "the queue is unknown")
+    out = []
+    for line in res.stdout.splitlines():
+        if line.strip():
+            name, _, comment = line.partition("|")
+            out.append((name.strip(), comment.strip()))
+    return out
+
+
 def env_snapshot(environ):
     """The variables of environ that can change how training runs or what it records (spec 14-3 revision 2, R7):
     {"values": {name: value}, "names_without_values": [name]}; a name holding KEY, TOKEN, SECRET or PASSWORD (in any
@@ -1027,10 +1191,13 @@ def train_start_record(tid, job_id, job_name, commit, submit_commit, gpu_model, 
     env = train_env(tid, work_dir, job_id, project)
     digest = code_digest(copy)
     cap_h = cap_min / 60
+    # Spec 14-4 sec. 4 (U8, protocol 7.1): the runs of stage 3-1 choose the lr (and check it), so their seed 0 is a
+    # development seed, kept apart from the seeds the comparisons repeat with
+    seed_role = "development" if tid.stage == 3 and is_s31_test(tid.test) else "repeat"
     rec = dict(
         run_id=rid, protocol_revision=commit, role=train_role(tid.stage, tid.test),
         method=method_name(tid.cmp_method, tid.setting), horizon_ot=f"track3_K{tid.train_steps}",
-        global_sequences=tid.batch_tokens // 1024, tokens_per_update=tid.batch_tokens, seed_role="repeat",
+        global_sequences=tid.batch_tokens // 1024, tokens_per_update=tid.batch_tokens, seed_role=seed_role,
         seed=tid.seed, model_parameters=MODEL_PARAMETERS, planned_tokens=tid.train_steps * tid.batch_tokens,
         gpu_model=gpu_model, gpu_count=1,
         estimated_gpu_hours=round(tid.train_steps * tid.batch_tokens / S1_B * SECONDS_PER_STEP_1X / 3600 + OVERHEAD_H,
@@ -1317,7 +1484,8 @@ def main(argv=None):
     rid.add_argument("--job-id", required=True)
     sub.add_parser("cap-h")
     # spec 14-3 sec. 4: the training runs of stage 2 on
-    sub.add_parser("train-code-check")
+    tc = sub.add_parser("train-code-check")
+    tc.add_argument("--stage", required=True, type=int, choices=sorted(TRAIN_CODE_BY_STAGE))
     tr = sub.add_parser("train-run-id")
     _add_id_args(tr)
     tr.add_argument("--job-id", required=True)
@@ -1385,12 +1553,13 @@ def main(argv=None):
             print(CAP_H)
         elif args.cmd == "train-code-check":
             bad = 0
-            for rel, got, want, ok in train_code_check():
+            for rel, got, want, ok in train_code_check(args.stage):
                 print(f"{rel}: {'OK' if ok else f'DIFFERS ({got}, {want} expected)'}")
                 bad += not ok
             if bad:
-                raise LedgerError(f"{bad} of the {len(TRAIN_CODE_SHA256)} files training reads differ from "
-                                  "TRAIN_CODE_SHA256 (spec 14-3 sec. 1)")
+                name = "TRAIN_CODE_SHA256" if args.stage == 2 else "TRAIN_CODE_SHA256_S3"
+                raise LedgerError(f"{bad} of the {len(TRAIN_CODE_BY_STAGE[args.stage])} files training reads differ "
+                                  f"from {name}, the table of stage {args.stage} (spec 14-3 sec. 1, spec 14-4 sec. 4)")
         elif args.cmd == "train-run-id":
             print(tid_run_id(_tid(args), args.job_id))
         elif args.cmd == "train-env":

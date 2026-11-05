@@ -155,7 +155,7 @@ sha256sum -c third_party/modded_nanogpt/SHA256SUMS || fail "third_party/modded_n
 [ -d "$DATA" ] || fail "$DATA is missing"
 [ -x "$TORCHRUN" ] || fail "$TORCHRUN is missing"
 # 3. the seven files training reads (spec 14-3 sec. 1)
-"${LEDGER[@]}" train-code-check || fail "the code training reads is not the code stage 1 tested; refusing to run"
+"${LEDGER[@]}" train-code-check --stage "$STAGE" || fail "the code training reads is not the code stage 1 tested; refusing to run"
 # 4. the settings and the shards, without a GPU (cmp.load_config reads exactly the run's CMP_*)
 SETTINGS_PY='
 import json, os, sys, tempfile
