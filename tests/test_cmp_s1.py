@@ -258,6 +258,9 @@ W_EXPECTED = {  # spec 14-1 sec. 3.1, written out again here
 H_EXPECTED = {  # spec 14-1 sec. 3.2
     ("rec", 524288): (0.018, 0.95, 0.91, 0.0064, 0.0195, 0.8, 0.95, 1e-10, 0.001, 0.85, 1.0, 3250, 3.2786),
     ("dang", 131072): (0.009, 0.95, 0.3, 0.003125, 0.01, 0.8, 0.99363, 1e-10, 0, 0.4, 1.0, 13000, 3.2629),
+    # spec 14-4 sec. 3 (todo12.md stage 3-1, U3)
+    ("dang", 262144): (0.0127279, 0.95, 0.424264, 0.00441942, 0.0141421, 0.83182, 0.98738, 1e-10, 0, 0.4, 1.0, 6500,
+                       None),
     ("dang", 524288): (0.018, 0.95, 0.6, 0.00625, 0.02, 0.85858, 0.975, 1e-10, 0, 0.4, 1.0, 3250, 3.2772),
     ("dang", 1048576): (0.025456, 0.95, 0.6, 0.00625, 0.02, 0.9, 0.95125, 1e-10, 0, 0.4, 1.0, 1625, 3.3074),
     ("dang", 2097152): (0.036, 0.95, 0.6, 0.00625, 0.02, 0.9, 0.93442, 1e-10, 0, 0.4, 1.0, 813, 3.3715),
@@ -272,9 +275,35 @@ def test_a2_the_table_values():
                                         "adam_lr_head", "adam_lr_scalar", "adam_beta1", "adam_beta2", "adam_eps",
                                         "adam_wd", "cooldown_frac", "ref_steps", "ref_val_loss"]
     assert list(H.HparamsH._fields) == list(H.RowH._fields) + ["hyperball"]
-    assert H.MUON2_BASE_LR == {("rec", 524288): 0.025, ("dang", 524288): 0.025}
-    assert ("dang", 262144) not in H.TABLE_H  # proposal P6
+    assert H.MUON2_BASE_LR == {("rec", 524288): 0.025, ("dang", 131072): 0.0125, ("dang", 262144): 0.0176777,
+                               ("dang", 524288): 0.025, ("dang", 1048576): 0.0353553, ("dang", 2097152): 0.05}
+    assert ("dang", 262144) in H.TABLE_H  # spec 14-4 sec. 3 (U3), which replaced proposal P6
     assert H.PAIRS == cmp.PAIRS and H.SETTINGS == cmp.SETTINGS and H.RESTORABLE == cmp.RESTORABLE
+
+
+def test_a2_the_half_x_row_of_pair_h_from_its_neighbours():
+    """Spec 14-4 sec. 3 (U3): the lrs are the geometric means of the two dang rows beside it, beta1 and beta2 those of
+    1 - beta, rounded to 6 significant digits and 5 decimals; the rest is the same in both; ref_steps is pair w's."""
+    lo, hi, row = H.TABLE_H[("dang", 131072)], H.TABLE_H[("dang", 524288)], H.TABLE_H[("dang", 262144)]
+    for k in ("muon_lr", "adam_lr_embed", "adam_lr_head", "adam_lr_scalar"):
+        assert getattr(row, k) == float(f"{math.sqrt(getattr(lo, k) * getattr(hi, k)):.6g}"), k
+    for k in ("adam_beta1", "adam_beta2"):
+        assert getattr(row, k) == round(1 - math.sqrt((1 - getattr(lo, k)) * (1 - getattr(hi, k))), 5), k
+    for k in ("muon_mu", "adam_eps", "adam_wd", "aux_cooldown_frac", "matrix_cooldown_frac"):
+        assert getattr(lo, k) == getattr(hi, k) == getattr(row, k), k
+    assert row.ref_steps == H.TABLE_W[("dang", 262144)].ref_steps == 6500 and row.ref_val_loss is None
+
+
+def test_a2_muon2s_base_lr_follows_muonhs_ratio():
+    """Spec 14-4 sec. 3 (U2): 0.025 x the ratio of MuonH's matrix lr to its 1x one in Dang et al.'s rows (sqrt(2) at
+    2x, not the table's rounded 0.025456 / 0.018; 1/sqrt(2) at 1/2x), to 7 decimals."""
+    ratio = {131072: H.TABLE_H[("dang", 131072)].muon_lr / H.TABLE_H[("dang", 524288)].muon_lr,
+             262144: 1 / math.sqrt(2), 1048576: math.sqrt(2),
+             2097152: H.TABLE_H[("dang", 2097152)].muon_lr / H.TABLE_H[("dang", 524288)].muon_lr}
+    assert (ratio[131072], ratio[2097152]) == (0.5, 2.0)
+    for b, r in ratio.items():
+        assert H.MUON2_BASE_LR[("dang", b)] == round(0.025 * r, 7), b
+    assert H.MUON2_BASE_LR[("dang", 524288)] == 0.025
 
 
 def test_a2_the_dang_rows_of_pair_w_are_todo8s():
@@ -1754,7 +1783,8 @@ def test_b0_on_shards_with_the_real_sizes(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     r = A.b0(tmp_path / "b0.json")
     n = sum(len(H.PAIRS[p]) * 3 * len(t) for p, t in (("w", H.TABLE_W), ("h", H.TABLE_H)))
-    assert r["verdict"] == "pass" and r["conditions"] == n == 66 and r["failed"] == 0
+    # 72 (spec 14-4 sec. 3): pair h's table has one row more, 2 methods x 3 Ks = 6 conditions more than stage 1's 66
+    assert r["verdict"] == "pass" and r["conditions"] == n == 72 and r["failed"] == 0
     assert all(x["first_reserved_index"] == 95 and x["n_blocks"] == 83 for x in r["rows"])
     assert r["max_shards_used"] < 95
     with pytest.raises(FileExistsError):

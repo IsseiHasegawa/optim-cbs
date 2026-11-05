@@ -104,7 +104,7 @@ TABLE_W = {
 # spec 14-1 sec. 3.2. Dang et al.'s public code (be3822d): llm/configs/protocol.yaml line 39, H/muon has the matrices'
 # cooldown full (1.0); llm/src/bsz_lm/recipes.py lines 106-108, the hyperball setting keeps the matrices' and the
 # auxiliary weight decay at 0; the auxiliary Adam's eps is 1e-10 (optimizers.py line 369). The 1/2x (262144) dang row
-# is not here (proposal P6): the stage 3 spec decides it.
+# is the plan's own, not Dang et al.'s (todo12.md stage 3-1, U3; spec 14-4 sec. 3).
 TABLE_H = {
     # #37's record code (third_party/modded_nanogpt/track3_37_muonh.py) lines 321-335; mu is MuonH's default
     # (line 212). ref: the Track 3 README (4ea6b93) line 94, 3,250 steps, 3.2786 (n = 10)
@@ -117,6 +117,14 @@ TABLE_H = {
                            adam_lr_head=0.003125, adam_lr_scalar=0.01, adam_beta1=0.8, adam_beta2=0.99363,
                            adam_eps=1e-10, adam_wd=0, aux_cooldown_frac=0.4, matrix_cooldown_frac=1.0,
                            ref_steps=13000, ref_val_loss=3.2629),
+    # todo12.md stage 3-1, U3. From the two dang rows beside it (131072, 524288): the lrs (the matrices' and the three
+    # auxiliary ones) are the geometric means of their values, beta1 and beta2 the geometric means of 1 - beta, and
+    # the weight decay, the cooldowns and eps are the same in both. Made as pair w's 262144 row (Dang et al.'s 256K
+    # setting) is. Not a value of Dang et al.'s table, so ref_val_loss is None; ref_steps is pair w's 262144 one, 6500
+    ("dang", 262144): RowH(batch_tokens=262144, muon_lr=0.0127279, muon_mu=0.95, adam_lr_embed=0.424264,
+                           adam_lr_head=0.00441942, adam_lr_scalar=0.0141421, adam_beta1=0.83182, adam_beta2=0.98738,
+                           adam_eps=1e-10, adam_wd=0, aux_cooldown_frac=0.4, matrix_cooldown_frac=1.0,
+                           ref_steps=6500, ref_val_loss=None),
     # Table 13 and 14, Table 16 row 1 (beta1 to 5 digits)
     ("dang", 524288): RowH(batch_tokens=524288, muon_lr=0.018, muon_mu=0.95, adam_lr_embed=0.6, adam_lr_head=0.00625,
                            adam_lr_scalar=0.02, adam_beta1=0.85858, adam_beta2=0.975, adam_eps=1e-10, adam_wd=0,
@@ -133,9 +141,12 @@ TABLE_H = {
                             ref_steps=813, ref_val_loss=3.3715),
 }
 
-# spec 14-1 sec. 3.3 (decision S6, proposal P6): muon2's matrix lr, the centre of the plan's three 1x points. Other
-# batches are not here: the stage 3 spec decides them.
-MUON2_BASE_LR = {("rec", 524288): 0.025, ("dang", 524288): 0.025}
+# spec 14-1 sec. 3.3 (decision S6, proposal P6): muon2's matrix lr, the centre of the plan's three 1x points. The other
+# dang batches (todo12.md stage 3-1, U2; spec 14-4 sec. 3): 0.025 x the ratio of Dang et al.'s MuonH matrix lr to its
+# 1x one, 1/2 at 1/4x, sqrt(2) at 2x (the table's 0.025456 is 0.018 x sqrt(2) rounded), 2 at 4x, and 1/sqrt(2) at 1/2x
+# (U3's geometric mean); sqrt(2) is not rounded before the product, which is written to 7 decimals
+MUON2_BASE_LR = {("rec", 524288): 0.025, ("dang", 131072): 0.0125, ("dang", 262144): 0.0176777,
+                 ("dang", 524288): 0.025, ("dang", 1048576): 0.0353553, ("dang", 2097152): 0.05}
 
 
 def _fail(text):

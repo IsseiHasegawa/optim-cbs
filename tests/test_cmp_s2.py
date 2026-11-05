@@ -55,19 +55,45 @@ SEC1 = {  # spec 14-3 sec. 1, written out again here
 }
 
 
+TABLE = "scripts/track3_cmp_hparams.py"
+
+
 @pytest.mark.parametrize("rel", sorted(SEC1))
 def test_sec1_files_keep_their_sha256(rel):
-    assert hashlib.sha256((REPO / rel).read_bytes()).hexdigest() == SEC1[rel]
+    # spec 14-4 sec. 9, 2.1: the table now has stage 3's rows (TRAIN_CODE_SHA256_S3); the other six are stage 2's
+    want = CL.TRAIN_CODE_SHA256_S3[rel] if rel == TABLE else SEC1[rel]
+    assert hashlib.sha256((REPO / rel).read_bytes()).hexdigest() == want
 
 
 def test_train_code_sha256_is_sec1():
     assert CL.TRAIN_CODE_SHA256 == SEC1
-    assert all(ok for *_, ok in CL.train_code_check())
+    # spec 14-4 sec. 9, 2.2: this tree passes stage 3's table, and stage 2's differs only by the table
+    assert all(ok for *_, ok in CL.train_code_check(3))
+    assert [rel for rel, *_, ok in CL.train_code_check(2) if not ok] == [TABLE]
 
 
-KEPT = tuple(SEC1) + (
+def stage2_table():
+    """scripts/track3_cmp_hparams.py as stage 2 ran it, the file of 807b2e2 (spec 14-4 sec. 9, 2.4 and 2.6); its SHA-256
+    is SEC1's."""
+    data = subprocess.run(["git", "-C", str(REPO), "show", f"807b2e2:{TABLE}"], capture_output=True,
+                          check=True).stdout
+    assert hashlib.sha256(data).hexdigest() == SEC1[TABLE]
+    return data
+
+
+def stage2_code(root):
+    """root with the files train_start_record reads (the seven of TRAIN_CODE_SHA256, the copies, CL.CODE): copies of
+    today's, except the table, which is stage 2's (spec 14-4 sec. 9, 2.6)."""
+    for rel in dict.fromkeys((*CL.TRAIN_CODE_SHA256, *CL.COPIES.values(), *CL.CODE)):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO / rel, root / rel)
+    (root / TABLE).write_bytes(stage2_table())
+    return root
+
+
+KEPT = tuple(p for p in SEC1 if p != TABLE) + (  # spec 14-4 sec. 9, 2.3: the table and test_cmp_s1.py are changed
     "experiments/exp03_track3_baseline/todo12_s1_check.sbatch", "experiments/exp03_track3_baseline/todo12_s1_submit.sh",
-    "scripts/track3_cmp_s1_check.py", "tests/test_cmp_s1.py", "scripts/track3_sweep_check.py",
+    "scripts/track3_cmp_s1_check.py", "scripts/track3_sweep_check.py",
     "scripts/track3_ledger.py", "scripts/track3_log.py", "scripts/track3_sweep_ledger.py", "CLAUDE.md",
     "third_party/modded_nanogpt/SHA256SUMS", "third_party/modded_nanogpt/SOURCE.md")
 
@@ -503,7 +529,9 @@ def fake_train_run(work, rec, last=3250, nan_at=None, rows=None, finished=True, 
     return work.parent / "run_check.json"
 
 
-def test_train_start_fields(tmp_path):
+def test_train_start_fields(tmp_path, monkeypatch):
+    # spec 14-4 sec. 9, 2.6: train_start_record reads the files under CL.REPO; there they are stage 2's
+    monkeypatch.setattr(CL, "REPO", stage2_code(tmp_path / "stage2_tree"))
     path, rec, work = started(tmp_path)
     assert rec["run_id"] == "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s0_j77"
     assert (rec["experiment"], rec["todo"], rec["stage"], rec["test"], rec["pair"]) == ("exp03", "todo12", 2, "repro",
@@ -1073,14 +1101,17 @@ SHARD_TOKENS = [100_000_000] * 102 + [55_324_043]  # the real FineWeb 10B train 
 
 class Tree:
     """$HOME/soap-cbs-muoncmp as a git repository with the TODO12 files, a $PROJECT with header-only train shards and
-    stand-ins for Slurm."""
+    stand-ins for Slurm. The table is stage 2's (807b2e2) for the tests that run stage 2, and today's with stage3=True
+    for those that run stage 3's inputs (spec 14-4 sec. 9, 2.4)."""
 
-    def __init__(self, tmp):
+    def __init__(self, tmp, stage3=False):
         self.tmp, self.home = tmp, tmp / "home"
         self.repo, self.bin, self.project = self.home / "soap-cbs-muoncmp", tmp / "bin", tmp / "project"
         for rel in [f"scripts/{n}" for n in COPIED] + [f"experiments/exp03_track3_baseline/{n}" for n in SCRIPTS]:
             (self.repo / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO / rel, self.repo / rel)
+        if not stage3:
+            (self.repo / TABLE).write_bytes(stage2_table())
         shutil.copytree(REPO / "third_party" / "modded_nanogpt", self.repo / "third_party" / "modded_nanogpt")
         envbin = self.project / "envs" / "soap" / "bin"
         envbin.mkdir(parents=True)
@@ -1159,6 +1190,11 @@ def tree(tmp_path):
     return Tree(tmp_path)
 
 
+@pytest.fixture
+def tree3(tmp_path):
+    return Tree(tmp_path, stage3=True)
+
+
 @pytest.mark.parametrize("name", SCRIPTS)
 def test_scripts_bash_syntax(name):
     assert subprocess.run(["/bin/bash", "-n", str(EXP / name)]).returncode == 0
@@ -1215,7 +1251,8 @@ def test_sbatch_dry_run(tree, method, copy):
     assert len(list((tree.project / "data" / "track3" / "fineweb10B").glob("fineweb_train_*.bin"))) == 103
 
 
-def test_sbatch_dry_run_of_a_stage_3_run_with_saves(tree):
+def test_sbatch_dry_run_of_a_stage_3_run_with_saves(tree3):
+    tree = tree3
     res = tree.job(T12_STAGE="3", T12_TEST="lr", CMP_SETTING="dang", CMP_SEED="1", CMP_MU="0.9", CMP_LR_MULT="0.5",
                    T12_B="1048576", T12_K="1625", T12_SAVE_STEPS="813,1625", CMP_RECORD_MATRIX="0",
                    SLURM_JOB_NAME="exp03-todo12-s3-lr", FAKE_LIMIT="1:30:00", CAP_MIN="90")
@@ -1245,12 +1282,14 @@ def test_sbatch_dry_run_of_a_stage_3_run_with_saves(tree):
     (dict(SLURM_JOB_NAME="other"), "the job name is 'other'"),
     (dict(FAKE_LIMIT="6:00:00"), "the job's time limit is '6:00:00', CAP_MIN is 150"),
     (dict(SUBMIT_COMMIT="d" * 40), "is not SUBMIT_COMMIT"),
-    (dict(T12_STAGE="3", CMP_METHOD="muon2", CMP_SETTING="dang", T12_B="131072", T12_K="13000",
-          SLURM_JOB_NAME="exp03-todo12-s3-repro"), "muon2 has no base lr"),  # not in the table
+    # not in the table, today's either (spec 14-4 sec. 9, 2.5)
+    (dict(T12_STAGE="3", CMP_METHOD="muon2", CMP_SETTING="rec", T12_B="131072", T12_K="13000",
+          SLURM_JOB_NAME="exp03-todo12-s3-repro"), "(rec, 131072) is not in the table"),
     # 95 shards x 190 batches = 18,050 steps at 1x stay below the reserved shards; 18,051 do not
     (dict(T12_K="18051"), "reserved ones start at index 95"),
 ])
-def test_sbatch_refusals(tree, kw, err):
+def test_sbatch_refusals(tmp_path, kw, err):
+    tree = Tree(tmp_path, stage3=kw.get("T12_STAGE") == "3")  # spec 14-4 sec. 9, 2.5: stage 3's inputs, today's table
     res = tree.job(**kw)
     assert res.returncode == 1 and err in res.stderr, res.stderr
     assert not (tree.project / "runs").exists() and not tree.ledger.exists()
