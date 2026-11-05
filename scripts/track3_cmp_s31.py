@@ -111,8 +111,8 @@ OUTER = {"n1": "n2", "p1": "p2"}
 POINTS = ("c", "n1", "p1", "n2", "p2")
 THRESHOLD = Fraction(1, 500)
 # V1: the submit script refuses to submit while this is False; it is set True in its own commit after the user
-# confirms the threshold just before submitting
-THRESHOLD_CONFIRMED = False
+# confirms the threshold just before submitting: confirmed by the user 2026-11-05 14:12 EST (todo12.md revision 5)
+THRESHOLD_CONFIRMED = True
 DEADLINE = "2026-11-07T23:59:00-05:00"  # V6: Bridges-2's last submission (U11)
 PAIR_METHODS = {"w": ("muonw", "muon1"), "h": ("muonh", "muon2")}
 DANG_METHODS = ("muonw", "muonh")  # the methods Dang et al. tuned: U9's stop, the dref runs, E3, E4

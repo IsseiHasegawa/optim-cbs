@@ -574,8 +574,9 @@ def entry(data, method, beta, batch):
     return next(e for e in data["lr_table"]["entries"] if (e["method"], e["beta"], e["batch"]) == (method, beta, batch))
 
 
-def test_select_complete_writes_the_values_and_the_table(g):
+def test_select_complete_writes_the_values_and_the_table(g, monkeypatch):
     fill(g)
+    monkeypatch.setattr(S, "THRESHOLD_CONFIRMED", False)  # the output carries the value, whatever the file has
     data, shown = g.select()
     assert data["complete"] is True and data["lr_table"]["partial"] is False
     assert {x["mark"] for x in data["conditions"]} == {"inside"} and len(data["conditions"]) == 24
@@ -969,15 +970,15 @@ printf '%s\\n' "$src" | awk -F'|' -v f="$fmt" -v j="$job" '
 
 
 class Tree31(T2.Tree):
-    """test_cmp_s2's Tree with today's table, track3_cmp_s31.py (THRESHOLD_CONFIRMED True unless confirmed is False,
-    DEADLINE as given), the stage 3-1 submit script and stage 2's verdict committed, and the squeue above."""
+    """test_cmp_s2's Tree with today's table, track3_cmp_s31.py (THRESHOLD_CONFIRMED as confirmed says, whatever the
+    file has, DEADLINE as given), the stage 3-1 submit script and stage 2's verdict committed, and the squeue above."""
 
     def __init__(self, tmp, confirmed=True, deadline=None, w=True, h=True):
         super().__init__(tmp, stage3=True)
         text = (REPO / S.SCRIPT).read_text()
-        if confirmed:
-            assert text.count("THRESHOLD_CONFIRMED = False") == 1
-            text = text.replace("THRESHOLD_CONFIRMED = False", "THRESHOLD_CONFIRMED = True")
+        text, n = re.subn(r"^THRESHOLD_CONFIRMED = (True|False)$", f"THRESHOLD_CONFIRMED = {bool(confirmed)}", text,
+                          flags=re.M)
+        assert n == 1
         if deadline:
             text = text.replace(f'DEADLINE = "{S.DEADLINE}"', f'DEADLINE = "{deadline}"')
         (self.repo / S.SCRIPT).write_text(text)

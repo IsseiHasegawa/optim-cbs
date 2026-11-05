@@ -238,3 +238,6 @@
 - R7（nit、発散した点の理由）：`diverged`の点で`run_check_ok`が偽なら、理由に`run_check_note`を足す。`track3_cmp_run_check.py`の理由（`check_saves`の理由を含む）と`train-finish`が足す注記に、lossの値が入らないことを確かめた（V3）。
 - R8（D3・V4、走らせ直しが要る条件）：`needs_rerun`の条件の点は、`plan-missing`・`plan-ext`・`plan-retry`で出さず、notesに理由を書く（`plan-retry`は`S31Error`で止まる）。D3の手順でその条件のrunをすべて無効にした後は、新しい世代で`missing`がその条件の3点を出す。
 - R9（記録）：次の判断が承認された。発散を`check_failed`より先に判定する。`run_check_ok`が空のrunは`unusable`にする。`dref`の記録の確認の失敗で組を止める。サブコマンド4つ（`plan-missing`、`plan-retry`、`ledgers`、`consts`）を足す。`switch-check`は`git fetch`をしない（READMEの段階3-1の行の近くに、`switch-check`の前に`git fetch origin`すること、commitがなければexit 2で止まることを書いた）。
+
+## 改定2（2026-11-05 14:12 EST、ユーザー承認、GPUのrunの前・結果を見る前）
+- R10（V1、閾値）：`THRESHOLD`を0.002（`Fraction(1, 500)`）で確定し、`THRESHOLD_CONFIRMED`を`True`にした（このcommitだけで）。理由と候補はtodo12.mdの改定5。
