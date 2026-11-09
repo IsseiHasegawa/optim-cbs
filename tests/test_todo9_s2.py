@@ -2072,10 +2072,8 @@ S2_PARTS = ("`exp03-step5-muonh-s2`",
 
 
 def check_claude_md(old, new):
-    """Spec 11-3b revision 5: other streams may add lines to CLAUDE.md, so the base's lines need only stay in order
-    (none removed or moved), and 11-3b's line is there once, right after 11-3a's."""
-    rest = iter(new)
-    assert all(line in rest for line in old), "a line of the base is gone or moved"
+    """Spec 11-3b revision 5 and spec 11-4a revision 3: other streams may add lines to CLAUDE.md and change lines
+    already there, so old (the base's lines) is not looked at; 11-3b's line is there once, right after 11-3a's."""
     at = [i for i, line in enumerate(new) if all(part in line for part in S2_PARTS)]
     assert len(at) == 1 and "\u2014" not in new[at[0]], at
     assert new[at[0] - 1].startswith("Stream M's time job (decided 2026-10-28, spec 11-3a)")
@@ -2086,11 +2084,14 @@ def test_8_claude_md_keeps_its_lines_and_has_the_line_of_sec_5():
 
 
 def made_up_claude_md(case):
-    """The current CLAUDE.md changed as case (a)-(h) says."""
+    """The current CLAUDE.md changed as case (a)-(k) says."""
     lines = (REPO / "CLAUDE.md").read_text().splitlines()
     s2 = [i for i, line in enumerate(lines) if line.startswith(S2_HEAD)][0]
     end5 = lines.index("## 6. Files and folders") - 1  # the blank line that ends sec. 5
     wb = [i for i, line in enumerate(lines) if line.startswith("W&B: entity ")][0]
+    m = [i for i, line in enumerate(lines) if line.startswith("Exception for stream M (MuonH, todo9")][0]
+    t = [i for i, line in enumerate(lines)
+         if line.startswith("Stream M's time job (decided 2026-10-28, spec 11-3a)")][0]
     if case == "b":
         other5 = "Exception for stream K (made up, spec 12-2): the W&B group is `exp03-step5-klsoap`."
         other10 = "- A fifth working tree on Bridges-2, `~/soap-cbs-klsoap`, made up."
@@ -2108,21 +2109,32 @@ def made_up_claude_md(case):
         lines[s2] = lines[s2].replace(S2_PARTS[-1], "")
     elif case == "h":
         lines.insert(s2 + 1, "Stream M's stage 3 (made up, spec 11-4a) has the W&B group `exp03-step5-muonh-s3`.")
+    elif case == "i":
+        assert lines[3].startswith("Paper target:")
+        lines[3] = "Paper target: a made-up venue with a made-up deadline."
+    elif case == "j":
+        assert lines[m].count(" named ") == 1
+        lines[m] = lines[m].replace(" named ", " called ")
+    elif case == "k":
+        del lines[t]
     return "\n".join(lines) + "\n"
 
 
 @pytest.mark.parametrize("case, ok_s2, ok_time", [
     pytest.param("a", True, True, id="a-now"),
     pytest.param("b", True, True, id="b-other-streams-at-the-end-of-sec-5-and-10"),
-    pytest.param("c", False, False, id="c-a-line-of-the-base-gone"),
-    pytest.param("d", False, False, id="d-two-lines-of-the-base-swapped"),
+    pytest.param("c", True, True, id="c-a-line-of-the-base-gone"),
+    pytest.param("d", True, True, id="d-two-lines-of-the-base-swapped"),
     pytest.param("e", False, False, id="e-11-3b-moved-to-the-end-of-sec-5"),
     pytest.param("f", False, False, id="f-11-3b-twice"),
     pytest.param("g", False, True, id="g-a-part-of-11-3b-gone"),  # test_todo9_time sees only 11-3b's head
-    pytest.param("h", True, True, id="h-stage-3-right-after-11-3b")])
+    pytest.param("h", True, True, id="h-stage-3-right-after-11-3b"),
+    pytest.param("i", True, True, id="i-line-4-changed"),
+    pytest.param("j", True, False, id="j-a-word-of-the-line-before-11-3a-changed"),
+    pytest.param("k", False, False, id="k-11-3a-gone")])
 def test_8_the_claude_md_checks_on_made_up_files(case, ok_s2, ok_time, monkeypatch, tmp_path):
     """Both checks of CLAUDE.md, this file's and test_todo9_time's (run as it is, on a made-up CLAUDE.md in
-    tmp_path), against their real bases."""
+    tmp_path)."""
     text = made_up_claude_md(case)
     assert (text == (REPO / "CLAUDE.md").read_text()) == (case == "a")
     (tmp_path / "CLAUDE.md").write_text(text)

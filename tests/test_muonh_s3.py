@@ -5,6 +5,7 @@ scripts/track3_muonh_s3_check.py on made-up saves and records, the TokenLoader, 
 gradients and the plan's SHA-256 into the open files; with decisions 112 (det-run) and 113 (fused), the settings, the
 check job's ledger (scripts/track3_muonh_s3_ledger.py), its job and submit scripts, CLAUDE.md's two lines (sec. 9) and
 the files that must not change. CPU only, no GPU, no network; git is only read."""
+import ast
 import copy
 import hashlib
 import json
@@ -1395,17 +1396,18 @@ def at_base(rel):
 
 
 def test_the_spec_is_the_one_given():
-    """The body (sec. 0-11) is the 173 lines given; revision 1 follows a blank line, and revision 2 (2026-11-02)
-    follows revision 1. The whole is the spec with revision 2 added: a later change of the spec changes these two
-    values too."""
+    """The body (sec. 0-11) is the 173 lines given; revision 1 follows a blank line, revision 2 (2026-11-02) follows
+    revision 1, and revision 3 (2026-11-09) follows revision 2. The whole is the spec with revision 3 added: a later
+    change of the spec changes these two values too."""
     data = SPEC.read_bytes()
     lines = data.splitlines(keepends=True)
     assert hashlib.sha256(b"".join(lines[:173])).hexdigest() == SPEC_SHA
     rest = b"".join(lines[173:]).decode()
     assert rest.startswith("\n## 12. 改定1（")
     assert rest.count("\n## 13. 改定2（") == 1 and rest.index("\n## 13. 改定2（") > 0
-    assert hashlib.sha256(data).hexdigest() == "3f74d248be8925bd5d80e8a7fb5106c34186461b4d9f779bd13cd7b910bc08c1"
-    assert len(lines) == 198
+    assert rest.count("\n## 14. 改定3（") == 1 and rest.index("\n## 14. 改定3（") > rest.index("\n## 13. 改定2（")
+    assert hashlib.sha256(data).hexdigest() == "21a0b21f1c04d88f35099b31c7181d7bb16030be35238b210c41c09f1d13f084"
+    assert len(lines) == 207
 
 
 PREV5 = "Stream M's stage 2 (decided 2026-10-29, spec 11-3b) "
@@ -1421,11 +1423,10 @@ def lines_of_sec_9():
     return line5, "- " + line10
 
 
-def check_claude_md_s3(old, new, line5, line10):
-    """Revision 2 of the spec (the form of 11-3b's revision 5): other streams may add lines to CLAUDE.md, so neither
-    the number of lines nor the line after the sec-10 line is looked at."""
-    rest = iter(new)
-    assert all(x in rest for x in old), "base: a line of the base is gone or moved"
+def check_claude_md_s3(new, line5, line10):
+    """Revisions 2 and 3 of the spec: other streams may add lines to CLAUDE.md, so neither the number of lines nor the
+    line after the sec-10 line is looked at, and they may change lines already there, so the base's lines are not
+    looked at either (revision 3). Only the two lines, their sections and the line right before each are."""
     assert new.count(line5) == 1 and new.count(line10) == 1, f"count: {new.count(line5)}, {new.count(line10)}"
     i, j = new.index(line5), new.index(line10)
     heads = {h: [k for k, x in enumerate(new) if x.startswith(h)] for h in ("## 5.", "## 6.", "## 10.")}
@@ -1440,8 +1441,7 @@ def check_claude_md_s3(old, new, line5, line10):
 
 
 def test_claude_md_keeps_its_lines_and_has_the_two_lines_of_sec_9():
-    check_claude_md_s3(at_base("CLAUDE.md").splitlines(), (REPO / "CLAUDE.md").read_text().splitlines(),
-                       *lines_of_sec_9())
+    check_claude_md_s3((REPO / "CLAUDE.md").read_text().splitlines(), *lines_of_sec_9())
 
 
 def made_up_claude_md_s3(case):
@@ -1470,6 +1470,12 @@ def made_up_claude_md_s3(case):
         del lines[wb]
     elif case == "two-lines-of-the-base-swapped":
         lines[wb], lines[wb + 1] = lines[wb + 1], lines[wb]
+    elif case == "line-4-changed":
+        assert lines[3].startswith("Paper target:")
+        lines[3] = "Paper target: a made-up venue with a made-up deadline."
+    elif case == "the-line-before-the-sec-10-line-changed":
+        assert lines[j - 1].startswith(PREV10)
+        lines[j - 1] = "- The fifth" + lines[j - 1][len("- A fifth"):]
     elif case == "an-em-dash-in-the-sec-5-line":
         # In the quote of sec. 9 too: otherwise the line fails the count, not the em-dash check.
         line5 = line5.replace(" (decided", " \u2014 (decided", 1)
@@ -1486,19 +1492,20 @@ def made_up_claude_md_s3(case):
     ("a-line-between-sec-10-and-its-previous", "before the sec-10 line"),
     ("the-sec-5-line-gone", "count"),
     ("the-sec-10-line-twice", "count"),
-    ("a-line-of-the-base-gone", "base"),
-    ("two-lines-of-the-base-swapped", "base"),
+    ("a-line-of-the-base-gone", None),
+    ("two-lines-of-the-base-swapped", None),
+    ("line-4-changed", None),
+    ("the-line-before-the-sec-10-line-changed", "before the sec-10 line"),
     ("an-em-dash-in-the-sec-5-line", "em dash")])
 def test_the_claude_md_check_on_made_up_files(case, fails_at):
-    """Revision 2, item 3 of the spec, against the real base. A failing case must fail at the check it is about."""
+    """Item 3 of revisions 2 and 3 of the spec. A failing case must fail at the check it is about."""
     lines, line5, line10 = made_up_claude_md_s3(case)
     assert (lines == (REPO / "CLAUDE.md").read_text().splitlines()) == (case == "now")
-    old = at_base("CLAUDE.md").splitlines()
     if fails_at is None:
-        check_claude_md_s3(old, lines, line5, line10)
+        check_claude_md_s3(lines, line5, line10)
     else:
         with pytest.raises(AssertionError, match=f"^{re.escape(fails_at)}"):
-            check_claude_md_s3(old, lines, line5, line10)
+            check_claude_md_s3(lines, line5, line10)
 
 
 KEPT = ["scripts/track3_sweep37_tuned.py", "scripts/track3_sweep_common.py", "scripts/track3_muonh_hparams.py",
@@ -1534,14 +1541,58 @@ def kept_unchanged(repo, base, items):
     return counts
 
 
+# Revision 3 item 6: the two files of fb632b4 that revision 3 changed, each with the functions it changed.
+REV3_FUNCTIONS = {"tests/test_todo9_s2.py": ("check_claude_md", "made_up_claude_md",
+                                             "test_8_the_claude_md_checks_on_made_up_files"),
+                  "tests/test_todo9_time.py": ("test_8_claude_md_only_gains_one_line",)}
+# Revision 3 item 7: stream K's two files of fb632b4, not looked at (stream M does not look at stream K's files).
+STREAM_K_TESTS = ("tests/test_todo10_s0.py", "tests/test_sweep19.py")
+
+
+def outside_functions(text, names):
+    """text with each top-level function of names, its decorators included, replaced by a line with its name. Each
+    must be there once."""
+    lines = text.splitlines(keepends=True)
+    spans = {}
+    for node in ast.parse(text).body:
+        if isinstance(node, ast.FunctionDef) and node.name in names:
+            assert node.name not in spans, f"twice: {node.name}"
+            spans[node.name] = (min([node.lineno] + [d.lineno for d in node.decorator_list]) - 1, node.end_lineno)
+    assert set(spans) == set(names), f"missing: {sorted(set(names) - set(spans))}"
+    out, at = [], 0
+    for name, (a, b) in sorted(spans.items(), key=lambda kv: kv[1]):
+        out += lines[at:a] + [f"<{name}>\n"]
+        at = b
+    return "".join(out + lines[at:])
+
+
+def check_changed_only_within(old, new, names):
+    """Revision 3 item 6: old and new, two versions of a test file, differ only inside the top-level functions named
+    (decorators included), and each has each of them once."""
+    assert outside_functions(old, names) == outside_functions(new, names), "outside: a line outside them differs"
+
+
 def test_the_files_of_sec_9_are_main_fb632b4s():
     """The files fb632b4 has under the items of KEPT are in the working tree byte for byte, before the branch's commit
     and after it; the branch's new files are not compared. Revision 1 item 6: the branch took in fb632b4, where stream
     K changed tests/test_todo10_s0.py after 22541a1. todo9.md is not in KEPT: it is checked by
-    test_todo9_md_only_gains_its_end_after_fb632b4 below (it may only gain its end)."""
-    counts = kept_unchanged(REPO, "fb632b4", KEPT)
-    assert counts["tests/"] == 50 and counts["experiments/exp03_track3_baseline/results/"] == 25
+    test_todo9_md_only_gains_its_end_after_fb632b4 below (it may only gain its end). Revision 3 item 6: of the 50 files
+    fb632b4 has under tests/, the two revision 3 changed are left out of the byte comparison and may differ from
+    fb632b4 only inside the functions revision 3 changed. Revision 3 item 7: stream K's two files there
+    (STREAM_K_TESTS) are left out of it too and not looked at, as stream K's tests do not look at stream M's files.
+    The other 46 are compared byte for byte, one item each."""
+    git = ["git", "--no-optional-locks", "-C", str(REPO)]
+    tests = subprocess.run(git + ["ls-tree", "-r", "--name-only", "fb632b4", "--", "tests/"], capture_output=True,
+                           text=True, check=True).stdout.splitlines()
+    assert len(tests) == 50 and set(REV3_FUNCTIONS) <= set(tests) and set(STREAM_K_TESTS) <= set(tests)
+    byte_tests = [x for x in tests if x not in REV3_FUNCTIONS and x not in STREAM_K_TESTS]
+    assert len(byte_tests) == 46
+    counts = kept_unchanged(REPO, "fb632b4", [x for x in KEPT if x != "tests/"] + byte_tests)
+    assert counts["experiments/exp03_track3_baseline/results/"] == 25
     assert all(n == 1 for item, n in counts.items() if not item.endswith("/"))
+    for rel_, names in REV3_FUNCTIONS.items():
+        old = subprocess.run(git + ["show", f"fb632b4:{rel_}"], capture_output=True, check=True).stdout.decode()
+        check_changed_only_within(old, (REPO / rel_).read_text(), names)
     for rel_, prefix in SHA_9.items():
         assert S.sha256_file(REPO / rel_).startswith(prefix), rel_
     import track3_muonh_s2_ledger as S2L
@@ -1593,6 +1644,56 @@ def test_kept_unchanged_on_a_made_up_repository(tmp_path):
     # an item base has no file at (a mistyped item)
     with pytest.raises(AssertionError, match="has no file at kept/none.py"):
         kept_unchanged(repo, base, ["kept/none.py"])
+
+
+MADE_UP_TEST_FILE = '''import pytest
+
+A = 1
+
+
+def f(x):
+    return x + A
+
+
+@pytest.mark.parametrize("x", [1, 2])
+def test_g(x):
+    assert f(x) > 0
+
+
+def test_h():
+    assert A == 1
+'''
+
+
+@pytest.mark.parametrize("case, fails_at", [
+    ("same", None),
+    ("inside-f", None),
+    ("inside-test_g-and-its-decorator", None),
+    ("a-line-outside-the-functions", "outside"),
+    ("a-line-of-a-function-not-named", "outside"),
+    ("f-gone", "missing"),
+    ("f-twice", "twice")])
+def test_the_changed_only_within_check_on_made_up_files(case, fails_at):
+    """Revision 3 item 6, on a made-up test file in memory, with f and test_g named: (a) a change only inside the
+    named functions passes, (b) a changed line outside them fails, (c) a named function gone fails."""
+    old = MADE_UP_TEST_FILE
+    edits = {"same": [],
+             "inside-f": [("    return x + A\n", "    y = x + A\n    return y\n")],
+             "inside-test_g-and-its-decorator": [("[1, 2]", "[1, 2, 3]"), ("f(x) > 0", "f(x) >= 2")],
+             "a-line-outside-the-functions": [("A = 1\n", "A = 2\n")],
+             "a-line-of-a-function-not-named": [("assert A == 1", "assert A >= 1")],
+             "f-gone": [("def f(x):\n    return x + A\n\n\n", "")],
+             "f-twice": [("def test_h():", "def f(x):\n    return x\n\n\ndef test_h():")]}[case]
+    new = old
+    for a, b in edits:
+        assert new.count(a) == 1, a
+        new = new.replace(a, b)
+    assert (new == old) == (case == "same")
+    if fails_at is None:
+        check_changed_only_within(old, new, ("f", "test_g"))
+    else:
+        with pytest.raises(AssertionError, match=f"^{re.escape(fails_at)}"):
+            check_changed_only_within(old, new, ("f", "test_g"))
 
 
 TODO9 = "experiments/exp03_track3_baseline/todo/todo9.md"
