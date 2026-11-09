@@ -1,0 +1,65 @@
+== node
+h009.anvil.rcac.purdue.edu
+Sat Nov  7 22:34:31 EST 2026
+== driver
+Sat Nov  7 22:34:31 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 615.71.09              KMD Version: 615.71.09     CUDA UMD Version: 13.4     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA H100 80GB HBM3          On  |   00000000:DC:00.0 Off |                    0 |
+| N/A   24C    P0             69W /  700W |       0MiB /  81559MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+name, driver_version, memory.total [MiB]
+NVIDIA H100 80GB HBM3, 615.71.09, 81559 MiB
+NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  615.71.09  Release Build  (root@xcat.anvil.rcac.purdue.edu)  Mon Sep 21 14:21:33 EDT 2026
+GCC version:  gcc version 8.5.0 20210514 (Red Hat 8.5.0-28) (GCC) 
+== cc
+/apps/spack/anvil/apps/gcc/11.2.0-gcc-8.4.1-qjtdkvs/bin/gcc
+/usr/bin/cc
+gcc (Spack GCC) 11.2.0
+== torch
+2.14.0+cu130 13.0 92400 (2, 30, 7)
+NVIDIA H100 80GB HBM3 (9, 0)
+torch exit 0
+== compile
+compile ok True
+compile exit 0
+== smoke
+wandb: [wandb.login()] Loaded credentials for https://api.wandb.ai from /home/x-ihasegawa/.netrc.
+wandb: Currently logged in as: hasegawa01 (hasegawa01-allegheny-college) to https://api.wandb.ai. Use `wandb login --relogin` to force relogin
+wandb: setting up run 6yvkxolo
+wandb: Tracking run with wandb version 0.30.0
+wandb: Run data is saved locally in /anvil/scratch/x-ihasegawa/env_check_22036421/wandb/run-20261107_223640-6yvkxolo
+wandb: Run `wandb offline` to turn off syncing.
+wandb: Syncing run gpu_smoke_h009.anvil.rcac.purdue.edu
+wandb: ⭐️ View project at https://wandb.ai/hasegawa01-allegheny-college/soap-cbs
+wandb: 🚀 View run at https://wandb.ai/hasegawa01-allegheny-college/soap-cbs/runs/6yvkxolo
+wandb: updating run metadata
+wandb: uploading wandb-summary.json; uploading config.yaml; uploading wandb-metadata.json; uploading requirements.txt; uploading output.log
+wandb: 
+wandb: Run history:
+wandb: bf16_matmul_tflops ▁▆██████████████████
+wandb: 
+wandb: Run summary:
+wandb: bf16_matmul_tflops 790.34893
+wandb: 
+wandb: 🚀 View run gpu_smoke_h009.anvil.rcac.purdue.edu at: https://wandb.ai/hasegawa01-allegheny-college/soap-cbs/runs/6yvkxolo
+wandb: ⭐️ View project at: https://wandb.ai/hasegawa01-allegheny-college/soap-cbs
+wandb: Synced 5 W&B file(s), 0 media file(s), 0 artifact file(s) and 0 other file(s)
+wandb: Find logs at: ./wandb/run-20261107_223640-6yvkxolo/logs
+host=h009.anvil.rcac.purdue.edu gpu=NVIDIA H100 80GB HBM3 torch=2.14.0+cu130 last_tflops=790.3
+smoke exit 0
+Sat Nov  7 22:36:44 EST 2026
