@@ -49,7 +49,7 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 - [x] 11. TODO11（4.2の確認）事前登録：[todo/todo11.md](todo/todo11.md)（完了：2026-10-28、job 49977153、約0.94 SU。主の判定は合格：8,192系列のprobeと65,536系列の参照の𝔅の比が、2点とも合成のモデルの予測の範囲に入った。分子の比は予測の1から外れた（−2.9%・−7.8%。8系列の小分けが近い系列の勾配の相関を取りこぼす、結果を見た後の探索）。実データの分散でもM2・M3は基準を満たす。todo/todo11.mdの結果の節、results/check42_*）
 - [ ] 9. MuonH（流れM）：段階0（再現とpilot）・段階2（推定量の検証）・段階3（適応batch）。事前登録：[todo/todo9.md](todo/todo9.md)
 - [ ] 10. KL-SOAP-H（流れK）：段階0（再現とpilot、Bridges-2）・段階2（推定量の検証、Bridges-2）・段階3（適応batch、Anvil）。事前登録：[todo/todo10.md](todo/todo10.md)
-- [ ] 12. MuonW・MuonH・Muonの比較（WD、Hyperball、momentum）。段階1〜4。事前登録：[todo/todo12.md](todo/todo12.md)（段階1は合格：2026-11-04、job 50181561、ctl・B0〜B7・記録の値・記録の行の番号がすべてpass。todo/todo12.mdの段階1の結果の節、results/todo12_s1_check_j50181561.json。段階2は合格：2026-11-05、job 50255262、50255265〜50255269、MuonW・MuonHとも公開記録と有意な差なし〔統計量0.000095と0.000600、基準0.004〕、J3も合格。todo/todo12.mdの段階2の結果の節、results/todo12_s2_check.json。段階3-1〔Dangらの設定でLRを確かめる〕の事前登録：[todo/todo12.md](todo/todo12.md)の「段階3-1」の節、2026-11-05 10:43 ESTユーザー承認、spec 14-4）
+- [ ] 12. MuonW・MuonH・Muonの比較（WD、Hyperball、momentum）。段階1〜4。事前登録：[todo/todo12.md](todo/todo12.md)（段階1は合格：2026-11-04、job 50181561、ctl・B0〜B7・記録の値・記録の行の番号がすべてpass。todo/todo12.mdの段階1の結果の節、results/todo12_s1_check_j50181561.json。段階2は合格：2026-11-05、job 50255262、50255265〜50255269、MuonW・MuonHとも公開記録と有意な差なし〔統計量0.000095と0.000600、基準0.004〕、J3も合格。todo/todo12.mdの段階2の結果の節、results/todo12_s2_check.json。段階3-1〔Dangらの設定でLRを確かめる〕の事前登録：[todo/todo12.md](todo/todo12.md)の「段階3-1」の節、2026-11-05 10:43 ESTユーザー承認、spec 14-4。段階3-1の案C〔外側の点が要る8条件を、端の点の測り直しとともにAnvil AIで走らせる〕：[todo/todo12.md](todo/todo12.md)の「改定の記録」の改定7と改定8、spec 14-5）
 
 2026-10-25改定：旧TODO2〜8（記録・途中経過の保存・seedの追加、SOAP-WとKL-SOAP-Wの組み込み、Dangらの再現、LR・WD・scheduleの調整、3 seedでの確定）は、長沼さんの指示（2026-10-24夜：#36を基準に固定し、KL-SOAPやMuonHを1つずつ比べ、共通のval lossに達するstep数をbatch別に測る。独自にLR・WDの探索を広げない）と、手順4の計画（2026-10-25 10:14 EDT承認）で置き換えた。
 
@@ -61,6 +61,13 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 ・TODO12 段階2（MuonWとMuonHの再現、spec 14-3、2026-11-04決定 T12）：<テスト>＝repro、run exp03-step6-muoncmp-s2_repro_<手法>_B524288_K3250_s<seed>_j<jobid>（最長61文字）、job名 exp03-todo12-s2-repro、W&B group exp03-step6-muoncmp-s2、ledgerのroleとjob_type step6_muoncmp_s2_repro、ledgerのmethod muonw_rec36・muonh_rec37、stage=2
 ・TODO12 段階3-1（Dangらの設定でLRを確かめる、spec 14-4、2026-11-05決定 U17）：<テスト>＝lr<β><点>（β：95・975・929、点：c・n1・p1・n2・p2）と照合用のdref（どちらも3-1専用）、run exp03-step6-muoncmp-s3_<テスト>_<手法>_B<batch tokens>_K<steps>_s0_j<jobid>（最長64文字【計算：8桁のjob id】）、job名 exp03-todo12-s3-<テスト>、W&B group exp03-step6-muoncmp-s3、ledgerのroleとjob_type step6_muoncmp_s3_<テスト>、ledgerのmethod <手法>_dang、stage=3、seed_role development
 ・TODO12 段階3-1の切り替え（E1、spec 14-4の改定1 R9）：`scripts/track3_cmp_s31.py switch-check`の前に`git fetch origin`する（commitがなければexit 2で止まる。`switch-check`は自分ではfetchしない）
+・TODO12 段階3-1の案C（Anvil AI、spec 14-5、todo12.mdの改定7・8）：W&B group exp03-step6-muoncmp-s3-anvil。偏りのない確かめの公開記録の設定のrunは<テスト>＝anvrec（run exp03-step6-muoncmp-s3_anvrec_<muonw|muonh>_B524288_K3250_s0_j<jobid>、job名 exp03-todo12-s3-anvrec、ledgerのmethod muonw_rec36・muonh_rec37、seed_role check）。端の点の測り直しAは、Bridges-2の端の点Bと同じテスト名・同じ識別で、ledgerのcluster（anvil）、ledgerの置き場所（Anvilの$PROJECT/ledger/runs）、job idで分ける。Anvilのrunの無効の印は、理由の頭を[caseC:D3a]・[caseC:div]・[caseC:rerun]のどれかにする。job名・run・ledgerのroleとjob_typeのほかの形は段階3-1と同じ（CLAUDE.mdの行はspec 14-5のmergeの後に別のbranchで足す）
+
+## Anvil AIの注意（TODO12 段階3-1の案C、spec 14-5）
+・AnvilではGPU1枚・1時間で1 SU（CLAUDE.md 4.2節の「H100は経過×2」はBridges-2の値）。
+・Anvilの~/soap-cbs-muoncmpでは、案Cのjobがqueueにある間はpullしない。
+・Anvilの3-1のrunの無効の印は、包み（`scripts/track3_cmp_ledger_anvil.py invalidate`）だけで付ける。元の`scripts/track3_cmp_ledger.py invalidate`は理由の頭を確かめないので使わない。
+・Bridges-2に残った8本（job 50331360〜50331366、50331394）：Bridges-2が戻ってqueueに残っていれば時間の理由でscancelする。走っていたら、記録を消さずに「案Cで置き換えたため3-1に使わない」の印を付ける。そのOとAnvilのOの比較は記録だけに使ってよい（改定7の(8)）。
 
 ## 出典
 ・Track 3：https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_3_optimization
