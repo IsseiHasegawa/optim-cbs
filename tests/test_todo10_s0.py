@@ -3091,41 +3091,51 @@ def sec_14_lines():
     return line5, line10
 
 
-def check_claude_md(old, new, line5, line10):
-    """Spec 12-2 revision 3, 2: other streams may add lines, so 917183f's lines need only stay in order (none removed
-    or moved). Stream K's two lines are there once each: sec. 5's as a paragraph of its own right after the paragraph
-    that ends with "configuration gets its own name", before sec. 6; sec. 10's right after the fourth working tree's
-    item (its continuation lines included), before the end of sec. 10. Whatever follows them is not looked at."""
-    rest = iter(new)
-    assert all(line in rest for line in old), "a line of 917183f's CLAUDE.md is gone or moved"
+CONFIGURATION = "configuration gets its own name"
+SEC6, SEC10 = "## 6. Files and folders", "## 10. Environment"
+FOURTH = "- A fourth working tree on Bridges-2, `~/soap-cbs-muonh`"
+
+
+def check_claude_md(new, line5, line10):
+    """Spec 12-2 revision 4 (candidate B): only stream K's two lines and the landmark lines that place them are looked
+    at, so any other line may be changed, removed or added by anyone. (a') the landmarks are there once each and in
+    order; (b) stream K's two lines are there once each; (c) sec. 5's line is the paragraph right after the
+    "configuration gets its own name" line, before sec. 6; sec. 10's line comes right after the fourth working tree's
+    item (that line and the lines after it that start with white space, whatever their text), before the end of
+    sec. 10, and no line starting with white space follows it (stream K's item is one line, so such a line means it
+    was put inside another item). The number of the fourth item's lines is not looked at. Whatever else follows stream
+    K's lines is not looked at."""
+    # The headings are whole lines; the other two landmarks are known by their start.
+    at = {mark: [k for k, x in enumerate(new) if (x == mark if mark.startswith("## ") else x.startswith(mark))]
+          for mark in (CONFIGURATION, SEC6, SEC10, FOURTH)}
+    assert all(len(ks) == 1 for ks in at.values()), f"landmarks: {at}"
+    (c,), (six,), (ten,), (f,) = at.values()
+    assert c < six < ten < f, f"landmark order: {c}, {six}, {ten}, {f}"
     for line in (line5, line10):
         head = line.split(")")[0]  # also catches a second, altered copy of the line
-        assert new.count(line) == 1 and sum(x.startswith(head) for x in new) == 1, head
+        assert new.count(line) == 1 and sum(x.startswith(head) for x in new) == 1, f"count: {head}"
     i, j = new.index(line5), new.index(line10)
-    assert new[i - 1] == "" and new[i - 2].startswith("configuration gets its own name")
-    assert i < new.index("## 6. Files and folders")
-    (f,) = [k for k, x in enumerate(old) if x.startswith("- A fourth working tree on Bridges-2, `~/soap-cbs-muonh`")]
-    item = old[f:next(k for k in range(f + 1, len(old)) if not old[k].startswith(" "))]
-    ten = new.index("## 10. Environment")
+    assert new[i - 1] == "" and i - 2 == c and i < six, f"sec 5: line {i}, configuration {c}, sec 6 {six}"
+    item_end = next((k for k in range(f + 1, len(new)) if not new[k][:1].isspace()), len(new))
     end10 = next((k for k in range(ten + 1, len(new)) if new[k].startswith("## ")), len(new))  # no "## 11." yet
-    assert len(item) > 1 and new[j - len(item):j] == item and j < end10
+    assert j == item_end and j < end10, f"sec 10: line {j}, end of the fourth item {item_end}, end of sec 10 {end10}"
+    assert j + 1 == len(new) or not new[j + 1][:1].isspace(), f"sec 10: line {j + 1} continues sec 10's line"
 
 
-def at_917183f(rel):
-    return subprocess.run(GIT + ["show", f"917183f:{rel}"], capture_output=True, text=True, check=True).stdout
-
-
-def test_12_claude_md_keeps_its_lines_and_has_the_two_lines_of_sec_14_in_place():
-    check_claude_md(at_917183f("CLAUDE.md").splitlines(), (REPO / "CLAUDE.md").read_text().splitlines(),
-                    *sec_14_lines())
+def test_12_claude_md_has_the_landmarks_and_the_two_lines_of_sec_14_in_place():
+    check_claude_md((REPO / "CLAUDE.md").read_text().splitlines(), *sec_14_lines())
 
 
 def made_up_claude_md(case, line5, line10):
-    """The current CLAUDE.md changed as case says. Sec. 10 is changed before sec. 5, so i stays where line5 is."""
+    """The current CLAUDE.md changed as case says (in memory only). Sec. 10 is changed before sec. 5, so i stays where
+    line5 is."""
     lines = (REPO / "CLAUDE.md").read_text().splitlines()
     i, j = lines.index(line5), lines.index(line10)
     s2 = [k for k, x in enumerate(lines) if x.startswith("Stream M's stage 2 (decided 2026-10-29, spec 11-3b) ")][0]
     wb = [k for k, x in enumerate(lines) if x.startswith("W&B: entity ")][0]
+    (c,) = [k for k, x in enumerate(lines) if x.startswith(CONFIGURATION)]
+    (f,) = [k for k, x in enumerate(lines) if x.startswith(FOURTH)]
+    six = lines.index(SEC6)
     other5 = "Exception for stream X (made up, spec 99-1): the W&B group is `exp03-step5-x`."
     other10 = "- A sixth working tree on Bridges-2, `~/soap-cbs-x` (pull only), made up."
     if case == "others-after":
@@ -3133,10 +3143,27 @@ def made_up_claude_md(case, line5, line10):
         lines[i + 1:i + 1] = ["", other5]
     elif case == "stream-m-stage-3":
         lines.insert(s2 + 1, "Stream M's stage 3 (made up, spec 11-4a) has the W&B group `exp03-step5-muonh-s3`.")
-    elif case == "base-line-gone":
+    elif case == "a-line-gone":
         del lines[wb]
-    elif case == "base-lines-swapped":
+    elif case == "two-lines-swapped":
         lines[wb], lines[wb + 1] = lines[wb + 1], lines[wb]
+    elif case == "a-line-rewritten":
+        lines[wb] = "W&B: made up."
+    elif case == "fourth-item-continuation-rewritten":
+        assert lines[f + 1].startswith("  ")
+        lines[f + 1] = "  jobs, made up."
+    elif case == "fourth-item-one-line":
+        lines[f:j] = [FOURTH + " (pull only), made up in one line."]
+    elif case == "k10-last-line":
+        del lines[j + 1:]
+    elif case == "configuration-gone":
+        del lines[c]
+    elif case == "sec-6-gone":
+        del lines[six]
+    elif case == "sec-6-twice":
+        lines.append(SEC6)
+    elif case == "fourth-gone":
+        del lines[f]
     elif case == "k5-twice":
         lines[i + 1:i + 1] = ["", line5]
     elif case == "k10-twice":
@@ -3150,7 +3177,6 @@ def made_up_claude_md(case, line5, line10):
     elif case == "k10-gone":
         del lines[j]
     elif case == "k5-after-sec-6":
-        six = lines.index("## 6. Files and folders")
         lines = lines[:i - 1] + lines[i + 1:six + 2] + [line5, ""] + lines[six + 2:]
     elif case == "k5-joined-to-the-wb-paragraph":
         del lines[i - 1]
@@ -3161,34 +3187,45 @@ def made_up_claude_md(case, line5, line10):
         lines.insert(j - 2, line10)
     elif case == "k10-behind-another-item":
         lines.insert(j, other10)
+    else:
+        assert case == "now", case
     return lines
 
 
-@pytest.mark.parametrize("case, ok", [
-    pytest.param("now", True, id="now"),
-    pytest.param("others-after", True, id="other-streams-after-k-at-the-end-of-sec-5-and-in-sec-10"),
-    pytest.param("stream-m-stage-3", True, id="stream-m-stage-3-right-after-11-3b"),
-    pytest.param("base-line-gone", False, id="a-line-of-917183f-gone"),
-    pytest.param("base-lines-swapped", False, id="two-lines-of-917183f-swapped"),
-    pytest.param("k5-twice", False, id="sec-5s-line-twice"),
-    pytest.param("k10-twice", False, id="sec-10s-line-twice"),
-    pytest.param("k5-altered-copy", False, id="sec-5s-line-and-an-altered-copy"),
-    pytest.param("k5-gone", False, id="sec-5s-line-gone"),
-    pytest.param("k10-gone", False, id="sec-10s-line-gone"),
-    pytest.param("k5-after-sec-6", False, id="sec-5s-line-moved-after-sec-6s-heading"),
-    pytest.param("k5-joined-to-the-wb-paragraph", False, id="sec-5s-line-without-the-blank-line-before"),
-    pytest.param("k5-behind-another-paragraph", False, id="sec-5s-line-behind-another-streams-paragraph"),
-    pytest.param("k10-inside-the-fourth-item", False, id="sec-10s-line-inside-the-fourth-working-trees-item"),
-    pytest.param("k10-behind-another-item", False, id="sec-10s-line-behind-another-streams-item")])
-def test_12_the_claude_md_check_on_made_up_files(case, ok):
+@pytest.mark.parametrize("case, fails_at", [
+    pytest.param("now", None, id="now"),
+    pytest.param("others-after", None, id="other-streams-after-k-at-the-end-of-sec-5-and-in-sec-10"),
+    pytest.param("stream-m-stage-3", None, id="stream-m-stage-3-right-after-11-3b"),
+    pytest.param("a-line-gone", None, id="a-line-not-a-landmark-gone"),
+    pytest.param("two-lines-swapped", None, id="two-lines-not-landmarks-swapped"),
+    pytest.param("a-line-rewritten", None, id="a-line-not-a-landmark-rewritten"),
+    pytest.param("fourth-item-continuation-rewritten", None, id="a-continuation-line-of-the-fourth-item-rewritten"),
+    pytest.param("fourth-item-one-line", None, id="the-fourth-item-in-one-line"),
+    pytest.param("k10-last-line", None, id="sec-10s-line-the-last-line-of-the-file"),
+    pytest.param("configuration-gone", "landmarks", id="the-configuration-line-gone"),
+    pytest.param("sec-6-gone", "landmarks", id="sec-6s-heading-gone"),
+    pytest.param("sec-6-twice", "landmarks", id="sec-6s-heading-twice"),
+    pytest.param("fourth-gone", "landmarks", id="the-fourth-working-trees-line-gone"),
+    pytest.param("k5-twice", "count", id="sec-5s-line-twice"),
+    pytest.param("k10-twice", "count", id="sec-10s-line-twice"),
+    pytest.param("k5-altered-copy", "count", id="sec-5s-line-and-an-altered-copy"),
+    pytest.param("k5-gone", "count", id="sec-5s-line-gone"),
+    pytest.param("k10-gone", "count", id="sec-10s-line-gone"),
+    pytest.param("k5-after-sec-6", "sec 5", id="sec-5s-line-moved-after-sec-6s-heading"),
+    pytest.param("k5-joined-to-the-wb-paragraph", "sec 5", id="sec-5s-line-without-the-blank-line-before"),
+    pytest.param("k5-behind-another-paragraph", "sec 5", id="sec-5s-line-behind-another-streams-paragraph"),
+    pytest.param("k10-inside-the-fourth-item", "sec 10", id="sec-10s-line-inside-the-fourth-working-trees-item"),
+    pytest.param("k10-behind-another-item", "sec 10", id="sec-10s-line-behind-another-streams-item")])
+def test_12_the_claude_md_check_on_made_up_files(case, fails_at):
+    """Revision 4: a failing case must fail at the check it is about."""
     line5, line10 = sec_14_lines()
-    old, new = at_917183f("CLAUDE.md").splitlines(), made_up_claude_md(case, line5, line10)
+    new = made_up_claude_md(case, line5, line10)
     assert (new == (REPO / "CLAUDE.md").read_text().splitlines()) == (case == "now")
-    if ok:
-        check_claude_md(old, new, line5, line10)
+    if fails_at is None:
+        check_claude_md(new, line5, line10)
     else:
-        with pytest.raises(AssertionError):
-            check_claude_md(old, new, line5, line10)
+        with pytest.raises(AssertionError, match=f"^{fails_at}:"):
+            check_claude_md(new, line5, line10)
 
 
 def test_12_test_sweep19_changes_by_one_word_only():
