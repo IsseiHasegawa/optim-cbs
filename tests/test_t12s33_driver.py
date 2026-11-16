@@ -748,7 +748,7 @@ def test_20_1_2_a_stopped_run_waits_for_unstop_then_its_slot_runs_again(tmp_path
     plan = next(x for x in w.record("30000002") if x["kind"] == "resume_plan")
     assert plan["blocks"] and w.runs("30000002") == []
     kinds = D.summary_kinds(w.driver.resume_plan())
-    assert kinds[0] == "止めで終えた・解除待ち" and set(kinds[1:]) == {"続き"}
+    assert kinds[0] == "止めで終えた・解除待ち" and set(kinds[1:]) == {"Kの規則（続き・済み）"}  # sec. 21-1 2
     no_values(w, capsys.readouterr().out)
     # after unstop: the same slot, K and saves, the next seed, purpose stop_retry; the released run is not counted
     unstop_record(w, first["run_id"], "tree_changed")
@@ -887,3 +887,196 @@ def test_20_2_k9_the_outer_output(tmp_path, monkeypatch, frozen_files, line, pas
         assert code == 0 and w.out[1] == f"CHECK PASSED (other lines of the outer output: 1 | {line})"
     else:
         assert code == 1 and w.out[1].startswith("CHECK FAILED: ")
+
+
+# ----------------------------------------------------------------------------- spec 14-6 revision 3 (sec. 21)
+
+@pytest.mark.parametrize("where", ["earlier_check_job", "run_1"])
+def test_21_mf1_the_check_job_does_not_read_the_stops_of_a_pair(tmp_path, monkeypatch, frozen_files, where):
+    """A D4 of an earlier check job's run, or of the check job's own first run, in runs_t12s33_check does not stop it
+    (sec. 21-2, MF1); the production job is stopped by such a run in runs_t12s33 (the next test)."""
+    w = check_world(tmp_path, monkeypatch)
+    pt = PL.Point("muonw", "95", 524288)
+    if where == "earlier_check_job":
+        TP.make_rec(w.project, pt, 50, 1, job="29999990", kind="check", outcome="d4", saves=())
+        assert PL.group_stops(w.ledger_dir, "w", set())  # the pair would be stopped if it were read
+    else:
+        real = w.scenario
+        w.scenario = lambda env, p, K: ("d4", loss(p, K)) if env["T12_RUN_SERIAL"] == "001" else real(env, p, K)
+    code = w.run(mode="check", label="check")
+    assert len(w.runs()) == 2 and "group_stop" not in [x["kind"] for x in w.record()]
+    assert "ended early" not in w.out[1] and w.record()[-1]["reason"] == "usr1"
+    if where == "earlier_check_job":
+        assert code == 0 and w.out[1] == "CHECK PASSED (other lines of the outer output: 0)", w.out
+        assert [r["seed"] for r in w.runs()] == [2, 1]
+    else:
+        assert code == 1 and w.out[1].startswith("CHECK FAILED: ") and "run 1 run_check_ok" in w.out[1]
+
+
+def test_21_mf1_a_production_job_still_reads_the_stops_of_its_pair(tmp_path, monkeypatch, frozen_files):
+    w = run_world(tmp_path, monkeypatch)
+    TP.make_rec(w.project, PL.Point("muonw", "95", 524288), 3250, 1, job="29999990", outcome="d4", label="w1")
+    assert w.run() == 1 and w.runs() == [] and w.record()[-1]["reason"] == "group_stop"
+
+
+@pytest.mark.parametrize("where", ["final_check", "wait"])
+def test_21_sf1_an_exception_in_the_check_job_is_check_failed(tmp_path, monkeypatch, frozen_files, where):
+    w = check_world(tmp_path, monkeypatch)
+    if where == "final_check":
+        def boom(self, runs):
+            raise RuntimeError("inside the final check")
+        monkeypatch.setattr(FakeDriver, "final_check", boom)
+    else:
+        w.raise_in_wait = True  # in the second run's wait; the copy is waited for
+    assert w.run(mode="check", label="check") == 1
+    assert w.out[1].startswith("CHECK FAILED: ") and "例外：RuntimeError" in w.out[1] and "PASSED" not in w.out[1]
+    assert END_LINE.fullmatch(w.out[-1]) and "(RuntimeError)" in w.out[-1]
+    assert any(x["kind"] == "exception" for x in w.record())
+
+
+def test_21_sf1_the_check_passes_only_if_it_ended_by_the_usr1(tmp_path, monkeypatch, frozen_files):
+    w = check_world(tmp_path, monkeypatch)
+    w.usr1_at, w.hold_waits = None, 3  # no USR1: the second run ends by itself, stopped
+    assert w.run(mode="check", label="check") == 1
+    assert w.out[1].startswith("CHECK FAILED: ") and "the end reason done, not usr1" in w.out[1]
+    assert w.record()[-1]["reason"] == "done"
+
+
+def test_21_k6_unstop_records_read_again_once(tmp_path, monkeypatch):
+    path = tmp_path / "unstop.jsonl"
+    path.write_text('{"run_id": "a"}\n{"run_id": "b"')  # the tool is writing the second line
+    slept = []
+
+    def done_writing(s):
+        slept.append(s)
+        path.write_text('{"run_id": "a"}\n{"run_id": "b"}\n')
+    assert PL.read_unstop(path, sleep=done_writing) == {"a", "b"} and slept == [5]
+    for bad, exc in (('{"run_id": "a"}\n{"run_id": "b"', ValueError), ("{}\n", KeyError), ("[1]\n", TypeError)):
+        path.write_text(bad)
+        with pytest.raises(exc):
+            PL.read_unstop(path, sleep=slept.append)
+    assert slept == [5, 5, 5, 5]
+
+
+def test_21_k6_unreadable_unstop_records_stop_the_job(tmp_path, monkeypatch, frozen_files, capsys):
+    w = run_world(tmp_path, monkeypatch)
+    w.plan_dir.mkdir(parents=True)
+    (w.plan_dir / "unstop.jsonl").write_text('{"run_id": "exp03-step6-muoncmp-s3_q95_muonw_B524288_K3250')
+    monkeypatch.setattr(PL, "REREAD_S", 0)
+    assert w.run() == 1 and w.runs() == []
+    end = w.record()[-1]
+    assert end["reason"] == "job_stop" and end["why"] == "the unstop records cannot be read: JSONDecodeError"
+    assert w.out[-1] == "end: reason job_stop, runs finished 0, divergence no, pair stop yes"
+    no_values(w, capsys.readouterr().out)
+
+
+def signals(rec):
+    return [(i, x["signal"]) for i, x in enumerate(rec) if x["kind"] == "signal"]
+
+
+def test_21_k7_a_usr1_between_runs_gets_one_signal_line(tmp_path, monkeypatch, frozen_files):
+    w = run_world(tmp_path, monkeypatch)
+    calls = {"n": 0}
+    real = FakeDriver.used_seeds
+
+    def used_seeds(self, pt):
+        calls["n"] += 1
+        if calls["n"] == 2:  # after the first run's after line, before the second run: no copy is running
+            self.on_usr1(signal.SIGUSR1, None)
+        return real(self, pt)
+    monkeypatch.setattr(FakeDriver, "used_seeds", used_seeds)
+    assert w.run() == 0 and w.record()[-1]["reason"] == "usr1" and w.kills == []
+    rec = w.record()
+    after = next(i for i, x in enumerate(rec) if x["kind"] == "after")
+    assert signals(rec) == [(after + 1, "usr1")] and len(w.runs()) == 1
+    # rebuild reads as before: the first run ended before the signal line, counted; the resume goes on with 3-2
+    w.clock += 3600
+    assert w.run(mode="resume", n=1, job="30000002") == 0
+    assert (w.runs("30000002")[0]["point"], w.runs("30000002")[0]["slot"]) == ("muonw_95_524288", "S2")
+
+
+def test_21_k7_the_cutoff_between_runs_gets_one_signal_line(tmp_path, monkeypatch, frozen_files):
+    w = run_world(tmp_path, monkeypatch)
+    w.clock = PL.CUTOFF.timestamp() - 3250 * 1.11 * 0.9987 * 1.2 - 1000  # the first run fits
+    real = FakeDriver.remove_caches
+
+    def remove_caches(self, rec):
+        w.clock = PL.CUTOFF.timestamp() + 1  # the cutoff passes after the copy ended
+        return real(self, rec)
+    monkeypatch.setattr(FakeDriver, "remove_caches", remove_caches)
+    assert w.run() == 0 and w.record()[-1]["reason"] == "cutoff" and w.kills == []
+    rec = w.record()
+    after = next(i for i, x in enumerate(rec) if x["kind"] == "after")
+    assert signals(rec) == [(after + 1, "cutoff")]
+
+
+def test_21_k7_a_usr1_in_a_run_gets_one_signal_line_before_its_after_line(tmp_path, monkeypatch, frozen_files):
+    w = run_world(tmp_path, monkeypatch, scenario=lambda env, pt, K: (
+        "complete", loss(pt, K)) if env["T12_RUN_SERIAL"] != "002" else ("complete", loss(pt, K), "stopped"))
+    w.hold_waits, w.usr1_at = 0, T_START + 3250 * 2 + 600
+    assert w.run() == 0
+    rec = w.record()
+    after2 = next(i for i, x in enumerate(rec) if x["kind"] == "after" and x["serial"] == 2)
+    assert signals(rec) == [(after2 - 1, "usr1")]  # once, though the job's end looks at it again
+
+
+@pytest.mark.parametrize("stdout,code,want", [
+    ("wandb: WARNING a newer version\nt12s33-check-j1-r001\n\n", 0, "t12s33-check-j1-r001"),
+    ("t12s33-check-j1-r001\n", 0, "t12s33-check-j1-r001"), ("\n \n", 0, "unreadable: no output"),
+    ("t12s33-check-j1-r001\n", 1, "unreadable: exit 1")])
+def test_21_k8_the_wandb_name_is_the_last_line_of_the_childs_stdout(monkeypatch, stdout, code, want):
+    seen = []
+
+    def run(argv, **kw):
+        seen.append(kw)
+        return subprocess.CompletedProcess(argv, code, stdout=stdout, stderr="wandb: a line on stderr\n")
+    monkeypatch.setattr(D.subprocess, "run", run)
+    assert D.Driver(environ={}).wandb_name("rid") == want
+    assert seen[0]["capture_output"] is True
+
+
+def test_21_1_2_the_kinds_of_resume_summary():
+    pt = PL.Point("muonw", "95", 524288)
+    k_rule = "Kの規則（続き・済み）"
+    plan = [(pt, s, None) for s in PL.P.FINAL + ("cannot_plan",)]
+    plan += [(pt, None, D.Step("end", state=s)) for s in PL.P.FINAL + ("cannot_plan",)]
+    plan += [(pt, None, D.Step("run", slot, purpose, 3250, seed)) for slot, purpose, seed in (
+        ("F", "first", 1), ("S2", "s32", 2), ("K1", "krule", 11), ("K1", "div_retry", 12), ("F", "stop_retry", 11))]
+    assert D.summary_kinds(plan) == [k_rule] * len(plan)
+    others = [(pt, None, D.Step("run", "F", "fail_retry", 3250, 1, "30000001")),
+              (pt, None, D.Step("pause", state="stopped_wait")), (pt, "time", None),
+              (pt, None, D.Step("end", state="time")),
+              (pt, "diverged_out", None), (pt, None, D.Step("end", state="diverged_out")), (pt, "incomplete", None),
+              (pt, "check_pending", None)]
+    assert D.summary_kinds(others) == ["落ちたrunの走らせ直し", "止めで終えた・解除待ち", "時間で終えた", "時間で終えた",
+                                       "発散（seedを使い切った）", "発散（seedを使い切った）", "未完了", "確かめ未了"]
+
+
+def test_21_1_2_resume_summary_does_not_tell_a_point_decide_ended(tmp_path, monkeypatch, frozen_files, capsys):
+    """Points that decide ended and points not started show one kind; the printed summary holds no value and no
+    decide state (D7)."""
+    order = PL.point_order("w1")
+    full = run_world(tmp_path / "a", monkeypatch)
+    assert full.run() == 0
+    n = next(r["serial"] for r in full.runs() if r["point"] == order[2].name)  # the first run of the third point
+    w = run_world(tmp_path / "b", monkeypatch, scenario=lambda env, pt, K: (
+        ("complete", loss(pt, K), "failed") if env["T12_RUN_SERIAL"] == f"{n:03d}" else ("complete", loss(pt, K))))
+    w.hold_waits, w.usr1_at = 0, T_START
+    assert w.run() == 0 and w.record()[-1]["reason"] == "usr1"
+    ends = {x["point"]: x["state"] for x in w.record() if x["kind"] == "point_end"}
+    assert ends[order[0].name] in PL.P.FINAL and ends[order[1].name] in PL.P.FINAL and ends[order[2].name] == "time"
+    env = dict(PATH=os.environ["PATH"], PROJECT=str(w.project), T12S33_MODE="resume", T12S33_LABEL="w1",
+               T12S33_RESUME_N="1", SUBMIT_COMMIT=TP.C40, JOB_T0=str(int(w.clock)), SLURM_JOB_ID="30000002",
+               SLURM_JOB_NAME="t12s33-w1r1", SLURM_SUBMIT_DIR=str(w.tmp / "repo"))
+    d = FakeDriver(w, env)
+    d.setup()
+    k_rule = "Kの規則（続き・済み）"
+    assert D.summary_kinds(d.resume_plan()) == [k_rule, k_rule, "時間で終えた"] + [k_rule] * 7
+    monkeypatch.setattr(D, "plan_driver", lambda mode, label, resume_n: d)
+    capsys.readouterr()
+    assert D.main(["resume-summary", "--label", "w1"]) == 0
+    cap = capsys.readouterr()
+    assert cap.out.splitlines() == [f"{i} {k}" for i, k in enumerate([k_rule, k_rule, "時間で終えた"] + [k_rule] * 7, 1)]
+    no_values(w, cap.out, cap.err)
+    for s in PL.P.FINAL:
+        assert s not in cap.out

@@ -11,7 +11,8 @@ frozen-check (spec 14-6 sec. 5 and 11): the 27 files of revision 7 (7) against c
 says there is none yet, and with neither it is read from sacct as spec 14-5 sec. 2 reads it (the head of the comment
 of the earliest submitted job named t12s33-<label>[r<n>], the check job left out, checked against the submit_commit of
 that job's ledgers in $PROJECT/ledger/runs_t12s33; none before the first submission). One line per check; exit 1 if a
-file changed or the first commit cannot be told.
+file changed or the first commit cannot be told; exit 2 with the type of the error only if a ledger of that job is
+still not JSON when it is read again 5 s later (spec 14-6 sec. 21-2, K6).
 """
 import argparse
 import datetime
@@ -395,16 +396,22 @@ def point_of_rec(rec):
     return Point(rec.get("cmp_method"), beta, rec.get("batch_tokens")) if beta else None
 
 
-def read_unstop(path):
-    """The run_ids of the unstop records (<plan dir>/unstop.jsonl)."""
+def read_unstop(path, sleep=time.sleep):
+    """The run_ids of the unstop records (<plan dir>/unstop.jsonl). A line that cannot be read (the tool may be
+    writing it) is read again once after REREAD_S seconds (sec. 21-2, K6); then the error goes on, and the driver
+    stops the job."""
     path = Path(path)
     if not path.exists():
         return set()
-    out = set()
-    for line in path.read_text().splitlines():
-        if line.strip():
-            out.add(json.loads(line)["run_id"])
-    return out
+    try:
+        return unstop_ids(path)
+    except (ValueError, KeyError, TypeError):
+        sleep(REREAD_S)
+        return unstop_ids(path)
+
+
+def unstop_ids(path):
+    return {json.loads(line)["run_id"] for line in Path(path).read_text().splitlines() if line.strip()}
 
 
 def group_stops(ledger_dir, pair, unstopped):
@@ -531,14 +538,20 @@ def first_commit_of(sacct_text):
     return min(rows)[1:] if rows else None
 
 
-def check_first_commit(first, ledger_dir):
+def check_first_commit(first, ledger_dir, sleep=time.sleep):
     """As spec 14-5 sec. 2 reads it: the head of the first job's comment, checked against the submit_commit of that
-    job's ledgers if it made any. first: (job id, head) or None."""
+    job's ledgers if it made any. first: (job id, head) or None. A ledger that is not JSON (a running job may be
+    writing it) is read again once after REREAD_S seconds (sec. 21-2, K6); then ValueError goes on."""
     if first is None:
         return None
     job, head = first
     if Path(ledger_dir).is_dir():
-        for r in CL.load_all(ledger_dir):
+        try:
+            recs = CL.load_all(ledger_dir)
+        except ValueError:
+            sleep(REREAD_S)
+            recs = CL.load_all(ledger_dir)
+        for r in recs:
             if r.get("job_id") == str(job) and r.get("submit_commit") != head:
                 raise PlanError(f"job {job}: its comment names {head}, its ledgers' submit_commit is "
                                 f"{r.get('submit_commit')}")
@@ -591,7 +604,12 @@ def main(argv=None):
         else:
             project = os.environ.get("PROJECT")
             ledger_dir = Path(project) / "ledger" / LW.LEDGER_SUB["job"] if project else Path("/nonexistent")
-            first = check_first_commit(first_commit_of(sacct_jobs_text()), ledger_dir)
+            first_job = first_commit_of(sacct_jobs_text())
+            try:
+                first = check_first_commit(first_job, ledger_dir)
+            except ValueError as e:  # still not JSON after the second reading: the type only (sec. 21-2, K6)
+                print(f"ERROR: {type(e).__name__}", file=sys.stderr)
+                return 2
         lines, bad = frozen_problems(REPO, first)
     except PlanError as e:
         print(f"ERROR: {e}", file=sys.stderr)

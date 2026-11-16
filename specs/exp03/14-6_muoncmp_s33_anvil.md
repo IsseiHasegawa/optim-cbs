@@ -2,6 +2,7 @@
 
 - 決めたこと：`claude/spec14-6_decisions_r1_2026-11-16.md`（A0〜F。A2・B5・B7〔案a〕・D3・Eは2026-11-16 00:29 ESTユーザー承認。ほかはレビュー〔`claude/spec14-6_decisions_review1_2026-11-16.md`〕の直し方どおりの提案で、異論なし）。r1から変えた所は【r1から変更】と書く。
 - 承認の記録：決めの一覧（2026-11-16 00:29 EST）。改訂1の要承認の2点（17節のcacheを消す、7節のW&Bの表示の名前）は2026-11-16 08:03 ESTにユーザーが推薦どおり承認した。
+- 改訂3（2026-11-16 12:15 ESTユーザー承認の3点を含む）：コードのレビュー2（`claude/14-6_code_review2_2026-11-16.md`。must-fix 1、should-fix 1、検討13）を入れた。直しは21節にまとめ、21節は20節とほかの節より優先する。
 - 改訂2（2026-11-16 09:53 ESTユーザー承認の3点を含む）：コードのレビュー1（`claude/14-6_code_review1_2026-11-16.md`。must-fix 1、should-fix 4、検討15）を入れた。直しは20節にまとめ、20節はほかの節より優先する。改定11の文（15節）も直した。
 - 改訂1：下書きの独立レビュー（`claude/spec14-6_review1_2026-11-16.md`。must-fix 5、should-fix 14、検討11）を入れた。直した所に【改訂1：MF1】のように番号を付ける。主な指摘はチャットのClaudeがコードと事前登録の行で確かめた（todo12.mdの647行、`track3_cmp_ledger.py` 700〜703・1429〜1436行、`track3_sweep_ledger.py` 404〜413行、`Fraction("3.28000") > 3.28`が真）。
 - 事前登録：`experiments/exp03_track3_baseline/todo/todo12.md`の「段階3-2・3-3」の節（647〜965行）と改定10（merge `d8a8fce`）。以下の「todo12.md N行」は`d8a8fce`のtodo12.mdの行【改訂1：MF1。下書きは事前登録の文書の行で、626行ずれていた】。このspecは改定11を足す（15節）。
@@ -419,3 +420,22 @@
   - 20-1と20-2のそれぞれに、テストを足す（確かめのjobのseed、`stop_retry`、`unstop`の新しい種類、`resume-summary`の「解除待ち」、外側の`wait`のコード〔trapの中に遅れを入れた形〕、USR1の後の`running`のrunが「時間」、`JSONDecodeError`の読み直し、`invalidate`の拒み）。
 - 15節：改定11の文は、この改訂2で足した(12)〜(14)を含む文（15節の文）。todo12.mdの改定10の2つの行番号を直す（20-1の3）。
 - notebook（K14）：`status`は`~/soap-cbs-t12tools`で走らせる、と書く。
+
+## 21. 改訂3：コードのレビュー2の直し（20節とほかの節より優先する）
+- 出所：`claude/14-6_code_review2_2026-11-16.md`（commit 4868472へのレビュー）。MF1・SF1はレビュー役が手元で再現した。確かめのjob 22250275（4868472）は、Anvilの保守で待っている間に取り消した（11:44 EST）。
+### 21-1. 決めたこと【決定：2026-11-16 12:15 EST、ユーザーが推薦を承認】
+1. 確かめのjobは、21-2の直しを入れた新しいcommitから出す。
+2. `resume-summary`（9-6、11節）の種類：`decide`の終わりの状態（`identified`・`censored_above`・`censored_below`・`unidentified`・`unfittable`・`cannot_plan`）で終えた点と、Kの規則で続く点を、1つの種類「Kの規則（続き・済み）」にまとめて出す（lossから作った判定を点ごとに1ビット見せないため。todo12.md 866行）。ほかの種類（「落ちたrunの走らせ直し」「止めで終えた・解除待ち」「時間で終えた」「発散（seedを使い切った）」「未完了」「確かめ未了」）は今のまま。
+3. `all`の6本の`sbatch`が途中で失敗したとき：投入のスクリプトは変えない。手順（READMEに書く）：(i)`all`の前に`DRY_RUN=1 … all`の出力をファイルに保存しておく（6本の`sbatch`の行が入る）。(ii)途中で失敗したら、`squeue`で出たjobを確かめ、チャットに諮る。(iii)諮った後に、(i)のファイルから残りのlabelの`sbatch`の行を、その順に手で出す（HEADが同じであることを`git log -1`で確かめてから）。
+### 21-2. 直し
+- MF1（jobの動きに関わる、確かめのjobだけ）：`check`のmodeでは、driverは9-3の組の止め（8-10）を見ない。`check`の置き場所の前の確かめのledgerで止まらないため。本番のmodeの動きは変えない。
+- SF1（確かめのjobだけ）：`check`のmodeで`End`以外の例外が起きたら、確かめの失敗の一覧に「例外：<型の名前>」を入れ、`CHECK FAILED`とする。`CHECK PASSED`は、確かめの項目がすべて通り、jobの終わりの理由が`usr1`で、例外がなく、driverのexitが0のときだけ出す。
+- K6（本番に関わる）：(i)計画のモジュールの`check_first_commit`が読むledgerの`JSONDecodeError`（`ValueError`）は、5秒待って1回だけ読み直す。それでも読めなければ、型の名前だけを出してexit 2。(ii)`read_unstop`も、読めない行があれば5秒待って1回だけ読み直す。それでも読めなければ`job_stop`（理由は型の名前だけ）。
+- K7（本番に関わる、記録だけ）：driverは、USR1かcutoffに気づいた時（runとrunの間を含む）に、記録に`signal`の行（種類と時刻）を1回だけ書く。20-2・K1の`rebuild`の読み方（`signal`の行より後に終わったrunだけを「時間」とする）は変えない。
+- K8（確かめのjobだけ）：W&Bの表示の名前の確かめは、子のプロセスの標準出力の最後の空でない行だけを比べる。
+- K1（文書）：20-2の`rebuild`の文は「記録の`signal`の行より後に終わった（または『後』の行がない）runのうち、step Kに届いていないもの」と読む（実装どおり。改定11の(13)「受けた後に終わったrun」に合う）。分け方2・3・5・9のrunでも、この条件に当たれば「時間」とする。
+- K4（道具）：`status`の「runs that stopped a job」は、`PL.classify`と同じ読み方で、`signal`の行より後に終わったstep K未満のrunを除く。
+- K2・K5・K9・K11・K12（文書）：
+  - README：`purpose`の行に`s32`・`stop_retry`と、3-2の枠は記録の「前」の行の`slot`で知る（`origin_purpose`は`stop_retry`をたどれない）と書く。`ended job_stop`で止めの一覧が`none`のときは、第2段の`redact-log`で`copy.out`の理由を見てから`resume`する、と書く。区分Aの無効の印の後の`unstop`は新しいseedの`stop_retry`になり、todo12.md 707行の「同じ計画で走らせ直し」とseedが違う点は、区分Aの改定のときに扱う、と書く。21-1の3の手順。
+  - notebook：「Next」を「Anvilの保守（`claude/anvil_maintenance_2026-11-16.md`）の明けに、直しのcommitから確かめのjob」に直す。投入の前の確かめのチェックボックスに「確かめのjobの後、ログインノードで`sacct -X -n -P -j <確かめのjob id> -o JobID,JobName%40,Comment%80,Submit`のcommentが`<HEAD> t12s33 check`の形で出る（K9）」と「`sacctmgr -n -P show qos ai format=Name,MaxWall,MaxJobsAccruePA`で48時間のjobが受け付けられる」を足す。
+- テスト：21-1の2と21-2の各項目（MF1：前の確かめのledgerにD4があっても`check`は止まらない、本番は止まる。SF1：例外で`CHECK FAILED`。K6：読み直し。K7：runとrunの間の`signal`の行。K8：最後の行。K4：`status`）。D7の文字列の確かめに、`resume-summary`の新しい種類を含める。

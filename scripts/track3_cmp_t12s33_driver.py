@@ -9,28 +9,33 @@ with the copy experiments/exp03_track3_baseline/todo12_s33_anvil_run.sh.
         the environment of the job's first run, NUL-separated KEY=VALUE, made by child_env from this process's
         environment (the submit script's DRY_RUN, spec 14-6 sec. 11)
     ... track3_cmp_t12s33_driver.py resume-summary --label <label>
-        for each point of the label, its number (1-10) and how a resume job goes on with it: 「済み」, 「止めで終えた・
-        解除待ち」, 「落ちたrunの走らせ直し」 or 「続き」, and a line "label stop: ..." if runs of classes 2, 5, 9 wait for
-        an unstop record (sec. 11, 20-1 2; no K, seed, run_id or loss)
+        for each point of the label, its number (1-10) and how a resume job goes on with it: 「Kの規則（続き・済み）」
+        (decide ended the point, or it goes on: one kind, sec. 21-1 2), 「落ちたrunの走らせ直し」, 「止めで終えた・
+        解除待ち」, 「時間で終えた」, 「発散（seedを使い切った）」, 「未完了」 or 「確かめ未了」, and a line
+        "label stop: ..." if runs of classes 2, 5, 9 wait for an unstop record (sec. 11, 20-1 2; no K, seed, run_id or
+        loss)
 
 Start (sec. 9-1): the SIGUSR1 handler first; the inputs; the three JSON files of sec. 13 read with git show
 <SUBMIT_COMMIT>:<path>, their SHA-256 recorded; the lr table checked (sec. 8-2); the select copy written to a temporary
 file outside the repository and scripts/track3_cmp_s33_lr_match.py run on it (exit 0 and 「一致」 required); K_max
 (sec. 8-4) and s(b); after the cutoff nothing is started (exit 0). Anything that fails here starts nothing (exit 2).
 Then the points of the label in sec. 8-1's order (all), as made again from the records and the ledgers (resume, sec.
-9-6), or the two runs of the check job (check, sec. 12). Before each run: the stops of the pair (sec. 8-10), USR1, the
-time rule (sec. 8-9), the GPU memory. After each run: the classes of sec. 9-4, the caches of a counted run and of a run
-that diverged (not U9's exception) removed, the record. A run that ended after the USR1 or the cutoff short of step K
-is "時間" (sec. 20-2). A run of classes 2, 4, 5 or 9 waits for an unstop record; until then the pair (4) or the label
-(2, 5, 9) does not resume, and after it the run's slot runs again with the same K and saves and the next seed
-(stop_retry, sec. 20-1 2).
+9-6), or the two runs of the check job (check, sec. 12). Before each run: the stops of the pair (sec. 8-10; not in the
+check job, sec. 21-2 MF1), USR1, the time rule (sec. 8-9), the GPU memory. After each run: the classes of sec. 9-4, the
+caches of a counted run and of a run that diverged (not U9's exception) removed, the record. When the driver notices a
+USR1 or the cutoff, between runs too, the record gets one signal line of that kind (sec. 21-2, K7); a run that ended
+after it short of step K is "時間" (sec. 20-2, 21-2 K1). A run of classes 2, 4, 5 or 9 waits for an unstop record;
+until then the pair (4) or the label (2, 5, 9) does not resume, and after it the run's slot runs again with the same K
+and saves and the next seed (stop_retry, sec. 20-1 2). Unstop records still unreadable when read again 5 s later stop
+the job (sec. 21-2, K6).
 
 The record: <plan dir>/<job name>_j<job id>.jsonl, appended to only (flush and fsync per line); it holds K, seeds,
 run_ids and the decisions, and is not opened by anyone until the 3-3 jobs have left the queue (sec. 9-5, 19). The
 outer job's output gets two lines of this file only, the start and the end (sec. 9-8); an exception is shown by its
 type only.
 Exit: 0 done, time (a run stopped by the limit), cutoff, usr1; 1 a stop of the pair or of the job (and a lock held by
-a queued job); 2 the start failed (config).
+a queued job); 2 the start failed (config). The check job prints CHECK PASSED only if every item passes, it ended by
+the USR1, no exception came and its exit is 0; an exception other than End is an item 「例外：<type>」 (sec. 21-2, SF1).
 """
 import argparse
 import json
@@ -260,6 +265,7 @@ class Driver:
         self.repo = Path(repo) if repo else REPO
         self.proc, self.proc_running = None, False
         self.usr1_at = self.cut_at = None
+        self.noted = set()  # the kinds of signal the record has a line of (sec. 21-2, K7)
         self.serial = 0
         self.failed_in_row = 0
         self.finished = 0
@@ -326,6 +332,15 @@ class Driver:
                 self.kill(self.proc.pid, signal.SIGUSR1)  # the copy's bash only, not the process group
             except OSError:
                 pass
+
+    def note_signals(self):
+        """Sec. 21-2 (K7): one signal line (kind, time) per kind the driver has noticed, written from the main flow,
+        not the handler (a write there could cut into another). A run whose after line comes later and that is short
+        of step K is "時間" when a resume reads the record (rebuild, sec. 20-2 and 21-2 K1)."""
+        for kind, at in (("cutoff", self.cut_at), ("usr1", self.usr1_at)):
+            if at is not None and kind not in self.noted:
+                self.record.write(dict(kind="signal", signal=kind, at=at))
+                self.noted.add(kind)
 
     # --- the start (sec. 9-1)
     def inputs(self):
@@ -435,7 +450,12 @@ class Driver:
         return {r.get("seed") for r in PL.ledgers(self.ctx["ledger_dir"]) if PL.point_of_rec(r) == pt}
 
     def unstopped(self):
-        return PL.read_unstop(self.ctx["plan_dir"] / "unstop.jsonl")
+        """The run_ids of the unstop records; a line still unreadable when read again 5 s later stops the job, with the
+        type of the error only as its reason (sec. 21-2, K6)."""
+        try:
+            return PL.read_unstop(self.ctx["plan_dir"] / "unstop.jsonl")
+        except (ValueError, KeyError, TypeError) as e:
+            raise End("job_stop", f"the unstop records cannot be read: {type(e).__name__}")
 
     def classify(self, rec, planned, identity=True):
         """(rows of sec. 9-4, outcome, the names counted fails on, step K seen) of a run after its copy ended
@@ -452,15 +472,22 @@ class Driver:
 
     # --- one run (sec. 9-3, 9-4)
     def pre_run(self, pt, K):
-        """Sec. 9-3: None if the run may start, else why not (group_stop, usr1, cutoff, time)."""
-        stops = PL.group_stops(self.ctx["ledger_dir"], pt.pair, self.unstopped())
-        if stops:
-            self.record.write(dict(kind="group_stop", pair=pt.pair, runs=stops, at=self.now()))
-            raise End("group_stop", f"pair {pt.pair}")
+        """Sec. 9-3: None if the run may start, else why not (group_stop, usr1, cutoff, time). The check job does not
+        read the stops of a pair (sec. 21-2, MF1): the runs of earlier check jobs in its ledger directory would stop
+        it before its own runs; the production jobs read them as before."""
+        if self.ctx["kind"] == "job":
+            stops = PL.group_stops(self.ctx["ledger_dir"], pt.pair, self.unstopped())
+            if stops:
+                self.record.write(dict(kind="group_stop", pair=pt.pair, runs=stops, at=self.now()))
+                raise End("group_stop", f"pair {pt.pair}")
         if self.usr1_at is not None:
+            self.note_signals()
             raise End("usr1")
         now = self.now()
         if now >= PL.epoch(PL.CUTOFF):
+            if self.cut_at is None:
+                self.cut_at = now
+            self.note_signals()
             raise End("cutoff")
         if not PL.fits(K, pt.batch, now, self.ctx["t0"], self.ctx["s_table"]):
             return "time"
@@ -489,10 +516,7 @@ class Driver:
         code = self.wait_copy()  # an exception leaves proc_running set: run() waits for the copy (sec. 9-4)
         self.proc_running = False
         self.proc = None
-        if self.cut_at is not None:
-            self.record.write(dict(kind="signal", signal="cutoff", at=self.cut_at))
-        if self.usr1_at is not None:
-            self.record.write(dict(kind="signal", signal="usr1", at=self.usr1_at))
+        self.note_signals()  # before the after line: the run ended after the signal (sec. 20-2, 21-2 K7)
         rec = self.ledger_of(run_id)
         rows, outcome, names, reached = self.classify(rec, planned, identity=self.ctx["kind"] == "job")
         caches = None
@@ -639,9 +663,10 @@ class Driver:
 
     def rebuild(self):
         """(results by point, final state by point, the label's blocks) made again from the records and the ledgers
-        (sec. 9-6, 20-1 2, 20-2): a run that ended after the job's USR1 or cutoff (or in a job that timed out) short
-        of step K is "時間"; a run of classes 2, 4, 5 or 9 is stopped until an unstop record names it, and a stopped
-        one of classes 2, 5 or 9 blocks the label (blocks: [(job id, serial, classes)])."""
+        (sec. 9-6, 20-1 2, 20-2): a run short of step K whose after line comes after the record's first signal line,
+        or that has no after line in a record with a signal line or of a job that timed out, is "時間", whatever its
+        classes (2, 3, 5 and 9 too; sec. 21-2 K1); a run of classes 2, 4, 5 or 9 is stopped until an unstop record
+        names it, and a stopped one of classes 2, 5 or 9 blocks the label (blocks: [(job id, serial, classes)])."""
         results, final, blocks = {}, {}, []
         for job, _, lines in self.records_of_label():
             signal_at = next((i for i, x in enumerate(lines) if x.get("kind") == "signal"), None)
@@ -773,7 +798,8 @@ class Driver:
         return bad + problems, others
 
     def wandb_name(self, run_id):
-        """The W&B display name of the run, read by a child process whose output is caught (sec. 20-2, K10)."""
+        """The W&B display name of the run, read by a child process whose output is caught (sec. 20-2, K10): the
+        last line of its stdout that is not empty, since wandb may print a warning there first (sec. 21-2, K8)."""
         code = ("import sys; sys.path.insert(0, sys.argv[1]); import wandb, upload_track3_cmp_wandb as U; "
                 "print(wandb.Api().run(f'{U.ENTITY}/soap-cbs-t12s33/{sys.argv[2]}').name)")
         try:
@@ -781,7 +807,10 @@ class Driver:
                                  text=True, timeout=300)
         except (OSError, subprocess.TimeoutExpired) as e:
             return f"unreadable: {type(e).__name__}"
-        return res.stdout.strip() if res.returncode == 0 else f"unreadable: exit {res.returncode}"
+        if res.returncode != 0:
+            return f"unreadable: exit {res.returncode}"
+        lines = [x.strip() for x in res.stdout.splitlines() if x.strip()]
+        return lines[-1] if lines else "unreadable: no output"
 
     def outer_problems(self, runs):
         """(problems, other lines) of the outer output (sec. 12, 20-2 K9): lines that neither the job nor the driver
@@ -827,9 +856,13 @@ class Driver:
             return EXIT["config"]
         ctx = self.ctx
         self.print(f"label {ctx['label']}, resume_n {ctx['resume_n']}, mode {ctx['mode']}: started")
-        failed, shown, others = None, "", []
+        failed, shown, others, exc = None, "", [], None
         try:
-            if self.now() >= PL.epoch(PL.CUTOFF):
+            now = self.now()
+            if now >= PL.epoch(PL.CUTOFF):
+                if self.cut_at is None:
+                    self.cut_at = now
+                self.note_signals()
                 raise End("cutoff", "the cutoff passed before the job started")
             if ctx["mode"] == "check":
                 runs = self.run_check()
@@ -852,18 +885,28 @@ class Driver:
         except Exception as e:  # noqa: BLE001 - the copy is waited for; the type only goes out (sec. 9-4, 9-8)
             self.wait_running()
             reason, why, shown = "job_stop", f"{type(e).__name__}: {e}", f" ({type(e).__name__})"
-            self.record.write(dict(kind="exception", type=type(e).__name__, text=str(e), at=self.now()))
+            exc = type(e).__name__
+            self.record.write(dict(kind="exception", type=exc, text=str(e), at=self.now()))
+        self.note_signals()  # one that came after the last check of it (sec. 21-2, K7)
         stop = self.pair_stopped()
         self.record.write(dict(kind="job_end", reason=reason, why=why, runs_finished=self.finished,
                                diverged=self.diverged, pair_stop=stop, at=self.now()))
+        code = EXIT[reason]
         if ctx["mode"] == "check":
+            # Sec. 21-2 (SF1): an exception is an item of its own, and the check passes only if every item passes, the
+            # job ended by the USR1, no exception came and the exit is 0
+            failed = list(failed or [])
+            if exc is not None:
+                failed.append(f"例外：{exc}")
+            if reason != "usr1" and not failed:
+                failed.append(f"the end reason {reason}, not usr1")
+            if failed:
+                code = max(code, 1)
+            passed = not failed and reason == "usr1" and exc is None and code == 0
             listed = f" (other lines of the outer output: {len(others)}" + "".join(f" | {x}" for x in others) + ")"
-            self.print(("CHECK PASSED" if not failed else "CHECK FAILED: " + "; ".join(failed)) + listed)
+            self.print(("CHECK PASSED" if passed else "CHECK FAILED: " + "; ".join(failed)) + listed)
         self.print(f"end: reason {reason}{shown}, runs finished {self.finished}, divergence "
                    f"{'yes' if self.diverged else 'no'}, pair stop {'yes' if stop else 'no'}")
-        code = EXIT[reason]
-        if ctx["mode"] == "check" and failed:
-            code = max(code, 1)
         return code
 
     def wait_running(self):
@@ -936,18 +979,27 @@ def first_run(d):
     return pt, step, ctx["table"][pt]["m"], PL.saves_of(pt, step.slot, step.K), pt.test
 
 
+K_RULE_KIND = "Kの規則（続き・済み）"
+# Sec. 21-1 2: the states that end a point, other than decide's, with a kind of their own
+END_KINDS = {"time": "時間で終えた", "diverged_out": "発散（seedを使い切った）", "incomplete": "未完了",
+             "check_pending": "確かめ未了"}
+
+
 def summary_kinds(plan):
-    """The kind of each point of a resume plan for the submit script (sec. 11, 20-1 2)."""
+    """The kind of each point of a resume plan for the submit script (sec. 11, 20-1 2, 21-1 2). A point that decide
+    ended (identified, censored_above, censored_below, unidentified, unfittable, cannot_plan) and one that goes on are
+    one kind, K_RULE_KIND: a kind of each would show, point by point, a bit made from the losses (todo12.md 866)."""
     out = []
     for pt, state, step in plan:
-        if state is not None or step.kind == "end":
-            out.append("済み")
-        elif step.kind == "pause" and step.state == "stopped_wait":
+        end = state if state is not None else step.state if step.kind == "end" else None
+        if end in END_KINDS:
+            out.append(END_KINDS[end])
+        elif step is not None and step.kind == "pause" and step.state == "stopped_wait":
             out.append("止めで終えた・解除待ち")
-        elif step.purpose == "fail_retry":
+        elif step is not None and step.purpose == "fail_retry":
             out.append("落ちたrunの走らせ直し")
         else:
-            out.append("続き")
+            out.append(K_RULE_KIND)
     return out
 
 

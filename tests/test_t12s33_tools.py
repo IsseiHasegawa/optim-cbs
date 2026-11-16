@@ -342,3 +342,34 @@ def test_dry_plan(tmp_path, monkeypatch, capsys):
         assert (r[7] != "-") == (pt.batch == 524288)
     text = "\n".join(lines)
     assert not any(TP.l0_of(c) in text for c in S.CONDITIONS)  # 3-1's losses are not shown, only the K
+
+
+# ----------------------------------------------------------------------------- spec 14-6 revision 3 (sec. 21-2)
+
+def test_21_k4_status_leaves_out_a_run_that_ended_after_the_signal_short_of_step_k(tmp_path, monkeypatch, capsys,
+                                                                                  frozen_files):
+    p = Proj(tmp_path, monkeypatch)
+    # job 40000004 (h1): run 1 stopped the job before the signal line; run 2 after it, short of step K ("時間"); run 3
+    # after it, at step K
+    x = TP.make_rec(p.project, PL.Point("muonh", "95", 131072), MARK_K, 1, job="40000004", serial=1, outcome="failed",
+                    tree_changed=True, saves=(), label="h1")
+    y = TP.make_rec(p.project, PL.Point("muon2", "95", 131072), MARK_K, 1, job="40000004", serial=2, outcome="failed",
+                    tree_changed=True, saves=(), label="h1")
+    z = TP.make_rec(p.project, PL.Point("muonh", "95", 262144), MARK_K, 1, job="40000004", serial=3, outcome="tree",
+                    L=TP.LOSS_MARKERS[3], saves=(), label="h1")
+    body = [dict(kind="job_start")]
+    for i, r in enumerate((x, y, z), 1):
+        if i == 2:
+            body.append(dict(kind="signal", signal="usr1", at=1))
+        body += [dict(kind="before", serial=i, point=PL.point_of_rec(r).name, test=r["test"], K=MARK_K, seed=1,
+                      saves=[], lr_mult=repr(r["lr_mult"]), run_id=r["run_id"]),
+                 dict(kind="after", serial=i, run_id=r["run_id"], rows=[8, 5] if i < 3 else [5])]
+    body.append(dict(kind="job_end", reason="usr1"))
+    (p.plan / "t12s33-h1_j40000004.jsonl").write_text("".join(json.dumps(b) + "\n" for b in body))
+    assert T.main(["status"]) == 0
+    out = capsys.readouterr().out
+    no_values(out, *p.run_ids, x["run_id"], y["run_id"], z["run_id"])
+    line = next(s for s in out.splitlines() if s.startswith("runs that stopped a job"))
+    assert line == ("runs that stopped a job (candidates of kind A): (job 40000002, serial 001) tree_changed, "
+                    "(job 40000004, serial 001) tree_changed, (job 40000004, serial 003) tree_changed")
+    assert T.reached_k(p.led, body, body[-2]) is True and T.reached_k(p.led, body, body[-4]) is False

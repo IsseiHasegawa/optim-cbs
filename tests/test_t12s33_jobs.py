@@ -651,9 +651,9 @@ def test_j4_resume(tree):
     assert tree.calls()[0][:3] == ["--job-name=t12s33-w2r2", "--time=48:00:00", f"--comment={tree.head} t12s33 w2"]
     assert "T12S33_MODE=resume,T12S33_LABEL=w2,T12S33_RESUME_N=2" in tree.calls()[0][3]
     shown = [x.strip() for x in res.stdout.splitlines() if x.startswith("  ") and x.strip()[:2].strip().isdigit()]
-    kinds = [x for x in shown if x.split()[-1] in ("済み", "続き", "落ちたrunの走らせ直し")]
+    kinds = [x for x in shown if x.split()[-1] in ("Kの規則（続き・済み）", "落ちたrunの走らせ直し")]
     assert [x.split()[0] for x in kinds] == [str(i) for i in range(1, 11)]
-    assert all(x.split()[1] == "続き" for x in kinds)
+    assert all(x.split()[1] == "Kの規則（続き・済み）" for x in kinds)  # sec. 21-1 2
     # its DRY_RUN shows the copy's exit and last line only, and writes the output in the record folder
     dry = submit(tree, "resume", "w2")
     assert dry.returncode == 0, dry.stderr
@@ -701,7 +701,7 @@ def test_j4_resume_refuses_a_stop_no_unstop_releases(tree, frozen_files, release
         res = submit(tree, "resume", "w1", dry=dry, stdin="yes\n")
         if released:
             assert res.returncode == 0, res.stderr
-            assert "  1 続き" in res.stdout and "label stop:" not in res.stdout
+            assert "  1 Kの規則（続き・済み）" in res.stdout and "label stop:" not in res.stdout
             continue
         assert res.returncode == 1 and "w1 has a stop that no unstop record releases" in res.stderr, res.stderr
         assert "  1 止めで終えた・解除待ち" in res.stdout and "label stop: 1 run(s)" in res.stdout

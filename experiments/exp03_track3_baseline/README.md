@@ -79,14 +79,21 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 
 　run_idは段階3-1と同じ形（`exp03-step6-muoncmp-s3_<テスト>_<手法>_B<batch tokens>_K<steps>_s<seed>_j<jobid>`、最長63文字【計算：9桁のjob id】）、ledgerのroleとjob_typeは`step6_muoncmp_s3_<テスト>`、ledgerのmethodは`<手法>_dang`、stage=3、ledgerの欄`t12s33`（kind、job_label、resume_n、run_serial、point、purpose、LRの表のcommitとSHA-256、s(b)の表のSHA-256、記録のファイルと行）と`code_sha256_t12s33`。<NNN>はjobの中のrunの通し番号（001から）。人がrunを指すときは、Kを含むrun_idでなく取っ手（job id、通し番号）を使う。
 　W&Bの表示の名前は取っ手の`t12s33-<label>[r<n>]-j<job id>-r<NNN>`（Kを含まない）。W&Bのidとledgerの`wandb_run_name`はrun_idのまま（spec 14-6の7節）。artifactの名前も`<run_id>-files`のまま（Kを含む。W&Bのprojectを開かなければ見えない。spec 14-6の20-2 K7）。
-　ledgerの`t12s33.purpose`：first、s32、krule、div_retry、fail_retry、stop_retry（`unstop`で解いたrunの枠の走らせ直し、spec 14-6の20-1）、check。確かめのjobのseedは、`runs_t12s33_check`にすでにある同じ手法のrunの数＋1（spec 14-6の20-1の1。出し直しても同じ識別にならない）。
+　ledgerの`t12s33.purpose`：first、s32（3-2のseed 2・3）、krule、div_retry、fail_retry、stop_retry（`unstop`で解いたrunの枠の走らせ直し、spec 14-6の20-1）、check。3-2の枠（S2・S3）のrunは、`purpose`が`s32`のものだけでなく、その`fail_retry`・`div_retry`・`stop_retry`もある。どの枠のrunかは、driverの記録の「前」の行の`slot`（F、S2、S3、K<n>）で知る（計画のモジュールの`origin_purpose`は`retry_of`で`fail_retry`をたどるだけで、seedの違う`stop_retry`・`div_retry`はたどれない。spec 14-6の21-2）。確かめのjobのseedは、`runs_t12s33_check`にすでにある同じ手法のrunの数＋1（spec 14-6の20-1の1。出し直しても同じ識別にならない）。
 　compileのcache：数えるrunと発散したrun（U9の例外を除く）の`inductor_cache`・`triton_cache`は、runの後にdriverが消す（spec 14-6の9-4、2026-11-16 08:03 ESTユーザー承認）。ledgerの`cache_dirs`は、消したフォルダを指したまま残る。
 
 ## Anvil AIの注意（TODO12 段階3-2・3-3、spec 14-6）
 ・投入はTerminal 4（Anvilのログインノード、`~/soap-cbs-t12s33`の根）で`todo12_s33_anvil_submit.sh`から。Anvilの`~/soap-cbs-t12s33`では、t12s33のjobがqueueにある間はpullしない。
 ・道具（`scripts/track3_cmp_t12s33.py`の`status`・`unstop`・`invalidate`）は、jobを走らせる`~/soap-cbs-t12s33`でなく、道具のclone `~/soap-cbs-t12tools`で走らせる（spec 14-6の18節の6、20-2 K14）。
 ・3-3のrunの無効の印と止めの解除は、道具（`invalidate`・`unstop`、取っ手で指す）だけで行う。凍結したledgerの`invalidate`（jobのrunをすべて印す）と`scripts/track3_cmp_ledger_anvil.py invalidate`は使わない。無効の印の理由の頭は`[t12s33:A]`で、そのrunのjobか同じlabelのjobがqueueにある間は拒まれる。
+・区分Aの無効の印を付けたrunを`unstop`で解くと、`resume`はその枠を新しいseed（11〜20）の`stop_retry`で走らせる。todo12.md 707行の「同じ計画で走らせ直し」とseedが違う点は、区分Aの改定のときに扱う（spec 14-6の21-2）。
 ・`unstop`は、組の止め（D4・U9）のrunと、jobを止めたrun（logが読めない・treeが変わった・そのほか、9-4の分け方2・5・9）を受け付け、記録の行に種類を書く。解いていないrunがある間、その組（D4・U9）かそのlabel（2・5・9）の`resume`は始まらない（`resume-summary`では「止めで終えた・解除待ち」）。解いた後の`resume`は、そのrunの枠を同じK・次のseed（11〜20）・同じ保存点で走らせ直す（`stop_retry`）。解いたrunは数えない（spec 14-6の20-1の2、改定11の(12)）。
+・`resume-summary`（投入のスクリプトの`resume`が出す）の種類：「Kの規則（続き・済み）」（`decide`の終わりの状態で終えた点と、続く点を1つにまとめた種類。点ごとに`decide`で終えたかどうかを見せないため。spec 14-6の21-1の2）、「落ちたrunの走らせ直し」、「止めで終えた・解除待ち」、「時間で終えた」、「発散（seedを使い切った）」、「未完了」、「確かめ未了」。
+・`status`でjobの終わりが`job_stop`なのに「runs that stopped a job」が`none`のとき（続けて2本落ちた、lockを別のjobが持っていた、`unstop`の記録が読めない、driverの例外など）は、道具の第2段の`redact-log`で`copy.out`の理由を見てから`resume`する（spec 14-6の21-2）。USR1・打ち切りの後に終わったstep K未満のrunは「時間」なので、この一覧に出ない（21-2 K4）。
+・`all`の6本の`sbatch`が途中で失敗したとき（spec 14-6の21-1の3、2026-11-16 12:15 ESTユーザー承認。投入のスクリプトは変えない）：
+  1. `all`の前に、`~/soap-cbs-t12s33`の根で`DRY_RUN=1 bash experiments/exp03_track3_baseline/todo12_s33_anvil_submit.sh all 2>&1 | tee ~/t12s33_all_dry_run.txt`とし、出力をcloneの外のファイルに保存しておく（6本の`DRY_RUN: sbatch …`の行が入る。cloneの中に置くと作業ツリーがcleanでなくなり、`all`が拒まれる）。
+  2. 途中で失敗したら、`squeue -u $USER -o "%i %j %T"`で出たjobを確かめ、チャットに諮る。
+  3. 諮った後に、`git log -1`でHEADが1のファイルの`SUBMIT_COMMIT=`と同じことを確かめてから、1のファイルの残りのlabelの行を、その順に、`~/soap-cbs-t12s33`の根で、頭の`DRY_RUN: `を除いて手で出す。
 ・3-3のjobがすべてqueueからなくなるまで、ledger（`runs_t12s33`）、driverの記録（`t12s33_plan/`）、runの親とrunのフォルダ、`copy.out`、`$PROJECT/checkpoints/`の一覧、`$PROJECT/wandb/`の3-3のrun、本番の外側のjobのSlurmの出力（`logs/t12s33-*`）、W&Bのproject `soap-cbs-t12s33`を開かない（todo12.md 866行、spec 14-6の19節）。見るのは道具の`status`の出力だけ。
 ・W&Bの送り直し：送れなかったrun（ledgerの`wandb_status`が`ok`でない）は、3-3のjobがすべてqueueからなくなった後に、`~/soap-cbs-t12s33`の根で`WANDB_DIR=$PROJECT/wandb $PROJECT/envs/soap/bin/python scripts/track3_cmp_t12s33_upload.py $PROJECT/ledger/runs_t12s33/<run_id>.json`を1本ずつ走らせる（`ok`のrunは送り直さない、exit 2）。
 

@@ -18,7 +18,8 @@ import it (it is not frozen: the second stage comes after the submission).
     status      per label and job: the state, the AccrueTime of a waiting job, the elapsed time, the runs finished,
                 a run running, the largest GPU memory, a divergence, the stop of the pair, the reason the job ended;
                 whether the first wave (w1, h1, w2, h2) has started; the runs that stop a pair and those that stopped
-                a job (classes 2, 5, 9; sec. 20-2, K13) by handle and kind only
+                a job (classes 2, 5, 9; sec. 20-2, K13; not those that ended after the record's signal line short of
+                step K, which are "時間", sec. 21-2 K4) by handle and kind only
     unstop --job <id> --serial <NNN> --reason <text>
                 adds (run_id, kind, reason, time, $USER) to <plan dir>/unstop.jsonl for a run that stops its pair
                 (D4, U9; sec. 8-10) or stopped a job (classes 2, 5, 9; sec. 20-1 2) and has no unstop yet; prints
@@ -267,6 +268,21 @@ def handle(rec):
     return f"(job {rec.get('job_id')}, serial {(rec.get('t12s33') or {}).get('run_serial')})"
 
 
+def reached_k(ledger_dir, lines, after):
+    """Whether step K of the run of a record's after line is seen somewhere, as PL.classify reads it (sec. 21-2, K4).
+    No ledger: no. No before line, or a ledger that cannot be read: yes, so that the run stays listed as a stop."""
+    before = next((x for x in lines if x.get("kind") == "before" and x.get("serial") == after.get("serial")), None)
+    path = Path(ledger_dir) / f"{after.get('run_id')}.json"
+    if before is None:
+        return True
+    if not path.exists():
+        return False
+    try:
+        return PL.classify(read_ledger(path), before, ledger_dir).reached
+    except (LedgerError, OSError, ValueError, KeyError, TypeError):
+        return True
+
+
 def status_lines():
     d = dirs()
     q, sa = queue(), sacct_rows()
@@ -304,15 +320,19 @@ def status_lines():
         by_id = {r["run_id"]: r for r in runs}
         shown = sorted({f"{handle(by_id[s['run_id']])} {s['kind']}" for s in stops if s["run_id"] in by_id})
         lines.append(f"pair {pair}: stop {'yes' if stops else 'no'}" + (f"; {', '.join(shown)}" if shown else ""))
-    # sec. 20-2 (K13): the runs that stopped a job (classes 2, 5, 9 of the record's after line), by handle and kind
+    # sec. 20-2 (K13): the runs that stopped a job (classes 2, 5, 9 of the record's after line), by handle and kind;
+    # sec. 21-2 (K4): not those whose after line comes after the record's signal line and that are short of step K
+    # ("時間", as the driver's rebuild reads them)
     stopped = []
     for j, (_, lines_j) in sorted(recs.items(), key=lambda x: int(x[0])):
-        for x in lines_j:
+        signal_at = next((i for i, x in enumerate(lines_j) if x.get("kind") == "signal"), None)
+        for i, x in enumerate(lines_j):
             rows = (x.get("rows") or []) if x.get("kind") == "after" else []
-            for r in (2, 5, 9):
-                if r in rows:
-                    released = " released" if x.get("run_id") in unst else ""
-                    stopped.append(f"(job {j}, serial {x['serial']:03d}) {PL.STOP_KIND[r]}{released}")
+            hit = [r for r in (2, 5, 9) if r in rows]
+            if not hit or (signal_at is not None and i > signal_at and not reached_k(d["ledger"], lines_j, x)):
+                continue
+            released = " released" if x.get("run_id") in unst else ""
+            stopped += [f"(job {j}, serial {x['serial']:03d}) {PL.STOP_KIND[r]}{released}" for r in hit]
     lines.append("runs that stopped a job (candidates of kind A): " + (", ".join(stopped) if stopped else "none"))
     lines.append(f"first wave (w1, h1, w2, h2) started or ended: {'yes' if all(started[x] for x in WAVE1) else 'no'}")
     return lines

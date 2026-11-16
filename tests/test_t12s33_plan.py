@@ -600,3 +600,40 @@ def test_20_2_k7_frozen_check_shows_the_type_of_an_os_error_only(monkeypatch, ca
 
 def test_20_1_2_no_held_state_and_the_purposes():
     assert "held" not in PL.FINAL_STATES and "stop_retry" in PL.PURPOSES and PL.PURPOSES[-1] == "check"
+
+
+# ----------------------------------------------------------------------------- spec 14-6 revision 3 (sec. 21-2)
+
+def test_21_k6_the_first_jobs_ledgers_are_read_again_once(tmp_path, frozen_files):
+    project = tmp_path / "project"
+    rec = make_rec(project, PL.Point("muonw", "95", 524288), 3250, 1, job="304")
+    led = project / "ledger" / "runs_t12s33"
+    part = led / "exp03-step6-muoncmp-s3_q95_muon1_B524288_K3250_s1_j304.json"
+    part.write_text('{"run_id": "exp03-step6')  # the job is writing it
+    slept = []
+
+    def done_writing(s):
+        slept.append(s)
+        part.unlink()
+        make_rec(project, PL.Point("muon1", "95", 524288), 3250, 1, job="304", serial=2)
+    head = rec["submit_commit"]
+    assert PL.check_first_commit((304, head), led, sleep=done_writing) == head and slept == [5]
+    part.write_text('{"run_id": "exp03-step6')
+    with pytest.raises(ValueError):
+        PL.check_first_commit((304, head), led, sleep=slept.append)
+    assert slept == [5, 5]
+
+
+def test_21_k6_frozen_check_exits_2_with_the_type_only(tmp_path, monkeypatch, frozen_files, capsys):
+    project = tmp_path / "project"
+    led = project / "ledger" / "runs_t12s33"
+    led.mkdir(parents=True)
+    rid = "exp03-step6-muoncmp-s3_q95_muonw_B524288_K3250_s1_j304"
+    (led / f"{rid}.json").write_text('{"run_id": "' + rid)
+    monkeypatch.setenv("PROJECT", str(project))
+    monkeypatch.setattr(PL, "REREAD_S", 0)
+    monkeypatch.setattr(PL, "sacct_jobs_text", lambda: f"304|t12s33-w1|{'2' * 40} t12s33 w1|2026-11-18T00:00:01\n")
+    monkeypatch.setattr(PL, "frozen_problems", lambda repo, first: pytest.fail("not reached"))
+    assert PL.main(["frozen-check"]) == 2
+    cap = capsys.readouterr()
+    assert cap.out == "" and cap.err == "ERROR: JSONDecodeError\n"
