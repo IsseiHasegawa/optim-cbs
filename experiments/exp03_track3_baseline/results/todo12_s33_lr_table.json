@@ -1,0 +1,968 @@
+{
+ "spec": "14-6 sec. 8-2 and 10 (lr-table); todo12.md 700-703",
+ "select_sha256": "ba04135b845b038d5ab6e126a81d2ff287eb3d984e9a48c89685a518735ecb20",
+ "made_at": "2026-11-16T11:13:24-05:00",
+ "rule": "check_status: waiting if a source condition of the point (track3_cmp_s31.multiplier) has a check not done (E4: the pair and batch; revision 7 (3): the condition; revision 7 (4): the pair), else not_needed; a person changes it to done when the check is done",
+ "entries": [
+  {
+   "method": "muonw",
+   "beta": "95",
+   "batch": 131072,
+   "m": "1.0",
+   "lr": 0.0176777,
+   "centre": 0.0176777,
+   "how": "tested",
+   "sources": [
+    "muonw_B131072_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "95",
+   "batch": 262144,
+   "m": "1.0",
+   "lr": 0.0210224,
+   "centre": 0.0210224,
+   "how": "interpolated",
+   "sources": [
+    "muonw_B131072_b95",
+    "muonw_B524288_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "95",
+   "batch": 524288,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "tested",
+   "sources": [
+    "muonw_B524288_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "95",
+   "batch": 1048576,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "interpolated",
+   "sources": [
+    "muonw_B524288_b95",
+    "muonw_B2097152_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "95",
+   "batch": 2097152,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "tested",
+   "sources": [
+    "muonw_B2097152_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "975",
+   "batch": 131072,
+   "m": "1.0",
+   "lr": 0.0176777,
+   "centre": 0.0176777,
+   "how": "from_beta",
+   "sources": [
+    "muonw_B131072_b95",
+    "muonw_B524288_b975",
+    "muonw_B524288_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "975",
+   "batch": 262144,
+   "m": "1.0",
+   "lr": 0.0210224,
+   "centre": 0.0210224,
+   "how": "from_beta",
+   "sources": [
+    "muonw_B131072_b95",
+    "muonw_B524288_b95",
+    "muonw_B524288_b975"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "975",
+   "batch": 524288,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "tested",
+   "sources": [
+    "muonw_B524288_b975"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "975",
+   "batch": 1048576,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "interpolated",
+   "sources": [
+    "muonw_B524288_b975",
+    "muonw_B2097152_b975"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "975",
+   "batch": 2097152,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "tested",
+   "sources": [
+    "muonw_B2097152_b975"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "929",
+   "batch": 131072,
+   "m": "1.0",
+   "lr": 0.0176777,
+   "centre": 0.0176777,
+   "how": "from_beta",
+   "sources": [
+    "muonw_B131072_b95",
+    "muonw_B524288_b929",
+    "muonw_B524288_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "929",
+   "batch": 262144,
+   "m": "1.0",
+   "lr": 0.0210224,
+   "centre": 0.0210224,
+   "how": "from_beta",
+   "sources": [
+    "muonw_B131072_b95",
+    "muonw_B524288_b95",
+    "muonw_B524288_b929"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "929",
+   "batch": 524288,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "tested",
+   "sources": [
+    "muonw_B524288_b929"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "929",
+   "batch": 1048576,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "interpolated",
+   "sources": [
+    "muonw_B524288_b929",
+    "muonw_B2097152_b929"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonw",
+   "beta": "929",
+   "batch": 2097152,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "tested",
+   "sources": [
+    "muonw_B2097152_b929"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "95",
+   "batch": 131072,
+   "m": "1.0",
+   "lr": 0.0176777,
+   "centre": 0.0176777,
+   "how": "tested",
+   "sources": [
+    "muon1_B131072_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "95",
+   "batch": 262144,
+   "m": "1.0",
+   "lr": 0.0210224,
+   "centre": 0.0210224,
+   "how": "interpolated",
+   "sources": [
+    "muon1_B131072_b95",
+    "muon1_B524288_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "95",
+   "batch": 524288,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "tested",
+   "sources": [
+    "muon1_B524288_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "95",
+   "batch": 1048576,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "interpolated",
+   "sources": [
+    "muon1_B524288_b95",
+    "muon1_B2097152_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "95",
+   "batch": 2097152,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "tested",
+   "sources": [
+    "muon1_B2097152_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "975",
+   "batch": 131072,
+   "m": "0.7071067811865476",
+   "lr": 0.012500021545781432,
+   "centre": 0.0176777,
+   "how": "from_beta",
+   "sources": [
+    "muon1_B131072_b95",
+    "muon1_B524288_b975",
+    "muon1_B524288_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "975",
+   "batch": 262144,
+   "m": "0.7071067811865476",
+   "lr": 0.014865081596816078,
+   "centre": 0.0210224,
+   "how": "from_beta",
+   "sources": [
+    "muon1_B131072_b95",
+    "muon1_B524288_b95",
+    "muon1_B524288_b975"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "975",
+   "batch": 524288,
+   "m": "0.7071067811865476",
+   "lr": 0.01767766952966369,
+   "centre": 0.025,
+   "how": "tested",
+   "sources": [
+    "muon1_B524288_b975"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "975",
+   "batch": 1048576,
+   "m": "0.7071067811865476",
+   "lr": 0.01767766952966369,
+   "centre": 0.025,
+   "how": "from_beta",
+   "sources": [
+    "muon1_B524288_b95",
+    "muon1_B2097152_b95",
+    "muon1_B524288_b975"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "975",
+   "batch": 2097152,
+   "m": "0.7071067811865476",
+   "lr": 0.01767766952966369,
+   "centre": 0.025,
+   "how": "from_beta",
+   "sources": [
+    "muon1_B2097152_b95",
+    "muon1_B524288_b975",
+    "muon1_B524288_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "929",
+   "batch": 131072,
+   "m": "1.0",
+   "lr": 0.0176777,
+   "centre": 0.0176777,
+   "how": "from_beta",
+   "sources": [
+    "muon1_B131072_b95",
+    "muon1_B524288_b929",
+    "muon1_B524288_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "929",
+   "batch": 262144,
+   "m": "1.0",
+   "lr": 0.0210224,
+   "centre": 0.0210224,
+   "how": "from_beta",
+   "sources": [
+    "muon1_B131072_b95",
+    "muon1_B524288_b95",
+    "muon1_B524288_b929"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "929",
+   "batch": 524288,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "tested",
+   "sources": [
+    "muon1_B524288_b929"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "929",
+   "batch": 1048576,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "from_beta",
+   "sources": [
+    "muon1_B524288_b95",
+    "muon1_B2097152_b95",
+    "muon1_B524288_b929"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon1",
+   "beta": "929",
+   "batch": 2097152,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "from_beta",
+   "sources": [
+    "muon1_B2097152_b95",
+    "muon1_B524288_b929",
+    "muon1_B524288_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "95",
+   "batch": 131072,
+   "m": "1.0",
+   "lr": 0.009,
+   "centre": 0.009,
+   "how": "tested",
+   "sources": [
+    "muonh_B131072_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "95",
+   "batch": 262144,
+   "m": "1.0",
+   "lr": 0.0127279,
+   "centre": 0.0127279,
+   "how": "interpolated",
+   "sources": [
+    "muonh_B131072_b95",
+    "muonh_B524288_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "95",
+   "batch": 524288,
+   "m": "1.0",
+   "lr": 0.018,
+   "centre": 0.018,
+   "how": "tested",
+   "sources": [
+    "muonh_B524288_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "95",
+   "batch": 1048576,
+   "m": "0.8408964152537146",
+   "lr": 0.02140585914669856,
+   "centre": 0.025456,
+   "how": "interpolated",
+   "sources": [
+    "muonh_B524288_b95",
+    "muonh_B2097152_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "95",
+   "batch": 2097152,
+   "m": "0.7071067811865476",
+   "lr": 0.02545584412271571,
+   "centre": 0.036,
+   "how": "tested",
+   "sources": [
+    "muonh_B2097152_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "975",
+   "batch": 131072,
+   "m": "0.7071067811865476",
+   "lr": 0.006363961030678928,
+   "centre": 0.009,
+   "how": "from_beta",
+   "sources": [
+    "muonh_B131072_b95",
+    "muonh_B524288_b975",
+    "muonh_B524288_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "975",
+   "batch": 262144,
+   "m": "0.7071067811865476",
+   "lr": 0.008999984400264258,
+   "centre": 0.0127279,
+   "how": "from_beta",
+   "sources": [
+    "muonh_B131072_b95",
+    "muonh_B524288_b95",
+    "muonh_B524288_b975"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "975",
+   "batch": 524288,
+   "m": "0.7071067811865476",
+   "lr": 0.012727922061357855,
+   "centre": 0.018,
+   "how": "tested",
+   "sources": [
+    "muonh_B524288_b975"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "975",
+   "batch": 1048576,
+   "m": "0.7071067811865476",
+   "lr": 0.018000110221884753,
+   "centre": 0.025456,
+   "how": "interpolated",
+   "sources": [
+    "muonh_B524288_b975",
+    "muonh_B2097152_b975"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "975",
+   "batch": 2097152,
+   "m": "0.7071067811865476",
+   "lr": 0.02545584412271571,
+   "centre": 0.036,
+   "how": "tested",
+   "sources": [
+    "muonh_B2097152_b975"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "929",
+   "batch": 131072,
+   "m": "1.4142135623730951",
+   "lr": 0.012727922061357855,
+   "centre": 0.009,
+   "how": "from_beta",
+   "sources": [
+    "muonh_B131072_b95",
+    "muonh_B524288_b929",
+    "muonh_B524288_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "929",
+   "batch": 262144,
+   "m": "1.4142135623730951",
+   "lr": 0.017999968800528517,
+   "centre": 0.0127279,
+   "how": "from_beta",
+   "sources": [
+    "muonh_B131072_b95",
+    "muonh_B524288_b95",
+    "muonh_B524288_b929"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "929",
+   "batch": 524288,
+   "m": "1.4142135623730951",
+   "lr": 0.02545584412271571,
+   "centre": 0.018,
+   "how": "tested",
+   "sources": [
+    "muonh_B524288_b929"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "929",
+   "batch": 1048576,
+   "m": "1.189207115002721",
+   "lr": 0.030272456319509266,
+   "centre": 0.025456,
+   "how": "interpolated",
+   "sources": [
+    "muonh_B524288_b929",
+    "muonh_B2097152_b929"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muonh",
+   "beta": "929",
+   "batch": 2097152,
+   "m": "1.0",
+   "lr": 0.036,
+   "centre": 0.036,
+   "how": "tested",
+   "sources": [
+    "muonh_B2097152_b929"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "95",
+   "batch": 131072,
+   "m": "2.0",
+   "lr": 0.025,
+   "centre": 0.0125,
+   "how": "tested",
+   "sources": [
+    "muon2_B131072_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "95",
+   "batch": 262144,
+   "m": "2.0",
+   "lr": 0.0353554,
+   "centre": 0.0176777,
+   "how": "interpolated",
+   "sources": [
+    "muon2_B131072_b95",
+    "muon2_B524288_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "95",
+   "batch": 524288,
+   "m": "2.0",
+   "lr": 0.05,
+   "centre": 0.025,
+   "how": "tested",
+   "sources": [
+    "muon2_B524288_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "95",
+   "batch": 1048576,
+   "m": "1.4142135623730951",
+   "lr": 0.04999994476176949,
+   "centre": 0.0353553,
+   "how": "interpolated",
+   "sources": [
+    "muon2_B524288_b95",
+    "muon2_B2097152_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "95",
+   "batch": 2097152,
+   "m": "1.0",
+   "lr": 0.05,
+   "centre": 0.05,
+   "how": "tested",
+   "sources": [
+    "muon2_B2097152_b95"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "975",
+   "batch": 131072,
+   "m": "1.0",
+   "lr": 0.0125,
+   "centre": 0.0125,
+   "how": "from_beta",
+   "sources": [
+    "muon2_B131072_b95",
+    "muon2_B524288_b975",
+    "muon2_B524288_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "975",
+   "batch": 262144,
+   "m": "1.0",
+   "lr": 0.0176777,
+   "centre": 0.0176777,
+   "how": "from_beta",
+   "sources": [
+    "muon2_B131072_b95",
+    "muon2_B524288_b95",
+    "muon2_B524288_b975"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "975",
+   "batch": 524288,
+   "m": "1.0",
+   "lr": 0.025,
+   "centre": 0.025,
+   "how": "tested",
+   "sources": [
+    "muon2_B524288_b975"
+   ],
+   "case_c": false,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "975",
+   "batch": 1048576,
+   "m": "0.7071067811865476",
+   "lr": 0.024999972380884746,
+   "centre": 0.0353553,
+   "how": "from_beta",
+   "sources": [
+    "muon2_B524288_b95",
+    "muon2_B2097152_b95",
+    "muon2_B524288_b975"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "975",
+   "batch": 2097152,
+   "m": "0.5",
+   "lr": 0.025,
+   "centre": 0.05,
+   "how": "from_beta",
+   "sources": [
+    "muon2_B2097152_b95",
+    "muon2_B524288_b975",
+    "muon2_B524288_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "929",
+   "batch": 131072,
+   "m": "2.0",
+   "lr": 0.025,
+   "centre": 0.0125,
+   "how": "from_beta",
+   "sources": [
+    "muon2_B131072_b95",
+    "muon2_B524288_b929",
+    "muon2_B524288_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "929",
+   "batch": 262144,
+   "m": "2.0",
+   "lr": 0.0353554,
+   "centre": 0.0176777,
+   "how": "from_beta",
+   "sources": [
+    "muon2_B131072_b95",
+    "muon2_B524288_b95",
+    "muon2_B524288_b929"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "929",
+   "batch": 524288,
+   "m": "2.0",
+   "lr": 0.05,
+   "centre": 0.025,
+   "how": "tested",
+   "sources": [
+    "muon2_B524288_b929"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "929",
+   "batch": 1048576,
+   "m": "1.4142135623730951",
+   "lr": 0.04999994476176949,
+   "centre": 0.0353553,
+   "how": "from_beta",
+   "sources": [
+    "muon2_B524288_b95",
+    "muon2_B2097152_b95",
+    "muon2_B524288_b929"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  },
+  {
+   "method": "muon2",
+   "beta": "929",
+   "batch": 2097152,
+   "m": "1.0",
+   "lr": 0.05,
+   "centre": 0.05,
+   "how": "from_beta",
+   "sources": [
+    "muon2_B2097152_b95",
+    "muon2_B524288_b929",
+    "muon2_B524288_b95"
+   ],
+   "case_c": true,
+   "check_reasons": [],
+   "check_status": "not_needed"
+  }
+ ]
+}
