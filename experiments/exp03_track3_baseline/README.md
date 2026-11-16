@@ -49,7 +49,7 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 - [x] 11. TODO11（4.2の確認）事前登録：[todo/todo11.md](todo/todo11.md)（完了：2026-10-28、job 49977153、約0.94 SU。主の判定は合格：8,192系列のprobeと65,536系列の参照の𝔅の比が、2点とも合成のモデルの予測の範囲に入った。分子の比は予測の1から外れた（−2.9%・−7.8%。8系列の小分けが近い系列の勾配の相関を取りこぼす、結果を見た後の探索）。実データの分散でもM2・M3は基準を満たす。todo/todo11.mdの結果の節、results/check42_*）
 - [ ] 9. MuonH（流れM）：段階0（再現とpilot）・段階2（推定量の検証）・段階3（適応batch）。事前登録：[todo/todo9.md](todo/todo9.md)
 - [ ] 10. KL-SOAP-H（流れK）：段階0（再現とpilot、Bridges-2）・段階2（推定量の検証、Bridges-2）・段階3（適応batch、Anvil）。事前登録：[todo/todo10.md](todo/todo10.md)
-- [ ] 12. MuonW・MuonH・Muonの比較（WD、Hyperball、momentum）。段階1〜4。事前登録：[todo/todo12.md](todo/todo12.md)（段階1は合格：2026-11-04、job 50181561、ctl・B0〜B7・記録の値・記録の行の番号がすべてpass。todo/todo12.mdの段階1の結果の節、results/todo12_s1_check_j50181561.json。段階2は合格：2026-11-05、job 50255262、50255265〜50255269、MuonW・MuonHとも公開記録と有意な差なし〔統計量0.000095と0.000600、基準0.004〕、J3も合格。todo/todo12.mdの段階2の結果の節、results/todo12_s2_check.json。段階3-1〔Dangらの設定でLRを確かめる〕の事前登録：[todo/todo12.md](todo/todo12.md)の「段階3-1」の節、2026-11-05 10:43 ESTユーザー承認、spec 14-4。段階3-1の案C〔外側の点が要る8条件を、端の点の測り直しとともにAnvil AIで走らせる〕：[todo/todo12.md](todo/todo12.md)の「改定の記録」の改定7と改定8、spec 14-5。段階3-2・3-3〔3-1で選んだLRでの揺れと全バッチの到達step数〕の事前登録：[todo/todo12.md](todo/todo12.md)の「段階3-2・3-3」の節と「改定の記録」の改定10、2026-11-15 22:14 ESTユーザー承認、3-1のselectの前にcommit（c126fb9）。selectの出力のmとLRの照合：scripts/track3_cmp_s33_lr_match.py）
+- [ ] 12. MuonW・MuonH・Muonの比較（WD、Hyperball、momentum）。段階1〜4。事前登録：[todo/todo12.md](todo/todo12.md)（段階1は合格：2026-11-04、job 50181561、ctl・B0〜B7・記録の値・記録の行の番号がすべてpass。todo/todo12.mdの段階1の結果の節、results/todo12_s1_check_j50181561.json。段階2は合格：2026-11-05、job 50255262、50255265〜50255269、MuonW・MuonHとも公開記録と有意な差なし〔統計量0.000095と0.000600、基準0.004〕、J3も合格。todo/todo12.mdの段階2の結果の節、results/todo12_s2_check.json。段階3-1〔Dangらの設定でLRを確かめる〕の事前登録：[todo/todo12.md](todo/todo12.md)の「段階3-1」の節、2026-11-05 10:43 ESTユーザー承認、spec 14-4。段階3-1の案C〔外側の点が要る8条件を、端の点の測り直しとともにAnvil AIで走らせる〕：[todo/todo12.md](todo/todo12.md)の「改定の記録」の改定7と改定8、spec 14-5。段階3-2・3-3〔3-1で選んだLRでの揺れと全バッチの到達step数〕の事前登録：[todo/todo12.md](todo/todo12.md)の「段階3-2・3-3」の節と「改定の記録」の改定10、2026-11-15 22:14 ESTユーザー承認、3-1のselectの前にcommit（c126fb9）。selectの出力のmとLRの照合：scripts/track3_cmp_s33_lr_match.py。段階3-2・3-3をAnvil AIで走らせる実装：spec 14-6〔specs/exp03/14-6_muoncmp_s33_anvil.md〕、todo12.mdの改定11）
 
 2026-10-25改定：旧TODO2〜8（記録・途中経過の保存・seedの追加、SOAP-WとKL-SOAP-Wの組み込み、Dangらの再現、LR・WD・scheduleの調整、3 seedでの確定）は、長沼さんの指示（2026-10-24夜：#36を基準に固定し、KL-SOAPやMuonHを1つずつ比べ、共通のval lossに達するstep数をbatch別に測る。独自にLR・WDの探索を広げない）と、手順4の計画（2026-10-25 10:14 EDT承認）で置き換えた。
 
@@ -62,6 +62,33 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 ・TODO12 段階3-1（Dangらの設定でLRを確かめる、spec 14-4、2026-11-05決定 U17）：<テスト>＝lr<β><点>（β：95・975・929、点：c・n1・p1・n2・p2）と照合用のdref（どちらも3-1専用）、run exp03-step6-muoncmp-s3_<テスト>_<手法>_B<batch tokens>_K<steps>_s0_j<jobid>（最長64文字【計算：8桁のjob id】）、job名 exp03-todo12-s3-<テスト>、W&B group exp03-step6-muoncmp-s3、ledgerのroleとjob_type step6_muoncmp_s3_<テスト>、ledgerのmethod <手法>_dang、stage=3、seed_role development
 ・TODO12 段階3-1の切り替え（E1、spec 14-4の改定1 R9）：`scripts/track3_cmp_s31.py switch-check`の前に`git fetch origin`する（commitがなければexit 2で止まる。`switch-check`は自分ではfetchしない）
 ・TODO12 段階3-1の案C（Anvil AI、spec 14-5、todo12.mdの改定7・8）：W&B group exp03-step6-muoncmp-s3-anvil。偏りのない確かめの公開記録の設定のrunは<テスト>＝anvrec（run exp03-step6-muoncmp-s3_anvrec_<muonw|muonh>_B524288_K3250_s0_j<jobid>、job名 exp03-todo12-s3-anvrec、ledgerのmethod muonw_rec36・muonh_rec37、seed_role check）。端の点の測り直しAは、Bridges-2の端の点Bと同じテスト名・同じ識別で、ledgerのcluster（anvil）、ledgerの置き場所（Anvilの$PROJECT/ledger/runs）、job idで分ける。Anvilのrunの無効の印は、理由の頭を[caseC:D3a]・[caseC:div]・[caseC:rerun]のどれかにする。job名・run・ledgerのroleとjob_typeのほかの形は段階3-1と同じ（CLAUDE.mdの行はspec 14-5のmergeの後に別のbranchで足す）
+・TODO12 段階3-2・3-3（Anvil AI、spec 14-6の3節、todo12.mdの改定10の(7)と改定11の(2)）：
+
+| もの | 本番（6本と再投入） | 確かめのjob |
+|---|---|---|
+| job名 | `t12s33-<label>`、再投入は`t12s33-<label>r<n>`（label：w1・h1・w2・h2・w3・h3、n≧1） | `t12s33-check` |
+| テスト名（`T12_TEST`） | β0.95は`q95`、β0.975は`q975`、β0.929は`q929`（3-2のseed 2・3も`q95`） | `chk` |
+| ledger | `$PROJECT/ledger/runs_t12s33` | `$PROJECT/ledger/runs_t12s33_check` |
+| driverの記録 | `$PROJECT/ledger/t12s33_plan/<job名>_j<job id>.jsonl` | `$PROJECT/ledger/t12s33_check_plan/…` |
+| runの親 | `$PROJECT/runs/exp03/t12s33/<job名>_j<job id>_r<NNN>/` | `$PROJECT/runs/exp03/t12s33_check/…` |
+| runのフォルダ | `<runの親>/<job名>_j<job id>/run` | 同じ形 |
+| runごとの出力 | `<runの親>/copy.out` | 同じ形 |
+| 保存点 | `$PROJECT/checkpoints/<run_id>/step%06d.pt` | 同じ |
+| W&B | project `soap-cbs-t12s33`、group `exp03-step6-muoncmp-s33-anvil` | 同じproject、group `exp03-step6-muoncmp-s33-check` |
+| 外側のjobのSlurmの出力 | `logs/<job名>-<job id>.out`（cloneの中） | 同じ形 |
+
+　run_idは段階3-1と同じ形（`exp03-step6-muoncmp-s3_<テスト>_<手法>_B<batch tokens>_K<steps>_s<seed>_j<jobid>`、最長63文字【計算：9桁のjob id】）、ledgerのroleとjob_typeは`step6_muoncmp_s3_<テスト>`、ledgerのmethodは`<手法>_dang`、stage=3、ledgerの欄`t12s33`（kind、job_label、resume_n、run_serial、point、purpose、LRの表のcommitとSHA-256、s(b)の表のSHA-256、記録のファイルと行）と`code_sha256_t12s33`。<NNN>はjobの中のrunの通し番号（001から）。人がrunを指すときは、Kを含むrun_idでなく取っ手（job id、通し番号）を使う。
+　W&Bの表示の名前は取っ手の`t12s33-<label>[r<n>]-j<job id>-r<NNN>`（Kを含まない）。W&Bのidとledgerの`wandb_run_name`はrun_idのまま（spec 14-6の7節）。artifactの名前も`<run_id>-files`のまま（Kを含む。W&Bのprojectを開かなければ見えない。spec 14-6の20-2 K7）。
+　ledgerの`t12s33.purpose`：first、s32、krule、div_retry、fail_retry、stop_retry（`unstop`で解いたrunの枠の走らせ直し、spec 14-6の20-1）、check。確かめのjobのseedは、`runs_t12s33_check`にすでにある同じ手法のrunの数＋1（spec 14-6の20-1の1。出し直しても同じ識別にならない）。
+　compileのcache：数えるrunと発散したrun（U9の例外を除く）の`inductor_cache`・`triton_cache`は、runの後にdriverが消す（spec 14-6の9-4、2026-11-16 08:03 ESTユーザー承認）。ledgerの`cache_dirs`は、消したフォルダを指したまま残る。
+
+## Anvil AIの注意（TODO12 段階3-2・3-3、spec 14-6）
+・投入はTerminal 4（Anvilのログインノード、`~/soap-cbs-t12s33`の根）で`todo12_s33_anvil_submit.sh`から。Anvilの`~/soap-cbs-t12s33`では、t12s33のjobがqueueにある間はpullしない。
+・道具（`scripts/track3_cmp_t12s33.py`の`status`・`unstop`・`invalidate`）は、jobを走らせる`~/soap-cbs-t12s33`でなく、道具のclone `~/soap-cbs-t12tools`で走らせる（spec 14-6の18節の6、20-2 K14）。
+・3-3のrunの無効の印と止めの解除は、道具（`invalidate`・`unstop`、取っ手で指す）だけで行う。凍結したledgerの`invalidate`（jobのrunをすべて印す）と`scripts/track3_cmp_ledger_anvil.py invalidate`は使わない。無効の印の理由の頭は`[t12s33:A]`で、そのrunのjobか同じlabelのjobがqueueにある間は拒まれる。
+・`unstop`は、組の止め（D4・U9）のrunと、jobを止めたrun（logが読めない・treeが変わった・そのほか、9-4の分け方2・5・9）を受け付け、記録の行に種類を書く。解いていないrunがある間、その組（D4・U9）かそのlabel（2・5・9）の`resume`は始まらない（`resume-summary`では「止めで終えた・解除待ち」）。解いた後の`resume`は、そのrunの枠を同じK・次のseed（11〜20）・同じ保存点で走らせ直す（`stop_retry`）。解いたrunは数えない（spec 14-6の20-1の2、改定11の(12)）。
+・3-3のjobがすべてqueueからなくなるまで、ledger（`runs_t12s33`）、driverの記録（`t12s33_plan/`）、runの親とrunのフォルダ、`copy.out`、`$PROJECT/checkpoints/`の一覧、`$PROJECT/wandb/`の3-3のrun、本番の外側のjobのSlurmの出力（`logs/t12s33-*`）、W&Bのproject `soap-cbs-t12s33`を開かない（todo12.md 866行、spec 14-6の19節）。見るのは道具の`status`の出力だけ。
+・W&Bの送り直し：送れなかったrun（ledgerの`wandb_status`が`ok`でない）は、3-3のjobがすべてqueueからなくなった後に、`~/soap-cbs-t12s33`の根で`WANDB_DIR=$PROJECT/wandb $PROJECT/envs/soap/bin/python scripts/track3_cmp_t12s33_upload.py $PROJECT/ledger/runs_t12s33/<run_id>.json`を1本ずつ走らせる（`ok`のrunは送り直さない、exit 2）。
 
 ## Anvil AIの注意（TODO12 段階3-1の案C、spec 14-5）
 ・AnvilではGPU1枚・1時間で1 SU（CLAUDE.md 4.2節の「H100は経過×2」はBridges-2の値）。
