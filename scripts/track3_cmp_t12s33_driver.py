@@ -9,11 +9,10 @@ with the copy experiments/exp03_track3_baseline/todo12_s33_anvil_run.sh.
         the environment of the job's first run, NUL-separated KEY=VALUE, made by child_env from this process's
         environment (the submit script's DRY_RUN, spec 14-6 sec. 11)
     ... track3_cmp_t12s33_driver.py resume-summary --label <label>
-        for each point of the label, its number (1-10) and how a resume job goes on with it: 「Kの規則（続き・済み）」
-        (decide ended the point, or it goes on: one kind, sec. 21-1 2), 「落ちたrunの走らせ直し」, 「止めで終えた・
-        解除待ち」, 「時間で終えた」, 「発散（seedを使い切った）」, 「未完了」 or 「確かめ未了」, and a line
-        "label stop: ..." if runs of classes 2, 5, 9 wait for an unstop record (sec. 11, 20-1 2; no K, seed, run_id or
-        loss)
+        for each point of the label, its number (1-10) and how a resume job goes on with it, one of five kinds (sec.
+        21-3): 「落ちたrunの走らせ直し」, 「止めで終えた・解除待ち」, 「未完了」, 「確かめ未了」 or 「そのほか（続き・
+        済み）」 (the rest: it goes on, or decide, the time rule or divergences ended it), and a line "label stop: ..."
+        if runs of classes 2, 5, 9 wait for an unstop record (sec. 11, 20-1 2; no K, seed, run_id or loss)
 
 Start (sec. 9-1): the SIGUSR1 handler first; the inputs; the three JSON files of sec. 13 read with git show
 <SUBMIT_COMMIT>:<path>, their SHA-256 recorded; the lr table checked (sec. 8-2); the select copy written to a temporary
@@ -979,16 +978,17 @@ def first_run(d):
     return pt, step, ctx["table"][pt]["m"], PL.saves_of(pt, step.slot, step.K), pt.test
 
 
-K_RULE_KIND = "Kの規則（続き・済み）"
-# Sec. 21-1 2: the states that end a point, other than decide's, with a kind of their own
-END_KINDS = {"time": "時間で終えた", "diverged_out": "発散（seedを使い切った）", "incomplete": "未完了",
-             "check_pending": "確かめ未了"}
+OTHER_KIND = "そのほか（続き・済み）"
+# Sec. 21-3: the two end states with a kind of their own; time, diverged_out and decide's states are OTHER_KIND
+END_KINDS = {"incomplete": "未完了", "check_pending": "確かめ未了"}
 
 
 def summary_kinds(plan):
-    """The kind of each point of a resume plan for the submit script (sec. 11, 20-1 2, 21-1 2). A point that decide
-    ended (identified, censored_above, censored_below, unidentified, unfittable, cannot_plan) and one that goes on are
-    one kind, K_RULE_KIND: a kind of each would show, point by point, a bit made from the losses (todo12.md 866)."""
+    """The kind of each point of a resume plan for the submit script, one of five (sec. 11, 20-1 2, 21-3). A point
+    that goes on (in the K rule or not yet in it), and one that decide ended (identified, censored_above,
+    censored_below, unidentified, unfittable, cannot_plan), the time rule ended or divergences ended (the seeds used
+    up), are one kind, OTHER_KIND: whether decide or the time ended a point depends on K and on judgements made from
+    the losses, which are not shown point by point (todo12.md 866)."""
     out = []
     for pt, state, step in plan:
         end = state if state is not None else step.state if step.kind == "end" else None
@@ -999,7 +999,7 @@ def summary_kinds(plan):
         elif step is not None and step.purpose == "fail_retry":
             out.append("落ちたrunの走らせ直し")
         else:
-            out.append(K_RULE_KIND)
+            out.append(OTHER_KIND)
     return out
 
 

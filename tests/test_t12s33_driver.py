@@ -748,7 +748,7 @@ def test_20_1_2_a_stopped_run_waits_for_unstop_then_its_slot_runs_again(tmp_path
     plan = next(x for x in w.record("30000002") if x["kind"] == "resume_plan")
     assert plan["blocks"] and w.runs("30000002") == []
     kinds = D.summary_kinds(w.driver.resume_plan())
-    assert kinds[0] == "止めで終えた・解除待ち" and set(kinds[1:]) == {"Kの規則（続き・済み）"}  # sec. 21-1 2
+    assert kinds[0] == "止めで終えた・解除待ち" and set(kinds[1:]) == {"そのほか（続き・済み）"}  # sec. 21-3
     no_values(w, capsys.readouterr().out)
     # after unstop: the same slot, K and saves, the next seed, purpose stop_retry; the released run is not counted
     unstop_record(w, first["run_id"], "tree_changed")
@@ -1035,48 +1035,55 @@ def test_21_k8_the_wandb_name_is_the_last_line_of_the_childs_stdout(monkeypatch,
     assert seen[0]["capture_output"] is True
 
 
-def test_21_1_2_the_kinds_of_resume_summary():
+FIVE_KINDS = ("落ちたrunの走らせ直し", "止めで終えた・解除待ち", "未完了", "確かめ未了", "そのほか（続き・済み）")
+
+
+def test_21_3_the_five_kinds_of_resume_summary():
     pt = PL.Point("muonw", "95", 524288)
-    k_rule = "Kの規則（続き・済み）"
-    plan = [(pt, s, None) for s in PL.P.FINAL + ("cannot_plan",)]
-    plan += [(pt, None, D.Step("end", state=s)) for s in PL.P.FINAL + ("cannot_plan",)]
+    other = "そのほか（続き・済み）"
+    # the rest: a point that goes on (in the K rule or not yet), one that decide, the time rule or divergences ended
+    plan = [(pt, s, None) for s in PL.P.FINAL + ("cannot_plan", "time", "diverged_out")]
+    plan += [(pt, None, D.Step("end", state=s)) for s in PL.P.FINAL + ("cannot_plan", "time", "diverged_out")]
     plan += [(pt, None, D.Step("run", slot, purpose, 3250, seed)) for slot, purpose, seed in (
         ("F", "first", 1), ("S2", "s32", 2), ("K1", "krule", 11), ("K1", "div_retry", 12), ("F", "stop_retry", 11))]
-    assert D.summary_kinds(plan) == [k_rule] * len(plan)
+    assert D.summary_kinds(plan) == [other] * len(plan)
     others = [(pt, None, D.Step("run", "F", "fail_retry", 3250, 1, "30000001")),
-              (pt, None, D.Step("pause", state="stopped_wait")), (pt, "time", None),
-              (pt, None, D.Step("end", state="time")),
-              (pt, "diverged_out", None), (pt, None, D.Step("end", state="diverged_out")), (pt, "incomplete", None),
+              (pt, None, D.Step("pause", state="stopped_wait")), (pt, "incomplete", None),
               (pt, "check_pending", None)]
-    assert D.summary_kinds(others) == ["落ちたrunの走らせ直し", "止めで終えた・解除待ち", "時間で終えた", "時間で終えた",
-                                       "発散（seedを使い切った）", "発散（seedを使い切った）", "未完了", "確かめ未了"]
+    assert D.summary_kinds(others) == ["落ちたrunの走らせ直し", "止めで終えた・解除待ち", "未完了", "確かめ未了"]
+    assert set(D.summary_kinds(plan + others)) == set(FIVE_KINDS)
 
 
-def test_21_1_2_resume_summary_does_not_tell_a_point_decide_ended(tmp_path, monkeypatch, frozen_files, capsys):
-    """Points that decide ended and points not started show one kind; the printed summary holds no value and no
-    decide state (D7)."""
+def test_21_3_resume_summary_does_not_tell_how_a_point_ended(tmp_path, monkeypatch, frozen_files, capsys):
+    """Points that decide ended, one that divergences ended (the seeds used up), one the time ended and points not
+    started show one kind; the printed summary holds no value, no decide state and no other kind (D7)."""
     order = PL.point_order("w1")
-    full = run_world(tmp_path / "a", monkeypatch)
+
+    def scenario(env, pt, K):
+        return ("diverged", "nan") if pt == order[2] else ("complete", loss(pt, K))  # muon1: not U9's exception
+    full = run_world(tmp_path / "a", monkeypatch, scenario=scenario)
     assert full.run() == 0
-    n = next(r["serial"] for r in full.runs() if r["point"] == order[2].name)  # the first run of the third point
+    n = next(r["serial"] for r in full.runs() if r["point"] == order[3].name)  # the first run of the fourth point
     w = run_world(tmp_path / "b", monkeypatch, scenario=lambda env, pt, K: (
-        ("complete", loss(pt, K), "failed") if env["T12_RUN_SERIAL"] == f"{n:03d}" else ("complete", loss(pt, K))))
+        ("complete", loss(pt, K), "failed") if env["T12_RUN_SERIAL"] == f"{n:03d}" else scenario(env, pt, K)))
     w.hold_waits, w.usr1_at = 0, T_START
     assert w.run() == 0 and w.record()[-1]["reason"] == "usr1"
     ends = {x["point"]: x["state"] for x in w.record() if x["kind"] == "point_end"}
-    assert ends[order[0].name] in PL.P.FINAL and ends[order[1].name] in PL.P.FINAL and ends[order[2].name] == "time"
+    assert ends[order[0].name] in PL.P.FINAL and ends[order[1].name] in PL.P.FINAL
+    assert ends[order[2].name] == "diverged_out" and ends[order[3].name] == "time"
     env = dict(PATH=os.environ["PATH"], PROJECT=str(w.project), T12S33_MODE="resume", T12S33_LABEL="w1",
                T12S33_RESUME_N="1", SUBMIT_COMMIT=TP.C40, JOB_T0=str(int(w.clock)), SLURM_JOB_ID="30000002",
                SLURM_JOB_NAME="t12s33-w1r1", SLURM_SUBMIT_DIR=str(w.tmp / "repo"))
     d = FakeDriver(w, env)
     d.setup()
-    k_rule = "Kの規則（続き・済み）"
-    assert D.summary_kinds(d.resume_plan()) == [k_rule, k_rule, "時間で終えた"] + [k_rule] * 7
+    other = "そのほか（続き・済み）"
+    assert D.summary_kinds(d.resume_plan()) == [other] * 10
     monkeypatch.setattr(D, "plan_driver", lambda mode, label, resume_n: d)
     capsys.readouterr()
     assert D.main(["resume-summary", "--label", "w1"]) == 0
     cap = capsys.readouterr()
-    assert cap.out.splitlines() == [f"{i} {k}" for i, k in enumerate([k_rule, k_rule, "時間で終えた"] + [k_rule] * 7, 1)]
+    assert cap.out.splitlines() == [f"{i} {other}" for i in range(1, 11)]
     no_values(w, cap.out, cap.err)
-    for s in PL.P.FINAL:
-        assert s not in cap.out
+    assert all(line.split(" ", 1)[1] in FIVE_KINDS for line in cap.out.splitlines())
+    for word in PL.P.FINAL + ("時間", "発散", "Kの規則"):
+        assert word not in cap.out.replace(other, ""), word

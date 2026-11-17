@@ -2,6 +2,7 @@
 
 - 決めたこと：`claude/spec14-6_decisions_r1_2026-11-16.md`（A0〜F。A2・B5・B7〔案a〕・D3・Eは2026-11-16 00:29 ESTユーザー承認。ほかはレビュー〔`claude/spec14-6_decisions_review1_2026-11-16.md`〕の直し方どおりの提案で、異論なし）。r1から変えた所は【r1から変更】と書く。
 - 承認の記録：決めの一覧（2026-11-16 00:29 EST）。改訂1の要承認の2点（17節のcacheを消す、7節のW&Bの表示の名前）は2026-11-16 08:03 ESTにユーザーが推薦どおり承認した。
+- 改訂3a（2026-11-16 15:05 ESTユーザー承認）：`resume-summary`の種類を21-3のとおりにした（21-1の2を替える）。
 - 改訂3（2026-11-16 12:15 ESTユーザー承認の3点を含む）：コードのレビュー2（`claude/14-6_code_review2_2026-11-16.md`。must-fix 1、should-fix 1、検討13）を入れた。直しは21節にまとめ、21節は20節とほかの節より優先する。
 - 改訂2（2026-11-16 09:53 ESTユーザー承認の3点を含む）：コードのレビュー1（`claude/14-6_code_review1_2026-11-16.md`。must-fix 1、should-fix 4、検討15）を入れた。直しは20節にまとめ、20節はほかの節より優先する。改定11の文（15節）も直した。
 - 改訂1：下書きの独立レビュー（`claude/spec14-6_review1_2026-11-16.md`。must-fix 5、should-fix 14、検討11）を入れた。直した所に【改訂1：MF1】のように番号を付ける。主な指摘はチャットのClaudeがコードと事前登録の行で確かめた（todo12.mdの647行、`track3_cmp_ledger.py` 700〜703・1429〜1436行、`track3_sweep_ledger.py` 404〜413行、`Fraction("3.28000") > 3.28`が真）。
@@ -439,3 +440,9 @@
   - README：`purpose`の行に`s32`・`stop_retry`と、3-2の枠は記録の「前」の行の`slot`で知る（`origin_purpose`は`stop_retry`をたどれない）と書く。`ended job_stop`で止めの一覧が`none`のときは、第2段の`redact-log`で`copy.out`の理由を見てから`resume`する、と書く。区分Aの無効の印の後の`unstop`は新しいseedの`stop_retry`になり、todo12.md 707行の「同じ計画で走らせ直し」とseedが違う点は、区分Aの改定のときに扱う、と書く。21-1の3の手順。
   - notebook：「Next」を「Anvilの保守（`claude/anvil_maintenance_2026-11-16.md`）の明けに、直しのcommitから確かめのjob」に直す。投入の前の確かめのチェックボックスに「確かめのjobの後、ログインノードで`sacct -X -n -P -j <確かめのjob id> -o JobID,JobName%40,Comment%80,Submit`のcommentが`<HEAD> t12s33 check`の形で出る（K9）」と「`sacctmgr -n -P show qos ai format=Name,MaxWall,MaxJobsAccruePA`で48時間のjobが受け付けられる」を足す。
 - テスト：21-1の2と21-2の各項目（MF1：前の確かめのledgerにD4があっても`check`は止まらない、本番は止まる。SF1：例外で`CHECK FAILED`。K6：読み直し。K7：runとrunの間の`signal`の行。K8：最後の行。K4：`status`）。D7の文字列の確かめに、`resume-summary`の新しい種類を含める。
+
+### 21-3. `resume-summary`の種類（21-1の2を替える）【決定：2026-11-16 15:05 EST、ユーザーが推薦を承認】
+- 種類は次の5つだけにする：「落ちたrunの走らせ直し」「止めで終えた・解除待ち」「未完了」（障害で同じ識別の3本が落ちた・`train_precheck`が拒んだ）「確かめ未了」「そのほか（続き・済み）」。
+- 「そのほか（続き・済み）」には、Kの規則で続く点、`decide`の終わりの状態で終えた点、時間で終えた点、発散（seedを使い切った）で終えた点、まだKの規則に入っていない点をまとめる。
+- 理由：時間で終えたかどうかと、`decide`で終えたかどうかは、lossから作ったKや判定によるので、点ごとに見せない（todo12.md 866行）。`resume`を出すか決めるのに人が要るのは、止めの解除と障害の走らせ直しだけ。
+- 表示だけの直しで、jobの動きは変わらない（確かめのjob 22253371〔`9050ea3`〕の出し直しは要らない。決め D3）。
