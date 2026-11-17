@@ -1,0 +1,478 @@
+"""exp03 TODO12 stages 3-2 and 3-3 (spec 14-6 sec. 10, the first stage): the tool. None of its outputs holds a K, a
+run's time, a run_id or a loss of stages 3-2 and 3-3 (dry-plan shows the first runs' K, which 3-1's values and the
+rules decide); a run is named by its handle, (job id, serial). It reads the real clock in main() only. The jobs do not
+import it (it is not frozen: the second stage comes after the submission).
+
+    python scripts/track3_cmp_t12s33.py <sub-command> ...
+    lr-table --select <select copy> --out <path>
+        the lr table of sec. 8-2 (results/todo12_s33_lr_table.json) from the copy of 3-1's complete select output: its
+        60 rows with m as the copy's text, and check_status waiting where todo12.md 700's rule meets a check not done
+        (E4: e4.dang_check_needed, the entries' needs_setting_check; revision 7 (3): needs_cluster_check; revision 7
+        (4): four[].check_needed, the whole pair), else not_needed. A person changes check_status only.
+    sb-table --replica-ledger <dir> --out <path> [--replica-list <file>]
+        s(b) of the time rule (sec. 13, B5) from the replica of Bridges-2's ledgers (read only): 1/4x, 1x and 4x the
+        largest step_seconds of (i) 3-1's base beta runs on Bridges-2 and (ii) stage 2's runs (1x); 1/2x and 2x the
+        larger of s(n) x T8(b) / T8(n) over the two neighbours n, T8 the mean of TODO8's MuonW final_train_time_s /
+        final_step. Only step_seconds, final_train_time_s, final_step and the fields that tell a run are kept from a
+        ledger (no loss is read).
+    status      per label and job: the state, the AccrueTime of a waiting job, the elapsed time, the runs finished,
+                a run running, the largest GPU memory, a divergence, the stop of the pair, the reason the job ended;
+                whether the first wave (w1, h1, w2, h2) has started; the runs that stop a pair and those that stopped
+                a job (classes 2, 5, 9; sec. 20-2, K13; not those that ended after the record's signal line short of
+                step K, which are "時間", sec. 21-2 K4) by handle and kind only
+    unstop --job <id> --serial <NNN> --reason <text>
+                adds (run_id, kind, reason, time, $USER) to <plan dir>/unstop.jsonl for a run that stops its pair
+                (D4, U9; sec. 8-10) or stopped a job (classes 2, 5, 9; sec. 20-1 2) and has no unstop yet; prints
+                「1件足した」 or why not. A resume runs the released run's slot again (stop_retry)
+    invalidate --job <id> --serial <NNN> --reason "[t12s33:A] <text>"
+                marks one run invalid as track3_cmp_ledger.invalidate writes it (invalid, invalid_reason,
+                invalidated_at, through <ledger>.tmp), refused while its job or a job of its label is in the queue
+                (sec. 20-2, K11), if it is marked already, a .tmp is there or the ledger is missing; then the W&B
+                tag invalid (project soap-cbs-t12s33), whose output is caught: only the count and whether it worked
+                are printed
+    dry-plan [--select ..] [--lr-table ..] [--sb-table ..] [--data-dir ..]
+                the first run of each of the 60 points (label, point, method, beta, batch, K, seed, saves,
+                CMP_LR_MULT, the hours estimated)
+    count-runs  the number of ledgers in $PROJECT/ledger/runs_t12s33 (the submit script refuses all unless it is 0)
+    pair-stop --pair <w|h>
+                yes or no: whether a run stops the pair (for the submit script's resume)
+The submit script calls count-runs, dry-plan, pair-stop and status; their work is in the frozen plan module (count-runs,
+pair-stop; sec. 20-2, K12), and the second stage does not change these four.
+"""
+import argparse
+import contextlib
+import datetime
+import getpass
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import track3_cmp_t12s33_plan as PL  # noqa: E402
+import track3_sweep_ledger as SL  # noqa: E402
+from track3_ledger import LedgerError, read_ledger, sha256_file  # noqa: E402
+
+CL, LW = PL.CL, PL.LW
+REPO = PL.REPO
+INVALID_HEAD = "[t12s33:A]"
+WANDB_PROJECT = "soap-cbs-t12s33"
+# The replica's list of files and its SHA-256 (spec 14-5 sec. 7-2, the Replica of track3_cmp_s31_anvil.py)
+REPLICA_LIST = Path("/anvil/projects/x-cis261753/bridges2_backup_2026-11/_verify_2026-11-07/list_anvil.txt")
+REPLICA_LIST_SHA256 = "141d710b713e77cda6b3f82a128cf9e8ade4a27857042420d151cfad3e458eb4"
+# sb-table: the fields kept from a ledger (sec. 13: no loss)
+SB_KEEP = frozenset(("run_id", "experiment", "todo", "role", "stage", "test", "cmp_method", "batch_tokens", "cluster",
+                     "status", "invalid", "step_seconds", "final_train_time_s", "final_step"))
+TODO8_GLOB, TODO8_ROLE = "exp03-step4-todo8_*.json", "step4_sweep"
+WAVE1 = ("w1", "h1", "w2", "h2")
+
+
+class ToolError(Exception):
+    pass
+
+
+def project():
+    p = os.environ.get("PROJECT")
+    if not p:
+        raise ToolError("PROJECT is not set")
+    return Path(p)
+
+
+def dirs(kind="job"):
+    p = project()
+    return dict(ledger=p / "ledger" / LW.LEDGER_SUB[kind], plan=p / "ledger" / ("t12s33_plan" if kind == "job"
+                                                                                  else "t12s33_check_plan"))
+
+
+# ----------------------------------------------------------------------------- lr-table
+
+def lr_table(select_bytes, made_at):
+    sha = hashlib.sha256(select_bytes).hexdigest()
+    if sha != PL.SELECT_SHA256:
+        raise ToolError(f"the select copy's SHA-256 is not {PL.SELECT_SHA256} (spec 14-6 sec. 1-4)")
+    sel = json.loads(select_bytes)
+    lt = sel.get("lr_table") or {}
+    if sel.get("complete") is not True or lt.get("partial") is not False:
+        raise ToolError("the select output is not complete")
+    entries = lt.get("entries") or []
+    if len(entries) != 60:
+        raise ToolError(f"the select output's lr table has {len(entries)} entries, not 60")
+    e4 = {(x["pair"], x["batch"]) for x in (sel.get("e4") or {}).get("dang_check_needed") or []}
+    four = sel.get("four") or []
+    if len(four) != 4 or any(not isinstance(r.get("check_needed"), bool) for r in four):
+        raise ToolError("four[] has not 4 rows with check_needed true or false; revision 7 (4)'s check cannot be told")
+    four_pairs = {CL.PAIR_OF[r["name"].split("_", 1)[1]] for r in four if r["check_needed"]}
+    rows = []
+    for e in entries:
+        if not isinstance(e.get("m"), str) or not all(isinstance(e.get(k), bool) for k in ("needs_setting_check",
+                                                                                           "needs_cluster_check")):
+            raise ToolError(f"the entry {e.get('method')} {e.get('beta')} {e.get('batch')} has no m or no check marks")
+        src_batches = {int(re.search(r"_B([0-9]+)_", s)[1]) for s in e["sources"]}
+        why = []
+        if e["needs_setting_check"] or any((e["pair"], b) in e4 for b in src_batches):
+            why.append("E4")
+        if e["needs_cluster_check"]:
+            why.append("revision 7 (3)")
+        if e["pair"] in four_pairs:
+            why.append("revision 7 (4)")
+        rows.append(dict(method=e["method"], beta=e["beta"], batch=e["batch"], m=e["m"], lr=e["lr"],
+                         centre=e["centre"], how=e["how"], sources=e["sources"], case_c=e.get("case_c"),
+                         check_reasons=why, check_status="waiting" if why else "not_needed"))
+    return dict(spec="14-6 sec. 8-2 and 10 (lr-table); todo12.md 700-703", select_sha256=sha, made_at=made_at,
+                rule="check_status: waiting if a source condition of the point (track3_cmp_s31.multiplier) has a "
+                     "check not done (E4: the pair and batch; revision 7 (3): the condition; revision 7 (4): the "
+                     "pair), else not_needed; a person changes it to done when the check is done", entries=rows)
+
+
+# ----------------------------------------------------------------------------- sb-table
+
+def keep(d):
+    return {k: v for k, v in d.items() if k in SB_KEEP}
+
+
+def read_kept(path):
+    data = Path(path).read_bytes()
+    return json.loads(data, object_hook=keep), hashlib.sha256(data).hexdigest()
+
+
+def sb_table(replica_ledger, list_sha, made_at):
+    if list_sha != REPLICA_LIST_SHA256:
+        raise ToolError(f"the replica's list has the SHA-256 {list_sha}, not {REPLICA_LIST_SHA256}")
+    root = Path(replica_ledger)
+    cand = []
+    for path in sorted(root.glob(f"{CL.GROUP_PREFIX}*_*.json")):
+        r, sha = read_kept(path)
+        if r.get("experiment") != "exp03" or r.get("todo") != "todo12" or r.get("invalid") is True:
+            continue
+        if r.get("cluster") != "bridges2" or r.get("status") != "complete" or not CL.is_train(r):
+            continue
+        v = r.get("step_seconds")
+        if not isinstance(v, (int, float)) or isinstance(v, bool):
+            continue
+        if r.get("stage") == 3 and CL.s31_beta(r.get("test")) == "95":
+            cand.append(dict(source="i", run_id=r["run_id"], batch=r["batch_tokens"], value=v, ledger_sha256=sha))
+        elif r.get("stage") == 2 and r.get("batch_tokens") == PL.X1:
+            cand.append(dict(source="ii", run_id=r["run_id"], batch=r["batch_tokens"], value=v, ledger_sha256=sha))
+    t8 = {}
+    for path in sorted(root.glob(TODO8_GLOB)):
+        r, sha = read_kept(path)
+        if (r.get("experiment") != "exp03" or r.get("todo") != "todo8" or r.get("role") != TODO8_ROLE
+                or r.get("invalid") is True or r.get("status") != "complete"):
+            continue
+        t, n = r.get("final_train_time_s"), r.get("final_step")
+        if isinstance(t, (int, float)) and isinstance(n, int) and n > 0:
+            cand.append(dict(source="iii", run_id=r["run_id"], batch=r["batch_tokens"], value=t / n,
+                             ledger_sha256=sha))
+            t8.setdefault(r["batch_tokens"], []).append(t / n)
+    s = {}
+    for b in (131072, PL.X1, 2097152):
+        vals = [c["value"] for c in cand if c["source"] in ("i", "ii") and c["batch"] == b]
+        if not vals:
+            raise ToolError(f"no run of (i) or (ii) at B {b}")
+        s[b] = max(vals)
+    mean = {b: sum(v) / len(v) for b, v in t8.items()}
+    for b, (lo, hi) in ((262144, (131072, PL.X1)), (1048576, (PL.X1, 2097152))):
+        if not all(x in mean for x in (b, lo, hi)):
+            raise ToolError(f"TODO8's runs do not give T8 at {b}, {lo} and {hi}")
+        s[b] = max(s[n] * mean[b] / mean[n] for n in (lo, hi))
+    return dict(spec="14-6 sec. 13 (sb-table, B5)", made_at=made_at, replica_ledger=str(root),
+                replica_list_sha256=list_sha, s={str(b): s[b] for b in PL.BATCHES},
+                t8_mean={str(b): v for b, v in sorted(mean.items())}, candidates=cand,
+                rule="1/4x, 1x, 4x: the largest step_seconds of (i) 3-1's runs of the base beta on Bridges-2 "
+                     "(complete, valid) and (ii) stage 2's runs (1x); (iii) TODO8's MuonW final_train_time_s / "
+                     "final_step is not "
+                     "used there. 1/2x and 2x: the larger of s(n) x T8(b) / T8(n) over the two neighbours n, T8 the "
+                     "mean of (iii) at that batch (a ratio only)")
+
+
+# ----------------------------------------------------------------------------- the records and the queue
+
+def records(plan_dir):
+    """{job id: (job name, lines)} of the plan directory's records."""
+    out = {}
+    for p in Path(plan_dir).glob("t12s33-*_j*.jsonl"):
+        m = re.fullmatch(r"(?P<name>t12s33-[a-z0-9]+)_j(?P<job>[0-9]+)\.jsonl", p.name)
+        if m:
+            lines = [json.loads(x) for x in p.read_text().splitlines() if x.strip()]
+            out[m["job"]] = (m["name"], lines)
+    return out
+
+
+def before_of(plan_dir, job, serial):
+    """(the job's name, the record's line before the run) of a handle (job id, serial)."""
+    if not re.fullmatch(r"[0-9]+", str(job)) or not re.fullmatch(r"[0-9]{3}", str(serial)):
+        raise ToolError("--job must be a job id and --serial 3 digits")
+    recs = records(plan_dir)
+    if str(job) not in recs:
+        raise ToolError(f"no record of job {job}")
+    found = [x for x in recs[str(job)][1] if x.get("kind") == "before" and x.get("serial") == int(serial)]
+    if len(found) != 1:
+        raise ToolError(f"job {job} has {len(found)} runs of serial {serial} in its record (1 expected)")
+    return recs[str(job)][0], found[0]
+
+
+def run_id_of(plan_dir, job, serial):
+    """The run_id of a handle (job id, serial), from the job's record."""
+    return before_of(plan_dir, job, serial)[1]["run_id"]
+
+
+def run_text(argv):
+    try:
+        res = subprocess.run(argv, capture_output=True, text=True,
+                             env={**os.environ, "TZ": "America/New_York"} if argv[0] == "sacct" else None)
+    except OSError as e:
+        raise ToolError(f"{argv[0]} cannot be run ({type(e).__name__})")
+    if res.returncode != 0:
+        raise ToolError(f"{argv[0]} failed (exit {res.returncode})")
+    return res.stdout
+
+
+def user():
+    return os.environ.get("USER") or getpass.getuser()
+
+
+def queue():
+    """{job id: (name, state, elapsed)} of this user's t12s33 jobs in squeue."""
+    out = {}
+    for line in run_text(["squeue", "-u", user(), "-h", "-o", "%i|%j|%T|%M"]).splitlines():
+        f = [x.strip() for x in line.split("|")]
+        if len(f) == 4 and f[1].startswith("t12s33-"):
+            out[f[0]] = (f[1], f[2], f[3])
+    return out
+
+
+def sacct_rows():
+    """{job id: (name, state, start, elapsed)} of this user's t12s33 jobs since 2026-11-16."""
+    out = {}
+    for line in run_text(["sacct", "-X", "-n", "-P", "-u", user(), "-S", PL.SACCT_START, "-o",
+                          "JobID,JobName%40,State,Start,Elapsed"]).splitlines():
+        f = [x.strip() for x in line.split("|")]
+        if len(f) == 5 and f[1].startswith("t12s33-"):
+            out[f[0]] = (f[1], f[2], f[3], f[4])
+    return out
+
+
+def accrue_time(job):
+    text = run_text(["scontrol", "show", "job", str(job)])
+    m = re.search(r"AccrueTime=(\S+)", text)
+    return m[1] if m else "unknown"
+
+
+# ----------------------------------------------------------------------------- status
+
+def handle(rec):
+    return f"(job {rec.get('job_id')}, serial {(rec.get('t12s33') or {}).get('run_serial')})"
+
+
+def reached_k(ledger_dir, lines, after):
+    """Whether step K of the run of a record's after line is seen somewhere, as PL.classify reads it (sec. 21-2, K4).
+    No ledger: no. No before line, or a ledger that cannot be read: yes, so that the run stays listed as a stop."""
+    before = next((x for x in lines if x.get("kind") == "before" and x.get("serial") == after.get("serial")), None)
+    path = Path(ledger_dir) / f"{after.get('run_id')}.json"
+    if before is None:
+        return True
+    if not path.exists():
+        return False
+    try:
+        return PL.classify(read_ledger(path), before, ledger_dir).reached
+    except (LedgerError, OSError, ValueError, KeyError, TypeError):
+        return True
+
+
+def status_lines():
+    d = dirs()
+    q, sa = queue(), sacct_rows()
+    recs = records(d["plan"]) if d["plan"].exists() else {}
+    runs = PL.ledgers(d["ledger"]) if d["ledger"].exists() else []
+    unst = PL.read_unstop(d["plan"] / "unstop.jsonl")
+    lines = []
+    jobs = {**{j: (r[0], r[1], r[3]) for j, r in sa.items()}, **{j: (r[0], r[1], r[2]) for j, r in q.items()}}
+    started = {}
+    for label in PL.LABELS:
+        mine = sorted((j for j, (name, _, _) in jobs.items()
+                       if re.fullmatch(rf"t12s33-{label}(r[1-9][0-9]?)?", name)), key=int)
+        if not mine:
+            lines.append(f"{label}: no job")
+            started[label] = False
+            continue
+        for j in mine:
+            name, state, elapsed = jobs[j]
+            lines_j = recs.get(j, (name, []))[1]
+            before = {x["serial"] for x in lines_j if x.get("kind") == "before"}
+            after = [x for x in lines_j if x.get("kind") == "after"]
+            ended = [x for x in lines_j if x.get("kind") == "job_end"]
+            mem = [r.get("gpu_memory_used_max_mib") for r in runs if r.get("job_id") == j]
+            mem = [m for m in mem if isinstance(m, int)]
+            div = any(3 in (x.get("rows") or []) for x in after) or any(
+                r.get("diverged") is True for r in runs if r.get("job_id") == j)
+            acc = f", AccrueTime {accrue_time(j)}" if state == "PENDING" else ""
+            lines.append(f"{label} job {j} ({name}): {state}{acc}, elapsed {elapsed}, runs finished {len(after)}, "
+                         f"a run running {'yes' if state == 'RUNNING' and len(before) > len(after) else 'no'}, "
+                         f"GPU memory max {max(mem) if mem else '-'} MiB, divergence {'yes' if div else 'no'}, "
+                         f"ended {ended[-1].get('reason') if ended else '-'}")
+        started[label] = any(jobs[j][1] not in ("PENDING",) for j in mine)
+    for pair in ("w", "h"):
+        stops = PL.group_stops(d["ledger"], pair, unst) if d["ledger"].exists() else []
+        by_id = {r["run_id"]: r for r in runs}
+        shown = sorted({f"{handle(by_id[s['run_id']])} {s['kind']}" for s in stops if s["run_id"] in by_id})
+        lines.append(f"pair {pair}: stop {'yes' if stops else 'no'}" + (f"; {', '.join(shown)}" if shown else ""))
+    # sec. 20-2 (K13): the runs that stopped a job (classes 2, 5, 9 of the record's after line), by handle and kind;
+    # sec. 21-2 (K4): not those whose after line comes after the record's signal line and that are short of step K
+    # ("時間", as the driver's rebuild reads them)
+    stopped = []
+    for j, (_, lines_j) in sorted(recs.items(), key=lambda x: int(x[0])):
+        signal_at = next((i for i, x in enumerate(lines_j) if x.get("kind") == "signal"), None)
+        for i, x in enumerate(lines_j):
+            rows = (x.get("rows") or []) if x.get("kind") == "after" else []
+            hit = [r for r in (2, 5, 9) if r in rows]
+            if not hit or (signal_at is not None and i > signal_at and not reached_k(d["ledger"], lines_j, x)):
+                continue
+            released = " released" if x.get("run_id") in unst else ""
+            stopped += [f"(job {j}, serial {x['serial']:03d}) {PL.STOP_KIND[r]}{released}" for r in hit]
+    lines.append("runs that stopped a job (candidates of kind A): " + (", ".join(stopped) if stopped else "none"))
+    lines.append(f"first wave (w1, h1, w2, h2) started or ended: {'yes' if all(started[x] for x in WAVE1) else 'no'}")
+    return lines
+
+
+# ----------------------------------------------------------------------------- unstop and invalidate
+
+def unstop(job, serial, reason, when):
+    d = dirs()
+    if not reason or not reason.strip():
+        raise ToolError("--reason must say why the stop is released")
+    _, before = before_of(d["plan"], job, serial)
+    rid = before["run_id"]
+    unst = PL.read_unstop(d["plan"] / "unstop.jsonl")
+    if rid in unst:
+        raise ToolError("this run has an unstop record already")
+    rec = read_ledger(d["ledger"] / f"{rid}.json")
+    kind = PL.stop_kind(rec, before, d["ledger"], unst)
+    if kind is None:
+        raise ToolError("this run stops neither its pair (sec. 8-10) nor a job (classes 2, 5, 9; sec. 20-1 2)")
+    with open(d["plan"] / "unstop.jsonl", "a") as f:
+        f.write(json.dumps(dict(run_id=rid, kind=kind, reason=reason, at=when, user=user())) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+    return "1件足した"
+
+
+def invalidate(job, serial, reason, when, in_queue=None, tag=None, queue_names=None):
+    d = dirs()
+    words = reason.split(maxsplit=1) if isinstance(reason, str) else []
+    if not words or words[0] != INVALID_HEAD:
+        raise ToolError(f"the reason must start with {INVALID_HEAD} (spec 14-6 sec. 10)")
+    name, before = before_of(d["plan"], job, serial)
+    rid = before["run_id"]
+    if (in_queue or CL.job_in_queue)(str(job)):
+        raise ToolError(f"job {job} is in the queue; cancel it first (todo12.md 707)")
+    label = re.fullmatch(r"t12s33-([a-z0-9]+?)(r[1-9][0-9]?)?", name)[1]
+    try:
+        names = (queue_names or CL.queue_job_names)()
+    except LedgerError as e:
+        raise ToolError(f"the queue cannot be read ({type(e).__name__}); nothing is written")
+    busy = sorted(n for n in names if re.fullmatch(rf"t12s33-{label}(r[1-9][0-9]?)?", n))
+    if busy:  # sec. 20-2 (K11): as the frozen invalidate's R14, no job of the label may wait or run
+        raise ToolError(f"a job of {label} is in the queue ({', '.join(busy)}); nothing is written")
+    path = d["ledger"] / f"{rid}.json"
+    if not path.exists():
+        raise ToolError("the run has no ledger")
+    rec = read_ledger(path)
+    if "invalid" in rec:
+        raise ToolError("the run is marked already")
+    tmp = path.with_name(path.name + ".tmp")
+    if tmp.exists():
+        raise ToolError("a .tmp of the ledger exists")
+    rec.update(invalid=True, invalid_reason=reason, invalidated_at=when)  # as track3_cmp_ledger.invalidate
+    with open(tmp, "x") as f:
+        f.write(json.dumps(rec, indent=2, allow_nan=False) + "\n")
+    tmp.replace(path)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        warnings = (tag or SL.add_wandb_tag)([rid], project=WANDB_PROJECT)
+    return [f"invalid: 1 run marked (job {job}, serial {serial})",
+            f"W&B: tag invalid {'added' if not warnings else 'not added'} for 1 run ({len(warnings)} warning(s))"]
+
+
+# ----------------------------------------------------------------------------- dry-plan and count-runs
+
+def dry_plan(select_path, table_path, sb_path, data_dir):
+    select = json.loads(Path(select_path).read_bytes())
+    table = PL.check_lr_table(json.loads(Path(table_path).read_bytes()), select)
+    s = PL.check_sb_table(json.loads(Path(sb_path).read_bytes()))
+    kmax = PL.kmax_table(data_dir)
+    lines = ["label point method beta batch K seed saves CMP_LR_MULT hours check_status"]
+    for label in PL.LABELS:
+        for pt in PL.point_order(label):
+            K, _ = PL.first_k(pt, select, kmax[pt.batch])
+            saves = PL.saves_of(pt, "F", K)
+            hours = K * s[pt.batch] * PL.R_ANVIL * PL.MARGIN_TIME / 3600
+            lines.append(f"{label} {pt.name} {pt.method} 0.{pt.beta} {pt.batch} {K} {PL.SEED_FIRST} "
+                         f"{','.join(map(str, saves)) or '-'} {table[pt]['m']} {hours:.2f} {table[pt]['check_status']}")
+    return lines
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    lt = sub.add_parser("lr-table")
+    lt.add_argument("--select", required=True)
+    lt.add_argument("--out", required=True)
+    sb = sub.add_parser("sb-table")
+    sb.add_argument("--replica-ledger", required=True)
+    sb.add_argument("--replica-list", default=str(REPLICA_LIST))
+    sb.add_argument("--out", required=True)
+    sub.add_parser("status")
+    for name in ("unstop", "invalidate"):
+        p = sub.add_parser(name)
+        for a in ("--job", "--serial", "--reason"):
+            p.add_argument(a, required=True)
+    dp = sub.add_parser("dry-plan")
+    dp.add_argument("--select", default=str(REPO / PL.SELECT_COPY))
+    dp.add_argument("--lr-table", default=str(REPO / PL.LR_TABLE))
+    dp.add_argument("--sb-table", default=str(REPO / PL.SB_TABLE))
+    dp.add_argument("--data-dir")
+    sub.add_parser("count-runs")
+    ps = sub.add_parser("pair-stop")
+    ps.add_argument("--pair", required=True, choices=("w", "h"))
+    args = ap.parse_args(argv)
+    now = datetime.datetime.now().astimezone()  # the one reading of the clock (sec. 10)
+    when = now.isoformat(timespec="seconds")
+    try:
+        if args.cmd in ("lr-table", "sb-table"):
+            out = Path(args.out)
+            if out.exists():
+                raise ToolError(f"{out} exists; it is not overwritten")
+            if args.cmd == "lr-table":
+                data = lr_table(Path(args.select).read_bytes(), when)
+            else:
+                data = sb_table(args.replica_ledger, sha256_file(args.replica_list), when)
+            with open(out, "x") as f:
+                f.write(json.dumps(data, indent=1, ensure_ascii=False, allow_nan=False) + "\n")
+            print(f"written: {out}")
+        elif args.cmd == "status":
+            print("\n".join(status_lines()))
+        elif args.cmd == "unstop":
+            print(unstop(args.job, args.serial, args.reason, when))
+        elif args.cmd == "invalidate":
+            print("\n".join(invalidate(args.job, args.serial, args.reason, when)))
+        elif args.cmd == "dry-plan":
+            data_dir = args.data_dir or str(project() / "data" / "track3" / "fineweb10B")
+            print("\n".join(dry_plan(args.select, args.lr_table, args.sb_table, data_dir)))
+        elif args.cmd == "count-runs":  # the plan module's, frozen (sec. 20-2, K12)
+            print(PL.count_runs(dirs()["ledger"]))
+        elif args.cmd == "pair-stop":
+            d = dirs()
+            print("yes" if PL.pair_stopped(d["ledger"], d["plan"], args.pair) else "no")
+    except (ToolError, PL.PlanError, LedgerError, OSError, ValueError, KeyError, TypeError) as e:
+        print(f"ERROR: {type(e).__name__}: {e}" if isinstance(e, (ToolError, PL.PlanError)) else
+              f"ERROR: {type(e).__name__}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
