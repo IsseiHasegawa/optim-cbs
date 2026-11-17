@@ -1,0 +1,387 @@
+{
+ "spec": "14-6 sec. 13 (sb-table, B5)",
+ "made_at": "2026-11-16T11:09:56-05:00",
+ "replica_ledger": "/anvil/projects/x-cis261753/bridges2_backup_2026-11/ledger/runs",
+ "replica_list_sha256": "141d710b713e77cda6b3f82a128cf9e8ade4a27857042420d151cfad3e458eb4",
+ "s": {
+  "131072": 0.3054732,
+  "262144": 0.5855149834726626,
+  "524288": 1.1357798399999999,
+  "1048576": 2.2522895567215895,
+  "2097152": 4.392118262268705
+ },
+ "t8_mean": {
+  "131072": 0.2956319849498328,
+  "262144": 0.5666518594164456,
+  "524288": 1.11298733083177,
+  "1048576": 2.207091245778612,
+  "2097152": 4.404084162861968
+ },
+ "candidates": [
+  {
+   "source": "ii",
+   "run_id": "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s0_j50255267",
+   "batch": 524288,
+   "value": 1.1357798399999999,
+   "ledger_sha256": "a605b58bc29276123bc6de4816022f6e4dfbd297fbe8edfebc0efca2bdf311ad"
+  },
+  {
+   "source": "ii",
+   "run_id": "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s1_j50255268",
+   "batch": 524288,
+   "value": 1.09323328,
+   "ledger_sha256": "c565859b0d6f29330f1c1008510e5adbf7e1d35be723551789d55ec3260a9915"
+  },
+  {
+   "source": "ii",
+   "run_id": "exp03-step6-muoncmp-s2_repro_muonh_B524288_K3250_s2_j50255269",
+   "batch": 524288,
+   "value": 1.10985216,
+   "ledger_sha256": "7c107a998c448cc1b91eb1e6aaee8bd19905a4c2e139dbd17c121b0852249384"
+  },
+  {
+   "source": "ii",
+   "run_id": "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s0_j50255262",
+   "batch": 524288,
+   "value": 1.0976105600000001,
+   "ledger_sha256": "029ddae92a42b6ca52e3cf5deaca54ea29b36b9e2a5473a97628e3bf5f18a9f2"
+  },
+  {
+   "source": "ii",
+   "run_id": "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s1_j50255265",
+   "batch": 524288,
+   "value": 1.09115808,
+   "ledger_sha256": "10ca60e7a87eb0bc32e2b358a714ccf58a7e43b0286503c8f1f7778af79012c0"
+  },
+  {
+   "source": "ii",
+   "run_id": "exp03-step6-muoncmp-s2_repro_muonw_B524288_K3250_s2_j50255266",
+   "batch": 524288,
+   "value": 1.0898832,
+   "ledger_sha256": "cdfae4b84f3a207605526085dcbb7250fbec8ef22455bad81088fa6f543531c1"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95c_muon1_B131072_K13000_s0_j50282024",
+   "batch": 131072,
+   "value": 0.29530312000000003,
+   "ledger_sha256": "171ee35c670971b77acfcee469cb3671bc0e225a5449b9698de72dc080a5ea87"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95c_muon1_B2097152_K1275_s0_j50282027",
+   "batch": 2097152,
+   "value": 4.304426387771521,
+   "ledger_sha256": "414df539dfe7a183c44da90ddc6a58ad96773bfe687059484619e2504473153e"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95c_muon1_B524288_K3250_s0_j50281975",
+   "batch": 524288,
+   "value": 1.09987104,
+   "ledger_sha256": "de3e00ee019052dfdea83db256438735c81fae9c55fc942f14d2ddec4319d9ed"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95c_muon2_B131072_K13000_s0_j50282039",
+   "batch": 131072,
+   "value": 0.292616,
+   "ledger_sha256": "79df57bc2c154f01b90486a118cc524f1d47b74c274ba210968eedd509a421ad"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95c_muon2_B2097152_K1275_s0_j50282042",
+   "batch": 2097152,
+   "value": 4.366730490748189,
+   "ledger_sha256": "ad986c9bd70e3bcb38a0dbe720b1121baad4c07ca34987dc1c4c7b423643fc2a"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95c_muon2_B524288_K3250_s0_j50281981",
+   "batch": 524288,
+   "value": 1.10549632,
+   "ledger_sha256": "bf560b5075d4d69aa31961d63fcf5bfd90fe0a866c5365d794a443ba9349763d"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95c_muonh_B131072_K13000_s0_j50281992",
+   "batch": 131072,
+   "value": 0.30307504,
+   "ledger_sha256": "900b862b2fe83afed78f8c94d71194d6d7d00286e7d4666c1f3c40b1e92c4672"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95c_muonh_B2097152_K1275_s0_j50281995",
+   "batch": 2097152,
+   "value": 4.241789219629927,
+   "ledger_sha256": "420fc6a1b2f82dd2f13d30841e418bdd5f4e92c6e8f975f2276b64eb7b5e0b37"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95c_muonh_B524288_K3250_s0_j50281968",
+   "batch": 524288,
+   "value": 1.09660928,
+   "ledger_sha256": "4421172e0dc8f1a1a88d4328694165f10226013b9bcb11a963b7b8c99c5f9004"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95c_muonw_B131072_K13000_s0_j50281984",
+   "batch": 131072,
+   "value": 0.29781184,
+   "ledger_sha256": "44878dffe926ba3f9091575012e6e89568b6287cc77dba650a3d3c1cab75b334"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95c_muonw_B2097152_K1275_s0_j50281988",
+   "batch": 2097152,
+   "value": 4.290616251005631,
+   "ledger_sha256": "dc30ed26b12e40fb5e2dbf6a355d1e42a2652b85c857fe85409b22d09467eeb4"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95c_muonw_B524288_K3250_s0_j50281963",
+   "batch": 524288,
+   "value": 1.10333696,
+   "ledger_sha256": "68cb0ff16160b425371b516c50b503e8f4f24bb13713cb1e439ea1b452927199"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95n1_muon1_B131072_K13000_s0_j50282025",
+   "batch": 131072,
+   "value": 0.29892424,
+   "ledger_sha256": "6fb84132f27a9307d36ea985793b34c87dbed03c6181fd37340b71cf7857383c"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95n1_muon1_B2097152_K1275_s0_j50282028",
+   "batch": 2097152,
+   "value": 4.31895575221239,
+   "ledger_sha256": "881d3a63e723a3e84ca521538be08ce8e217721785a278a60b09019358bf0a7c"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95n1_muon1_B524288_K3250_s0_j50281978",
+   "batch": 524288,
+   "value": 1.10468352,
+   "ledger_sha256": "e6c5271e5c76123e1ccb8ab446a6e94a671f01c88ea1a05f55537ef3893f3615"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95n1_muon2_B131072_K13000_s0_j50282040",
+   "batch": 131072,
+   "value": 0.29500696,
+   "ledger_sha256": "361c7fa56cbb10931f3d869b3f8c02bcc0902a71b759e198b4d470cc3d8952a5"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95n1_muon2_B2097152_K1275_s0_j50282043",
+   "batch": 2097152,
+   "value": 4.318995172968624,
+   "ledger_sha256": "7d79bd0bea9d928f5e45b4327bf8f9baf357916cd1d933eba0c4ca60ef97aac1"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95n1_muon2_B524288_K3250_s0_j50281982",
+   "batch": 524288,
+   "value": 1.09961248,
+   "ledger_sha256": "08c02082993547ff57032556267f97584f1a13267f618f965805449d380b37b7"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95n1_muonh_B131072_K13000_s0_j50281993",
+   "batch": 131072,
+   "value": 0.3054732,
+   "ledger_sha256": "a2c1128fb23c9243e7a128d2dfcc99a1fae2d4d830dce1765fb3018147d4aced"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95n1_muonh_B2097152_K1275_s0_j50281996",
+   "batch": 2097152,
+   "value": 4.291642799678199,
+   "ledger_sha256": "89a5d675be40308879268cff0843c0c89eb865979e5f91b80015723e11967505"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95n1_muonh_B524288_K3250_s0_j50281970",
+   "batch": 524288,
+   "value": 1.10136928,
+   "ledger_sha256": "77474692ff2e3b5765d6f83d458baa9dea8f9c1d70ed1bdec3c84dc0d2b9b9f5"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95n1_muonw_B131072_K13000_s0_j50281985",
+   "batch": 131072,
+   "value": 0.3027424,
+   "ledger_sha256": "ca556c0222d556804ed2f4bd16039d60feb8f385a30e719ced1f50e944e158a5"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95n1_muonw_B2097152_K1275_s0_j50281990",
+   "batch": 2097152,
+   "value": 4.293736122284795,
+   "ledger_sha256": "6469d94b974be98e956a24f6578c87b235bf3f423e6255f8db4a7b396abcd07e"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95n1_muonw_B524288_K3250_s0_j50281964",
+   "batch": 524288,
+   "value": 1.1008646400000002,
+   "ledger_sha256": "14cf0f202b5f55cb496208461b01396c870bb03b8b3ad2f039c2c4150d009b20"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95p1_muon1_B131072_K13000_s0_j50282026",
+   "batch": 131072,
+   "value": 0.29623376,
+   "ledger_sha256": "7fe9fe71b75a566a49ff550855af02e7405c94592caa672f60cdaf387f6cfb92"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95p1_muon1_B2097152_K1275_s0_j50282029",
+   "batch": 2097152,
+   "value": 4.301149637972647,
+   "ledger_sha256": "d06086c52ce2c5deafb795f844e43c4c86a97acbbccbdb3dc14faf14f6ae18e5"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95p1_muon1_B524288_K3250_s0_j50281980",
+   "batch": 524288,
+   "value": 1.11177408,
+   "ledger_sha256": "9f1db1e366c7e65713c60ea969ab95819759ce90ad67b222133e9ed9d2080834"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95p1_muon2_B131072_K13000_s0_j50282041",
+   "batch": 131072,
+   "value": 0.29163144,
+   "ledger_sha256": "db488465f03354259df6b7f1d5f88838dd60491d4acfada3c3e1564dbc9c1d9f"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95p1_muon2_B2097152_K1275_s0_j50282044",
+   "batch": 2097152,
+   "value": 4.320156074014481,
+   "ledger_sha256": "bec08f8cc2fae5f4cdebd178bda075d0204ddd0263fbe0ca68895025b00e2e7c"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95p1_muon2_B524288_K3250_s0_j50281983",
+   "batch": 524288,
+   "value": 1.11381632,
+   "ledger_sha256": "9039047dfbea9a2eb64143c19cb697714867a568725d71f730bb508d4219668b"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95p1_muonh_B131072_K13000_s0_j50281994",
+   "batch": 131072,
+   "value": 0.30387904,
+   "ledger_sha256": "114d318afb47791994e763ea8c245e4ff31b499d158c1bd984e1b32b7b5dbfb0"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95p1_muonh_B2097152_K1275_s0_j50281997",
+   "batch": 2097152,
+   "value": 4.3095760257441675,
+   "ledger_sha256": "2b6aacde3b13988ecaea5dfb2e85f5f56e17194c30f16225c7450a7a10f0ebc5"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95p1_muonh_B524288_K3250_s0_j50281972",
+   "batch": 524288,
+   "value": 1.09095936,
+   "ledger_sha256": "f9470fbd2d13cf5a60292d8640183c55ebdbe72d1090534ec0054d4bfe5fcb53"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95p1_muonw_B131072_K13000_s0_j50281986",
+   "batch": 131072,
+   "value": 0.29921559999999997,
+   "ledger_sha256": "f29345fd693c54e67d3fd6c8a3aba084b98b2b4312009099c7d515f246224dcf"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95p1_muonw_B2097152_K1275_s0_j50281991",
+   "batch": 2097152,
+   "value": 4.392118262268705,
+   "ledger_sha256": "17ab10f47828ac59d42aa4d913c2ede28861429d881e2367f9a4ad228e8cd8d4"
+  },
+  {
+   "source": "i",
+   "run_id": "exp03-step6-muoncmp-s3_lr95p1_muonw_B524288_K3250_s0_j50281966",
+   "batch": 524288,
+   "value": 1.09769056,
+   "ledger_sha256": "38a7d77861dc98aaca76b1e8206f12c8a0bf02179618cfa91755cffab7e6c6dc"
+  },
+  {
+   "source": "iii",
+   "run_id": "exp03-step4-todo8_muonw_B1048576_K1625_j49883653",
+   "batch": 1048576,
+   "value": 2.238099076923077,
+   "ledger_sha256": "354c895bf12fdaa8dd19bb72051d3d255be0ec063c1764378498867d2e4efc79"
+  },
+  {
+   "source": "iii",
+   "run_id": "exp03-step4-todo8_muonw_B1048576_K2050_j49897707",
+   "batch": 1048576,
+   "value": 2.1760834146341463,
+   "ledger_sha256": "7aab4d8b2b05961948268e20ebb9d54ae3cec24b35c07b9cbe3ccd5d2172d3e9"
+  },
+  {
+   "source": "iii",
+   "run_id": "exp03-step4-todo8_muonw_B131072_K11500_j49897692",
+   "batch": 131072,
+   "value": 0.29410573913043475,
+   "ledger_sha256": "4d4896bd36ad049df70e83a39c4d53250a068dcd889346d7eae2257d25aaa44c"
+  },
+  {
+   "source": "iii",
+   "run_id": "exp03-step4-todo8_muonw_B131072_K13000_j49883650",
+   "batch": 131072,
+   "value": 0.29715823076923076,
+   "ledger_sha256": "b57087c000679291a4f8b8932c78ce72835e42faf788135b8bc1295787667a50"
+  },
+  {
+   "source": "iii",
+   "run_id": "exp03-step4-todo8_muonw_B2097152_K1475_j49909771",
+   "batch": 2097152,
+   "value": 4.349799322033898,
+   "ledger_sha256": "03c924c288ec02b28211c652403e24b65a64557e879f1d2dbf0d68de3ce3d3f2"
+  },
+  {
+   "source": "iii",
+   "run_id": "exp03-step4-todo8_muonw_B2097152_K813_j49883655",
+   "batch": 2097152,
+   "value": 4.458369003690037,
+   "ledger_sha256": "eaba23327e744e195eb2092004f58fc1559d16ce29ba147a1c543e6e350aba2f"
+  },
+  {
+   "source": "iii",
+   "run_id": "exp03-step4-todo8_muonw_B262144_K5800_j49897693",
+   "batch": 262144,
+   "value": 0.5635131034482759,
+   "ledger_sha256": "68f6661ffa8c8b1c490c0dc2a62337e4f3690cdaaa3514d2a18f7fabe5588cc0"
+  },
+  {
+   "source": "iii",
+   "run_id": "exp03-step4-todo8_muonw_B262144_K6500_j49883651",
+   "batch": 262144,
+   "value": 0.5697906153846154,
+   "ledger_sha256": "9e42f03ad145bffc8ee1ef3955a9e918ae5d8ca6386240ab444445d3b4fc2589"
+  },
+  {
+   "source": "iii",
+   "run_id": "exp03-step4-todo8_muonw_B524288_K3075_j49897706",
+   "batch": 524288,
+   "value": 1.108129430894309,
+   "ledger_sha256": "b2c442c10960b61e66ac9b1f52fe2dd982aec1f71d42bd4ee4858c41f1f03de3"
+  },
+  {
+   "source": "iii",
+   "run_id": "exp03-step4-todo8_muonw_B524288_K3250_j49883652",
+   "batch": 524288,
+   "value": 1.1178452307692308,
+   "ledger_sha256": "1e7c23313fa55177f837259f3140b48fcc9bd7ee732a7ea723204f20238f1d0d"
+  }
+ ],
+ "rule": "1/4x, 1x, 4x: the largest step_seconds of (i) 3-1's runs of the base beta on Bridges-2 (complete, valid) and (ii) stage 2's runs (1x); (iii) TODO8's MuonW final_train_time_s / final_step is not used there. 1/2x and 2x: the larger of s(n) x T8(b) / T8(n) over the two neighbours n, T8 the mean of (iii) at that batch (a ratio only)"
+}
