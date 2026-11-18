@@ -476,3 +476,60 @@ def test_22_2_a_commit_this_clone_does_not_have(tmp_path, monkeypatch, capsys, f
     records(p.plan, "t12s33-w1", JOB, p.lines[(JOB, "t12s33-w1")], commit="e" * 40)
     rc, out, err = plan_check(capsys)
     assert rc == 1 and out == "" and "cannot be read with git show" in err and "e" * 40 not in err
+
+
+# ----------------------------------------------------------------------------- fix 1: a traceback block repeated
+
+def caught_copy_out(K):
+    """A copy.out where the same traceback block (with two equal frames) is caught and printed at every eval, so that
+    the number of blocks follows K, and another block at its end."""
+    lines = ["== one run of stage 3-3 ==", f"T12_K={K}"]
+    for s in range(1, K + 1):
+        lines.append(f"step:{s}/{K} train_time:{0.137 * s:.3f}s step_avg:137.00ms")
+        if s % 125 == 0 or s == K:
+            lines += [f"step:{s}/{K} val_loss:{LOSSES[s % 2]} train_time:{0.137 * s:.3f}s",
+                      "Traceback (most recent call last):",
+                      '  File "/home/x-ih/soap-cbs-t12s33/scripts/track3_eval.py", line 88, in evaluate',
+                      "    log(step)",
+                      '  File "/home/x-ih/soap-cbs-t12s33/scripts/track3_eval.py", line 88, in evaluate',
+                      "    log(step)",
+                      f"KeyError: 'eval at step {s} of {K}'",
+                      "caught; the run goes on"]
+    lines += ["Traceback (most recent call last):",
+              '  File "/home/x-ih/soap-cbs-t12s33/scripts/track3_cmp_w.py", line 415, in <module>',
+              "    main()",
+              f"RuntimeError: CUDA error 700 at step {K}"]
+    return "\n".join(lines) + "\n"
+
+
+def test_fix1_a_traceback_block_repeated_at_every_eval_does_not_tell_k(tmp_path, monkeypatch, capsys):
+    outs = []
+    for K in (50, 3250):
+        Run(tmp_path / f"K{K}", monkeypatch, K=K, copy_text=caught_copy_out(K))
+        rc, out, err = redact(capsys, "--job", JOB, "--serial", "001")
+        assert rc == 0, err
+        assert str(K) not in out and digits_left(out) == [] and not any(v in out for v in LOSSES)
+        outs.append(out)
+    assert outs[0] == outs[1]
+    lines = outs[0].splitlines()
+    frame = '  File "/home/x-ih/soap-cbs-t<n>s<n>/scripts/track<n>_eval.py", line 88, in evaluate'
+    assert lines.count("Traceback (most recent call last):") == 2  # the caught block once, the last block once
+    assert lines.count(frame) == 2 and lines.count("    log(step)") == 2  # the block's equal lines, kept
+    assert lines.count("KeyError: 'eval at step <n> of <n>'") == 1 and lines.count("caught; the run goes on") == 1
+    assert "RuntimeError: CUDA error <n> at step <n>" in lines
+    assert lines[-2:] == ["lossを含む行を除いた：あり", "2回目以後の同じ行を除いた：あり"]
+
+
+def test_fix1_two_other_blocks_both_show_and_a_repeated_block_is_left_out_whole():
+    a = "Traceback (most recent call last):\n  x = 1\n  x = 1\nValueError: a 1\n"
+    b = "Traceback (most recent call last):\n  x = 1\n  x = 1\nValueError: b 2\n"
+    block_a = ["Traceback (most recent call last):", "  x = <n>", "  x = <n>", "ValueError: a <n>"]
+    block_b = block_a[:3] + ["ValueError: b <n>"]
+    assert T.redact(a + b + "after\n") == block_a + block_b + ["after", "lossを含む行を除いた：なし",
+                                                               "2回目以後の同じ行を除いた：なし"]
+    assert T.redact(a + b + a.replace("1", "7") + "after\n") == block_a + block_b + [
+        "after", "lossを含む行を除いた：なし", "2回目以後の同じ行を除いた：あり"]  # the same once the numbers go
+    # a block cut by the next Traceback line, and one the file ends in, are blocks too
+    c = "Traceback (most recent call last):\n  y = 3\n"
+    assert T.redact(c + c) == ["Traceback (most recent call last):", "  y = <n>", "lossを含む行を除いた：なし",
+                               "2回目以後の同じ行を除いた：あり"]

@@ -461,7 +461,7 @@
   3. 2の後、10節の名前（`_K`、`T12_K=`、`SWEEP_TRAIN_STEPS=`、`train_steps`、`--train-steps`、`step….pt`、`T12_SAVE_STEPS`、`SWEEP_SAVE_STEPS`、`--save-steps`）の後ろに数字が残っていないことを確かめる。残っていれば止まり、何も出力しない。
   4. 次の4つ：
      - 数字を<n>に替えた後、ファイル全体で2回目以後に出る行は出さない（順は最初に出た所のまま）。
-     - ただし、Pythonのtracebackのまとまり（「Traceback (most recent call last):」の行から、字下げのない次の行〔例外の型の行〕まで）の中の行は、同じ行でもすべて出す。
+     - ただし、Pythonのtracebackのまとまり（「Traceback (most recent call last):」の行から、字下げのない次の行〔例外の型の行〕まで）の中の行は、同じ行でもすべて出す。同じまとまり（数字を替えた後の行の並びが同じもの）が2回目以後に出たら、丸ごと出さない。
      - 最後は、lossの行の数ではなく「lossを含む行を除いた：あり／なし」と「2回目以後の同じ行を除いた：あり／なし」だけを出す。行の数・除いた数は、どこにも出さない。
      - テストに足す：毎stepの行と評価の行がK回くり返す模したcopy.outで、Kを変えても出力がまったく同じになること（K=50とK=3250で出力の文字列が一致する）。tracebackの中の同じ行が残ること。
 - 出力は標準出力だけ。ファイルを書かない。読む前にファイルの大きさを確かめ、10 MBを超えるときは最後の10 MBだけを読む。
@@ -477,6 +477,7 @@
     - ledgerの`lr_table_sha256`と`sb_table_sha256`が、13節のJSONのSHA-256と同じ。
     - `code_sha256_t12s33`が、凍結するファイルの`SUBMIT_COMMIT`の版（道具のcloneの作業ツリーではない。`git show <commit>:<path>`で計算）のSHA-256と同じ。
   - 版：ledgerの版（cuda・cudnn・nccl・python・torch・triton）とpip freezeのSHA-256が、spec 14-5の4-1の期待の値と同じ。
+  - pythonの版は、spec 14-5の4-1にないので、3.12.14と比べる（Anvilの`$PROJECT/envs/soap`を作った時の記録`notebook/2026-11-07.md` 61行。2026-11-18にユーザーが決めた）。
 - 出力：
   - runごとに、handle（job id、通し番号）と、`ok`か`mismatch: <項目の名前>`か`ledger missing`（ledgerがまだない、またはrunが走っている）。
   - 最後に件数。

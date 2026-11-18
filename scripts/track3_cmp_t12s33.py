@@ -43,9 +43,10 @@ submission).
                 ~/soap-cbs-t12s33/logs/<job name>-<id>.out; of a file over 10 MB its last 10 MB. Lines with loss (any
                 case) are left out; every number becomes <n> but those after exit, exit code, returncode and signal
                 and a traceback's line; a line seen before is left out, except inside a traceback (from "Traceback
-                (most recent call last):" to the next line that is not indented); nothing is printed if a name of
-                sec. 10 is still followed by a number. It ends with two lines, whether lines with loss and whether
-                repeated lines were left out: no count of lines anywhere (the number of lines would tell K)
+                (most recent call last):" to the next line that is not indented), and a traceback block seen before
+                (the same lines once the numbers are replaced) is left out whole (fix 1); nothing is printed if a
+                name of sec. 10 is still followed by a number. It ends with two lines, whether lines with loss and
+                whether repeated lines were left out: no count of lines anywhere (the number of lines would tell K)
     plan-check --label <label>
                 (sec. 22-2) per run of the label's jobs (t12s33-<label>, t12s33-<label>r<n>), its handle and ok,
                 mismatch: <items> or ledger missing (no ledger yet, or running), then the counts: the record's line
@@ -459,30 +460,50 @@ def redact_numbers(line):
 
 def redact(text):
     """Sec. 22-1: the lines to print, the lines with loss and the repeated lines left out. No count of either is kept
-    (4: the number of lines would tell K). ToolError if a name of sec. 10 is still followed by a number (3)."""
-    out, seen = [], set()
+    (4: the number of lines would tell K). A traceback block keeps its equal lines, but a block seen before (the same
+    lines once the numbers are replaced) is left out whole: a block caught at every eval would tell K by its number
+    (fix 1). ToolError if a name of sec. 10 is still followed by a number (3)."""
+    out, seen, blocks = [], set(), set()
     loss = repeated = False
-    prefix = None  # inside a traceback block: what comes before "Traceback" on its first line
+    prefix, block = None, []  # inside a traceback block: what comes before "Traceback" on its first line, its lines
+
+    def close():
+        nonlocal repeated
+        key = tuple(block)
+        if key in blocks:
+            repeated = True
+        else:
+            blocks.add(key)
+            seen.update(block)
+            out.extend(block)
+        block.clear()
+
     for line in text.splitlines():
         start = TB_START.fullmatch(line)
+        if start and prefix is not None:
+            close()  # a new block begins before the last one ended
+        ends = False
         if start:
-            prefix, in_block = start["prefix"], True
+            prefix = start["prefix"]
         elif prefix is not None:
-            in_block = True
             rest = line[len(prefix):] if line.startswith(prefix) else ""
-            if not rest[:1].isspace():  # the first line that is not indented ends the block, itself included
-                prefix = None
-        else:
-            in_block = False
+            ends = not rest[:1].isspace()  # the first line that is not indented ends the block, itself included
         if "loss" in line.lower():
             loss = True
-            continue
-        red = redact_numbers(line)
-        if red in seen and not in_block:
-            repeated = True
-            continue
-        seen.add(red)
-        out.append(red)
+        elif prefix is not None:
+            block.append(redact_numbers(line))
+        else:
+            red = redact_numbers(line)
+            if red in seen:
+                repeated = True
+            else:
+                seen.add(red)
+                out.append(red)
+        if ends:
+            close()
+            prefix = None
+    if prefix is not None:  # a block the file ends in
+        close()
     if any(GUARD.search(x) for x in out):
         raise ToolError("a number is left after a name of spec 14-6 sec. 10 (sec. 22-1 3); nothing is printed")
     return out + [f"lossを含む行を除いた：{'あり' if loss else 'なし'}",
