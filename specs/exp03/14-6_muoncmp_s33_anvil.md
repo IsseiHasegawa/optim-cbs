@@ -446,3 +446,43 @@
 - 「そのほか（続き・済み）」には、Kの規則で続く点、`decide`の終わりの状態で終えた点、時間で終えた点、発散（seedを使い切った）で終えた点、まだKの規則に入っていない点をまとめる。
 - 理由：時間で終えたかどうかと、`decide`で終えたかどうかは、lossから作ったKや判定によるので、点ごとに見せない（todo12.md 866行）。`resume`を出すか決めるのに人が要るのは、止めの解除と障害の走らせ直しだけ。
 - 表示だけの直しで、jobの動きは変わらない（確かめのjob 22253371〔`9050ea3`〕の出し直しは要らない。決め D3）。
+
+## 22. 改訂4：道具の第2段の細部（2026-11-18）
+- 出所：チャットのClaudeの決め（2026-11-18）。10節の第2段の規則を強くした。理由：10節の規則のままでは、最後の`step:K/K`の分子、保存点の名前、`train_time`と`step_avg`の比、時刻の差から、Kが分かる。22-1の消し方の4は、Claude Codeの指摘〔行の数からKが分かる〕を受けて、2026-11-18にチャットのClaudeが決めた。
+
+### 22-1 `redact-log`
+- 使い方：
+  - `redact-log --job <id> --serial <NNN>`：そのrunの`<runの親>/copy.out`。runの親は、driverと同じ形（`<runs_root>/<job名>_j<job id>_r<NNN>`）で求める。
+  - `redact-log --job <id> --serial <NNN> --track3`：そのrunの作業フォルダの`logs/<uuid>.txt`（Track 3のlog）。`copy.out`に出る`logs/….txt`の行で特定する。0本、または2本以上なら拒む。
+  - `redact-log --outer --job <id>`：外側のSlurmの出力`$HOME/soap-cbs-t12s33/logs/<job名>-<id>.out`。job名は記録か`sacct`から求める。
+- 消し方：
+  1. 大文字小文字によらず、`loss`を含む行は、行ごと出さない。出さなかった行の数だけを、最後に出す。
+  2. 残った行の数字は、すべて`<n>`に替える。整数・小数・指数表記（`3.2774`、`1e-10`、`02:51:13`、日付の各部分、パスの中の数字など）を含む。替えずに残すのは、Pythonのtracebackの`line <数字>`、`exit <数字>`・`exit code <数字>`・`returncode <数字>`・`signal <数字>`の数字だけ。
+  3. 2の後、10節の名前（`_K`、`T12_K=`、`SWEEP_TRAIN_STEPS=`、`train_steps`、`--train-steps`、`step….pt`、`T12_SAVE_STEPS`、`SWEEP_SAVE_STEPS`、`--save-steps`）の後ろに数字が残っていないことを確かめる。残っていれば止まり、何も出力しない。
+  4. 次の4つ：
+     - 数字を<n>に替えた後、ファイル全体で2回目以後に出る行は出さない（順は最初に出た所のまま）。
+     - ただし、Pythonのtracebackのまとまり（「Traceback (most recent call last):」の行から、字下げのない次の行〔例外の型の行〕まで）の中の行は、同じ行でもすべて出す。
+     - 最後は、lossの行の数ではなく「lossを含む行を除いた：あり／なし」と「2回目以後の同じ行を除いた：あり／なし」だけを出す。行の数・除いた数は、どこにも出さない。
+     - テストに足す：毎stepの行と評価の行がK回くり返す模したcopy.outで、Kを変えても出力がまったく同じになること（K=50とK=3250で出力の文字列が一致する）。tracebackの中の同じ行が残ること。
+- 出力は標準出力だけ。ファイルを書かない。読む前にファイルの大きさを確かめ、10 MBを超えるときは最後の10 MBだけを読む。
+- 拒むもの：handleが記録にない、ファイルがない。拒む理由の文には、run_idとパスの数字を入れない。
+
+### 22-2 `plan-check --label <label>`
+- labelのすべてのjob（`t12s33-<label>`、`t12s33-<label>r<n>`）について、記録の「前」の行ごと（runごと）に、記録と、そのrunのledger（`runs_t12s33/<run_id>.json`）と、計画（計画のモジュール、13節のJSON）を照らす。
+- 照らす項目（欄の名前はコードから決め、報告に一覧を書く）：
+  - 識別：手法、β（`mu`）、バッチ、seed、test、K（記録の値とledgerの`train_steps`）、保存点、`CMP_LR_MULT`、purpose。
+  - 72行列の記録：ledgerの`run_check`の結果のうち、行列の記録の行数がKと等しいことを示す欄（`track3_cmp_run_check.py`の欄から選ぶ）。
+  - lr：`CMP_LR_MULT`が、LRの表（`todo12_s33_lr_table.json`）のその点の行の倍率と同じ。
+  - SHA-256：
+    - ledgerの`lr_table_sha256`と`sb_table_sha256`が、13節のJSONのSHA-256と同じ。
+    - `code_sha256_t12s33`が、凍結するファイルの`SUBMIT_COMMIT`の版（道具のcloneの作業ツリーではない。`git show <commit>:<path>`で計算）のSHA-256と同じ。
+  - 版：ledgerの版（cuda・cudnn・nccl・python・torch・triton）とpip freezeのSHA-256が、spec 14-5の4-1の期待の値と同じ。
+- 出力：
+  - runごとに、handle（job id、通し番号）と、`ok`か`mismatch: <項目の名前>`か`ledger missing`（ledgerがまだない、またはrunが走っている）。
+  - 最後に件数。
+  - 値（K・loss・時間・run_id・SHA-256・パス）は出さない。
+- ledgerは読むだけで、書かない。凍結したledgerの関数は`patched()`の中で呼ぶ（10節の最後）。
+
+### 22-3 共通
+- 本当の時計を読むのは`main()`の1か所だけ（10節）。
+- 第1段のsub-commandの動きは変えない。

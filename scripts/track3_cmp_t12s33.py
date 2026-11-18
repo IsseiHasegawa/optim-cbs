@@ -1,7 +1,8 @@
-"""exp03 TODO12 stages 3-2 and 3-3 (spec 14-6 sec. 10, the first stage): the tool. None of its outputs holds a K, a
-run's time, a run_id or a loss of stages 3-2 and 3-3 (dry-plan shows the first runs' K, which 3-1's values and the
-rules decide); a run is named by its handle, (job id, serial). It reads the real clock in main() only. The jobs do not
-import it (it is not frozen: the second stage comes after the submission).
+"""exp03 TODO12 stages 3-2 and 3-3 (spec 14-6 sec. 10, the first stage; sec. 22, the second: redact-log and
+plan-check): the tool. None of its outputs holds a K, a run's time, a run_id or a loss of stages 3-2 and 3-3 (dry-plan
+shows the first runs' K, which 3-1's values and the rules decide); a run is named by its handle, (job id, serial). It
+reads the real clock in main() only. The jobs do not import it (it is not frozen: the second stage came after the
+submission).
 
     python scripts/track3_cmp_t12s33.py <sub-command> ...
     lr-table --select <select copy> --out <path>
@@ -36,6 +37,20 @@ import it (it is not frozen: the second stage comes after the submission).
     count-runs  the number of ledgers in $PROJECT/ledger/runs_t12s33 (the submit script refuses all unless it is 0)
     pair-stop --pair <w|h>
                 yes or no: whether a run stops the pair (for the submit script's resume)
+    redact-log --job <id> --serial <NNN> [--track3] | redact-log --outer --job <id>
+                (sec. 22-1) the run's <run parent>/copy.out, with --track3 the Track 3 log copy.out names once
+                (logs/<uuid>.txt in the run directory), with --outer the outer job's Slurm output
+                ~/soap-cbs-t12s33/logs/<job name>-<id>.out; of a file over 10 MB its last 10 MB. Lines with loss (any
+                case) are left out; every number becomes <n> but those after exit, exit code, returncode and signal
+                and a traceback's line; a line seen before is left out, except inside a traceback (from "Traceback
+                (most recent call last):" to the next line that is not indented); nothing is printed if a name of
+                sec. 10 is still followed by a number. It ends with two lines, whether lines with loss and whether
+                repeated lines were left out: no count of lines anywhere (the number of lines would tell K)
+    plan-check --label <label>
+                (sec. 22-2) per run of the label's jobs (t12s33-<label>, t12s33-<label>r<n>), its handle and ok,
+                mismatch: <items> or ledger missing (no ledger yet, or running), then the counts: the record's line
+                before the run against its ledger and the plan (the plan module; the lr table, the select copy and
+                the files of sec. 0 at the job's commit, read with git show). Ledgers are read only
 The submit script calls count-runs, dry-plan, pair-stop and status; their work is in the frozen plan module (count-runs,
 pair-stop; sec. 20-2, K12), and the second stage does not change these four.
 """
@@ -415,6 +430,317 @@ def dry_plan(select_path, table_path, sb_path, data_dir):
     return lines
 
 
+# ----------------------------------------------------------------------------- redact-log (sec. 22-1)
+
+REDACT_MAX = 10 * 1024 * 1024  # sec. 22-1: of a larger file only the last 10 MB is read
+# Sec. 22-1 2: every number becomes <n> (integers, decimals, exponents, the parts of times, dates and paths); kept are
+# only the numbers after exit, exit code, returncode and signal, and a traceback's line number (TB_FRAME)
+NUMBER = re.compile(r"(?P<word>\b(?:exit code|exit|returncode|signal)\s+)(?P<kept>\d+)(?!\d|\.\d)"
+                    r"|\d+(?:\.\d+)*(?:[eE][+-]?\d+)?")
+TB_FRAME = re.compile(r'(?P<head>.*File ".*", line )(?P<line>\d+)(?P<tail>.*)')
+# Sec. 22-1 3: the names of sec. 10 that must not be followed by a number once the numbers are replaced (T12_ is
+# T<n>_ by then)
+GUARD = re.compile(r"(?:_K|T(?:12|<n>)_K=|SWEEP_TRAIN_STEPS=|train_steps|--train-steps|T(?:12|<n>)_SAVE_STEPS"
+                   r"|SWEEP_SAVE_STEPS|--save-steps)[\s=:\"',\[(]*\d|step[^\s/]*\d[^\s/]*\.pt")
+# Sec. 22-1 4: a traceback block runs from this line to the next line that is not indented (the exception's line)
+TB_START = re.compile(r"(?P<prefix>.*?)Traceback \(most recent call last\):\s*")
+TRACK3_LOG = re.compile(r"logs/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.txt")
+
+
+def redact_numbers(line):
+    """Sec. 22-1 2: the line with every number replaced by <n> but the kept ones."""
+    def one(m):
+        return m["word"] + m["kept"] if m["kept"] is not None else "<n>"
+    frame = TB_FRAME.fullmatch(line)
+    if frame:
+        return NUMBER.sub(one, frame["head"]) + frame["line"] + NUMBER.sub(one, frame["tail"])
+    return NUMBER.sub(one, line)
+
+
+def redact(text):
+    """Sec. 22-1: the lines to print, the lines with loss and the repeated lines left out. No count of either is kept
+    (4: the number of lines would tell K). ToolError if a name of sec. 10 is still followed by a number (3)."""
+    out, seen = [], set()
+    loss = repeated = False
+    prefix = None  # inside a traceback block: what comes before "Traceback" on its first line
+    for line in text.splitlines():
+        start = TB_START.fullmatch(line)
+        if start:
+            prefix, in_block = start["prefix"], True
+        elif prefix is not None:
+            in_block = True
+            rest = line[len(prefix):] if line.startswith(prefix) else ""
+            if not rest[:1].isspace():  # the first line that is not indented ends the block, itself included
+                prefix = None
+        else:
+            in_block = False
+        if "loss" in line.lower():
+            loss = True
+            continue
+        red = redact_numbers(line)
+        if red in seen and not in_block:
+            repeated = True
+            continue
+        seen.add(red)
+        out.append(red)
+    if any(GUARD.search(x) for x in out):
+        raise ToolError("a number is left after a name of spec 14-6 sec. 10 (sec. 22-1 3); nothing is printed")
+    return out + [f"lossを含む行を除いた：{'あり' if loss else 'なし'}",
+                  f"2回目以後の同じ行を除いた：{'あり' if repeated else 'なし'}"]
+
+
+def read_tail(path):
+    """The text of a file, of its last 10 MB if it is larger (the first, cut line left out)."""
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        if size > REDACT_MAX:
+            f.seek(size - REDACT_MAX)
+            data = f.read()
+            data = data.split(b"\n", 1)[1] if b"\n" in data else b""
+        else:
+            data = f.read()
+    return data.decode("utf-8", errors="replace")
+
+
+def check_handle(job, serial=None):
+    if not re.fullmatch(r"[0-9]+", str(job)) or (serial is not None and not re.fullmatch(r"[0-9]{3}", str(serial))):
+        raise ToolError("--job must be a job id and --serial three digits")
+
+
+def job_name_of(job):
+    """The name of a t12s33 job, from the records or else sacct."""
+    d = dirs()
+    recs = records(d["plan"]) if d["plan"].exists() else {}
+    if str(job) in recs:
+        return recs[str(job)][0]
+    rows = sacct_rows()
+    if str(job) in rows:
+        return rows[str(job)][0]
+    raise ToolError("the job is in neither the records nor sacct")
+
+
+def redact_path(job, serial=None, track3=False, outer=False):
+    """The file redact-log reads (sec. 22-1). No message names a run_id or a number of a path."""
+    check_handle(job, None if outer else serial)
+    if outer:
+        name = job_name_of(job)
+        path = Path(os.environ.get("HOME") or Path.home()) / "soap-cbs-t12s33" / "logs" / f"{name}-{job}.out"
+        if not path.is_file():
+            raise ToolError("the outer job's Slurm output is not there")
+        return path
+    d = dirs()
+    recs = records(d["plan"]) if d["plan"].exists() else {}
+    if str(job) not in recs or not any(x.get("kind") == "before" and x.get("serial") == int(serial)
+                                       for x in recs[str(job)][1]):
+        raise ToolError("the handle is not in the records")
+    name = recs[str(job)][0]
+    parent = project() / "runs" / "exp03" / "t12s33" / f"{name}_j{job}_r{serial}"
+    copy = parent / "copy.out"
+    if not copy.is_file():
+        raise ToolError("the run has no copy.out")
+    if not track3:
+        return copy
+    found = set()
+    with open(copy, "rb") as f:  # the whole file, line by line: the line is near its top
+        for raw in f:
+            text = raw.decode("utf-8", errors="replace").strip()
+            if TRACK3_LOG.fullmatch(text):
+                found.add(text)
+    if len(found) != 1:
+        raise ToolError("copy.out names no Track 3 log, or more than one (sec. 22-1); nothing is printed")
+    log = parent / f"{name}_j{job}" / "run" / found.pop()
+    if not log.is_file():
+        raise ToolError("the run has no Track 3 log")
+    return log
+
+
+def redact_log(job, serial=None, track3=False, outer=False):
+    return redact(read_tail(redact_path(job, serial, track3, outer)))
+
+
+# ----------------------------------------------------------------------------- plan-check (sec. 22-2)
+
+# Sec. 22-2: the versions of spec 14-5 sec. 4-1 (the plan module's values, the same), compared with their types.
+# Python is not in 4-1: 3.12.14 is the version of Anvil's $PROJECT/envs/soap (notebook/2026-11-07.md, line 61),
+# chosen by the user on 2026-11-18.
+VERSIONS_WANT = dict(cuda=PL.ANVIL["cuda_version"], cudnn=PL.SOFTWARE["cudnn"], nccl=PL.SOFTWARE["nccl"],
+                     python="3.12.14", torch=PL.ANVIL["torch_version"], triton=PL.ANVIL["triton_version"])
+SEEDS_RETRY = frozenset(PL.SEEDS_ADDED)
+
+
+def git_show(commit, path, repo=None):
+    res = subprocess.run(["git", "-C", str(repo or REPO), "--no-optional-locks", "show", f"{commit}:{path}"],
+                         capture_output=True)
+    if res.returncode != 0:
+        raise ToolError("a file of the job's commit cannot be read with git show in this clone (pull it first)")
+    return res.stdout
+
+
+class AtCommit:
+    """What a job's commit holds (sec. 22-2): the SHA-256 of the files of spec 14-6 sec. 0 (the three JSON files of
+    sec. 13 among them), the lr table's rows and the select copy, all read with git show <commit>:<path>."""
+
+    def __init__(self, commit, repo=None):
+        raw = {p: git_show(commit, p, repo) for p in LW.FROZEN}
+        self.frozen = {p: hashlib.sha256(b).hexdigest() for p, b in raw.items()}
+        try:
+            self.table = {(r["method"], r["beta"], r["batch"]): r for r in json.loads(raw[PL.LR_TABLE])["entries"]}
+            self.select = json.loads(raw[PL.SELECT_COPY])
+        except (ValueError, KeyError, TypeError) as e:
+            raise ToolError(f"the lr table or the select copy of the job's commit cannot be read ({type(e).__name__})")
+
+
+def _is(got, want):
+    return type(got) is type(want) and got == want
+
+
+def earlier_same_slot(before, earlier):
+    return [x for x in earlier if x.get("point") == before.get("point") and x.get("slot") == before.get("slot")]
+
+
+def plan_items(label, job, name, commit, at, before, rec, earlier):
+    """The names of the items of sec. 22-2 on which the record's line before the run, its ledger and the plan
+    disagree; [] if none. No value is named."""
+    bad = []
+    try:
+        pt = PL.point_of(before.get("point"))
+    except PL.PlanError:
+        return ["plan.point"]
+    serial, purpose, slot = before.get("serial"), before.get("purpose"), before.get("slot") or ""
+    K, seed, saves, lr = before.get("K"), before.get("seed"), before.get("saves"), before.get("lr_mult")
+    t = rec.get("t12s33") if isinstance(rec.get("t12s33"), dict) else {}
+    same = earlier_same_slot(before, earlier)
+    # the identity: the record against the ledger
+    want_mu = None if pt.mu is None else float(pt.mu)
+    try:
+        want_lr = 1.0 if lr is None else float(lr) if isinstance(lr, str) else None
+    except ValueError:
+        want_lr = None
+    for k, ok in (("job_id", _is(rec.get("job_id"), str(job))), ("job_name", _is(rec.get("job_name"), name)),
+                  ("cmp_method", _is(rec.get("cmp_method"), pt.method)), ("mu", _is(rec.get("mu"), want_mu)),
+                  ("batch_tokens", _is(rec.get("batch_tokens"), pt.batch)), ("test", _is(rec.get("test"),
+                                                                                         before.get("test"))),
+                  ("seed", _is(rec.get("seed"), seed)), ("train_steps", _is(rec.get("train_steps"), K)),
+                  ("save_steps", isinstance(saves, list) and _is(rec.get("save_steps"), saves)),
+                  ("lr_mult", want_lr is not None and _is(rec.get("lr_mult"), want_lr)),
+                  ("t12s33.kind", t.get("kind") == "job"), ("t12s33.job_label", t.get("job_label") == label),
+                  ("t12s33.run_serial", isinstance(serial, int) and t.get("run_serial") == f"{serial:03d}"),
+                  ("t12s33.point", t.get("point") == dict(method=pt.method, beta=pt.beta, batch=pt.batch)),
+                  ("t12s33.purpose", t.get("purpose") == purpose)):
+        if not ok:
+            bad.append(k)
+    # the identity: the record against the plan (the plan module; the K of the K rule is decide's and not checked)
+    if pt not in PL.point_order(label):
+        bad.append("plan.point")
+    if before.get("test") != pt.test:
+        bad.append("plan.test")
+    slot_ok = {"first": slot == "F", "s32": slot in ("S2", "S3"), "krule": re.fullmatch(r"K[1-9][0-9]*", slot)}
+    if not (slot_ok[purpose] if purpose in slot_ok else purpose in PL.PURPOSES[:-1] and bool(same)):
+        bad.append("plan.slot")
+    if purpose == "first":
+        try:
+            k_ok = K == PL.first_k(pt, at.select, PL.KMAX[pt.batch])[0]
+        except (PL.PlanError, KeyError, TypeError, ValueError):
+            k_ok = False
+    elif purpose == "s32":
+        k_ok = K == PL.K_BASE_1X
+    elif purpose in ("div_retry", "fail_retry", "stop_retry"):
+        k_ok = any(x.get("K") == K for x in same)
+    else:
+        k_ok = isinstance(K, int) and not isinstance(K, bool) and K > 0
+    if not k_ok:
+        bad.append("plan.K")
+    seed_int = isinstance(seed, int) and not isinstance(seed, bool)
+    if purpose == "first":
+        s_ok = seed_int and seed == PL.SEED_FIRST
+    elif purpose == "s32":
+        s_ok = seed_int and (seed in SEEDS_RETRY or (slot in ("S2", "S3") and seed == int(slot[1])))
+    elif purpose == "fail_retry":
+        s_ok = seed_int and any(x.get("K") == K and x.get("seed") == seed for x in same)
+    else:
+        s_ok = seed_int and seed in SEEDS_RETRY
+    if not s_ok:
+        bad.append("plan.seed")
+    try:
+        if not isinstance(K, int) or saves != list(PL.saves_of(pt, slot, K)):
+            bad.append("plan.saves")
+    except TypeError:
+        bad.append("plan.saves")
+    # lr: CMP_LR_MULT is the m of the point's row of the lr table (the same text)
+    row = at.table.get((pt.method, pt.beta, pt.batch))
+    if row is None or not _is(lr, row.get("m")):
+        bad.append("lr_table.m")
+    # the record of the 72 matrices: the fields of track3_cmp_run_check.py that give its rows
+    try:
+        check = json.loads(Path(rec["run_check_path"]).read_text())
+        for k in ("matrix_rows", "matrix_meta_rows"):
+            if not _is(check.get(k), K):
+                bad.append(f"run_check.{k}")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        bad.append("run_check")
+    # SHA-256 and the commit
+    if rec.get("submit_commit") != commit:
+        bad.append("submit_commit")
+    if t.get("lr_table_commit") != commit:
+        bad.append("t12s33.lr_table_commit")
+    for k, p in (("lr_table_sha256", PL.LR_TABLE), ("sb_table_sha256", PL.SB_TABLE)):
+        if t.get(k) != at.frozen[p]:
+            bad.append(f"t12s33.{k}")
+    if rec.get("code_sha256_t12s33") != at.frozen:
+        bad.append("code_sha256_t12s33")
+    # the versions of spec 14-5 sec. 4-1 and pip freeze
+    sw = rec.get("software") if isinstance(rec.get("software"), dict) else {}
+    bad += [f"software.{k}" for k, want in VERSIONS_WANT.items() if not _is(sw.get(k), want)]
+    if rec.get("pip_freeze_sha256") != PL.ANVIL["pip_freeze_sha256"]:
+        bad.append("pip_freeze_sha256")
+    return bad
+
+
+def handle_text(job, serial):
+    return f"(job {job}, serial {serial:03d})" if isinstance(serial, int) and not isinstance(serial, bool) \
+        else f"(job {job}, serial ?)"
+
+
+def plan_check(label):
+    """Sec. 22-2: per run of the label's jobs (t12s33-<label>, t12s33-<label>r<n>), its handle and ok, mismatch:
+    <items> or ledger missing (no ledger yet, or the run is running); then the counts. Ledgers are read only."""
+    d = dirs()
+    recs = records(d["plan"]) if d["plan"].exists() else {}
+    jobs = sorted(((j, name, lines) for j, (name, lines) in recs.items()
+                   if re.fullmatch(rf"t12s33-{label}(r[1-9][0-9]?)?", name)), key=lambda x: int(x[0]))
+    out, n, earlier, at_commit = [], dict(ok=0, mismatch=0, missing=0), [], {}
+    for job, name, lines in jobs:
+        start = next((x for x in lines if x.get("kind") == "job_start"), {})
+        commit = start.get("commit") if isinstance(start.get("commit"), str) else None
+        if commit is not None and commit not in at_commit:
+            at_commit[commit] = AtCommit(commit)
+        at = at_commit.get(commit)
+        for before in (x for x in lines if x.get("kind") == "before"):
+            h = handle_text(job, before.get("serial"))
+            path = d["ledger"] / f"{before.get('run_id')}.json"
+            if not path.is_file():
+                rec = None
+            else:
+                try:
+                    rec = read_ledger(path)
+                except (OSError, ValueError):
+                    rec = {}
+                rec = rec if isinstance(rec, dict) else {}
+            if rec is None or rec.get("status") == "running":
+                out.append(f"{h} ledger missing")
+                n["missing"] += 1
+            else:
+                bad = plan_items(label, job, name, commit, at, before, rec, earlier) if rec and at else \
+                    ["ledger"] if not rec else ["submit_commit"]
+                out.append(f"{h} ok" if not bad else f"{h} mismatch: {', '.join(bad)}")
+                n["ok" if not bad else "mismatch"] += 1
+            earlier.append(before)
+    if not jobs:
+        out.append("no run of the label in the records")
+    out.append(f"runs {sum(n.values())}: ok {n['ok']}, mismatch {n['mismatch']}, ledger missing {n['missing']}")
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -438,7 +764,16 @@ def main(argv=None):
     sub.add_parser("count-runs")
     ps = sub.add_parser("pair-stop")
     ps.add_argument("--pair", required=True, choices=("w", "h"))
+    rl = sub.add_parser("redact-log")
+    rl.add_argument("--job", required=True)
+    rl.add_argument("--serial")
+    rl.add_argument("--track3", action="store_true")
+    rl.add_argument("--outer", action="store_true")
+    pc = sub.add_parser("plan-check")
+    pc.add_argument("--label", required=True, choices=PL.LABELS)
     args = ap.parse_args(argv)
+    if args.cmd == "redact-log" and (args.outer == (args.serial is not None) or (args.outer and args.track3)):
+        ap.error("redact-log takes --job <id> --serial <NNN> [--track3], or --outer --job <id>")
     now = datetime.datetime.now().astimezone()  # the one reading of the clock (sec. 10)
     when = now.isoformat(timespec="seconds")
     try:
@@ -467,6 +802,10 @@ def main(argv=None):
         elif args.cmd == "pair-stop":
             d = dirs()
             print("yes" if PL.pair_stopped(d["ledger"], d["plan"], args.pair) else "no")
+        elif args.cmd == "redact-log":  # sec. 22-1: built whole before anything is printed
+            print("\n".join(redact_log(args.job, args.serial, args.track3, args.outer)))
+        elif args.cmd == "plan-check":  # sec. 22-2
+            print("\n".join(plan_check(args.label)))
     except (ToolError, PL.PlanError, LedgerError, OSError, ValueError, KeyError, TypeError) as e:
         print(f"ERROR: {type(e).__name__}: {e}" if isinstance(e, (ToolError, PL.PlanError)) else
               f"ERROR: {type(e).__name__}", file=sys.stderr)

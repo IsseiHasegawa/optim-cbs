@@ -84,7 +84,8 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 
 ## Anvil AIの注意（TODO12 段階3-2・3-3、spec 14-6）
 ・投入はTerminal 4（Anvilのログインノード、`~/soap-cbs-t12s33`の根）で`todo12_s33_anvil_submit.sh`から。Anvilの`~/soap-cbs-t12s33`では、t12s33のjobがqueueにある間はpullしない。
-・道具（`scripts/track3_cmp_t12s33.py`の`status`・`unstop`・`invalidate`）は、jobを走らせる`~/soap-cbs-t12s33`でなく、道具のclone `~/soap-cbs-t12tools`で走らせる（spec 14-6の18節の6、20-2 K14）。
+・道具（`scripts/track3_cmp_t12s33.py`の`status`・`unstop`・`invalidate`・`redact-log`・`plan-check`）は、jobを走らせる`~/soap-cbs-t12s33`でなく、道具のclone `~/soap-cbs-t12tools`で走らせる（spec 14-6の18節の6、20-2 K14）。
+・道具の第2段（spec 14-6の22節）：`redact-log --job <id> --serial <NNN> [--track3]`はrunの`copy.out`（`--track3`ではTrack 3のlog）を、`redact-log --outer --job <id>`は外側のjobのSlurmの出力を、値を伏せて出す（`loss`を含む行を除き、数字を`<n>`に替え〔`exit`・`exit code`・`returncode`・`signal`の後とtracebackの行番号は残す〕、2回目以後の同じ行を出さない〔tracebackの中は除く〕。最後は「除いた：あり／なし」の2行だけで、行の数は出さない）。`plan-check --label <label>`は、そのlabelのrunごとに、記録・ledger・計画（計画のモジュールと、jobのcommitの13節のJSON・0節のファイル）が合うかを、取っ手と`ok`・`mismatch: <項目>`・`ledger missing`だけで出す。どちらもファイルを書かず、ledgerを変えない。
 ・3-3のrunの無効の印と止めの解除は、道具（`invalidate`・`unstop`、取っ手で指す）だけで行う。凍結したledgerの`invalidate`（jobのrunをすべて印す）と`scripts/track3_cmp_ledger_anvil.py invalidate`は使わない。無効の印の理由の頭は`[t12s33:A]`で、そのrunのjobか同じlabelのjobがqueueにある間は拒まれる。
 ・区分Aの無効の印を付けたrunを`unstop`で解くと、`resume`はその枠を新しいseed（11〜20）の`stop_retry`で走らせる。todo12.md 707行の「同じ計画で走らせ直し」とseedが違う点は、区分Aの改定のときに扱う（spec 14-6の21-2）。
 ・`unstop`は、組の止め（D4・U9）のrunと、jobを止めたrun（logが読めない・treeが変わった・そのほか、9-4の分け方2・5・9）を受け付け、記録の行に種類を書く。解いていないrunがある間、その組（D4・U9）かそのlabel（2・5・9）の`resume`は始まらない（`resume-summary`では「止めで終えた・解除待ち」）。解いた後の`resume`は、そのrunの枠を同じK・次のseed（11〜20）・同じ保存点で走らせ直す（`stop_retry`）。解いたrunは数えない（spec 14-6の20-1の2、改定11の(12)）。
