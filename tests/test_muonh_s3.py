@@ -43,6 +43,7 @@ import track3_muonh_ledger as ML  # noqa: E402
 import track3_muonh_s3 as S3  # noqa: E402
 import track3_muonh_s3_check as CK  # noqa: E402
 import track3_muonh_s3_ledger as L  # noqa: E402
+import track3_muonh_s2_ledger as S2L  # noqa: E402 - its file lists only (spec 11-4c sec. 11)
 import track3_sweep37_cbs as C  # noqa: E402
 import track3_sweep_common as S  # noqa: E402
 import track3_sweep_ledger as SL  # noqa: E402
@@ -1754,3 +1755,135 @@ def test_only_gains_its_end_on_a_made_up_repository(tmp_path):
         doc.write_bytes(old + other.encode())
         with pytest.raises(AssertionError, match="does not open with"):
             only_gains_its_end(repo, base, rel_, LIST_HEAD)
+
+
+# ----------------------------------------------------------------------------- spec 11-4c: the roles of the runs
+
+BASE_C = "e7885d3"  # origin/main of spec 11-4c (todo9.md's two sections of 2026-11-18 at its lines 870 and 877)
+
+
+def test_11_4c_names_roles_and_the_check_part_kept():
+    assert L.ROLES == ("check",) and L.RUN_ROLES == ("adapt_up", "adapt_s1", "simple", "rep_up", "nocal_up",
+                                                     "nocal_s1", "fixed")
+    for role in L.COPY_ROLES:
+        for T in (L.T_FIRST, L.T_MAX):
+            rid = L.run_id_of(f"{role}_mu0975_T{T}", 501234567)
+            assert len(rid) <= 64 and L.parse_run_id(rid)["role"] == role and L.parse_run_id(rid)["tokens"] == T
+            with pytest.raises(L.LedgerError):
+                L.ledger_path("/x", rid)  # the check job's route refuses a run's run_id
+    rid = L.run_id_of("fixed_mu0929_B2097152_K72375", 501234567)
+    assert len(rid) <= 64 and L.parse_run_id(rid) == dict(role="fixed", level="0929", tokens=None, batch_tokens=2097152,
+                                                          train_steps=72375, job="501234567",
+                                                          label="fixed_mu0929_B2097152_K72375")
+    with pytest.raises(L.LedgerError):
+        L.runs_ledger_path("/x", L.run_id("alg1_up", 5))
+    assert [L.priority_of(r, lv, L.T_FIRST) for r, lv in (("adapt_up", "0950"), ("adapt_up", "0929"), ("rep_up", "0950"),
+            ("simple", "0950"), ("adapt_s1", "0975"), ("simple", "0975"), ("nocal_s1", "0950"))] == [1, 2, 2, 3, 4, 5, 6]
+    assert L.priority_of("adapt_up", "0950", L.T_FIRST + L.T_UNIT) == 3
+    assert L.MULT_OF == {"0950": "1000", "0929": "1000", "0975": "0707"}
+
+
+def test_11_4c_the_fixed_runs_env_is_stage_2s_expected_env(tmp_path):
+    """Spec 11-4c sec. 10 item 10: stage 2's functions are read here only."""
+    import track3_muonh_s2_ledger as S2
+    for level in L.LEVEL_ORDER:
+        for b in L.FIXED_BATCHES:
+            e = dict(role="fixed", level=level, batch_tokens=b, train_steps=1625, setting=L.fixed_setting(level, b))
+            assert e["setting"] == S2.setting_for(level, L.MULT_OF[level], b)
+            assert L.run_env(e) == S2.expected_env(dict(setting=e["setting"], records="none", saves=()), b, 1625)
+            assert L.method_of(e) == S2.method_of(e["setting"])
+    e = dict(role="fixed", level="0975", batch_tokens=262144, train_steps=5925, setting="s2_mu0975_x0707")
+    env = dict(L.run_env(e), **L.path_env(e, tmp_path / "f"))
+    cfg, ccfg = S.load_config(env, ["copy"]), C.load_config(env)
+    assert (cfg.batch_tokens, cfg.train_steps, cfg.record, ccfg.setting) == (262144, 5925, True, "s2_mu0975_x0707")
+    assert set(L.path_env(e, tmp_path / "f")) == {"SWEEP_OUT", "TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR"}
+
+
+def test_11_4c_the_copys_env_loads_in_the_copy(tmp_path):
+    """Sec. 3: each role of the stage-3 copy passes 11-4a's load_config, without MUONH_CBS_DETERMINISM (normal mode)
+    and with MUONH_S3_PROBE only where the probe runs."""
+    plan = tmp_path / "s3_plan_v1.json"
+    plan.write_text(json.dumps(dict(theta_muonh_up="0.5", theta_s1_d0="0.6", t0="0.18", version=1, recalibrated={})))
+    nocal = tmp_path / L.NOCAL_PLAN
+    nocal.write_text(json.dumps({L.NOCAL_KEY: L.NOCAL_THETA}))
+    for role in L.COPY_ROLES:
+        for level in ((L.BASE_LEVEL,) if role.startswith("nocal") else L.LEVEL_ORDER):
+            e = dict(role=role, level=level, mult=L.MULT_OF[level], tokens=L.T_FIRST,
+                     plan_path=str(nocal if role.startswith("nocal") else plan))
+            env = dict(L.run_env(e), **L.path_env(e, tmp_path / f"{role}_{level}"))
+            cfg = S3.load_config(env, ["copy"])
+            assert (cfg.mode, cfg.level, cfg.mult, cfg.tokens) == ("simple" if role == "simple" else "adapt", level,
+                                                                   L.MULT_OF[level], L.T_FIRST)
+            assert cfg.estimator == (None if role == "simple" else L.ESTIMATOR_OF[role])
+            assert cfg.plan_key == L.plan_key_of(role) and cfg.probe is (role != "simple") and cfg.record
+            assert cfg.determinism == "keep" and "MUONH_CBS_DETERMINISM" not in env
+            assert ("MUONH_S3_PROBE" in env) is (role != "simple")
+            assert "theta" not in json.dumps(asdict(cfg)).replace("theta_", "")
+
+
+def test_11_4c_the_copys_status_and_the_calibration_check(tmp_path):
+    rec = dict(tokens=L.T_FIRST)
+    ok = {"summary.json": dict(finished=True, last_eval_tokens=L.T_FIRST, val_loss_all_finite=True)}
+    assert L.copy_status(rec, ok, 0) == ("complete", None, False)
+    assert L.copy_status(rec, ok, 1)[0] == "failed"
+    assert L.copy_status(rec, {"summary.json": dict(ok["summary.json"], last_eval_tokens=L.T_FIRST - 65536)}, 0)[0] \
+        == "failed"
+    assert L.copy_status(rec, {"summary.json": dict(ok["summary.json"], val_loss_all_finite=False)}, 0) == (
+        "failed", "a val loss is NaN or Inf", True)
+    recheck = tmp_path / "recheck_open.json"
+    recheck.write_text(json.dumps(dict(passed=False, estimator="muonh_up", plan_path="/x/closed/s3_plan_v2.json")))
+    run = dict(run_id="r", role_name="adapt_up", plan_version=1)
+    assert L.calibration_check(run, recheck) == 2
+    for bad in (dict(run, plan_version=2), dict(run, role_name="simple"), dict(run, role_name="adapt_s1")):
+        with pytest.raises(L.LedgerError):
+            L.calibration_check(bad, recheck)
+    assert L.calibration_check(dict(run, role_name="rep_up"), recheck) == 2
+    recheck.write_text(json.dumps(dict(passed=True, estimator="muonh_up")))
+    with pytest.raises(L.LedgerError, match="made a new plan"):
+        L.calibration_check(run, recheck)
+
+
+SEC_11_C = ("Stream M's stage 3 on Anvil (decided 2026-11-18, spec 11-4c) ",
+            "- On Anvil, stream M's stage 3 jobs run from `~/soap-cbs-s3` ")
+
+
+def lines_of_11_4c():
+    spec = (REPO / "specs" / "exp03" / "11-4c_muonh_s3_anvil.md").read_text()
+    quotes = re.findall(r"「(.*?)」", spec.split("\n## 11.", 1)[1].split("\n## 12.", 1)[0])
+    (line5,) = [q for q in quotes if q.startswith(SEC_11_C[0])]
+    (line10,) = [q for q in quotes if q.startswith(SEC_11_C[1])]
+    return line5, line10
+
+
+def test_11_4c_claude_md_has_the_two_lines_after_stream_ms():
+    """Spec 11-4c sec. 11: each line once, in its section, right after stream M's line of 11-4a there (the 11-4a
+    revision 2 item 5 rule: new lines after stream M's); no em dash. 11-4a's own check still holds."""
+    new = (REPO / "CLAUDE.md").read_text().splitlines()
+    line5, line10 = lines_of_11_4c()
+    # revision 2 D-b changes the job name of the fixed first ten in the sec-5 line (two jobs per level)
+    old_name, new_name = "`exp03-todo9-s3-fixed-mu<level>[-r<n>]`", "`exp03-todo9-s3-fixed-mu<level>-(a|b)[-r<n>]`"
+    assert line5.count(old_name) == 1
+    line5 = line5.replace(old_name, new_name)
+    assert new.count(line5) == 1 and new.count(line10) == 1
+    i, j = new.index(line5), new.index(line10)
+    h5, h6, h10 = (next(k for k, x in enumerate(new) if x.startswith(h)) for h in ("## 5.", "## 6.", "## 10."))
+    assert h5 < i < h6 and h10 < j
+    old5, old10 = lines_of_sec_9()
+    assert new[i - 1] == old5 and new[j - 1] == old10
+    assert "\u2014" not in line5 + line10
+    check_claude_md_s3(new, old5, old10)
+
+
+KEPT_C = sorted(set(L.CODE_FILES_S3) | set(S2L.CODE_FILES_S2) | set(S2L.RUN1_SAME) | set(S2L.RECORDED_FILES_S2) | {
+    "experiments/exp03_track3_baseline/todo9_s3_check.sbatch", "experiments/exp03_track3_baseline/todo9_s3_check_submit.sh",
+    "scripts/track3_muonh_ledger.py", "experiments/exp03_track3_baseline/results/"})
+
+
+def test_11_4c_sec_11s_files_are_e7885d3s():
+    """Spec 11-4c sec. 11: CODE_FILES_S2, RUN1_SAME, CODE_FILES_S3, 11-4a's job and submit, stage 2's and stage 0's
+    tools and records are those of e7885d3; todo9.md is e7885d3's with, at most, an end added."""
+    counts = kept_unchanged(REPO, BASE_C, KEPT_C)
+    assert all(n >= 1 for n in counts.values())
+    old = subprocess.run(["git", "--no-optional-locks", "-C", str(REPO), "show", f"{BASE_C}:{TODO9}"],
+                         capture_output=True, check=True).stdout
+    assert (REPO / TODO9).read_bytes().startswith(old)

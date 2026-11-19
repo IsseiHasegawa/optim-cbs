@@ -12,9 +12,12 @@ parts, which this tool does not use).
                (sec. 7) and the expected mechanical bias (sec. 8). Writes <out>/closed/ (700: the extracted
                cbs_probe.jsonl, calib_closed.json, s3_plan_v1.json, s3_plan_ref.json), <out>/closed.tgz (600) and
                <out>/calib_open.json, which is also printed.
-    recheck    --run-dir --run-ledger --plan --bstar --out
+    recheck    --run-dir --run-ledger --plan --bstar --out [--latest-plan <the latest plan>]
                Sec. 11 (decision 65): the window's tokens / steps of the base level's first adaptive run against the
-               target; outside +-10%, the one recalibration on that run's own points.
+               target; outside +-10%, the one recalibration on that run's own points. Revision 1 (spec 11-4c sec. 8):
+               the new plan is --latest-plan (--plan if it is left out) with the estimator's theta replaced, its
+               version that one's + 1; exit 2 if the estimator is in --latest-plan's recalibrated, exit 1 if its theta
+               there is not the one in --plan; recheck_open.json names --latest-plan's path and version.
 
 Theta, the points' n and m and the plan JSON's content and SHA-256 are written to the closed files only (decisions 91,
 94, 108); the open outputs, the console and the error texts never hold them. After the closed data is read, an
@@ -801,12 +804,12 @@ def check_run(run_dir):
     return e, steps
 
 
-def load_plan(path):
-    plan = read_json(path, "--plan")
+def load_plan(path, what="--plan"):
+    plan = read_json(path, what)
     keys = {f"theta_{k}" for k in S3.ESTIMATORS} | {"t0", "version", "recalibrated"}
     if not isinstance(plan, dict) or set(plan) != keys or not isinstance(plan["version"], int) or \
             isinstance(plan["version"], bool) or not isinstance(plan["recalibrated"], dict):
-        raise Stop("--plan does not have the fields of sec. 2")
+        raise Stop(f"{what} does not have the fields of sec. 2")
     return plan
 
 
@@ -837,9 +840,15 @@ def recheck(args, stage):
                   target=dict(tokens=target_float, source_sha256=BSTAR_SHA256))
     code = 0
     if not passed:
-        if e in plan["recalibrated"]:
+        # Revision 1 (spec 11-4c sec. 8): the new plan is built on the latest one, which another estimator's
+        # recalibration may have made after the run's plan
+        latest_path = Path(args.latest_plan).resolve() if args.latest_plan else plan_path
+        latest = load_plan(latest_path, "--latest-plan") if args.latest_plan else plan
+        if e in latest["recalibrated"]:
             result.update(stopped="a second recalibration is not in decision 65")
             code = 2
+        elif latest[f"theta_{e}"] != plan[f"theta_{e}"]:
+            raise Stop(f"{e} in --latest-plan is not the one in --plan: {e} changed after the run's plan")
         else:
             stage.name = "11 recalibration"
             alg = alg_rows(alg_bytes, "the run")
@@ -850,8 +859,8 @@ def recheck(args, stage):
             closed = make_out(out)
             fit = solve_theta(theta_V(points), target, e)
             new_steps = replay_adapt(points, fit["text"], T_RUN)
-            new = dict(plan, **{f"theta_{e}": fit["text"]}, version=plan["version"] + 1,
-                       recalibrated=dict(plan["recalibrated"], **{e: rid}))
+            new = dict(latest, **{f"theta_{e}": fit["text"]}, version=latest["version"] + 1,
+                       recalibrated=dict(latest["recalibrated"], **{e: rid}))
             new_path = closed / f"s3_plan_v{new['version']}.json"
             write_file(new_path, json.dumps(new, indent=1) + "\n")
             write_file(closed / "s3_plan_ref.json", json.dumps(dict(
@@ -863,7 +872,8 @@ def recheck(args, stage):
             tgz_sha = pack_closed(out)
             result.update(new_fit=fit_open(fit, target), calibration_run=rid,
                           calibration_run_note="calibration run (not used in the comparison, decision 65)",
-                          plan_path=str(new_path), closed_tgz=str(out / "closed.tgz"), closed_tgz_sha256=tgz_sha)
+                          plan_path=str(new_path), closed_tgz=str(out / "closed.tgz"), closed_tgz_sha256=tgz_sha,
+                          latest_plan_path=str(latest_path), latest_version=latest["version"])
     stage.name = "11 output"
     if not out.exists():
         out.mkdir(parents=True)
@@ -890,6 +900,7 @@ def parser():
     r = sub.add_parser("recheck")
     for a in ("--run-dir", "--run-ledger", "--plan", "--bstar", "--out"):
         r.add_argument(a, required=True)
+    r.add_argument("--latest-plan")  # revision 1 (spec 11-4c sec. 8): left out, --plan
     return p
 
 
