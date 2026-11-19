@@ -227,7 +227,7 @@ def test_7_2_a_sums_that_does_not_end_with_its_R_groups_is_an_error():
 # ----------------------------------------------------------------------------- 7-3: the whole is run_probe's
 
 def drop(est):
-    return {k: v for k, v in est.items() if k not in ("muonh_up", "seconds", "first_call")}
+    return {k: v for k, v in est.items() if k not in ("muonh_up", "null_forms", "seconds", "first_call")}
 
 
 def strip_s1(est):
@@ -309,11 +309,32 @@ def test_7_4_no_B_when_m_is_none_or_a_matrix_is_invalid():
     assert up["m"] == 36.0 and up["invalid"] and up["b_seq"] is None
     up = D.muonh_up(fake_mats(3.0), [2.0], 0.5)
     assert up["b_seq"] == pytest.approx(0.5 * 4.0 / 36.0) and up["b_tokens"] == pytest.approx(0.5 * 4.0 / 36.0 * 1024)
-    assert D.invalid_of(dict(whole=dict(invalid=False, invalid_reason=None, muonh_up=dict(b_seq=None, note="x"))))[0]
+    # revision 1: a null B does not make the point invalid; only the shared code's mark does
+    assert D.invalid_of(dict(whole=dict(invalid=False, invalid_reason=None, muonh_up=dict(b_seq=None, note="x")))) \
+        == (False, None)
     assert D.invalid_of(dict(whole=dict(invalid=True, invalid_reason="r", muonh_up=dict(b_seq=1.0, note=None)))) \
         == (True, "r")
     assert D.invalid_of(dict(whole=dict(invalid=False, invalid_reason=None, muonh_up=dict(b_seq=1.0, note=None)))) \
         == (False, None)
+
+
+def values(up=1.0, d0=1.0, di=1.0, forms=None):
+    """The fields null_forms reads, with a B of each form (None: null)."""
+    forms = forms or {}
+    return dict(muonh_up=dict(b_seq=up), s1=dict(d0=dict(b_s1_seq=d0), di=dict(b_s1_seq=di)),
+                muonh={f: dict(b_muonh_seq=forms.get(f, 1.0)) for f in ("up", "lo", "d0t0", "dit0")})
+
+
+def test_3_5_null_forms_names_each_form_without_B():
+    assert D.NULL_FORMS == ("muonh_up", "s1_d0", "s1_di", "muonh.up", "muonh.lo", "muonh.d0t0", "muonh.dit0")
+    assert D.null_forms(values()) == []
+    assert D.null_forms(values(up=None)) == ["muonh_up"]
+    assert D.null_forms(values(d0=None)) == ["s1_d0"]
+    assert D.null_forms(values(di=None)) == ["s1_di"]
+    for f in ("up", "lo", "d0t0", "dit0"):
+        assert D.null_forms(values(forms={f: None})) == [f"muonh.{f}"]
+    assert D.null_forms(values(up=None, d0=None, di=None, forms=dict.fromkeys(("up", "lo", "d0t0", "dit0")))) == \
+        list(D.NULL_FORMS)
 
 
 # ----------------------------------------------------------------------------- 7-5: the lr multiplier
@@ -615,7 +636,7 @@ def test_7_8_skip_j_records_an_invalid_point_without_measuring_it(small, capfd, 
         rec = json.loads((d / f"j{j}.json").read_text())
         assert rec["skipped"] is (j in (3, 5)) and rec["s"] == steps[j - 1]
         if j in (3, 5):
-            assert rec["invalid"] is True and "estimates" not in rec
+            assert rec["invalid"] is True and "estimates" not in rec and rec["null_forms"] is None
     led = ledger(tmp_path, "q2_muonw_975_s1")
     assert led["skip_j"] == [3, 5] and led["points_measured"] == 8 and led["points_invalid"] >= 2
     assert led["measure_halves"] is True
@@ -641,6 +662,43 @@ def test_7_12_records_are_made_exclusively_and_a_measurement_again_goes_to_r_n(s
     assert not (pts / "q2chk_muonh_r3").exists()
     with pytest.raises(FileExistsError):
         D.write_ledger(pts / "q2chk_muonh" / "j1.json", dict(x=1), create=True)
+
+
+def test_3_5_a_muonw_point_without_muonh_up_but_with_s1_d0_is_not_invalid(small, capfd, tmp_path, data_dir,
+                                                                           monkeypatch):
+    """Revision 1 (must-fix 1): muonh_up null and s1_d0 with a value: invalid false, null_forms only muonh_up, in the
+    point's record and in each probe's values; the screen and the group as for any point."""
+    write_group(tmp_path, "q2chk_muonw")
+    real = D.MC.composite_R
+    monkeypatch.setattr(D.MC, "composite_R",
+                        lambda mats, w, k: dict(real(mats, w, k), D=-1.0, m=None, note="signal <= 0: D = -1.0"))
+    code, out, _ = run_driver(capfd, tmp_path, data_dir, "q2chk_muonw")
+    assert code == 0 and re.fullmatch(r"q2 q2chk_muonw j1 ok [0-9]+\.[0-9]\nq2 q2chk_muonw end\n", out)
+    rec = json.loads((Q.places(tmp_path)["points"] / "q2chk_muonw" / "j1.json").read_text())
+    assert rec["method"] == "muonw" and rec["invalid"] is False and rec["invalid_reason"] is None
+    assert rec["null_forms"] == ["muonh_up"] and rec["estimates"]["whole"]["null_forms"] == ["muonh_up"]
+    for key in ("whole", "first_half", "second_half"):
+        est = rec["estimates"][key]
+        b = dict(muonh_up=est["muonh_up"]["b_seq"], s1_d0=est["s1"]["d0"]["b_s1_seq"],
+                 s1_di=est["s1"]["di"]["b_s1_seq"],
+                 **{f"muonh.{f}": est["muonh"][f]["b_muonh_seq"] for f in ("up", "lo", "d0t0", "dit0")})
+        # each probe lists its own null forms (the halves of this small probe have R = 2)
+        assert est["null_forms"] == [f for f in D.NULL_FORMS if b[f] is None] and "muonh_up" in est["null_forms"]
+        assert b["s1_d0"] is not None and est["invalid"] is False
+    assert ledger(tmp_path, "q2chk_muonw")["points_invalid"] == 0
+
+
+def test_3_5_a_point_the_shared_code_marks_invalid_is_invalid(small, capfd, tmp_path, data_dir, monkeypatch):
+    write_group(tmp_path, "q2chk_muon1")
+    real = D.P.composite2
+    reason = "eigenvalue ratio below -1e-10: blocks.0.attn.q.weight"
+    monkeypatch.setattr(D.P, "composite2", lambda *a: dict(real(*a), invalid=True, invalid_reason=reason))
+    code, out, _ = run_driver(capfd, tmp_path, data_dir, "q2chk_muon1")
+    assert code == 0 and out.splitlines()[-1] == "q2 q2chk_muon1 end"
+    rec = json.loads((Q.places(tmp_path)["points"] / "q2chk_muon1" / "j1.json").read_text())
+    assert rec["invalid"] is True and rec["invalid_reason"] == reason
+    assert rec["null_forms"] == rec["estimates"]["whole"]["null_forms"]
+    assert ledger(tmp_path, "q2chk_muon1")["points_invalid"] == 1
 
 
 def test_the_screen_of_a_complete_group_and_its_invalid_points(small, capfd, tmp_path, data_dir, monkeypatch):

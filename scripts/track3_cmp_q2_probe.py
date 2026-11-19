@@ -25,8 +25,9 @@ The screen (sec. 3-7) gets only "q2 <group> j<j> ok <seconds>" per point (an inv
 <code>" and "q2 <group> end". Everything else (tracebacks, warnings, torch's messages) goes to the log: the standard
 output and error are moved to the log at the file descriptors, and every exception is caught. Exit 0 at the end, 2 at a
 stop (sha256, check, nan, load, data, overlap, oom, other; sec. 3-6), with the reason in full in the ledger and the log.
-An invalid point (the shared code's invalid mark, or no B of muonh_up) is recorded as invalid and the next j runs (sec.
-3-5). --skip-j records those js as invalid without measuring them (sec. 3-8).
+A point is recorded as invalid only when the shared code marks the whole probe invalid; the forms whose B is null are
+listed in null_forms (the point's and each probe's); either way the next j runs (sec. 3-5, revision 1). --skip-j
+records those js as invalid without measuring them (sec. 3-8).
 """
 import argparse
 import contextlib
@@ -81,6 +82,8 @@ COPY_BEGIN, COPY_END = "# ---- copy begin:", "# ---- copy end"
 SAVE_KEYS = ("batch_tokens", "code_sha256", "common_sha256", "config", "data_position", "model", "optimizers",
              "saved_at", "step", "torch", "train_steps")
 STOP_CODES = ("sha256", "check", "nan", "load", "data", "overlap", "oom", "other")
+# Sec. 3-5 (revision 1): the forms whose null B is recorded, muonh_up, S1's two, and the c_l weights' four
+NULL_FORMS = ("muonh_up", "s1_d0", "s1_di", "muonh.up", "muonh.lo", "muonh.d0t0", "muonh.dit0")
 
 
 class Stop(Exception):
@@ -319,14 +322,23 @@ def muonh_up(mats, w_frob, kappa_w):
                 **E.seq_tok("b", c["n"] / c["m"] if ok else None))
 
 
+def null_forms(values):
+    """Sec. 3-5 (revision 1): the forms of NULL_FORMS whose B is null (signal <= 0, m <= 0 or m None), in that order."""
+    b = {"muonh_up": values["muonh_up"]["b_seq"], "s1_d0": values["s1"]["d0"]["b_s1_seq"],
+         "s1_di": values["s1"]["di"]["b_s1_seq"]}
+    b.update({f"muonh.{f}": values["muonh"][f]["b_muonh_seq"] for f in P.FORMS})
+    return [f for f in NULL_FORMS if b[f] is None]
+
+
 def values_of(c2, up):
     """Sec. 3-4 8: composite2's values (muonh's four forms with the c_l weights, s1, simple, radial, width, invalid and
-    its reason, kappa_w, kappa_stationary, matrices) with muonh_up, and for s1's d0 and di N_s1, n = N_s1^2 and m = D^2
-    (None when D <= 0, as alg1_terms2)."""
+    its reason, kappa_w, kappa_stationary, matrices) with muonh_up, for s1's d0 and di N_s1, n = N_s1^2 and m = D^2
+    (None when D <= 0, as alg1_terms2), and null_forms (sec. 3-5)."""
     out = dict(c2)
     out["muonh_up"] = up
     out["s1"] = {f: dict(v, N_s1=c2["N_s1"], n=c2["N_s1"] ** 2,
                          m=v["D"] ** 2 if E.finite(v["D"]) and v["D"] > 0 else None) for f, v in c2["s1"].items()}
+    out["null_forms"] = null_forms(out)
     return out
 
 
@@ -517,13 +529,10 @@ def measure_point(model, wrap, names, params, data, beta, s, halves, timer):
 
 
 def invalid_of(est):
-    """Sec. 3-5 on the whole probe: the shared code's invalid mark, or no B of muonh_up."""
+    """Sec. 3-5 (revision 1): a point is invalid only when the shared code marks the whole probe invalid. A form whose
+    B is null is listed in null_forms instead (the forms a group uses differ, revision 12 item 12)."""
     whole = est["whole"]
-    if whole["invalid"]:
-        return True, whole["invalid_reason"]
-    if whole["muonh_up"]["b_seq"] is None:
-        return True, f"muonh_up has no B ({whole['muonh_up']['note'] or 'a matrix is invalid'})"
-    return False, None
+    return (True, whole["invalid_reason"]) if whole["invalid"] else (False, None)
 
 
 # ----------------------------------------------------------------------------- the group (sec. 3-3 to 3-9)
@@ -679,7 +688,7 @@ def run(args, group, job, pl, screen, log, environ):
             if j in skip:
                 rec = dict(base, invalid=True, skipped=True,
                            invalid_reason="not measured: --skip-j (NaN or Inf at this j twice, spec 14-7 sec. 3-8)",
-                           measured_at=now_text())
+                           null_forms=None, measured_at=now_text())
                 write_ledger(points_dir / f"j{j}.json", rec, create=True)
                 measured, invalid = measured + 1, invalid + 1
                 screen(f"q2 {group.name} j{j} ok {time.perf_counter() - t0:.1f}")
@@ -698,7 +707,8 @@ def run(args, group, job, pl, screen, log, environ):
             bad, why = invalid_of(vals["estimates"])
             sec = timer.seconds
             total = time.perf_counter() - t0
-            rec = dict(base, invalid=bad, invalid_reason=why, skipped=False, save=dict(base["save"], **info),
+            rec = dict(base, invalid=bad, invalid_reason=why, null_forms=vals["estimates"]["whole"]["null_forms"],
+                       skipped=False, save=dict(base["save"], **info),
                        lr_mult=lr_mult(point["s"], content["K_run"], cf), cooldown_frac=cf,
                        progress=point["s"] / content["K_run"], probe=dict(vals["probe"], block=data["block"]),
                        w_frob=vals["w_frob"], estimates=vals["estimates"],
