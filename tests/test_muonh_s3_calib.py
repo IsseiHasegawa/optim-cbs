@@ -1208,3 +1208,66 @@ def test_12_nothing_is_written_next_to_the_copy_or_in_the_working_tree(calib_don
         CAL.main(args)
         capsys.readouterr()
     assert not any((REPO / x).exists() for x in ("x_calib_out", "x_selfcheck_out", "x_recheck_out"))
+
+
+# ----------------------------------------------------------------------------- spec 11-4c sec. 8 (revision 1)
+
+def run_recheck_latest(capsys, run, ledger, plan, latest, bstar, out):
+    argv = ["recheck", "--run-dir", str(run), "--run-ledger", str(ledger), "--plan", str(plan), "--bstar", str(bstar),
+            "--out", str(out)] + (["--latest-plan", str(latest)] if latest is not None else [])
+    code = CAL.main(argv)
+    got = capsys.readouterr()
+    return code, got.out, got.err
+
+
+def test_11_4c_two_estimators_recalibrated_in_turn_make_v2_then_v3(tmp_path, capsys, monkeypatch):
+    """Both first runs ran on v1 and both fall outside: muonh_up's recheck makes v2 (from v1), s1_d0's recheck
+    (--plan v1 --latest-plan v2) makes v3 with both new thetas and both in recalibrated. recheck_open.json names the
+    latest plan's path and version, never a value."""
+    bstar = made_up_bstar(tmp_path, monkeypatch)
+    plan1 = made_up_plan(tmp_path)
+    old = json.loads(plan1.read_text())
+    run_up, led_up = made_up_run(tmp_path / "up", "muonh_up", 786432, plan1)
+    code, text, err = run_recheck_latest(capsys, run_up, led_up, plan1, None, bstar, tmp_path / "out_up")
+    assert code == 0, err
+    v2 = tmp_path / "out_up" / "closed" / "s3_plan_v2.json"
+    got = json.loads((tmp_path / "out_up" / "recheck_open.json").read_text())
+    assert got["latest_version"] == 1 and got["latest_plan_path"] == str(plan1.resolve())
+    run_s1, led_s1 = made_up_run(tmp_path / "s1", "s1_d0", 786432, plan1)
+    code, text, err = run_recheck_latest(capsys, run_s1, led_s1, plan1, v2, bstar, tmp_path / "out_s1")
+    assert code == 0, err
+    got = json.loads((tmp_path / "out_s1" / "recheck_open.json").read_text())
+    v3 = tmp_path / "out_s1" / "closed" / "s3_plan_v3.json"
+    assert got["plan_path"] == str(v3.resolve()) and got["latest_version"] == 2
+    assert got["latest_plan_path"] == str(v2.resolve())
+    new2, new3 = json.loads(v2.read_text()), json.loads(v3.read_text())
+    assert new3["version"] == 3 and set(new3["recalibrated"]) == {"muonh_up", "s1_d0"}
+    assert new3["theta_muonh_up"] == new2["theta_muonh_up"] != old["theta_muonh_up"]
+    assert new3["theta_s1_d0"] != old["theta_s1_d0"] and new3["t0"] == old["t0"]
+    for t in ((tmp_path / "out_s1" / "recheck_open.json").read_text(), text, err):
+        for th in (new3["theta_s1_d0"], new3["theta_muonh_up"], old["theta_s1_d0"]):
+            for p in number_patterns(th):
+                assert not p.search(t), p.pattern
+        assert sha256(v3) not in t and sha256(v2) not in t and sha256(plan1) not in t
+    # a recheck of the same estimator again: exit 2 (recalibrated in --latest-plan)
+    run2, led2 = made_up_run(tmp_path / "again", "s1_d0", 786432, plan1)
+    code, text, err = run_recheck_latest(capsys, run2, led2, plan1, v3, bstar, tmp_path / "out_again")
+    assert code == 2 and "a second recalibration is not in decision 65" in err
+    assert not (tmp_path / "out_again" / "closed").exists()
+
+
+def test_11_4c_latest_plan_where_the_estimator_changed_stops(tmp_path, capsys, monkeypatch):
+    bstar = made_up_bstar(tmp_path, monkeypatch)
+    plan1 = made_up_plan(tmp_path)
+    latest = tmp_path / "other" / "s3_plan_v2.json"
+    latest.parent.mkdir()
+    latest.write_text(json.dumps(dict(json.loads(plan1.read_text()), theta_s1_d0="0.9999999999", version=2)))
+    run, led = made_up_run(tmp_path / "s1", "s1_d0", 786432, plan1)
+    code, text, err = run_recheck_latest(capsys, run, led, plan1, latest, bstar, tmp_path / "out")
+    assert code == 1 and "s1_d0 changed after the run's plan" in err and text == ""
+    assert "0.9999999999" not in err and not (tmp_path / "out").exists()
+    # passed: --latest-plan is not read
+    run, led = made_up_run(tmp_path / "ok", "s1_d0", 589824, plan1)
+    code, text, err = run_recheck_latest(capsys, run, led, plan1, tmp_path / "missing.json", bstar, tmp_path / "o2")
+    assert code == 0, err
+    assert json.loads((tmp_path / "o2" / "recheck_open.json").read_text())["passed"] is True
