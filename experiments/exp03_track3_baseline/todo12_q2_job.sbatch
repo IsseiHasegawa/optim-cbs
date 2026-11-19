@@ -17,10 +17,13 @@
 # 6. records what the job ran on (the GPU, the node, SLURM_CLUSTER_NAME, uname -m here; module list, LD_LIBRARY_PATH,
 # gcc and cc, pip freeze's SHA-256 and the versions in $PROJECT/q2/logs/q2job_j<job id>.env.log). 7. measures the
 # groups of the mode one after another (check: q2chk_muonw, q2chk_muon1, q2chk_muonh, q2chk_muon2; check2:
-# q2chk_muonh, which the driver writes to its next measurement folder, _r1) with torchrun --standalone; a group that
-# stops does not stop the next. torchrun --standalone binds its rendezvous store and the store it shares with the worker
-# to port 0, a free port the system gives (torch 2.14.0, torch/distributed/run.py and elastic/rendezvous), so two jobs
-# on one node do not meet on a port. torchrun's standard error goes to $PROJECT/q2/logs/<group>_j<job id>.torchrun.log;
+# q2chk_muonh, which the driver writes to its next measurement folder, _r1) with torchrun --standalone --local-addr
+# 127.0.0.1; a group that stops does not stop the next. torchrun --standalone binds its rendezvous store and the store
+# it shares with the worker to port 0, a free port the system gives (torch 2.14.0, torch/distributed/run.py and
+# elastic/rendezvous), so two jobs on one node do not meet on a port. --local-addr 127.0.0.1 keeps the rendezvous from
+# waiting on a host name that does not resolve (seen on the Mac, report of part 2a 4-1); one node and one process, and
+# the driver never calls init_process_group, so what is measured does not change (revision 1).
+# torchrun's standard error goes to $PROJECT/q2/logs/<group>_j<job id>.torchrun.log;
 # its standard output, the driver's screen lines, comes here. 8. exit 0 when every group's torchrun exits 0, else 2.
 # This job's output holds the lines "q2 job: ...", the driver's lines and "q2 <group> torchrun exit <n>" only: no K, no
 # value of a probe, no path.
@@ -46,10 +49,12 @@ stop() {
     echo "q2 job: ERROR: $*; no group is measured"
     exit 2
 }
-# 1. variables that would change what the driver does
+# 1. variables that would change what the driver does, and DRY_RUN (the submit script's own, never a job's)
+# --- the variables a job refuses (spec 14-7 part 2a sec. 3-1; todo12_q2_submit.sh holds the same lines) ---
 REFUSED='^(TORCHDYNAMO_|TORCH_COMPILE_|TORCHINDUCTOR_|TRITON_|NVIDIA_TF32_OVERRIDE$|CUBLAS_WORKSPACE_CONFIG$'
-REFUSED+='|PYTHONPATH$|PYTHONHOME$|DRY_RUN$)'
-LEFT=$(compgen -e | grep -E "$REFUSED" || true)
+REFUSED+='|PYTHONPATH$|PYTHONHOME$)'
+# --- end of the variables a job refuses ---
+LEFT=$(compgen -e | grep -E -e "$REFUSED" -e '^DRY_RUN$' || true)
 [ -z "$LEFT" ] || stop "the job's environment has $(echo $LEFT)"
 # 2. the inputs, the job name, the tree
 MODE=${Q2_MODE:-}
@@ -179,8 +184,9 @@ N_RUN=0
 N_OK=0
 for G in "${RUN_GROUPS[@]}"; do
     code=0
-    "$PYBIN/torchrun" --standalone --nproc_per_node=1 scripts/track3_cmp_q2_probe.py --group "$G" --data-dir "$DATA" \
-        --cluster "$CLUSTER" < /dev/null 2>> "$PROJECT/q2/logs/${G}_j$SLURM_JOB_ID.torchrun.log" || code=$?
+    "$PYBIN/torchrun" --standalone --nproc_per_node=1 --local-addr 127.0.0.1 scripts/track3_cmp_q2_probe.py \
+        --group "$G" --data-dir "$DATA" --cluster "$CLUSTER" < /dev/null \
+        2>> "$PROJECT/q2/logs/${G}_j$SLURM_JOB_ID.torchrun.log" || code=$?
     echo "q2 $G torchrun exit $code"
     N_RUN=$((N_RUN + 1))
     [ "$code" -ne 0 ] || N_OK=$((N_OK + 1))

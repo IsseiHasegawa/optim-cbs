@@ -9,7 +9,10 @@
 # Before submitting (exit 2 at the first that fails, its reason in one line without a number or a path): the current
 # folder is the root of $HOME/soap-cbs-q2, clean, with a full HEAD; uname -m is the cluster's (aarch64 for deltaai,
 # x86_64 for anvil; SLURM_CLUSTER_NAME, set only inside a job, is checked by the job); $PROJECT/q2/select/ of the
-# cluster's PROJECT (the table below) holds the content of every group of the mode; the table's Python runs.
+# cluster's PROJECT (the table below) holds the content of every group of the mode; the table's Python runs; no
+# variable the job refuses (its sec. 3-1: the lines below, the same as the job's) is in this shell's environment, which
+# --export=ALL would pass on (revision 1: the job would stop only after waiting in the queue). DRY_RUN is this script's
+# own and is not refused here.
 # The sbatch line: the table's account, partition, GPU, CPUs and (DeltaAI) memory, --job-name, --time,
 # [--dependency,] --comment="<HEAD> q2 <mode>", --export=ALL,Q2_MODE=<mode>,Q2_CLUSTER=<cluster>,SUBMIT_COMMIT=<HEAD>
 # and --output=logs/%x-%j.out. DRY_RUN=1 prints the checks and that line and submits nothing; otherwise the line is
@@ -89,6 +92,14 @@ say "the groups' content in \$PROJECT/q2/select: ${RUN_GROUPS[*]}"
 # 4. the Python
 [ -x "$PY" ] && "$PY" -c pass > /dev/null 2>&1 || fail "the Python of the cluster table does not run"
 say "the Python of the cluster table runs: yes"
+# 5. the variables the job refuses
+# --- the variables a job refuses (spec 14-7 part 2a sec. 3-1; todo12_q2_job.sbatch holds the same lines) ---
+REFUSED='^(TORCHDYNAMO_|TORCH_COMPILE_|TORCHINDUCTOR_|TRITON_|NVIDIA_TF32_OVERRIDE$|CUBLAS_WORKSPACE_CONFIG$'
+REFUSED+='|PYTHONPATH$|PYTHONHOME$)'
+# --- end of the variables a job refuses ---
+LEFT=$(compgen -e | grep -E "$REFUSED" || true)
+[ -z "$LEFT" ] || fail "this shell has $(echo $LEFT), which the job refuses (--export=ALL passes it on); unset it"
+say "the variables the job refuses: none in this shell"
 ARGS=(--account="$ACCOUNT" --partition="$PARTITION" --gpus-per-node="$GPUS" --cpus-per-task="$CPUS")
 [ -z "$MEM" ] || ARGS+=(--mem="$MEM")
 ARGS+=(--job-name="$NAME" --time="$TIME")

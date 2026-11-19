@@ -1,6 +1,6 @@
 # spec 14-7（2部a）：Q2の確かめのjob ― jobのスクリプト、投入のスクリプト、確かめの報告
 
-- 版：2部aの改訂0（2026-11-19、比較実験のチャットのClaude）。
+- 版：2部aの改訂1（2026-11-19、比較実験のチャットのClaude。改訂0からの直しは8節）。
 - 決めの記録と独立レビュー：`claude/spec14-7_part2_decisions_draft_2026-11-18.md`の5-2節（2節より優先する）。
 - 上位の文書：todo12.mdの改定12（Q2の事前登録）、spec 14-7の1部（`specs/exp03/14-7_q2_part1.md`、改訂1）。このspecとそれらが食い違えば、改定12、1部の順に優先する。食い違いを見つけたら、実装を止めて報告する。
 - 2部b（後で書く）：本番の投入（30 GPU時間の規則）、`select --final`、`transfer-list`、`localize`、driverの3-9の分かれ道、`aggregate`・`upload`の場所、記録の戻し。
@@ -46,6 +46,7 @@
   2. `<cluster>`が1節の「見分け」と合う（ログインノードで`uname -m`）。
   3. `$PROJECT/q2/select/`に、そのmodeの組の中身のファイルがすべてある。
   4. 1節のPythonが実行できる。
+  5. jobの3節の1と同じ変数が、投入するshellの環境にない（queueで待った後に止まらないため）。
 - `sbatch`の引数：1節の表の値、`--job-name`、`--time`、`--comment="<HEAD> q2 <mode>"`、`--export=ALL,Q2_MODE=<mode>,Q2_CLUSTER=<cluster>,SUBMIT_COMMIT=<HEAD>`、`--output=logs/%x-%j.out`（`logs/`がなければ作る）。
 - `DRY_RUN=1`なら、確かめと、出す`sbatch`の1行を表示するだけで出さない。そうでなければ、その1行を表示して`yes`を1行読み（`echo yes |`でも通る）、`yes`のときだけ出す。出したら、`sbatch`の出力（job id）を表示する。
 
@@ -61,9 +62,9 @@
      - `torch.__version__`、`torch.version.cuda`、`torch.backends.cudnn.version()`、`torch.cuda.nccl.version()`、`triton.__version__`が、`2.14.0+cu130`、`13.0`、`92400`、`(2, 30, 7)`、`3.8.0`。
      - `torch.cuda.is_available()`が真。
   6. 記録だけ（外側の出力に出してよい。Kを含まない）：GPUの名前・driverの版・メモリ（`nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader`）、ノードの名前、`SLURM_CLUSTER_NAME`、`uname -m`。`module list`、`LD_LIBRARY_PATH`、`command -v gcc cc`は`$PROJECT/q2/logs/q2job_j<job id>.env.log`へ。
-  7. 組を順に測る：各組で`torchrun --standalone --nproc_per_node=1 scripts/track3_cmp_q2_probe.py --group <組> --data-dir <データ> --cluster <cluster>`。torchrunの標準エラーは`$PROJECT/q2/logs/<組>_j<job id>.torchrun.log`へ足す。標準出力（driverの画面の行）は外側の出力へ。終わるごとに`q2 <組> torchrun exit <n>`の1行。1つの組が止まっても、次の組へ進む。
+  7. 組を順に測る：各組で`torchrun --standalone --nproc_per_node=1 --local-addr 127.0.0.1 scripts/track3_cmp_q2_probe.py --group <組> --data-dir <データ> --cluster <cluster>`。torchrunの標準エラーは`$PROJECT/q2/logs/<組>_j<job id>.torchrun.log`へ足す。標準出力（driverの画面の行）は外側の出力へ。終わるごとに`q2 <組> torchrun exit <n>`の1行。1つの組が止まっても、次の組へ進む。
   8. 終わり：`$TMPDIR`を消し、`q2 job end: groups <n>, exit 0 in <m>`の1行。すべての組がexit 0ならexit 0、そうでなければexit 2。
-- torchrunの`--standalone`が、同じノードの別のjob（DeltaAIはノードを分け合う）と待ち合わせのポートでぶつからないかを、実装の前に`torch.distributed.run`のコード（torch 2.14.0）で確かめる。ぶつかりうるなら、空いたポートを使う引数にする。どちらにしたかを報告に書く。
+- torchrunの`--standalone`が、同じノードの別のjob（DeltaAIはノードを分け合う）と待ち合わせのポートでぶつからないかを、実装の前に`torch.distributed.run`のコード（torch 2.14.0）で確かめる。ぶつかりうるなら、空いたポートを使う引数にする。どちらにしたかを報告に書く。`--local-addr 127.0.0.1`は、ノードのホストネームが引けないときに待ち合わせが進まないことを避けるために付ける（2部aの実装の報告の4-1、Macで観測）。1ノード・1プロセスで、driverは`init_process_group`を呼ばないので、測るものは変わらない。
 
 ## 4. 道具の`check-report`（確かめの組だけを読む）
 - 起動：`PROJECT=<dir> python scripts/track3_cmp_q2.py check-report`。
@@ -91,3 +92,6 @@
 1. DeltaAIで`check`を出し、そのjob idで`check2`を出す（投入の前の最後の確かめを、ユーザーが行う）。
 2. `check-report`の出力をチャットのClaudeが読み、決めの5-2のP6の合格の定義で判定する。
 3. 区画0のSHA-256を`BLOCK0_SHA256`に、`MEASURE_HALVES`の値をdriverに入れるcommitは、2部bで行う。
+
+## 8. 改訂の記録
+- 改訂1（2026-11-19）：2節の5（投入のときに、jobと同じ変数を拒む）、3節の7（torchrunに`--local-addr 127.0.0.1`）。出所：実装の報告（`7f6415a`）と、チャットのClaudeのコードのレビュー1（`claude/14-7_part2a_code_review1_2026-11-19.md`）。

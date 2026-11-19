@@ -283,16 +283,18 @@ def test_5_1_dry_run_prints_the_sbatch_line_of_the_table(tree, cluster, mode):
                           f"q2 submit: tree: the root of $HOME/soap-cbs-q2, clean, HEAD {tree.head}",
                           f"q2 submit: uname -m {arch}: {cluster}",
                           f"q2 submit: the groups' content in $PROJECT/q2/select: {groups}",
-                          "q2 submit: the Python of the cluster table runs: yes"]
+                          "q2 submit: the Python of the cluster table runs: yes",
+                          "q2 submit: the variables the job refuses: none in this shell"]
     assert tree.recorded("sbatch") == [] and not (tree.repo / "logs").exists()
 
 
-def refused(res, tree):
-    """A refusal: exit 2, one line on stderr naming no number (but q2's) and no path, sbatch not called."""
+def refused(res, tree, name=""):
+    """A refusal: exit 2, one line on stderr naming no number (but q2's and those of a variable's name) and no path,
+    sbatch not called."""
     assert res.returncode == 2, res.stdout + res.stderr
     err = res.stderr.splitlines()
     assert len(err) == 1 and err[0].startswith("q2 submit: ERROR: ") and err[0].endswith("; nothing is submitted")
-    assert not re.search(r"[0-9]", re.sub(r"check2|q2|Q2", "", err[0])) and "/" not in err[0]
+    assert not re.search(r"[0-9]", re.sub(r"check2|q2|Q2", "", err[0].replace(name, ""))) and "/" not in err[0]
     assert tree.recorded("sbatch") == []
     return err[0]
 
@@ -351,12 +353,51 @@ def test_5_1_only_yes_submits(tree, answer, submitted):
     assert res.returncode == 0, res.stderr
     lines = res.stdout.splitlines()
     want = sbatch_args("deltaai", "check2", tree.head, "4242")
-    assert shlex.split(lines[5])[1:] == want and lines[5].startswith("sbatch ")
+    assert shlex.split(lines[6])[1:] == want and lines[6].startswith("sbatch ")
     if submitted:
-        assert lines[6:] == ["submit q2-check2? type yes: Submitted batch job 4242"]
+        assert lines[7:] == ["submit q2-check2? type yes: Submitted batch job 4242"]
         assert tree.recorded("sbatch") == [want] and (tree.repo / "logs").is_dir()
     else:
-        assert lines[6:] == ["submit q2-check2? type yes: not submitted"] and tree.recorded("sbatch") == []
+        assert lines[7:] == ["submit q2-check2? type yes: not submitted"] and tree.recorded("sbatch") == []
+
+
+# Revision 1 (S2): the job's refused variables, one block in each script, the same lines
+REFUSED_LINES = ["REFUSED='^(TORCHDYNAMO_|TORCH_COMPILE_|TORCHINDUCTOR_|TRITON_|NVIDIA_TF32_OVERRIDE$|"
+                 "CUBLAS_WORKSPACE_CONFIG$'", "REFUSED+='|PYTHONPATH$|PYTHONHOME$)'"]
+REFUSED_BLOCK = ("# --- the variables a job refuses", "# --- end of the variables a job refuses ---")
+# One name per item of the job's sec. 3-1 (DRY_RUN apart: the job refuses it, the submit script reads it)
+REFUSED_NAMES = ["TORCHDYNAMO_VERBOSE", "TORCH_COMPILE_DEBUG", "TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR",
+                 "NVIDIA_TF32_OVERRIDE", "CUBLAS_WORKSPACE_CONFIG", "PYTHONPATH", "PYTHONHOME"]
+
+
+def refused_block(text):
+    lines = text.splitlines()
+    i = next(k for k, x in enumerate(lines) if x.startswith(REFUSED_BLOCK[0]))
+    j = lines.index(REFUSED_BLOCK[1])
+    assert sum(x.startswith(REFUSED_BLOCK[0]) for x in lines) == 1
+    return lines[i + 1:j]
+
+
+def test_rev1_the_two_scripts_hold_the_same_refused_variables():
+    job, sub = refused_block((REPO / JOB).read_text()), refused_block((REPO / SUBMIT).read_text())
+    assert job == sub == REFUSED_LINES
+    pattern = "".join(x.split("=", 1)[1].strip("'") for x in REFUSED_LINES)
+    items = pattern[2:-1].split("|")
+    assert items == ["TORCHDYNAMO_", "TORCH_COMPILE_", "TORCHINDUCTOR_", "TRITON_", "NVIDIA_TF32_OVERRIDE$",
+                     "CUBLAS_WORKSPACE_CONFIG$", "PYTHONPATH$", "PYTHONHOME$"]
+    assert all(re.match(pattern, n) for n in REFUSED_NAMES) and not re.match(pattern, "DRY_RUN")
+    assert "-e '^DRY_RUN$'" in (REPO / JOB).read_text() and "DRY_RUN" not in "".join(sub)
+
+
+@pytest.mark.parametrize("var", REFUSED_NAMES)
+@pytest.mark.parametrize("dry", [True, False])
+def test_rev1_the_submit_script_refuses_the_jobs_variables(tree, var, dry):
+    kw = dict(DRY_RUN="1") if dry else {}
+    res = tree.submit("deltaai", "check2", "4242", stdin="yes\n", **{var: "x"}, **kw)
+    err = refused(res, tree, var)
+    assert err == (f"q2 submit: ERROR: this shell has {var}, which the job refuses (--export=ALL passes it on); unset "
+                   "it; nothing is submitted")
+    assert "sbatch" not in res.stdout and not (tree.repo / "logs").exists()
 
 
 # ----------------------------------------------------------------------------- sec. 3 and 5-2: the job script
@@ -364,7 +405,8 @@ def test_5_1_only_yes_submits(tree, answer, submitted):
 def want_torchrun(tree, group, cluster="deltaai"):
     p = tree.project[cluster]
     tmp = tree.tmproot / f"q2_{JOB_ID}"
-    return ["--standalone", "--nproc_per_node=1", "scripts/track3_cmp_q2_probe.py", "--group", group, "--data-dir",
+    return ["--standalone", "--nproc_per_node=1", "--local-addr", "127.0.0.1", "scripts/track3_cmp_q2_probe.py",
+            "--group", group, "--data-dir",
             f"{p}/data/track3/fineweb10B", "--cluster", cluster, f"PATH1={tree.envbin[cluster]}", f"PROJECT={p}",
             "PYTHONNOUSERSITE=1", "WANDB_MODE=disabled", f"TMPDIR={tmp}", f"TORCHINDUCTOR_CACHE_DIR={tmp}/inductor",
             f"TRITON_CACHE_DIR={tmp}/triton", "CONDA_PREFIX=<unset>", "PIP_INDEX_URL=<unset>", "VIRTUAL_ENV=<unset>",
@@ -410,13 +452,21 @@ def test_5_2_check2_measures_q2chk_muonh_only(tree):
     assert tree.recorded("torchrun") == [want_torchrun(tree, "q2chk_muonh")]
 
 
+def test_rev1_torchrun_meets_on_the_loopback_address(tree):
+    """S1: every group's torchrun gets --local-addr 127.0.0.1 after --standalone --nproc_per_node=1."""
+    assert tree.job("anvil").returncode == 0
+    calls = tree.recorded("torchrun")
+    assert len(calls) == 4 and all(c[:5] == ["--standalone", "--nproc_per_node=1", "--local-addr", "127.0.0.1",
+                                             "scripts/track3_cmp_q2_probe.py"] for c in calls)
+
+
 def test_5_2_a_group_that_stops_does_not_stop_the_next(tree):
     res = tree.job("deltaai", FAKE_FAIL="q2chk_muon1")
     assert res.returncode == 2
     lines = res.stdout.splitlines()
     assert "q2 q2chk_muon1 stop: oom" in lines and "q2 q2chk_muon1 torchrun exit 1" in lines
     assert lines[-1] == "q2 job end: groups 4, exit 0 in 3"
-    assert [c[4] for c in tree.recorded("torchrun")] == CHECK
+    assert [c[c.index("--group") + 1] for c in tree.recorded("torchrun")] == CHECK
     assert not (tree.tmproot / f"q2_{JOB_ID}").exists()
 
 
