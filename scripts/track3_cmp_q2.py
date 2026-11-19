@@ -10,17 +10,27 @@ and the names and places that the probe driver (scripts/track3_cmp_q2_probe.py) 
         path of the ledger's save line read again under --ckpt-dir by its folder and file name, its SHA-256 checked
     PROJECT=<dir> python scripts/track3_cmp_q2.py status
         (sec. 4-3) one line per group: "<group>: selected yes|no, points measured <n> of <points>, stopped yes|no"
+    PROJECT=<dir> python scripts/track3_cmp_q2.py check-report
+        (spec 14-7 part 2a sec. 4) the report of the check job: reads only $PROJECT/q2/points/q2chk_<method>[_r<n>]/
+        j1.json and $PROJECT/ledger/runs_q2/q2chk_<method>_j*.json (no other file or folder is opened, counted or
+        named) and prints, per group, the ledger's status and stop and the point's invalid mark, non-finite numbers,
+        null_forms, save keys, matrices, seconds, first call, GPU memory, block 0 and what it ran on; the four groups
+        compared (the matrices, block 0, the largest time against the 25 GPU hours of part 1 sec. 6-3); muonh_up of
+        q2chk_muonh recomputed without composite_R; the second measurement q2chk_muonh_r1; P6 (1)-(4). Exit 2 when one
+        of the four groups has no ledger or no point record of its first measurement, else 0
 
 A group is the saves of one run: q2_<method>_<95|975|929>_s<seed> for 3-3 (seed 1 of the 12 conditions at 1x, slot F,
 and seed 2 and 3 of MuonH's base beta, slots S2 and S3; the name holds the slot's seed, not the run's), q2chk_<method>
 for the check job. No name holds a K or a path. Nothing printed holds a K, a step, a value or a path (sec. 5): a refusal
 says what failed in words. The real clock is read in main() only. The standard library at import (the driver imports
-this module); select reads the frozen plan module (numpy, the frozen ledger) when it is called.
+this module); select reads the frozen plan module (numpy, the frozen ledger) when it is called. check-report prints
+the values of the check groups (stage 1's B6, not Q2's), no path.
 """
 import argparse
 import datetime
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -336,6 +346,244 @@ def status(project):
     return out
 
 
+# ----------------------------------------------------------------------------- check-report (part 2a sec. 4)
+
+CHECK_PREFIX = "q2chk_"
+CHECK_MATRICES = 72  # part 1 sec. 3-2
+CHECK_TORCH = "2.14.0+cu130"  # P6 (4) of the decisions' 5-2
+REL_MATCH = 1e-9  # part 2a sec. 4-3: the recomputed muonh_up matches its record within this relative difference
+POINTS_3_3 = len(GROUPS) * N_POINTS  # 112 (part 1 sec. 6-3)
+HALVES_GPU_HOURS = 25.0  # part 1 sec. 6-3: at most this, the halves are measured at every point
+SECONDS_KEYS = ("load", "forward_backward", "copy_accumulate", "decomposition", "estimate", "total")
+SECOND = "q2chk_muonh_r1"  # part 2a sec. 4-4
+ESTIMATES = ("whole", "first_half", "second_half")
+
+
+def yes_no(flag):
+    return "yes" if flag else "no"
+
+
+def _get(rec, *keys):
+    """rec[k1][k2]..., None where a level is missing or not a dict."""
+    for k in keys:
+        if not isinstance(rec, dict):
+            return None
+        rec = rec.get(k)
+    return rec
+
+
+def _fmt(v, spec):
+    return "none" if not isinstance(v, (int, float)) or isinstance(v, bool) else format(v, spec)
+
+
+def check_names(folder):
+    """The names in folder that start with q2chk_; no other entry is opened, counted or shown (os.listdir reads the
+    names only)."""
+    try:
+        return sorted(n for n in os.listdir(folder) if n.startswith(CHECK_PREFIX))
+    except FileNotFoundError:
+        return []
+
+
+def check_records(pl, method, folder):
+    """(ledger, point) of the measurement folder `folder` (q2chk_<method> or q2chk_<method>_r<n>): the ledger among
+    q2chk_<method>_j<job id>.json whose points_dir is folder, and folder/j1.json; None where there is none."""
+    led = ledger_of_points(pl["ledger"], f"{CHECK_PREFIX}{method}", folder) if pl["ledger"].is_dir() else None
+    point = None
+    if folder in check_names(pl["points"]):
+        path = pl["points"] / folder / "j1.json"
+        if path.is_file():
+            point = json.loads(path.read_text())
+    return led, point
+
+
+def nonfinite(rec):
+    """Whether a number of the point record is not finite: write_ledger writes each as null and names it in
+    nonfinite_fields; a NaN or an Inf left in the file counts too."""
+    def walk(v):
+        if isinstance(v, float):
+            return not math.isfinite(v)
+        if isinstance(v, dict):
+            return any(walk(x) for x in v.values())
+        if isinstance(v, list):
+            return any(walk(x) for x in v)
+        return False
+    return bool(rec.get("nonfinite_fields")) or walk(rec)
+
+
+def recompute_up(mats, w_frob, kappa_w):
+    """Sec. 4-3: muonh_up's N, D, n, m and B (sequences) again from the recorded per-matrix values and |W_l|_F, by a
+    plain loop without track3_muonh_composite.composite_R: N = sum R_l nu_l, D = sum R_l (D0_l - sqrt(max(ip_A,l
+    ip_B,l, 0)) wn_l), n = kappa_w N^2, m = D^2 (None unless D is finite and > 0), B = n / m (None when m is None,
+    m <= 0 or a matrix is invalid)."""
+    N = D = 0.0
+    invalid = False
+    for x, r in zip(mats, w_frob, strict=True):
+        N += r * x["nu"]
+        D += r * (x["D0"] - math.sqrt(max(x["ip_A"] * x["ip_B"], 0.0)) * x["wn"])
+        invalid = invalid or bool(x["invalid"])
+    n = kappa_w * N * N
+    m = D * D if math.isfinite(D) and D > 0 else None
+    b = n / m if m is not None and m > 0 and not invalid else None
+    return dict(N=N, D=D, n=n, m=m, b_seq=b, invalid=invalid)
+
+
+def rel_diff(a, b):
+    """(the same, text) of a recomputed value a against the recorded b: both null are the same, one null is not;
+    otherwise the relative difference |a - b| / |b|, the same when at most REL_MATCH."""
+    a = a if a is None or math.isfinite(a) else None
+    if a is None or b is None:
+        return a is None and b is None, "null both" if a is None and b is None else "null in one"
+    d = abs(a - b) / abs(b) if b != 0 else (0.0 if a == 0 else math.inf)
+    return d <= REL_MATCH, f"{d:.1e}"
+
+
+def up_lines(point):
+    """Sec. 4-3: the lines of the recomputed muonh_up of each estimate of the point, and whether all match."""
+    lines, ok_all = [], True
+    est = point.get("estimates") if isinstance(point.get("estimates"), dict) else {}
+    keys = [k for k in ESTIMATES if k in est]
+    if not keys:
+        return ["muonh_up: cannot be recomputed (the record has no estimates)"], False
+    for key in keys:
+        e, rec = est[key], _get(est, key, "muonh_up")
+        try:
+            got = recompute_up(e["matrices"], point["w_frob"], e["kappa_w"])
+            if not isinstance(rec, dict):
+                raise TypeError
+        except (KeyError, TypeError, ValueError):
+            lines.append(f"muonh_up {key}: cannot be recomputed (no per-matrix values, w_frob or muonh_up in the "
+                         "record)")
+            ok_all = False
+            continue
+        parts, ok = [], True
+        for k, label in (("N", "N"), ("D", "D"), ("n", "n"), ("m", "m"), ("b_seq", "B")):
+            same, text = rel_diff(got[k], rec.get(k))
+            ok = ok and same
+            parts.append(f"{label} {text}")
+        null_ok = ((got["m"] is None) == (rec.get("m") is None)
+                   and (got["b_seq"] is None) == (rec.get("b_seq") is None)
+                   and (got["m"] is None) == (rec.get("note") is not None)
+                   and got["invalid"] == bool(rec.get("invalid")))
+        ok = ok and null_ok
+        ok_all = ok_all and ok
+        lines.append(f"muonh_up {key}: relative difference {', '.join(parts)}; the null rule as recorded "
+                     f"{yes_no(null_ok)}; match {yes_no(ok)}")
+    return lines, ok_all
+
+
+def group_lines(name, led, point):
+    """Sec. 4-1: the lines of one measurement of a check group, in the order of the spec's list."""
+    out = []
+    if led is None:
+        out.append(f"{name}: ledger none")
+    else:
+        stop = led.get("stop")
+        code = stop.get("code") if isinstance(stop, dict) else None
+        out.append(f"{name}: ledger j{led.get('job_id')} status {led.get('status')}, stop {code or 'none'}")
+    if point is None:
+        out.append(f"{name}: point j1 none")
+    else:
+        nf = point.get("null_forms")
+        forms = "not recorded" if nf is None else (", ".join(nf) if nf else "none")
+        why = f" ({point.get('invalid_reason')})" if point.get("invalid") else ""
+        out.append(f"{name}: point j1 invalid {yes_no(point.get('invalid'))}{why}, non-finite "
+                   f"{yes_no(nonfinite(point))}, null_forms {forms}")
+    names = _get(led, "matrix_names")
+    out.append(f"{name}: save keys_as_recorder_save {yes_no(_get(point, 'save', 'keys_as_recorder_save') is True)}, "
+               f"matrices {len(names) if isinstance(names, list) else 'none'}")
+    if point is not None:
+        sec = point.get("seconds") if isinstance(point.get("seconds"), dict) else {}
+        out.append(f"{name}: seconds " + ", ".join(f"{k} {_fmt(sec.get(k), '.1f')}" for k in SECONDS_KEYS))
+        mem = point.get("gpu_memory") if isinstance(point.get("gpu_memory"), dict) else {}
+        out.append(f"{name}: first_call {yes_no(point.get('first_call'))}, gpu_memory max_allocated_mib "
+                   f"{_fmt(mem.get('max_allocated_mib'), '.0f')}, max_reserved_mib "
+                   f"{_fmt(mem.get('max_reserved_mib'), '.0f')}")
+    out.append(f"{name}: block sha256 {_get(led, 'block', 'sha256') or 'none'}")
+    src = point if point is not None else (led or {})
+    out.append(f"{name}: gpu_name {src.get('gpu_name')}, cluster {src.get('cluster')}, torch_version "
+               f"{src.get('torch_version')}, commit {src.get('commit')}")
+    return out
+
+
+def check_report(project):
+    """Sec. 4: the lines and the exit code (2 when one of the 4 groups has no ledger or no point record of its first
+    measurement, else 0 whatever the answers)."""
+    pl = places(project)
+    out = ["check-report (spec 14-7 part 2a sec. 4): the check groups q2chk_<method> only"]
+    first, missing = {}, []
+    for m in METHODS:
+        name = f"{CHECK_PREFIX}{m}"
+        led, point = first[m] = check_records(pl, m, name)
+        out += group_lines(name, led, point)
+        if led is None or point is None:
+            missing.append(name)
+    leds = [first[m][0] for m in METHODS]
+    pts = [first[m][1] for m in METHODS]
+    # 2. all four
+    mats = [None if led is None else (led.get("matrix_names"), led.get("matrix_shapes")) for led in leds]
+    same_mats = (all(x is not None and isinstance(x[0], list) for x in mats) and all(x == mats[0] for x in mats)
+                 and len(mats[0][0]) == CHECK_MATRICES)
+    out.append(f"all: the {CHECK_MATRICES} matrices' names and shapes the same in the 4 groups: {yes_no(same_mats)}")
+    blocks = [_get(led, "block", "sha256") for led in leds]
+    same_block = all(isinstance(b, str) for b in blocks) and len(set(blocks)) == 1
+    out.append(f"all: block 0 sha256 the same in the 4 groups: {yes_no(same_block)}"
+               + (f" {blocks[0]}" if same_block else ""))
+    totals = [(_get(p, "seconds", "total"), f"{CHECK_PREFIX}{m}") for p, m in zip(pts, METHODS)]
+    totals = [(t, n) for t, n in totals if isinstance(t, (int, float)) and not isinstance(t, bool)]
+    if totals:
+        t, where = max(totals)
+        hours = t * POINTS_3_3 / 3600
+        out.append(f"all: the largest seconds.total t {t:.1f} s ({where}, {len(totals)} of the 4 groups); "
+                   f"t x {POINTS_3_3} / 3600 = {hours:.2f} GPU hours; at most {HALVES_GPU_HOURS:g}: "
+                   f"{yes_no(hours <= HALVES_GPU_HOURS)} (yes: the halves at every point, MEASURE_HALVES True)")
+    else:
+        out.append("all: the largest seconds.total: no point record")
+    # 3. muonh_up recomputed
+    up_point = first["muonh"][1]
+    if up_point is None:
+        out.append("muonh_up (q2chk_muonh): no point record")
+    else:
+        lines, ok = up_lines(up_point)
+        out += [f"{x} (q2chk_muonh)" for x in lines]
+        out.append(f"muonh_up (q2chk_muonh): match {yes_no(ok)}")
+    # 4. the second measurement
+    led2, point2 = check_records(pl, "muonh", SECOND)
+    if led2 is None and point2 is None:
+        out.append(f"second ({SECOND}): none")
+    else:
+        out += [x.replace(f"{SECOND}:", f"second ({SECOND}):", 1) for x in group_lines(SECOND, led2, point2)]
+        if point2 is not None and up_point is not None:
+            diffs = []
+            for label, keys in (("muonh_up B", ("muonh_up", "b_seq")), ("s1_d0 B", ("s1", "d0", "b_s1_seq")),
+                                ("b_simple", ("simple", "b_simple_seq"))):
+                a, b = _get(point2, "estimates", "whole", *keys), _get(up_point, "estimates", "whole", *keys)
+                ok_num = all(isinstance(v, (int, float)) and math.isfinite(v) for v in (a, b)) and b != 0
+                diffs.append(f"{label} {format(abs(a - b) / abs(b), '.1e') if ok_num else 'null'}")
+            out.append(f"second ({SECOND}): relative difference to the first (recorded only): {', '.join(diffs)}")
+        out.append(f"second ({SECOND}): the same node as the first: not in the records (the driver records no node "
+                   "name; see the node line of each job's output)")
+    others = [n for n in check_names(pl["points"]) if n != SECOND
+              and re.fullmatch(r"q2chk_(" + "|".join(METHODS) + r")_r[1-9][0-9]*", n)]
+    if others:
+        out.append(f"other measurement folders of the check groups (not read): {', '.join(others)}")
+    # 5. P6 (1)-(4); (5) is a person's
+    p1 = all(led is not None and led.get("status") == "complete" for led in leds) and all(
+        p is not None and p.get("invalid") is False and not nonfinite(p) for p in pts)
+    p2 = all(_get(p, "save", "keys_as_recorder_save") is True for p in pts) and same_mats
+    p4 = all(x is not None and x.get("torch_version") == CHECK_TORCH for x in leds + pts)
+    out.append(f"P6 (1) the 4 groups complete, their points not invalid, no non-finite number: {yes_no(p1)}")
+    out.append(f"P6 (2) keys_as_recorder_save true in the 4 groups, the {CHECK_MATRICES} matrices' names and shapes "
+               f"the same in the 4: {yes_no(p2)}")
+    out.append(f"P6 (3) block 0 sha256 the same in the 4 groups: {yes_no(same_block)}")
+    out.append(f"P6 (4) torch_version {CHECK_TORCH} (the 4 points and ledgers): {yes_no(p4)}")
+    out.append("P6 (5) no number on the screen: for a person to see in the jobs' outputs")
+    if missing:
+        out.append(f"missing: {', '.join(missing)} (no ledger or no point record of the first measurement)")
+        return out, 2
+    return out, 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -344,6 +592,7 @@ def main(argv=None):
     cg.add_argument("--ledger-dir", required=True)
     cg.add_argument("--ckpt-dir", required=True)
     sub.add_parser("status")
+    sub.add_parser("check-report")
     args = ap.parse_args(argv)
     when = datetime.datetime.now().astimezone().isoformat(timespec="seconds")  # the one reading of the clock
     try:
@@ -352,8 +601,10 @@ def main(argv=None):
             lines, code = select(project, when)
         elif args.cmd == "check-groups":
             lines, code = check_groups(project, args.ledger_dir, args.ckpt_dir, when)
-        else:
+        elif args.cmd == "status":
             lines, code = status(project), 0
+        else:
+            lines, code = check_report(project)
     except ToolError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
