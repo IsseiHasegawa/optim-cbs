@@ -466,32 +466,100 @@ def make_runs(records, linked, places, check_inputs):
 
 # ----------------------------------------------------------------------------- sec. 3: the states of a point
 
+OVERFLOW_MARK = "K*のexpが溢れた（K*は+inf、下に溢れれば0。ln K*とse(ln K*)はexpなしで記録）"
+FIELLER_MARK = "Fiellerの区間の端が溢れた"
+
+
+def ln_kstar(fit, target=P.TARGET):
+    """ln K* = (target - alpha) / beta, without exp; None if beta >= 0 (spec 14-8 sec. 3, revision 1)."""
+    return (target - fit.alpha) / fit.beta if fit.beta < 0 else None
+
+
+def safe_kstar(fit, target=P.TARGET):
+    """(K*, ln K*, whether exp left the floats): +inf where math.exp overflows; 0.0 where it underflows."""
+    ln = ln_kstar(fit, target)
+    if ln is None:
+        return None, None, False
+    try:
+        k = math.exp(ln)
+    except OverflowError:
+        return math.inf, ln, True
+    return k, ln, k == 0.0
+
+
+def safe_se(fit, ln, sigma):
+    """se(ln K*) from ln K* (Fit.se_ln_kstar's formula without exp and log)."""
+    return sigma / abs(fit.beta) * math.sqrt(1 / fit.n + (ln - fit.xbar) ** 2 / fit.sxx)
+
+
+def safe_fieller(fit, sigma):
+    """(the Fieller interval or None, whether an end left the floats): an end that overflows, or that underflows to
+    0, is read as not bounded (revision 1)."""
+    try:
+        iv = fit.fieller(sigma=sigma)
+    except OverflowError:
+        return None, True
+    if iv is not None and not (iv[0] > 0 and math.isfinite(iv[1])):
+        return None, True
+    return iv, False
+
+
+def own_record(pts, fit):
+    """fit_batch's record where it fails on exp (revision 1): the residuals from P.ols, no window fit, K* at 3.28,
+    3.29 and 3.27 through safe_kstar, at sigma 0.0013 as fit_batch."""
+    k, ln, _ = safe_kstar(fit)
+    iv, over = safe_fieller(fit, P.SIGMA) if k is not None else (None, False)
+    res = [p["L"] - fit.at(p["K"]) for p in pts]
+    side = {}
+    for t in SF.SIDE_TARGETS:
+        if any(p["L"] > t for p in pts) and any(p["L"] <= t for p in pts):
+            kt, lt, _ = safe_kstar(fit, t)
+            side[str(t)] = dict(kstar=kt, se_ln_kstar=None if lt is None else safe_se(fit, lt, P.SIGMA), ln_kstar=lt)
+    return dict(n=fit.n, alpha=fit.alpha, beta=fit.beta, kstar=k, kstar_low=iv[0] if iv else None,
+                kstar_high=iv[1] if iv else None, se_ln_kstar=None if ln is None else safe_se(fit, ln, P.SIGMA),
+                residuals=[dict(K=p["K"], run_id=p["run_id"], residual=r) for p, r in zip(pts, res)],
+                resid_sigma=math.sqrt(sum(r * r for r in res) / (fit.n - 2)) if fit.n >= 3 else None,
+                outliers=[p["run_id"] for p, r in zip(pts, res) if abs(r) > SF.OUTLIER * P.SIGMA],
+                kstar_window=None, side=side, made_here="fit_batchのexpが溢れたので、この道具で作った")
+
+
 def fit_point(pt, counted, sigma):
-    """The state of a point from its counted runs, in decide's ways (revision 13 (4)), and its fit."""
+    """The state of a point from its counted runs, in decide's ways (revision 13 (4)), and its fit. Where math.exp
+    leaves the floats (a beta < 0 very near 0) K* is +inf (0 below), ln K* and se(ln K*) are made without exp, a
+    Fieller end that leaves them makes the point 未同定, and the states are told as before (spec 14-8 sec. 3,
+    revision 1)."""
     pts = [dict(K=r["K"], L=r["L"], run_id=r["run_id"]) for r in counted]
     ks = sorted({p["K"] for p in pts})
-    out = dict(n=len(pts), n_k=len(ks), side=None, state=None, alpha=None, beta=None, kstar=None, low=None, high=None,
-               se=None, kstar_extrapolated=None, record=None, fit=None)
+    out = dict(n=len(pts), n_k=len(ks), side=None, state=None, alpha=None, beta=None, kstar=None, ln_kstar=None,
+               low=None, high=None, se=None, kstar_extrapolated=None, record=None, fit=None, marks=[])
     if not pts:
         return out
     upper = [p for p in pts if p["L"] > P.TARGET]
     lower = [p for p in pts if p["L"] <= P.TARGET]
     kmax = PL.KMAX[pt.batch]
     if len(ks) >= 2:
-        fit, rec = SF.fit_batch(pts)
-        out.update(alpha=fit.alpha, beta=fit.beta, record=rec, fit=fit)
+        try:
+            fit, rec = SF.fit_batch(pts)
+        except (OverflowError, ValueError):  # math.exp overflows, or math.log(0) after it underflows
+            fit = P.ols(pts)
+            rec = own_record(pts, fit)
+        k, ln, left = safe_kstar(fit)
+        out.update(alpha=fit.alpha, beta=fit.beta, record=rec, fit=fit, ln_kstar=ln)
+        if left:
+            out["marks"].append(OVERFLOW_MARK)
     if len(ks) == 1:  # one K: the side by the mean (decide)
         above = sum(p["L"] for p in pts) / len(pts) > P.TARGET
         out.update(side=UPPER if above else LOWER, state=CENS_MAX if above and ks[0] == kmax else CENS)
     elif upper and lower:
-        fit = out["fit"]
         out["side"] = BOTH
         if fit.beta >= 0:
             out["state"] = UNFIT
         else:
-            iv = fit.fieller(sigma=sigma)
-            out.update(state=IDENT if iv else UNIDENT, kstar=fit.kstar(), se=fit.se_ln_kstar(sigma=sigma),
-                       low=iv[0] if iv else None, high=iv[1] if iv else None)
+            iv, over = safe_fieller(fit, sigma)
+            if over:
+                out["marks"].append(FIELLER_MARK)
+            out.update(state=IDENT if iv else UNIDENT, kstar=k, se=safe_se(fit, ln, sigma) if left
+                       else fit.se_ln_kstar(sigma=sigma), low=iv[0] if iv else None, high=iv[1] if iv else None)
     else:
         above = bool(upper)
         out.update(side=UPPER if above else LOWER, state=CENS_MAX if above and kmax in ks else CENS,
@@ -675,18 +743,23 @@ def leading(rows):
 
 
 def cbs(rows):
-    """The main result of the measured CBS (todo12.md 778-782, revision 13 (1) and (7); spec 14-8 sec. 5)."""
+    """The main result of the measured CBS (todo12.md 778-782, revision 13 (1) and (7); spec 14-8 sec. 5, revision 1):
+    straddle holds the pairs whose interval spans 0.6, no_interval those with no interval; either makes 誤差の範囲で決ま
+    らない (with 「（区間が作れない組がある）」 for the second), in case 3 too, where the case stays 3."""
     missing = [dict(pair=x["pair"], reason=x["reason"]) for x in rows if not x["out"]]
     run = leading(rows)
 
     def st(xs):
-        return [x["pair"] for x in xs if straddles(x["interval"], R_LINE)]
+        return [x["pair"] for x in xs if x["interval"] is not None and straddles(x["interval"], R_LINE)]
 
     def noiv(xs):
         return [x["pair"] for x in xs if x["interval"] is None]
 
     def undetermined(ni):
         return "誤差の範囲で決まらない" + ("（区間が作れない組がある）" if ni else "")
+
+    def listed(s, ni):
+        return (f"。またいだ組：{', '.join(s)}" if s else "") + (f"。区間が作れない組：{', '.join(ni)}" if ni else "")
 
     if not rows[0]["out"]:
         ref = next((x["pair"] for x in rows if x["out"] and x["r"] > R_LINE), None)
@@ -698,9 +771,9 @@ def cbs(rows):
     first = next((i for i, x in enumerate(run) if x["r"] > R_LINE), None)
     if first is not None:
         s, ni, pair = st(run[:first + 1]), noiv(run[:first + 1]), run[first]["pair"]
-        if s:
+        if s or ni:
             status = undetermined(ni)
-            text = f"{status}。最初に超えた組：{pair}。またいだ組：{', '.join(s)}"
+            text = f"{status}。最初に超えた組：{pair}" + listed(s, ni)
         else:
             status, text = "決まる", pair
         return dict(case=2, status=status, pair=pair, straddle=s, no_interval=ni, missing=missing, reference=[],
@@ -709,14 +782,16 @@ def cbs(rows):
     if len(run) < len(rows):
         last = run[-1]["pair"]
         ref = [x["pair"] for x in rows[len(run):] if x["out"] and x["r"] > R_LINE]
-        status = f"決まらない（{last}より上の組が欠けている）"
-        text = (f"{status}。{last}までの組は0.6以下" + (f"。区間が0.6をまたぐ組：{', '.join(s)}" if s else "")
-                + (f"。参考：{', '.join(ref)}" if ref else ""))
-        return dict(case=3, status=status, pair=None, below=f"{last}までの組は0.6以下", straddle=s, no_interval=ni,
-                    missing=missing, reference=ref, text=text)
-    if s:
+        lacking = f"決まらない（{last}より上の組が欠けている）"
+        status = undetermined(ni) if ni else lacking
+        text = ((f"{status}。" if ni else "") + f"{lacking}。{last}までの組は0.6以下"
+                + (f"。区間が0.6をまたぐ組：{', '.join(s)}" if s else "")
+                + (f"。区間が作れない組：{', '.join(ni)}" if ni else "") + (f"。参考：{', '.join(ref)}" if ref else ""))
+        return dict(case=3, status=status, pair=None, lacking=lacking, below=f"{last}までの組は0.6以下", straddle=s,
+                    no_interval=ni, missing=missing, reference=ref, text=text)
+    if s or ni:
         status = undetermined(ni)
-        text = f"{status}。4つの組はすべて0.6以下。またいだ組：{', '.join(s)}"
+        text = f"{status}。4つの組はすべて0.6以下" + listed(s, ni)
     else:
         status = text = "測った範囲（4×まで）で0.6を超えない"
     return dict(case=4, status=status, pair=None, straddle=s, no_interval=ni, missing=[], reference=[], text=text)
@@ -732,8 +807,7 @@ def todo8_flags(rows, c):
     they are not the pairs the main result looked at (revision 13 (1))."""
     flags = [x["pair"] for x in rows if x["out"] and x["interval"] is not None
              and x["interval"][0] <= R_LINE <= x["interval"][1]]
-    seen = [p for p in c["straddle"] if p not in c["no_interval"]]
-    if set(flags) == set(seen):
+    if set(flags) == set(c["straddle"]):  # straddle: the pairs with an interval (revision 1)
         return flags, None
     return flags, (f"TODO8の形の印（すべての組）は{', '.join(flags) or 'なし'}がまたぐ。主の結果は場合{c['case']}の範囲"
                    "の組だけを見る（改定13の1）")
@@ -877,13 +951,23 @@ def bc_draws(rows, fam_d, n_boot):
     return out
 
 
-def ratio_of(num, den, dn, dd, n_boot):
-    """rho_meas or the ratio of b_c (sec. 7): 出ない if either is, else 範囲の外 if either is, else the value; the
-    interval from the draws where both are, an undefined draw counted as 1 (todo12.md 808-809)."""
-    if num.get("value") == NA or den.get("value") == NA:
-        return dict(value=NA, reason="; ".join(x.get("reason") or "" for x in (num, den) if x.get("value") == NA))
-    out = dict(value=OUT_OF_RANGE if OUT_OF_RANGE in (num.get("value"), den.get("value"))
-               else num["value"] / den["value"])
+def sides_of(num, den, kind, beta):
+    """Which side is 出ない or 範囲の外, and why (spec 14-8 sec. 7, revision 1)."""
+    return "; ".join(f"{who}：{x.get('reason') or kind}"
+                     for who, x in ((f"βの側（0.{beta}）", num), (f"基準のβの側（0.{PL.BASE_BETA}）", den))
+                     if x.get("value") == kind)
+
+
+def ratio_of(num, den, dn, dd, n_boot, beta):
+    """rho_meas or the ratio of b_c (sec. 7): 出ない if either is, else 範囲の外 if either is, else the value, the
+    side and its reason written for the first two; the interval from the draws where both are, an undefined draw
+    counted as 1 (todo12.md 808-809)."""
+    if NA in (num.get("value"), den.get("value")):
+        return dict(value=NA, reason=sides_of(num, den, NA, beta))
+    if OUT_OF_RANGE in (num.get("value"), den.get("value")):
+        out = dict(value=OUT_OF_RANGE, reason=sides_of(num, den, OUT_OF_RANGE, beta))
+    else:
+        out = dict(value=num["value"] / den["value"])
     if dn is None or dd is None:
         return out
     (a, oka), (b, okb) = dn, dd
@@ -943,8 +1027,8 @@ def r14_rows(states, fam_d, rows_a, cbs_of, n_boot):
         base, (bh0, bc0) = out[(method, PL.BASE_BETA)], draws[(method, PL.BASE_BETA)]
         for beta in PL.BETAS[1:]:
             row, (bh1, bc1) = out[(method, beta)], draws[(method, beta)]
-            row["rho_meas"] = ratio_of(row["b_hat"], base["b_hat"], bh1, bh0, n_boot)
-            row["b_c_ratio"] = ratio_of(row["b_c"], base["b_c"], bc1, bc0, n_boot)
+            row["rho_meas"] = ratio_of(row["b_hat"], base["b_hat"], bh1, bh0, n_boot, beta)
+            row["b_c_ratio"] = ratio_of(row["b_c"], base["b_c"], bc1, bc0, n_boot, beta)
     for row in out.values():
         for k in ("r14", "b_hat", "b_c", "rho_meas", "b_c_ratio"):
             q = row.get(k)
@@ -1022,8 +1106,13 @@ def sigma_hat(runs, states):
 
 # ----------------------------------------------------------------------------- the analysis at one sigma
 
+R_FIELDS = ("pair", "out", "r", "interval", "n_ok", "failed", "failed_fraction", "failed_mark", "reason")
+CONDITIONS = tuple((m, b) for m in PL.METHODS for b in PL.BETAS)
+
+
 def analyse(runs, points, zero, sigma, n_boot, check_inputs):
-    """Sec. 3 to 7 at sigma: the states, the families, r(b) and the CBS, the comparisons, the momentum and R14."""
+    """Sec. 3 to 7 at sigma: the states, the families, r(b), the CBS, the secondary and S6 of each condition, the
+    comparisons, the momentum and R14."""
     states = {}
     for pt in points:
         st = fit_point(pt, [r for r in runs if r["counted"] and r["point"] == pt], sigma)
@@ -1036,48 +1125,71 @@ def analyse(runs, points, zero, sigma, n_boot, check_inputs):
     fams = {f: family(seed, sigma, n_boot, columns, states) for f, seed in SEEDS.items()}
     rows_a = {(m, b): pair_rows(m, b, states, fams["A"], n_boot) for m in PL.METHODS for b in PL.BETAS}
     cbs_of = {k: cbs(v) for k, v in rows_a.items()}
-    return dict(states=states, fams=fams, rows_a=rows_a, cbs=cbs_of,
+    conditions = {k: dict(method=k[0], beta=k[1], r=[{f: x.get(f) for f in R_FIELDS} for x in rows_a[k]],
+                          cbs=cbs_of[k], secondary=secondary(rows_a[k]),
+                          s6=s6_rows(k[0], k[1], rows_a[k], states, runs)) for k in CONDITIONS}
+    return dict(states=states, fams=fams, rows_a=rows_a, cbs=cbs_of, conditions=conditions, columns=len(columns),
                 comparisons={n: comparison(n, states, fams["B"], cbs_of, n_boot) for n in COMPARISONS},
                 momentum={m: momentum(m, states, fams["C"], rows_a, cbs_of, n_boot) for m in PL.METHODS},
                 r14=r14_rows(states, fams["D"], rows_a, cbs_of, n_boot))
 
 
+def point_table(st):
+    return {k: st[v] for k, v in (("state", "state"), ("side", "side"), ("kstar", "kstar"), ("kstar_low", "low"),
+                                  ("kstar_high", "high"), ("se_ln_kstar", "se"))}
+
+
+def kind_of(q):
+    """出ない, 範囲の外 (with its side for b_c) or a value."""
+    v = q.get("value")
+    if v == NA:
+        return NA
+    if v == OUT_OF_RANGE:
+        return OUT_OF_RANGE + (f"（{q['side']}）" if q.get("side") else "")
+    return "値"
+
+
 def differences(main, other):
-    """Sec. 8: where the table at sigma^ differs from the main one."""
+    """Sec. 8 (revision 1): where the table at sigma^ says something else than the main one: a point's state; a
+    condition's case, status and pair of the CBS, its secondary and S6 pairs; a comparison's state and the sentence of
+    the effect; 出ない and 範囲の外 of R14, B^, rho_meas, b_c and the ratio of b_c, and whether the intervals of rho_meas
+    and of the ratio of b_c hold 1. Values and intervals are listed in the tables, not marked (with another sigma they
+    always differ)."""
     out = []
     for pt, st in main["states"].items():
         if other["states"][pt]["state"] != st["state"]:
-            out.append(dict(what="点の状態", point=pt.name, main=st["state"], sigma_hat=other["states"][pt]["state"]))
-    for key, c in main["cbs"].items():
-        o = other["cbs"][key]
-        if (c["case"], c["status"], c["pair"], c["straddle"]) != (o["case"], o["status"], o["pair"], o["straddle"]):
-            out.append(dict(what="実測CBSの場合と組", condition=f"{key[0]}_{key[1]}", main=c["text"],
-                            sigma_hat=o["text"]))
+            out.append(dict(what="点の状態", where=pt.name, main=st["state"], sigma_hat=other["states"][pt]["state"]))
+    for key, c in main["conditions"].items():
+        o, where = other["conditions"][key], f"{key[0]}_{key[1]}"
+        a = {k: c["cbs"][k] for k in ("case", "status", "pair")}
+        b = {k: o["cbs"][k] for k in ("case", "status", "pair")}
+        if a != b:
+            out.append(dict(what="実測CBSの場合・状態・組", where=where, main=a, sigma_hat=b))
+        if c["secondary"] != o["secondary"]:
+            out.append(dict(what="副の組", where=where, main=c["secondary"], sigma_hat=o["secondary"]))
+        s6a, s6b = [x["pair"] for x in c["s6"]], [x["pair"] for x in o["s6"]]
+        if s6a != s6b:
+            out.append(dict(what="S6の組", where=where, main=s6a, sigma_hat=s6b))
     for name, c in main["comparisons"].items():
         o = other["comparisons"][name]
         for part, item in (("ratio", "b"), ("r_difference", "pair")):
             for x, y in zip(c[part], o[part]):
                 if (x["state"], x.get("direction")) != (y["state"], y.get("direction")):
-                    out.append(dict(what="比べ方の状態", comparison=name, item=x[item], main=x["state"],
-                                    sigma_hat=y["state"]))
+                    out.append(dict(what="比べ方の状態", where=f"{name} {x[item]}",
+                                    main=[x["state"], x.get("direction")], sigma_hat=[y["state"], y.get("direction")]))
         if c["effect"] != o["effect"]:
-            out.append(dict(what="効果の文", comparison=name, main=c["effect"], sigma_hat=o["effect"]))
+            out.append(dict(what="効果の文", where=name, main=c["effect"], sigma_hat=o["effect"]))
     for key, row in main["r14"].items():
-        o = other["r14"][key]
+        o, where = other["r14"][key], f"{key[0]}_{key[1]}"
         for q in ("r14", "b_hat", "rho_meas", "b_c", "b_c_ratio"):
             if q not in row:
                 continue
-            a, b = row[q], o[q]
-
-            def kind(x):
-                return x.get("value") if x.get("value") in (NA, OUT_OF_RANGE) else "値"
-            if kind(a) != kind(b) or a.get("interval") != b.get("interval") or a.get("includes_1") != b.get(
-                    "includes_1"):
-                out.append(dict(what=f"{q}の「出ない」「範囲の外」と区間", condition=f"{key[0]}_{key[1]}",
-                                main=dict(value=a.get("value"), interval=a.get("interval"),
-                                          includes_1=a.get("includes_1")),
-                                sigma_hat=dict(value=b.get("value"), interval=b.get("interval"),
-                                               includes_1=b.get("includes_1"))))
+            if kind_of(row[q]) != kind_of(o[q]):
+                out.append(dict(what=f"{q}の「出ない」「範囲の外」", where=where, main=kind_of(row[q]),
+                                sigma_hat=kind_of(o[q])))
+            if q in ("rho_meas", "b_c_ratio") and row[q].get("includes_1") != o[q].get("includes_1"):
+                out.append(dict(what=f"{q}の区間が1を含むか", where=where, main=row[q].get("includes_1"),
+                                sigma_hat=o[q].get("includes_1")))
     return out
 
 
@@ -1133,7 +1245,10 @@ def khat(select):
         if not isinstance(dl.get("value"), str) or not is_int(c.get("K")):
             row["value"] = NA
         else:
-            v = math.exp((P.TARGET - float(dl["value"])) / P.BETA1_TODO8)
+            try:
+                v = math.exp((P.TARGET - float(dl["value"])) / P.BETA1_TODO8)
+            except OverflowError:  # revision 1: as K* in sec. 3
+                v = math.inf
             row.update(value=v, outside=not KHAT_RANGE[0] <= v <= KHAT_RANGE[1])
         if c.get("case_c"):
             row["source"] = dict(cluster=dl.get("cluster"), job_id=dl.get("job_id"))
@@ -1143,7 +1258,9 @@ def khat(select):
 
 def dang(runs, states, s32_out):
     """todo12.md 801 (recorded only), the base beta's MuonW and MuonH: at 1x the counted run of slot F, |difference| /
-    sqrt(2) and whether it is below 0.004, and the mean of 3-2; at every batch the line at Dang et al.'s K."""
+    sqrt(2) and whether it is below 0.004, and the mean of 3-2 (its difference only); at every batch the line at Dang
+    et al.'s K. Marks: a seed other than 1, two or more counted runs of slot F (the earliest in the records is used);
+    a note on a row whose ref_steps is not Dang et al.'s (MuonH's 1/2x, revision 1)."""
     rows = []
     for method, table in (("muonw", HP.TABLE_W), ("muonh", HP.TABLE_H)):
         for b in PL.BATCHES:
@@ -1151,12 +1268,17 @@ def dang(runs, states, s32_out):
             pt = PL.Point(method, PL.BASE_BETA, b)
             x = dict(point=pt.name, dang_steps=row.ref_steps if row else "表にない",
                      dang_val_loss=row.ref_val_loss if row and row.ref_val_loss is not None else "表にない")
+            if row is not None and row.ref_val_loss is None:
+                x["note"] = "このバッチのref_stepsはDangらの表の値でなく計画の値"
             if b == PL.X1:
-                f = [r for r in runs if r["counted"] and r["point"] == pt and r["slot"] == "F"]
+                f = sorted((r for r in runs if r["counted"] and r["point"] == pt and r["slot"] == "F"),
+                           key=lambda r: (r["rec_index"], r["line"]))
                 if f:
                     r = f[0]
                     x["first"] = dict(handle=r["handle"], L_text=r["L_text"], seed=r["seed"],
-                                      marks=[] if r["seed"] == 1 else ["seedが1でない"])
+                                      marks=([] if r["seed"] == 1 else ["seedが1でない"])
+                                      + ([f"枠Fの数えるrunが{len(f)}本ある（記録で最も早いものを使う）"] if len(f) >= 2
+                                         else []))
                     if isinstance(x["dang_val_loss"], float):
                         d = r["L"] - x["dang_val_loss"]
                         x["first"].update(difference=d, abs_over_sqrt2=abs(d) / math.sqrt(2),
@@ -1196,6 +1318,21 @@ def s6_rows(method, beta, rows, states, runs):
 
 
 CL_PAIR = {"muonw": "w", "muon1": "w", "muonh": "h", "muon2": "h"}
+
+
+def q2_condition(key, t, point_marks):
+    """One condition of t12s33_q2_input.json (todo12.md revision 13 (9); spec 14-8 sec. 10, revision 1): the main
+    result of the measured CBS with the tokens of its pair, R14, B^, b_c, rho_meas and the ratio of b_c, and the state
+    and every mark of the 1x and 4x points."""
+    c = t["cbs"][key]
+    b = next((x["b"] for x in t["rows_a"][key] if x["pair"] == c["pair"]), None)
+    row = t["r14"][key]
+    return dict(method=key[0], beta=key[1],
+                cbs=dict({q: c[q] for q in ("case", "status", "pair", "straddle", "no_interval", "missing", "text")},
+                         pair_tokens=None if b is None else [b, 2 * b]),
+                marks=row["marks"], **{q: row[q] for q in ("r14", "b_hat", "b_c", "rho_meas", "b_c_ratio") if q in row},
+                points={pt.name: dict(state=t["states"][pt]["state"], marks=point_marks.get(pt, []))
+                        for pt in (PL.Point(key[0], key[1], PL.X1), PL.Point(key[0], key[1], X4))})
 
 
 # ----------------------------------------------------------------------------- the whole (sec. 1 to 10)
@@ -1277,7 +1414,7 @@ def run(out_dir, places=None, now=None, queue=None, check_inputs=False, substitu
     main_t = analyse(runs, points, zero, P.SIGMA, n_boot, check_inputs)
     for pt in points:
         st, row, pe = main_t["states"][pt], table[pt], notes[pt]["point_end"]
-        for m in zero[pt][1]:
+        for m in zero[pt][1] + st["marks"]:
             mark(pt, m)
         if row.get("case_c"):
             mark(pt, "案Cの注記（Anvilで広げた）")
@@ -1286,7 +1423,8 @@ def run(out_dir, places=None, now=None, queue=None, check_inputs=False, substitu
         if st["n"] and pe and pe["state"] in P.FINAL + ("cannot_plan",):
             same = DECIDE_SAME.get(pe["state"])
             if same is None or same[0] != st["state"] or (same[1] and same[1] != st["side"]):
-                mark(pt, f"driverのdecideの状態 {pe['state']} が主の状態と違う（driverは3-2の枠を入れない）")
+                why = "driverの最後の状態ではない" if pe["state"] == "cannot_plan" else "driverのdecideは3-2の枠を入れない"
+                mark(pt, f"driverのdecideの状態 {pe['state']} が主の状態と違う（{why}）")
 
     sha = {f"git show {FROZEN_COMMIT}:{PL.SELECT_COPY}": sha_sel, f"git show {FROZEN_COMMIT}:{PL.LR_TABLE}": sha_lr,
            MARKS: PL.sha256_bytes(marks_bytes)}
@@ -1311,7 +1449,8 @@ def run(out_dir, places=None, now=None, queue=None, check_inputs=False, substitu
         side = rec.get("side") or {}
         x = dict(point=pt.name, method=pt.method, beta=pt.beta, batch=pt.batch, label=label[pt], state=st["state"],
                  side=st["side"], n=st["n"], n_k=st["n_k"], alpha=st["alpha"], beta_hat=st["beta"],
-                 kstar=st["kstar"], kstar_low=st["low"], kstar_high=st["high"], se_ln_kstar=st["se"],
+                 kstar=st["kstar"], ln_kstar=st["ln_kstar"], kstar_low=st["low"], kstar_high=st["high"],
+                 se_ln_kstar=st["se"],
                  kstar_extrapolated=st["kstar_extrapolated"], resid_sigma=rec.get("resid_sigma"),
                  outliers=rec.get("outliers"), kstar_window=rec.get("kstar_window"),
                  kstar_3p29=side.get("3.29", {}).get("kstar"), kstar_3p27=side.get("3.27", {}).get("kstar"),
@@ -1337,14 +1476,9 @@ def run(out_dir, places=None, now=None, queue=None, check_inputs=False, substitu
     else:
         result["conditions"] = []
         for key in conds:
-            rows, c = main_t["rows_a"][key], main_t["cbs"][key]
-            flags, sentence = todo8_flags(rows, c)
+            flags, sentence = todo8_flags(main_t["rows_a"][key], main_t["cbs"][key])
             result["conditions"].append(dict(
-                method=key[0], beta=key[1],
-                r=[{k: x.get(k) for k in ("pair", "out", "r", "interval", "n_ok", "failed", "failed_fraction",
-                                          "failed_mark", "reason")} for x in rows],
-                cbs=c, secondary=secondary(rows),
-                s6=s6_rows(key[0], key[1], rows, main_t["states"], runs), todo8_flags=flags, todo8_sentence=sentence,
+                main_t["conditions"][key], todo8_flags=flags, todo8_sentence=sentence,
                 border=border(key[0], key[1], main_t["states"], main_t["fams"]["A"], n_boot)))
         result["comparisons"] = main_t["comparisons"]
         result["momentum"] = main_t["momentum"]
@@ -1358,22 +1492,19 @@ def run(out_dir, places=None, now=None, queue=None, check_inputs=False, substitu
             other = analyse(runs, points, zero, sig["value"], n_boot, False)
             result["sigma_hat_tables"] = dict(
                 sigma=sig["value"], differences=differences(main_t, other),
-                states={pt.name: other["states"][pt]["state"] for pt in points},
-                cbs={f"{k[0]}_{k[1]}": v["text"] for k, v in other["cbs"].items()},
-                comparisons=other["comparisons"], r14=list(other["r14"].values()))
+                points={pt.name: point_table(other["states"][pt]) for pt in points},
+                conditions=[other["conditions"][k] for k in conds], comparisons=other["comparisons"],
+                momentum=other["momentum"], r14=list(other["r14"].values()))
         result["khat"] = khat(select)
         result["dang"] = dang(runs, main_t["states"], s32_out)
-        result["bootstrap"] = {f: dict(seed=SEEDS[f], n=n_boot, columns=[r["run_id"] for r in runs if r["counted"]],
-                                       failures="each quantity's failed and failed_fraction") for f in SEEDS}
+        result["bootstrap"] = {f: dict(
+            seed=SEEDS[f], n=n_boot, n_columns=main_t["columns"],
+            columns=[r["run_id"] for r in runs if r["counted"]],
+            draws_without_kstar={pt.name: int(np.sum(np.isnan(v[0]))) for pt, v in main_t["fams"][f].items()},
+            failures="each quantity's failed and failed_fraction") for f in SEEDS}
         lines = [f"{m} β0.{b}: {main_t['cbs'][(m, b)]['text']}" for m, b in conds]
         q2 = dict(spec="14-8 sec. 10, todo12.md revision 13 (9)", tool="scripts/track3_cmp_t12s33_fit.py",
-                  head=head, conditions=[
-                      dict(method=k[0], beta=k[1], cbs={q: main_t["cbs"][k][q] for q in ("case", "status", "pair",
-                                                                                         "text")},
-                           marks=main_t["r14"][k]["marks"],
-                           **{q: main_t["r14"][k][q] for q in ("r14", "b_hat", "b_c", "rho_meas", "b_c_ratio")
-                              if q in main_t["r14"][k]})
-                      for k in conds])
+                  head=head, conditions=[q2_condition(k, main_t, point_marks) for k in conds])
 
     run_rows = [dict(handle=r["handle"], label=r["label"], job_id=r["job"], serial=r["serial"], run_id=r["run_id"],
                      point=r["point"].name, slot=r["slot"], purpose=r["purpose"], K=r["K"], seed=r["seed"],
@@ -1386,7 +1517,7 @@ def run(out_dir, places=None, now=None, queue=None, check_inputs=False, substitu
 RUN_COLS = ("handle", "label", "job_id", "serial", "run_id", "point", "slot", "purpose", "K", "seed", "L", "counted",
             "unused_reason", "after_outcome", "classes", "marks")
 KSTAR_COLS = ("point", "method", "beta", "batch", "label", "state", "side", "n", "n_k", "alpha", "beta_hat", "kstar",
-              "kstar_low", "kstar_high", "se_ln_kstar", "kstar_extrapolated", "resid_sigma", "outliers",
+              "ln_kstar", "kstar_low", "kstar_high", "se_ln_kstar", "kstar_extrapolated", "resid_sigma", "outliers",
               "kstar_window", "kstar_3p29", "kstar_3p27", "lr_how", "lr_sources", "case_c", "check_status",
               "last_point_end", "job_end", "marks")
 

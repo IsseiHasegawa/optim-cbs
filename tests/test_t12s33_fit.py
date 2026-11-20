@@ -591,7 +591,7 @@ def test_4_the_mark_when_the_drivers_decide_differs(tmp_path, monkeypatch, froze
     _, res, _ = fit(w, repo)
     p = point(res, "muonw_95_524288")
     assert p["state"] == FIT.UNFIT  # with them
-    assert "driverのdecideの状態 identified が主の状態と違う（driverは3-2の枠を入れない）" in p["marks"]
+    assert "driverのdecideの状態 identified が主の状態と違う（driverのdecideは3-2の枠を入れない）" in p["marks"]
     assert p["last_point_end"]["state"] == "identified" and set(p["last_point_end"]["why"]) == {"state", "rule"}
     assert p["job_end"] == "done"
     assert not any("decide" in m for m in point(res, "muon1_95_131072")["marks"])
@@ -745,7 +745,7 @@ OK = (0.5, (0.45, 0.55))
     ((OK, (0.7, (0.65, 0.75)), None, None), 2, "決まる", "r(1/2)", [], []),
     (((0.5, (0.4, 0.62)), (0.7, (0.65, 0.75)), OK, OK), 2, "誤差の範囲で決まらない", "r(1/2)", ["r(1/4)"], []),
     (((0.5, None), (0.7, (0.65, 0.75)), OK, OK), 2, "誤差の範囲で決まらない（区間が作れない組がある）", "r(1/2)",
-     ["r(1/4)"], []),
+     [], []),  # revision 1: a pair without an interval is in no_interval only
     (((0.7, (0.61, 0.8)), None, OK, OK), 2, "決まる", "r(1/4)", [], []),
     ((OK, (0.55, (0.5, 0.65)), None, (0.9, (0.8, 1.0))), 3, "決まらない（r(1/2)より上の組が欠けている）", None,
      ["r(1/2)"], ["r(2)"]),
@@ -864,11 +864,11 @@ def test_9_b_hat_and_the_divisions():
 
 def test_9_ratios_out_and_out_of_range_and_the_undefined_draws():
     na, oor = dict(value=FIT.NA, reason="a"), dict(value=FIT.OUT_OF_RANGE)
-    assert FIT.ratio_of(oor, na, None, None, 4) == dict(value=FIT.NA, reason="a")  # 出ない before 範囲の外
-    assert FIT.ratio_of(oor, dict(value=2.0), None, None, 4)["value"] == FIT.OUT_OF_RANGE
+    assert FIT.ratio_of(oor, na, None, None, 4, "975") == dict(value=FIT.NA, reason="基準のβの側（0.95）：a")
+    assert FIT.ratio_of(oor, dict(value=2.0), None, None, 4, "975")["value"] == FIT.OUT_OF_RANGE  # 出ない first
     a = (np.array([math.inf, 0.0, 3.0, 1.0]), np.array([True, True, True, False]))
     b = (np.array([math.inf, 0.0, 1.5, 2.0]), np.array([True, True, True, True]))
-    out = FIT.ratio_of(dict(value=3.0), dict(value=1.5), a, b, 4)
+    out = FIT.ratio_of(dict(value=3.0), dict(value=1.5), a, b, 4, "929")
     assert out["value"] == 2.0 and out["undefined_counted_as_1"] == 2 and out["n_ok"] == 3 and out["failed"] == 1
     assert out["includes_1"] is True
 
@@ -888,11 +888,13 @@ def test_9_b_c_by_interpolation_and_its_draws():
         pts[PL.Point("muonw", "95", b)] = (k[b], None, None, k[b])
     rw = [dict(x, method="muonw", beta="95") for x in rows(OK, OK, OK, OK)]
     d = FIT.bc_draws(rw, pts, n)
-    assert d[0] == 0.0 and d[1] == FIT.interp_bc(1, 0.7 * 0 + 0.5, 0.65) and d[2] == math.inf
-    assert math.isnan(d[3]) and d[4] == FIT.interp_bc(2, 0.5, 0.8) and d[5] == FIT.interp_bc(3, 0.5, 0.9)
+    # by hand: log2 b = 17 + (0.6 - 0.5) / (0.65 - 0.5) = 17 + 2/3; 18 + 0.1 / 0.3 = 18 + 1/3; 19 + 0.1 / 0.4 = 19.25
+    assert d[0] == 0.0 and d[1] == pytest.approx(2 ** (17 + 2 / 3), rel=1e-12) and d[2] == math.inf
+    assert math.isnan(d[3]) and d[4] == pytest.approx(2 ** (18 + 1 / 3), rel=1e-12)
+    assert d[5] == pytest.approx(2 ** 19.25, rel=1e-12)
     rw[2]["out"] = False  # r(1) missing: the draws that do not pass 0.6 before it fail
     d = FIT.bc_draws(rw, pts, n)
-    assert d[0] == 0.0 and d[1] == FIT.interp_bc(1, 0.5, 0.65) and all(math.isnan(x) for x in d[2:])
+    assert d[0] == 0.0 and d[1] == pytest.approx(2 ** (17 + 2 / 3), rel=1e-12) and all(math.isnan(x) for x in d[2:])
 
 
 def test_9_r14_rows_with_out_of_range_and_the_order_of_out_and_out_of_range(tmp_path):
@@ -1000,9 +1002,10 @@ def test_10_the_tables_at_sigma_hat_and_their_differences(tmp_path, monkeypatch,
     tab = res["sigma_hat_tables"]
     assert tab["sigma"] == sig["value"] and tab["differences"]
     kinds = {d["what"] for d in tab["differences"]}
-    assert kinds <= {"点の状態", "実測CBSの場合と組", "比べ方の状態", "効果の文"} | {
-        f"{q}の「出ない」「範囲の外」と区間" for q in ("r14", "b_hat", "rho_meas", "b_c", "b_c_ratio")}
-    assert any(d["what"] == "r14の「出ない」「範囲の外」と区間" for d in tab["differences"])
+    assert kinds <= {"点の状態", "実測CBSの場合・状態・組", "副の組", "S6の組", "比べ方の状態", "効果の文"} | {
+        f"{q}の「出ない」「範囲の外」" for q in ("r14", "b_hat", "rho_meas", "b_c", "b_c_ratio")} | {
+        "rho_measの区間が1を含むか", "b_c_ratioの区間が1を含むか"}  # revision 1: no difference of values
+    assert "点の状態" in kinds
     assert res["sigma"]["value"] > P.SIGMA and res["n_boot"] == NB and res["sigma"] is not None
     assert res["points"][0]["kstar_low"] is not None  # the main table stays at sigma 0.0013
     _, res2, _ = fit(full(tmp_path / "b", monkeypatch), repo)
@@ -1086,3 +1089,306 @@ def test_check_inputs_reads_the_check_jobs_runs_only(tmp_path, monkeypatch, froz
     unused = res["unused_runs"]
     assert [(u["point"], u["after_outcome"]) for u in unused] == [("muonh_95_524288", "time")]
     assert json.loads((out / "t12s33_q2_input.json").read_text()) == dict(value=FIT.NA, reason="check inputs")
+
+
+# ----------------------------------------------------------------------------- 13: revision 1 (code review 1)
+
+def synthetic_runs(kstar_of):
+    """Two counted runs per point (K* x 0.95 and x 1.05, L on the line of slope -0.15) for the 60 points."""
+    runs = []
+    for pt in FIT.ordered(FIT.all_points()):
+        k = kstar_of(pt)
+        for i, K in enumerate((round(k * 0.95), round(k * 1.05))):
+            runs.append(dict(point=pt, K=K, L=3.28 + 0.15 * math.log(k / K), run_id=f"{pt.name}_{i}", counted=True,
+                             handle=f"(job 1, serial {len(runs) + 1:03d})", slot="F" if i == 0 else "K1"))
+    return sorted(runs, key=FIT.run_key)
+
+
+KSTAR = {131072: 13600, 262144: 6800, 524288: 3400, 1048576: 1700, 2097152: 1330}
+
+
+def by_hand(led_runs, cols, seed, sigma, pt, n=NB):
+    """K* per draw of one point, by hand: one draw x run matrix of default_rng(seed), the point's columns."""
+    noise = np.random.default_rng(seed).normal(0.0, sigma, size=(n, len(cols)))
+    mine = [r for r in led_runs if r["point"] == pt]
+    f = P.ols(mine)
+    x = np.log([r["K"] for r in mine])
+    y = np.array([f.at(r["K"]) for r in mine]) + noise[:, [cols.index(r["run_id"]) for r in mine]]
+    b = ((y - y.mean(axis=1, keepdims=True)) * (x - x.mean())).sum(axis=1) / ((x - x.mean()) ** 2).sum()
+    a = y.mean(axis=1) - b * x.mean()
+    return np.where(b < 0, np.exp((P.TARGET - a) / b), np.nan)
+
+
+def counted_runs(w):
+    out = []
+    for j in sorted({p.name.split("_j")[1].split(".")[0] for p in w.plan_dir.glob("*.jsonl")}):
+        for r in w.runs(j):
+            led = json.loads((w.ledger_dir / f"{r['run_id']}.json").read_text())
+            if led.get("status") == "complete":
+                out.append(dict(point=PL.point_of(r["point"]), K=led["train_steps"],
+                                L=float(led["final_val_loss_text"]), run_id=r["run_id"]))
+    return sorted(out, key=FIT.run_key)
+
+
+def test_13a_k_star_beyond_the_floats_does_not_stop_the_tool():
+    pt = PL.Point("muonw", "95", PL.X1)
+    one = FIT.fit_point(pt, runs_of(pt, (3000, 3.35000), (4000, 3.34999)), P.SIGMA)  # above only, beta about -3e-5
+    assert (one["state"], one["side"]) == (FIT.CENS, FIT.UPPER)
+    assert one["kstar_extrapolated"] == math.inf and one["record"]["kstar"] == math.inf
+    assert math.isfinite(one["ln_kstar"]) and one["ln_kstar"] > 709 and math.isfinite(one["record"]["se_ln_kstar"])
+    assert one["ln_kstar"] == (3.28 - one["alpha"]) / one["beta"] and FIT.OVERFLOW_MARK in one["marks"]
+    assert one["record"]["kstar_window"] is None and one["record"]["made_here"]
+    assert [round(r["residual"], 12) for r in one["record"]["residuals"]] == [0.0, 0.0]
+    both = FIT.fit_point(pt, runs_of(pt, (3000, 3.290000), (3000, 3.279000), (4000, 3.284499), (4000, 3.284500)),
+                         P.SIGMA)  # both sides, beta about -1.7e-6: not bounded
+    assert (both["state"], both["side"]) == (FIT.UNIDENT, FIT.BOTH) and both["kstar"] == math.inf
+    assert math.isfinite(both["se"]) and both["se"] == FIT.safe_se(both["fit"], both["ln_kstar"], P.SIGMA)
+    assert both["record"]["resid_sigma"] is not None and len(both["record"]["outliers"]) == 2
+    # a Fieller end beyond the floats: not bounded, marked
+    far = P.ols([dict(K=100, L=3.72), dict(K=78125, L=3.716)])
+    assert far.beta < 0 and far.beta ** 2 * far.sxx > (P.Z * P.SIGMA) ** 2
+    assert FIT.safe_fieller(far, P.SIGMA) == (None, True)
+    k, ln, left = FIT.safe_kstar(P.ols([dict(K=3000, L=3.2700000), dict(K=4000, L=3.2699999)]))
+    assert (k, left) == (0.0, True) and ln < -745  # below: exp gives 0, ln K* is kept
+    low = FIT.fit_point(pt, runs_of(pt, (3000, 3.2700000), (4000, 3.2699999)), P.SIGMA)  # fit_batch: log(0)
+    assert (low["state"], low["side"], low["kstar_extrapolated"]) == (FIT.CENS, FIT.LOWER, 0.0)
+    assert low["record"]["made_here"] and math.isfinite(low["record"]["se_ln_kstar"])
+    assert FIT.OVERFLOW_MARK in low["marks"]
+    with pytest.raises(ValueError):  # what fit_point catches
+        SF.fit_batch([dict(K=3000, L=3.2700000, run_id="a"), dict(K=4000, L=3.2699999, run_id="b")])
+
+
+def test_13a_a_fieller_end_beyond_the_floats_makes_the_point_unidentified(monkeypatch):
+    pt = PL.Point("muonw", "95", PL.X1)
+    real = P.Fit.fieller
+
+    def over(self, *a, **k):
+        raise OverflowError("math range error")
+    monkeypatch.setattr(P.Fit, "fieller", over)
+    st = FIT.fit_point(pt, runs_of(pt, (3000, 3.2900), (4000, 3.2700)), P.SIGMA)
+    assert st["state"] == FIT.UNIDENT and FIT.FIELLER_MARK in st["marks"] and st["record"]["made_here"]
+    monkeypatch.setattr(P.Fit, "fieller", real)
+    assert FIT.fit_point(pt, runs_of(pt, (3000, 3.2900), (4000, 3.2700)), P.SIGMA)["state"] == FIT.IDENT
+
+
+def test_13a_the_tool_runs_through_a_point_whose_k_star_overflows(tmp_path, monkeypatch, frozen_files, repo):
+    w = world(tmp_path, monkeypatch, scenario=lambda env, pt, K: (
+        ("complete", "3.35000" if env["CMP_SEED"] == "1" else "3.34999") if pt.name == "muonw_95_131072"
+        else ("complete", TD.loss(pt, K))))
+    _, res, out = fit(w, repo)
+    p = point(res, "muonw_95_131072")
+    assert p["state"] == FIT.CENS_MAX and p["kstar_extrapolated"] == "+inf" and FIT.OVERFLOW_MARK in p["marks"]
+    assert isinstance(p["ln_kstar"], float) and isinstance(p["side_targets"], dict)
+    rows = (out / "t12s33_kstar.csv").read_text()
+    assert "+inf" in rows and "inf," not in rows.replace("+inf,", "")
+
+
+def test_13b_case_3_with_a_pair_without_an_interval_and_the_two_lists():
+    c = FIT.cbs(rows((0.5, (0.45, 0.62)), (0.55, None), None, (0.9, (0.8, 1.0))))
+    assert (c["case"], c["status"]) == (3, "誤差の範囲で決まらない（区間が作れない組がある）")
+    assert (c["straddle"], c["no_interval"], c["reference"]) == (["r(1/4)"], ["r(1/2)"], ["r(2)"])
+    assert c["text"] == ("誤差の範囲で決まらない（区間が作れない組がある）。決まらない（r(1/2)より上の組が欠けている）。"
+                         "r(1/2)までの組は0.6以下。区間が0.6をまたぐ組：r(1/4)。区間が作れない組：r(1/2)。参考：r(2)")
+    assert FIT.cbs(rows((0.5, (0.45, 0.62)), OK, None, None))["status"] == "決まらない（r(1/2)より上の組が欠けている）"
+    c2 = FIT.cbs(rows((0.5, (0.45, 0.62)), (0.55, None), (0.7, (0.65, 0.75)), OK))
+    assert (c2["case"], c2["straddle"], c2["no_interval"]) == (2, ["r(1/4)"], ["r(1/2)"])
+    assert c2["text"] == ("誤差の範囲で決まらない（区間が作れない組がある）。最初に超えた組：r(1)。またいだ組：r(1/4)。"
+                          "区間が作れない組：r(1/2)")
+    c4 = FIT.cbs(rows(OK, (0.5, None), OK, (0.55, (0.5, 0.61))))
+    assert (c4["case"], c4["straddle"], c4["no_interval"]) == (4, ["r(2)"], ["r(1/2)"])
+    assert c4["text"].endswith("。またいだ組：r(2)。区間が作れない組：r(1/2)")
+    assert FIT.cbs(rows(OK, (0.5, None), OK, OK))["status"] == "誤差の範囲で決まらない（区間が作れない組がある）"
+    r = rows(OK, (0.55, None), (0.7, (0.65, 0.75)), OK)
+    assert FIT.todo8_flags(r, FIT.cbs(r)) == ([], None)  # the pair without an interval is not in either list
+
+
+def test_13c_the_reasons_of_the_ratios():
+    bh = dict(value=FIT.OUT_OF_RANGE, reason="R14の点推定が(1/4, 1)の外")
+    na = dict(value=FIT.NA, reason="muonw_975_2097152 未同定")
+    ok = dict(value=2.0)
+    assert FIT.ratio_of(ok, bh, None, None, 4, "975") == dict(
+        value=FIT.OUT_OF_RANGE, reason="基準のβの側（0.95）：R14の点推定が(1/4, 1)の外")
+    assert FIT.ratio_of(bh, bh, None, None, 4, "929")["reason"] == (
+        "βの側（0.929）：R14の点推定が(1/4, 1)の外; 基準のβの側（0.95）：R14の点推定が(1/4, 1)の外")
+    assert FIT.ratio_of(na, bh, None, None, 4, "975") == dict(value=FIT.NA,
+                                                              reason="βの側（0.975）：muonw_975_2097152 未同定")
+    low = dict(value=FIT.OUT_OF_RANGE, side="下", reason="r(1/4)の点推定が0.6を超える")
+    assert FIT.ratio_of(low, ok, None, None, 4, "975")["reason"] == "βの側（0.975）：r(1/4)の点推定が0.6を超える"
+    assert "reason" not in FIT.ratio_of(ok, ok, None, None, 4, "975")
+
+
+def kstar_scaled(scale):
+    """TD.loss with K* times scale[(method, beta, batch)] (1 if not named)."""
+    def loss(pt, K):
+        k = KSTAR[pt.batch] * scale.get((pt.method, pt.beta, pt.batch), 1)
+        return f"{3.28 + 0.15 * (math.log(k) - math.log(K)):.5f}"
+    return lambda env, pt, K: ("complete", loss(pt, K))
+
+
+def test_13d_the_input_of_q2(tmp_path, monkeypatch, frozen_files, repo):
+    w = full(tmp_path, monkeypatch, scenario=kstar_scaled({("muonh", "95", 2097152): 846.6 / 1330}))  # R14 0.249
+    _, res, out = fit(w, repo)
+    text = (out / "t12s33_q2_input.json").read_text()
+    q2 = json.loads(text)
+    assert '"+inf"' in text
+    by = {(c["method"], c["beta"]): c for c in q2["conditions"]}
+    c = by[("muonw", "95")]
+    assert c["cbs"]["pair"] == "r(2)" and c["cbs"]["pair_tokens"] == [1048576, 2097152]
+    assert set(c["cbs"]) == {"case", "status", "pair", "straddle", "no_interval", "missing", "text", "pair_tokens"}
+    assert set(c["points"]) == {"muonw_95_524288", "muonw_95_2097152"}
+    for name, x in c["points"].items():
+        assert x == dict(state=point(res, name)["state"], marks=point(res, name)["marks"])
+    h = by[("muonh", "95")]
+    assert h["b_hat"]["value"] == FIT.OUT_OF_RANGE and h["b_hat"]["interval"][1] == "+inf"
+    h975 = by[("muonh", "975")]
+    assert h975["rho_meas"]["value"] == FIT.OUT_OF_RANGE and isinstance(h975["rho_meas"]["includes_1"], bool)
+    assert h975["rho_meas"]["reason"] == "基準のβの側（0.95）：R14の点推定が(1/4, 1)の外"
+    assert isinstance(by[("muonw", "975")]["b_c_ratio"]["includes_1"], bool)
+    assert "rho_meas" not in c and c["marks"] == []
+
+
+def test_13e_the_tables_at_sigma_hat_hold_sections_3_to_7(tmp_path, monkeypatch, frozen_files, repo):
+    def scenario(env, pt, K):
+        L = float(TD.loss(pt, K)) + (0.0025 if env["CMP_SEED"] == "2" else -0.0025 if env["CMP_SEED"] == "3" else 0)
+        return ("complete", f"{L:.5f}")
+    w = full(tmp_path, monkeypatch, scenario=scenario)
+    _, res, _ = fit(w, repo)
+    tab, s = res["sigma_hat_tables"], res["sigma"]["value"]
+    assert res["sigma"]["interval"][0] > P.SIGMA and tab["sigma"] == s
+    assert set(tab) == {"sigma", "differences", "points", "conditions", "comparisons", "momentum", "r14"}
+    assert all(set(x) == {"state", "side", "kstar", "kstar_low", "kstar_high", "se_ln_kstar"}
+               for x in tab["points"].values()) and len(tab["points"]) == 60
+    assert [(c["method"], c["beta"]) for c in tab["conditions"]] == list(FIT.CONDITIONS)
+    for c in tab["conditions"]:
+        assert set(c) == {"method", "beta", "r", "cbs", "secondary", "s6"}
+        assert all(set(x) == set(FIT.R_FIELDS) for x in c["r"]) and "no_interval" in c["cbs"]
+    assert set(tab["momentum"]) == set(PL.METHODS) and len(tab["r14"]) == 12
+    # one interval by hand: r(1/2) of muonw beta 0.975 (one matrix of 20261025 at sigma^)
+    runs = counted_runs(w)
+    cols = [r["run_id"] for r in runs]
+    k1, k2 = (by_hand(runs, cols, FIT.SEEDS["A"], s, PL.Point("muonw", "975", b)) for b in (262144, 524288))
+    row = next(c for c in tab["conditions"] if (c["method"], c["beta"]) == ("muonw", "975"))["r"][1]
+    assert row["out"] and row["interval"] == list(np.percentile((k2 / k1)[np.isfinite(k1) & np.isfinite(k2)],
+                                                                [2.5, 97.5]))
+    main_row = next(c for c in res["conditions"] if (c["method"], c["beta"]) == ("muonw", "975"))["r"][1]
+    assert main_row["interval"] != row["interval"]  # another sigma, another interval: listed, not marked
+    assert not any(d["what"] in ("区間", "値") for d in tab["differences"])
+
+
+def test_13e_differences_are_marked_on_states_not_on_values():
+    runs = synthetic_runs(lambda pt: KSTAR[pt.batch])
+    points = FIT.ordered(FIT.all_points())
+    zero = {pt: (None, []) for pt in points}
+    a = FIT.analyse(runs, points, zero, P.SIGMA, NB, False)
+    b = FIT.analyse(runs, points, zero, P.SIGMA * 1.01, NB, False)
+    assert a["conditions"][("muonw", "95")]["r"][0]["interval"] != b["conditions"][("muonw", "95")]["r"][0][
+        "interval"]
+    assert FIT.differences(a, b) == []
+    pt = PL.Point("muonh", "929", 131072)
+    b["states"][pt] = dict(b["states"][pt], state=FIT.UNIDENT)
+    b["comparisons"]["WD"]["effect"] = "WDの効果（帯の上）"
+    b["r14"][("muon1", "975")]["rho_meas"] = dict(b["r14"][("muon1", "975")]["rho_meas"], includes_1=False)
+    got = [(d["what"], d["where"]) for d in FIT.differences(a, b)]
+    assert got == [("点の状態", "muonh_929_131072"), ("効果の文", "WD"), ("rho_measの区間が1を含むか", "muon1_975")]
+
+
+def test_13g_border_is_track3_sweep_fits_bootstrap():
+    ks = {131072: 14000, 262144: 7300, 524288: 3900, 1048576: 2200, 2097152: 1350}
+    spec = {PL.Point("muonw", "95", b): [(round(k * 0.97), 3.28 + 0.15 * math.log(1 / 0.97) + 0.0004),
+                                         (round(k * 1.04), 3.28 + 0.15 * math.log(1 / 1.04) - 0.0003)]
+            for b, k in ks.items()}
+    st, cols = fake_states(spec)
+    assert all(s["state"] == FIT.IDENT for s in st.values())
+    fam = FIT.family(FIT.SEEDS["A"], P.SIGMA, 600, cols, st)
+    states_all = {pt: st.get(pt, dict(state=FIT.TIME)) for pt in FIT.all_points()}
+    got = FIT.border("muonw", "95", states_all, fam, 600)
+    want = SF.bootstrap([(r["point"].batch, r["K"]) for r in cols], {pt.batch: s["fit"] for pt, s in st.items()},
+                        sorted(ks), 600, FIT.SEEDS["A"])
+    assert (got["bcrit_interval"], got["bstar_interval"]) == (want["bcrit"], want["bstar"])
+    assert got["failures"] == want["failures"] and got["n_ok"] == want["n_ok"]
+
+
+def test_13h_k_hat_over_k_of_the_repositorys_select_copy():
+    select = json.loads((REPO / PL.SELECT_COPY).read_bytes())  # values are not printed
+    rows_k = FIT.khat(select)
+    assert len(rows_k) == 24 and {(r["method"], r["beta"]) for r in rows_k} == set(FIT.CONDITIONS)
+    assert all(isinstance(r["value"], float) and math.isfinite(r["value"]) and isinstance(r["outside"], bool)
+               for r in rows_k)
+    c = [r for r in rows_k if "source" in r]
+    assert len(c) == 8 and all(set(r["source"]) == {"cluster", "job_id"} and r["source"]["cluster"] for r in c)
+
+
+def test_13i_the_marks_of_the_comparison_with_dang_et_al():
+    pt = PL.Point("muonw", "95", PL.X1)
+    runs = [dict(point=pt, counted=True, slot="F", seed=s, L=3.278, L_text="3.27800", handle=f"(job 1, serial {i})",
+                 rec_index=0, line=line, K=3250, run_id=f"x{i}") for i, (s, line) in enumerate(((1, 9), (11, 4)))]
+    states = {p: dict(fit=None) for p in FIT.all_points()}
+    out = FIT.dang(runs, states, FIT.s32(runs))
+    w1x = next(r for r in out["rows"] if r["point"] == "muonw_95_524288")
+    assert w1x["first"]["handle"] == "(job 1, serial 1)"  # the earliest line of the records
+    assert w1x["first"]["marks"] == ["seedが1でない", "枠Fの数えるrunが2本ある（記録で最も早いものを使う）"]
+    h = next(r for r in out["rows"] if r["point"] == "muonh_95_262144")
+    assert h["note"] == "このバッチのref_stepsはDangらの表の値でなく計画の値" and h["dang_val_loss"] == "表にない"
+    assert not any("note" in r for r in out["rows"] if r["point"] != "muonh_95_262144")
+    one = FIT.dang(runs[:1], states, FIT.s32(runs[:1]))
+    assert next(r for r in one["rows"] if r["point"] == "muonw_95_524288")["first"]["marks"] == []
+
+
+def test_13j_the_band_and_the_interval_of_the_difference_of_r(tmp_path, monkeypatch, frozen_files, repo):
+    w = full(tmp_path, monkeypatch, scenario=kstar_scaled({("muon2", "95", 262144): 1.15}))
+    _, res, _ = fit(w, repo)
+    runs = counted_runs(w)
+    cols = [r["run_id"] for r in runs]
+    hb = res["comparisons"]["Hyperball"]
+    row = hb["r_difference"][0]  # r(1/4): K*(1/2x) / K*(1/4x)
+    k = {(m, b): by_hand(runs, cols, FIT.SEEDS["B"], P.SIGMA, PL.Point(m, "95", b)) for m in ("muonh", "muon2")
+         for b in (131072, 262144)}
+    d = k[("muon2", 262144)] / k[("muon2", 131072)] - k[("muonh", 262144)] / k[("muonh", 131072)]
+    assert row["interval"] == list(np.percentile(d[np.isfinite(d)], [2.5, 97.5]))
+    kst = {p["point"]: p["kstar"] for p in res["points"]}
+    r1 = kst["muonh_95_262144"] / kst["muonh_95_131072"]
+    r2 = kst["muon2_95_262144"] / kst["muon2_95_131072"]
+    assert row["value"] == r2 - r1 and row["r_mean"] == (r1 + r2) / 2
+    assert row["band"] == [(r1 + r2) / 2 * -0.034, (r1 + r2) / 2 * 0.035] and row["state"] == "区別できる"
+    assert res["comparisons"]["WD"]["r_difference"][0]["band"] == [
+        res["comparisons"]["WD"]["r_difference"][0]["r_mean"] * x for x in (-0.014, 0.014)]
+
+
+def test_13k_the_stops_of_decisions_15_and_16(tmp_path, monkeypatch, frozen_files, repo):
+    w = world(tmp_path, monkeypatch)
+    s2 = next(r for r in w.runs() if r["point"] == "muonw_95_524288" and r["slot"] == "S2")
+    edit_record(w, "30000001", lambda xs: [dict(x, K=3300) if x.get("kind") == "before" and x["serial"] == s2["serial"]
+                                           else x for x in xs])
+    edit_ledger(w, s2["run_id"], train_steps=3300, matrix_rows=3300)
+    with pytest.raises(FIT.Stopped, match=re.escape(f"(job 30000001, serial {s2['serial']:03d}): K of a slot of 3-2")):
+        fit(w, repo)
+    w2 = world(tmp_path / "b", monkeypatch)
+    first = w2.runs()[0]
+    for text in ("x", "inf", "nan"):
+        edit_ledger(w2, first["run_id"], final_val_loss_text=text)
+        with pytest.raises(FIT.Stopped, match=re.escape(f"{H}: final_val_loss_text")):
+            fit(w2, repo)
+
+
+def test_13l_the_mark_of_cannot_plan(tmp_path, monkeypatch, frozen_files, repo):
+    w = world(tmp_path, monkeypatch)
+    edit_record(w, "30000001", lambda xs: [dict(x, state="cannot_plan", why=dict(state="cannot_plan", rule="r"))
+                                           if x.get("kind") == "point_end" and x["point"] == "muon1_95_131072" else x
+                                           for x in xs])
+    _, res, _ = fit(w, repo)
+    p = point(res, "muon1_95_131072")
+    assert "driverのdecideの状態 cannot_plan が主の状態と違う（driverの最後の状態ではない）" in p["marks"]
+    assert not any("3-2の枠" in m for m in p["marks"])
+
+
+def test_13_the_failures_of_the_bootstrap_per_family(tmp_path, monkeypatch, frozen_files, repo):
+    w = world(tmp_path, monkeypatch)
+    _, res, _ = fit(w, repo)
+    runs = counted_runs(w)
+    cols = [r["run_id"] for r in runs]
+    ident = {p["point"] for p in res["points"] if p["state"] == FIT.IDENT}
+    for f, seed in FIT.SEEDS.items():
+        b = res["bootstrap"][f]
+        assert b["n_columns"] == len(cols) == len(b["columns"]) and set(b["draws_without_kstar"]) == ident
+        pt = PL.Point("muon1", "95", 131072)
+        assert b["draws_without_kstar"][pt.name] == int(np.sum(np.isnan(by_hand(runs, cols, seed, P.SIGMA, pt))))
