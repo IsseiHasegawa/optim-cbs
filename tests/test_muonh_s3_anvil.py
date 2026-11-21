@@ -512,7 +512,8 @@ def test_6_todo9s_sections_against_the_first_submission(dec):
                                   "d_a_line_at_the_end", "e_a_space_inside"])
 def test_rev3_todo9s_sections_without_trailing_whitespace(dec, case):
     """Revision 3 item 2 (a)-(e): the made-up repository's commit, which the first submission names, has the working
-    tree's todo9.md; its working tree's todo9.md is changed and compared again."""
+    tree's todo9.md; its working tree's todo9.md is changed and compared again. The cases start from that todo9.md
+    cut after the last of the three sections (a section added after it, a later record, is not theirs)."""
     dec.w.submit(1, [T.entry("adapt_up", "0950")])
     subs = P.read_submissions(dec.w.subs)
     assert subs[0]["head"] == dec.head
@@ -520,6 +521,9 @@ def test_rev3_todo9s_sections_without_trailing_whitespace(dec, case):
     at = {h: text.index("\n" + h) + 1 for h in P.TODO9_HEADS}  # where each heading's line starts
     order = sorted(P.TODO9_HEADS, key=at.get)
     last = order[-1]
+    after = text.find("\n## ", at[last])  # where a later section starts, if todo9.md has one after the last
+    if after != -1:
+        text = text[:after + 1]
     assert text.endswith("\n") and raw_sections(text)[last] == text[at[last]:]  # the last runs to the end
 
     def check(new):
