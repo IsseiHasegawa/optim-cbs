@@ -1,0 +1,1 @@
+{"batches": [131072, 262144, 524288, 1048576], "note": "todo9.md, the section on the base level's four fixed batches (2026-11-19 EST): the base level's fixed batches 1/4x to 2x measured on Anvil, passed once to track3_muonh_s3_plan.py inputs-add --base-interval"}
