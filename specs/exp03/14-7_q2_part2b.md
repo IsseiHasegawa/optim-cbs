@@ -169,3 +169,11 @@
   4. 自分で決めたこと（番号付き）。
   5. pytestの最後の行と失敗の一覧。
   6. このspecの文で実装できなかったこと・食い違い。
+## 12. 改訂1：コードのレビュー1の直し（2026-11-21。ほかの節より優先する）
+1. 8-2の状態：期限の前は、`_final.json`で選ばれた組のうち、理由が「no content」「not localized」「localized on anvil」「chain: …」の組が1つでもあれば、状態は`open`とする（`settled`にしない）。これらは`localize`のやり直しなどで直せるので、人の操作の順でその組をQ2から落とさないため。期限の後は今と同じく`closed`。
+2. 8-3の規則3：測りのledgerの`skip_j`がnull（driverがまだ書いていない）のときは、投入の記録のそのjobの行の`skip`で照らす。どちらにもなければ、その測りがrunningなら`next`は`wait`、終わっていれば規則3の外れとする。
+3. 8-1の`check3`：`--export`に`Q2_GROUP=`と`Q2_SKIP_J=`（どちらも空）を足す。シェルに残った値のせいで、jobが待った後に止まる道を閉じる。`check`・`check2`は変えない。
+4. 8-1の`run`と`check3`（DRY_RUNでないとき）：投入のスクリプトの始めに`mkdir "$PROJECT/q2/submit.lock"`で鍵を取り、終わるときに外す（trap）。鍵がすでにあれば、何も出さずにexit 2（「another submission is in progress; if none is, remove $PROJECT/q2/submit.lock」）。2つの端末で同時に走らせて、同じ組を2本出すことや`settled`を2行書くことを防ぐ。
+5. 8-2：sacctを読むときに60秒の時間の上限を付け、超えたら失敗として拒む。
+6. 8-1：`yes`の後、組ごとのsbatchの前に期限（2026-12-01T04:59Z）を照らし、過ぎていれば残りを出さずにexit 2。
+7. 8-1・8-2：`run`と`check3`は、clusterが`deltaai`でなければ拒む（改定12の14：確かめのjobはDeltaAIで通ったので、Q2の場所はDeltaAI。2026-11-23 12:00 ESTに記録する）。driverのAnvilの道（`reselect: "done"`）は変えない。

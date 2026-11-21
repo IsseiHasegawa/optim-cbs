@@ -16,6 +16,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -714,10 +715,10 @@ def led(job, status, code=None, j=None, skip=None, end="2026-11-27T00:00:00-05:0
                 skip_j=skip, end_time=end)
 
 
-def seq(meas, submitted, ended=None, running=()):
+def seq(meas, submitted, ended=None, running=(), skips=None):
     m = [(n, "g" if n == 0 else f"g_r{n}", x) for n, x in enumerate(meas)]
     ended = ended or {}
-    return Q.measurement_sequence("g", m, submitted, lambda j: ended.get(j, True), running)
+    return Q.measurement_sequence("g", m, submitted, lambda j: ended.get(j, True), running, skips)
 
 
 @pytest.mark.parametrize("meas,submitted,ended,running,want", [
@@ -828,13 +829,13 @@ def measure(project, name, n, job, status, code=None, j=None, skip=None):
                                                                       points_dir=folder, group=name)))
 
 
-def submitted(project, *pairs, mode="run"):
+def submitted(project, *pairs, mode="run", skip=None):
     path = Q.submit_log_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a") as f:
         for group, job in pairs:
             f.write(json.dumps(dict(at=WHEN, cluster="deltaai", mode=mode, group=group, job_id=job, commit=H40,
-                                    time_limit="01:31:00", skip=None, outcome="submitted")) + "\n")
+                                    time_limit="01:31:00", skip=skip, outcome="submitted")) + "\n")
 
 
 def sacct(*rows):
@@ -1222,6 +1223,9 @@ sys.exit(Q.main(sys.argv[2:]))
 """
 FAKE_SBATCH_2B = """#!/bin/sh
 { for a in "$@"; do echo "$a"; done; echo --; } >> "$CALLS.sbatch"
+if [ -n "$FAKE_LOCK_PROBE" ]; then
+    if [ -d "$FAKE_LOCK_PROBE" ]; then echo held; else echo free; fi >> "$CALLS.lock"
+fi
 n=$(cat "$CALLS.n" 2> /dev/null || echo 0)
 n=$((n + 1))
 echo "$n" > "$CALLS.n"
@@ -1232,6 +1236,20 @@ for a in "$@"; do
     if [ "$a" = --parsable ]; then echo "$((5000 + n))${FAKE_SUFFIX-;delta}"; exit 0; fi
 done
 echo "Submitted batch job 4242"
+"""
+# date -u +%s: FAKE_EPOCHS, one value per call and the last one repeated (the default: before the deadline); any other
+# date is the real one
+FAKE_DATE = """#!/bin/sh
+if [ "$*" = "-u +%s" ]; then
+    n=$(cat "$CALLS.date" 2> /dev/null || echo 0)
+    n=$((n + 1))
+    echo "$n" > "$CALLS.date"
+    set -- ${FAKE_EPOCHS:-DEFAULT_EPOCH}
+    [ "$n" -le "$#" ] || n=$#
+    eval "echo \\${$n}"
+    exit 0
+fi
+exec /bin/date "$@"
 """
 FAKE_SACCT = """#!/bin/sh
 echo "$*" >> "$CALLS.sacct"
@@ -1251,7 +1269,8 @@ class Tree2b(TJ.Tree):
         for b in self.envbin.values():
             (b / "python").write_text(FAKE_PYTHON_2B.replace("FREEZE_TEXT", TJ.FREEZE)
                                       .replace("REALPY", sys.executable).replace("WRAPPER", str(wrapper)))
-        for path, body in ((self.bin / "sbatch", FAKE_SBATCH_2B), (self.bin / "sacct", FAKE_SACCT)):
+        for path, body in ((self.bin / "sbatch", FAKE_SBATCH_2B), (self.bin / "sacct", FAKE_SACCT),
+                           (self.bin / "date", FAKE_DATE.replace("DEFAULT_EPOCH", str(int(AFTER.timestamp()))))):
             path.write_text(body)
             path.chmod(0o755)
 
@@ -1259,6 +1278,10 @@ class Tree2b(TJ.Tree):
         path = self.tmp / "plan.txt"
         path.write_text("".join(x + "\n" for x in lines))
         return path
+
+    @property
+    def lock(self):
+        return self.project["deltaai"] / "q2" / "submit.lock"
 
     def tool_calls(self):
         path = Path(f"{self.calls}.tool")
@@ -1282,11 +1305,11 @@ def run_args(tree, cluster, group, skip=""):
 def check3_args(tree, cluster):
     return run_args(tree, cluster, "x")[:-7] + [
         "--parsable", "--job-name=q2-check3", "--time=00:30:00", f"--comment={tree.head} q2 check3",
-        f"--export=ALL,Q2_MODE=check3,Q2_CLUSTER={cluster},SUBMIT_COMMIT={tree.head}", "--output=logs/%x-%j.out",
-        TJ.JOB]
+        f"--export=ALL,Q2_MODE=check3,Q2_CLUSTER={cluster},SUBMIT_COMMIT={tree.head},Q2_GROUP=,Q2_SKIP_J=",
+        "--output=logs/%x-%j.out", TJ.JOB]
 
 
-@pytest.mark.parametrize("cluster", ["deltaai", "anvil"])
+@pytest.mark.parametrize("cluster", ["deltaai"])  # anvil: refused (revision 1 item 7)
 def test_8_1_check3_dry_run_and_yes(tree2b, cluster):
     res = tree2b.submit(cluster, "check3", DRY_RUN="1")
     assert res.returncode == 0 and res.stderr == "", res.stderr
@@ -1327,7 +1350,7 @@ PLAN_LINES = ("q2 plan: GPU hours: over 0.44, running 0.00, this 1.35, cap 30",
               "submit q2_muonh_95_s1 -", "submit q2_muonh_975_s1 3", "state open")
 
 
-@pytest.mark.parametrize("cluster", ["deltaai", "anvil"])
+@pytest.mark.parametrize("cluster", ["deltaai"])  # anvil: refused (revision 1 item 7)
 def test_8_1_run_dry_run_prints_the_plan_and_one_line_per_group(tree2b, cluster):
     res = tree2b.submit(cluster, "run", DRY_RUN="1", FAKE_PLAN=tree2b.plan(*PLAN_LINES))
     assert res.returncode == 0 and res.stderr == "", res.stderr
@@ -1470,3 +1493,247 @@ def test_8_1_the_scripts_output_has_no_k_step_value_or_path(tree2b, tmp_path):
     text = text.replace(tree2b.head, "")
     text = re.sub(r"(over|running|this) [0-9]+\.[0-9]{2}|cap 30|job 500[0-9]|\bq2\b|aarch64", "", text)
     assert not re.search(r"[0-9]", text), text
+
+
+# ============================================================================= revision 1 (sec. 12): code review 1
+
+@pytest.mark.parametrize("what,reason", [
+    ("not localized", "not localized"), ("no content", "no content"),
+    ("chain", "chain: the final file's content hash is not the one the content was localized from"),
+    ("unreadable", "chain: the content cannot be read"), ("anvil", "localized on anvil")])
+def test_r1_1_a_group_localize_can_still_fix_keeps_the_state_open(tmp_path, what, reason):
+    """Item 1: the other selected group complete and no q2 job running; the one group not ready to measure keeps the
+    state open before the deadline (submit-log --settle writes nothing); after it, closed."""
+    p = plan_project(tmp_path, selected=Q.ORDER[:2])
+    a, b = Q.ORDER[:2]
+    sel = Q.places(p)["select"]
+    cluster = "anvil" if what == "anvil" else "deltaai"
+    if what == "anvil":  # a is measured on anvil (no localized), b was localized
+        c = json.loads((sel / f"{a}.json").read_text())
+        del c["localized"]
+        (sel / f"{a}.json").write_text(json.dumps(c))
+    c = json.loads((sel / f"{b}.json").read_text())
+    if what == "not localized":
+        del c["localized"]
+    elif what == "chain":
+        c["localized"]["from_sha256"] = "0" * 64
+    (sel / f"{b}.json").write_text(json.dumps(c))
+    if what == "no content":
+        (sel / f"{b}.json").unlink()
+    elif what == "unreadable":
+        (sel / f"{b}.json").write_text("not json")
+    measure(p, a, 0, "11", "complete")
+    submitted(p, (a, "11"))
+    text = sacct(("11", a, "COMPLETED", 2000, "gres/gpu=1"))
+    got = plan_of(p, cluster, text=text)
+    assert (got["groups"][a]["next"], got["groups"][a]["reason"]) == ("none", "complete")
+    assert (got["groups"][b]["next"], got["groups"][b]["reason"]) == ("none", reason)
+    assert got["submits"] == [] and got["state"] == "open" and got["lines"][-1] == "state open"
+    assert plan_of(p, cluster, now=AT_DEADLINE, text=text)["state"] == "open"
+    record = Q.submit_log_path(p).read_text()
+    assert Q.submit_log_settle(p, cluster, WHEN, AFTER, text, head=H40) == (
+        ["submit-log: the state is open; nothing written"], 1)
+    assert Q.submit_log_path(p).read_text() == record
+    assert plan_of(p, cluster, now=LATE, text=text)["state"] == "closed"
+    assert Q.submit_log_settle(p, cluster, WHEN, LATE, text, head=H40) == (["submit-log: closed written"], 0)
+    row = json.loads(Q.submit_log_path(p).read_text().splitlines()[-1])
+    assert row["outcome"] == "closed" and row["groups"][b]["reason"] == reason
+
+
+def test_r1_1_the_group_is_measured_once_localize_fixed_it(tmp_path):
+    """Item 1: a group localized late is not dropped: open, then submitted, then settled once measured. A group that
+    is not selected does not keep the state open."""
+    p = plan_project(tmp_path, selected=Q.ORDER[:2])
+    a, b = Q.ORDER[:2]
+    path = Q.places(p)["select"] / f"{b}.json"
+    good = path.read_text()
+    c = json.loads(good)
+    del c["localized"]
+    path.write_text(json.dumps(c))
+    measure(p, a, 0, "11", "complete")
+    submitted(p, (a, "11"))
+    rows = [("11", a, "COMPLETED", 2000, "gres/gpu=1")]
+    assert plan_of(p, text=sacct(*rows))["state"] == "open"
+    path.write_text(good)  # localize run again
+    got = plan_of(p, text=sacct(*rows))
+    assert got["submits"] == [(b, None)] and got["state"] == "open"
+    measure(p, b, 0, "12", "complete")
+    submitted(p, (b, "12"))
+    rows.append(("12", b, "COMPLETED", 2000, "gres/gpu=1"))
+    got = plan_of(p, text=sacct(*rows))
+    assert got["state"] == "settled" and got["groups"][Q.ORDER[2]]["reason"] == "not selected"
+
+
+RULE3_THIRD = "rule 3: the third measurement is not the one after two nan stops at the same j"
+TWO_NAN = [led("1", "stopped", "nan", 3), led("2", "stopped", "nan", 3)]
+
+
+@pytest.mark.parametrize("third,ended,row,want", [
+    # running, no skip_j yet: waited for (the record has the j, or neither has one)
+    (led("3", "running"), {"3": False}, None, (True, "wait", "a job is waiting or running")),
+    (led("3", "running"), {"3": False}, 3, (True, "wait", "a job is waiting or running")),
+    (led("3", "running"), {"3": None}, None, (True, "wait", "a submitted job is not in sacct")),
+    # ended before the driver wrote skip_j: the record's skip is the j of rule 3
+    (led("3", "stopped", "check"), {}, 3, (True, "none", Q.NO_MORE)),
+    (led("3", "running"), {}, 3, (True, "none", Q.NO_MORE)),
+    (led("3", "complete"), {}, 3, (True, "none", "complete")),
+    # ended, and the record has another j or none: out of rule 3
+    (led("3", "stopped", "check"), {}, 4, (False, "none", RULE3_THIRD)),
+    (led("3", "stopped", "check"), {}, None, (False, "none", RULE3_THIRD)),
+    (led("3", "running"), {}, None, (False, "none", RULE3_THIRD)),
+    (led("3", "complete"), {}, None, (False, "none", RULE3_THIRD)),
+    # running, the record has another j: out of rule 3 already
+    (led("3", "running"), {"3": False}, 4, (False, "none", RULE3_THIRD)),
+    # once written, the ledger's skip_j is the one read
+    (led("3", "stopped", "oom", 5, [3]), {}, 4, (True, "none", Q.NO_MORE)),
+    (led("3", "stopped", "oom", 5, []), {}, 3, (False, "none", RULE3_THIRD)),
+])
+def test_r1_2_a_third_measurement_whose_ledger_has_no_skip_j(third, ended, row, want):
+    got = seq(TWO_NAN + [third], ["1", "2", "3"], ended, skips={"3": row})
+    assert (got["ok"], got["next"], got["why"]) == want
+    assert got["measurements"][2]["skip_j"] == third["skip_j"]  # recorded as the ledger has it
+
+
+@pytest.mark.parametrize("row,want", [(None, (True, "again", "the first measurement stopped: measured again")),
+                                      (3, (False, "none", "rule 3: the first or the second measurement skipped a j"))])
+def test_r1_2_a_first_measurement_whose_ledger_has_no_skip_j(row, want):
+    got = seq([led("1", "stopped", "check")], ["1"], skips={"1": row})
+    assert (got["ok"], got["next"], got["why"]) == want
+
+
+@pytest.mark.parametrize("skip,ok", [(3, True), (4, False), (None, False)])
+def test_r1_2_the_plan_reads_the_skip_of_the_submit_record(tmp_path, skip, ok):
+    p = plan_project(tmp_path, selected=Q.ORDER[:1])
+    g = Q.ORDER[0]
+    measure(p, g, 0, "11", "stopped", "nan", 3)
+    measure(p, g, 1, "12", "stopped", "nan", 3)
+    measure(p, g, 2, "13", "stopped", "check")  # stopped before the driver wrote skip_j
+    submitted(p, (g, "11"), (g, "12"))
+    submitted(p, (g, "13"), skip=skip)
+    got = plan_of(p, text=sacct(*[(j, g, "COMPLETED", 100, "gres/gpu=1") for j in ("11", "12", "13")]))
+    grp = got["groups"][g]
+    assert (grp["ok"], grp["next"], grp["why"]) == ((True, "none", Q.NO_MORE) if ok else (False, "none", RULE3_THIRD))
+    assert grp["measurements"][2]["skip_j"] is None and got["state"] == "settled"
+
+
+def test_r1_3_check3_exports_q2_group_and_q2_skip_j_empty(tree2b):
+    res = tree2b.submit("deltaai", "check3", DRY_RUN="1", Q2_GROUP="q2_muonh_95_s1", Q2_SKIP_J="3")
+    assert res.returncode == 0, res.stderr
+    line = res.stdout.splitlines()[-2]
+    assert line.startswith("DRY_RUN: sbatch ") and shlex.split(line)[2:] == check3_args(tree2b, "deltaai")
+    export = f"--export=ALL,Q2_MODE=check3,Q2_CLUSTER=deltaai,SUBMIT_COMMIT={tree2b.head},Q2_GROUP=,Q2_SKIP_J="
+    assert export in shlex.split(line)
+    for mode in (("check",), ("check2", "4242")):  # unchanged
+        res = tree2b.submit("deltaai", *mode, DRY_RUN="1")
+        assert res.returncode == 0 and "Q2_GROUP" not in res.stdout and "Q2_SKIP_J" not in res.stdout
+
+
+LOCKED = ("q2 submit: ERROR: another submission is in progress; if none is, remove $PROJECT/q2/submit.lock; nothing "
+          "is submitted")
+
+
+@pytest.mark.parametrize("mode", ["check3", "run"])
+def test_r1_4_a_lock_already_there_refuses_and_dry_run_takes_none(tree2b, mode):
+    tree2b.lock.mkdir()
+    res = tree2b.submit("deltaai", mode, stdin="yes\n", FAKE_PLAN=tree2b.plan(*PLAN_LINES))
+    assert res.returncode == 2 and res.stderr.splitlines() == [LOCKED] and res.stdout == ""
+    assert tree2b.recorded("sbatch") == [] and tree2b.tool_calls() == [] and tree2b.lock.is_dir()
+    # DRY_RUN takes no lock: it goes on and leaves the lock there
+    res = tree2b.submit("deltaai", mode, DRY_RUN="1", FAKE_PLAN=tree2b.plan(*PLAN_LINES))
+    assert res.returncode == 0 and res.stdout.splitlines()[-1] == "DRY_RUN: nothing was submitted", res.stderr
+    assert tree2b.lock.is_dir()
+    tree2b.lock.rmdir()
+    res = tree2b.submit("deltaai", mode, DRY_RUN="1", FAKE_PLAN=tree2b.plan(*PLAN_LINES))
+    assert res.returncode == 0 and not tree2b.lock.exists()
+
+
+@pytest.mark.parametrize("mode,stdin,env,code", [
+    ("check3", "yes\n", {}, 0), ("check3", "no\n", {}, 0), ("check3", "yes\n", dict(FAKE_SBATCH_FAIL="1"), 2),
+    ("check3", "yes\n", dict(FAKE_LOG_EXIT="1"), 2),
+    ("run", "yes\n", {}, 0), ("run", "no\n", {}, 0), ("run", "yes\n", dict(FAKE_SBATCH_FAIL="2"), 2),
+    ("run", "", dict(FAKE_PLAN_EXIT="2", FAKE_PLAN_ERR="q2 plan: refused: before the cutoff"), 2),
+    ("run", "yes\n", dict(FAKE_EPOCHS=str(int(LATE.timestamp()))), 2)])
+def test_r1_4_the_lock_is_held_while_submitting_and_removed_at_the_end(tree2b, mode, stdin, env, code):
+    res = tree2b.submit("deltaai", mode, stdin=stdin, FAKE_PLAN=tree2b.plan(*PLAN_LINES), FAKE_LOCK_PROBE=tree2b.lock,
+                        **env)
+    assert res.returncode == code, res.stdout + res.stderr
+    assert not tree2b.lock.exists()
+    probe = Path(f"{tree2b.calls}.lock")
+    assert (probe.read_text().split() if probe.exists() else []) == ["held"] * len(tree2b.recorded("sbatch"))
+
+
+def test_r1_4_a_refused_check_after_the_lock_removes_it(tree2b):
+    (tree2b.repo / "untracked.txt").write_text("x\n")
+    err = TJ.refused(tree2b.submit("deltaai", "check3", stdin="yes\n"), tree2b)
+    assert "clean" in err and not tree2b.lock.exists()
+
+
+def test_r1_4_two_terminals_at_once(tree2b):
+    """The first run holds the lock while it waits for its answer; the second is refused; the first submits."""
+    env = tree2b.env(FAKE_ARCH="aarch64", FAKE_PLAN=tree2b.plan(*PLAN_LINES))
+    first = subprocess.Popen(["/bin/bash", TJ.SUBMIT, "deltaai", "run"], stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, cwd=tree2b.repo)
+    try:
+        give_up = time.monotonic() + 60
+        while not tree2b.lock.is_dir() and first.poll() is None and time.monotonic() < give_up:
+            time.sleep(0.05)
+        assert tree2b.lock.is_dir()
+        second = tree2b.submit("deltaai", "run", stdin="yes\n", FAKE_PLAN=tree2b.plan(*PLAN_LINES))
+        assert second.returncode == 2 and second.stderr.splitlines() == [LOCKED]
+        out, err = first.communicate("yes\n", timeout=120)
+    finally:
+        if first.poll() is None:
+            first.kill()
+    assert first.returncode == 0, err
+    assert out.splitlines()[-1] == "q2 submit: q2_muonh_975_s1 submitted: job 5002"
+    assert len(tree2b.recorded("sbatch")) == 2 and not tree2b.lock.exists()
+
+
+def test_r1_5_sacct_has_a_time_limit(tmp_path, monkeypatch, capsys):
+    seen = {}
+
+    def hangs(cmd, **kw):
+        seen.update(kw)
+        raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+
+    monkeypatch.setattr(Q.subprocess, "run", hangs)
+    assert Q.sacct_text() is None and seen["timeout"] == Q.SACCT_TIMEOUT == 60
+    p = plan_project(tmp_path, selected=Q.ORDER[:1])
+    monkeypatch.setenv("PROJECT", str(p))
+    monkeypatch.setattr(Q, "utc_now", lambda: AFTER)
+    assert Q.main(["submit-plan", "deltaai"]) == 2
+    assert capsys.readouterr() == ("", "q2 plan: refused: sacct failed\n")
+    assert Q.main(["submit-log", "--settle", "deltaai"]) == 2
+    assert capsys.readouterr() == ("", "submit-log: refused: sacct failed\n")
+    assert not Q.submit_log_path(p).exists()
+
+
+def test_r1_6_the_scripts_deadline_is_the_tools():
+    m = re.findall(r"^DEADLINE_EPOCH=([0-9]+)$", (REPO / TJ.SUBMIT).read_text(), re.M)
+    assert len(m) == 1 and int(m[0]) == Q.DEADLINE.timestamp()
+
+
+@pytest.mark.parametrize("epochs,sent,last", [
+    # the first group before the deadline, the second at it: the rest is not submitted
+    (f"{int(Q.DEADLINE.timestamp()) - 1} {int(Q.DEADLINE.timestamp())}", 1, "the deadline has passed"),
+    (str(int(LATE.timestamp())), 0, "the deadline has passed"),
+    ("x", 0, "the clock cannot be read")])
+def test_r1_6_after_the_yes_the_deadline_is_read_before_each_sbatch(tree2b, epochs, sent, last):
+    res = tree2b.submit("deltaai", "run", stdin="yes\n", FAKE_PLAN=tree2b.plan(*PLAN_LINES), FAKE_EPOCHS=epochs)
+    assert res.returncode == 2
+    assert res.stderr.splitlines()[-1] == f"q2 submit: ERROR: {last}; nothing more is submitted"
+    assert tree2b.recorded("sbatch") == [run_args(tree2b, "deltaai", "q2_muonh_95_s1")][:sent]
+    assert len(tree2b.tool_calls()) == 1 + sent  # the plan and a row per job submitted; no settle
+    assert not tree2b.lock.exists()
+
+
+@pytest.mark.parametrize("dry", ["1", None])
+@pytest.mark.parametrize("mode", ["check3", "run"])
+def test_r1_7_check3_and_run_refuse_anvil(tree2b, mode, dry):
+    res = tree2b.submit("anvil", mode, stdin="yes\n", DRY_RUN=dry, FAKE_PLAN=tree2b.plan(*PLAN_LINES))
+    err = TJ.refused(res, tree2b)
+    assert err == "q2 submit: ERROR: this mode runs on deltaai only, the place of Q2; nothing is submitted"
+    assert res.stdout == "" and tree2b.tool_calls() == []
+    assert not (tree2b.project["anvil"] / "q2" / "submit.lock").exists()
+    # check and check2 still run on anvil
+    assert tree2b.submit("anvil", "check", DRY_RUN="1").returncode == 0

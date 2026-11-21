@@ -34,6 +34,8 @@ written when its gate fails:
     PROJECT=<dir> python scripts/track3_cmp_q2.py submit-plan <deltaai|anvil>
         (sec. 8-2, read only) by the rules alone, the groups to submit now ("submit <group> <skip>") and the state
         ("state settled|closed|open"), from _final.json, the contents, the measurements, the submit record and sacct
+        (refused when it fails or takes more than a minute); before the deadline, a selected group that localize can
+        still fix (no content, not localized, localized on anvil, chain) keeps the state open (revision 1)
     PROJECT=<dir> python scripts/track3_cmp_q2.py submit-log --submitted --cluster <c> --mode <check3|run> --group <g>
             --job-id <id> --commit <hash> --time-limit <hh:mm:ss> --skip <j|->
     PROJECT=<dir> python scripts/track3_cmp_q2.py submit-log --settle <deltaai|anvil>
@@ -635,11 +637,13 @@ RUN_SECONDS = 8 * T_POINT
 CAP_GPU_SECONDS = 30 * 3600  # revision 12 item 15
 SACCT_START = "2026-11-19"
 SACCT_FIELDS = "JobID,JobName,State,ElapsedRaw,AllocTRES"
+SACCT_TIMEOUT = 60  # seconds (revision 1 item 5): a hung sacct refuses the plan, not hangs the script and its lock
 RUNNING_STATES = ("PENDING", "RUNNING", "REQUEUED", "RESIZING", "SUSPENDED", "CONFIGURING", "COMPLETING")
 BUDGET_NAMES = ("q2-check", "q2-check2", "q2-check3") + ORDER
 NO_MORE = "no more measurements (spec 14-7 part 1 D8)"
 WITHOUT = "jobs ended without measuring"
 MAX_WITHOUT = 3  # a group's jobs that end without measuring: the first and two more (decisions 7-2 S4 (c))
+FIXABLE = ("no content", "not localized", "localized on anvil")  # and "chain: <why>" (revision 1 item 1)
 GROUP_NAME = re.compile(r"q2_(muonw|muon1|muonh|muon2)_(95|975|929)_s1|q2_muonh_95_s[23]")
 CHECK3_GROUP = "q2chk_muonh"
 
@@ -977,12 +981,24 @@ def _same_nan_j(a, b):
     return None
 
 
-def measurement_sequence(group, measurements, submitted, ended, running_by_name=()):
+def measurement_sequence(group, measurements, submitted, ended, running_by_name=(), skips=None):
     """Sec. 8-3 (part 1 D8). measurements: [(n, folder, ledger or None)] in n order; submitted: the job ids of the
     group's submitted rows of the submit record, in order; ended(job id): True when the job ended, False when it is
     waiting or running, None when it is not known (taken as not ended); running_by_name: the ids of the jobs with the
-    group's name that sacct lists as running. Returns {ok, why, next, skip, measurements, jobs_without_measurement}."""
+    group's name that sacct lists as running; skips: {job id: the skip of its submitted row}, read for a measurement
+    whose ledger has no skip_j yet (revision 1 item 2). Returns {ok, why, next, skip, measurements,
+    jobs_without_measurement}."""
     submitted = [str(x) for x in submitted]
+    skips = {str(k): v for k, v in (skips or {}).items()}
+
+    def skip_of(m):
+        # the driver writes skip_j only after its first checks: a job stopped (or still running) before them has
+        # null, and the j it was submitted to skip is in its row of the submit record; None: neither has a j
+        if m["skip_j"] is not None:
+            return m["skip_j"]
+        row = skips.get(m["job_id"])
+        return [row] if type(row) is int else None
+
     meas = []
     for n, folder, led in measurements:
         if led is None:
@@ -1022,11 +1038,12 @@ def measurement_sequence(group, measurements, submitted, ended, running_by_name=
             return result(False, "rule 2: a measurement before the last did not stop or end running", "none")
     if len(meas) > 3:
         return result(False, "rule 3: a fourth measurement", "none")
-    if any(m["skip_j"] not in (None, []) for m in meas[:2]):
+    if any(skip_of(m) not in (None, []) for m in meas[:2]):
         return result(False, "rule 3: the first or the second measurement skipped a j", "none")
     if len(meas) == 3:
-        j = _same_nan_j(meas[0], meas[1])
-        if j is None or meas[2]["skip_j"] != [j]:
+        j, third = _same_nan_j(meas[0], meas[1]), skip_of(meas[2])
+        # a running third measurement with no j yet is waited for (next: wait below), not judged
+        if j is None or (third is None and meas[2]["state"] != "running") or third not in (None, [j]):
             return result(False, "rule 3: the third measurement is not the one after two nan stops at the same j",
                           "none")
     # next
@@ -1066,10 +1083,10 @@ def sacct_command():
 
 
 def sacct_text():
-    """The output of sacct_command(), or None if it fails."""
+    """The output of sacct_command(), or None if it fails or takes longer than SACCT_TIMEOUT."""
     try:
-        res = subprocess.run(sacct_command(), capture_output=True, text=True)
-    except OSError:
+        res = subprocess.run(sacct_command(), capture_output=True, text=True, timeout=SACCT_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
         return None
     return res.stdout if res.returncode == 0 else None
 
@@ -1152,10 +1169,13 @@ def plan(project, cluster, now, sacct):
     groups, used, submits = {}, over + running, []
     for name in ORDER:
         entry = final["groups"].get(name) if isinstance(final["groups"].get(name), dict) else {}
+        mine = [r for r in log if r.get("outcome") == "submitted" and r.get("group") == name]
+        skips = {}
+        for r in mine:
+            skips.setdefault(str(r.get("job_id")), r.get("skip"))
         seq = measurement_sequence(
-            name, measurements_of(pl, name),
-            [r.get("job_id") for r in log if r.get("outcome") == "submitted" and r.get("group") == name], ended,
-            [r["job_id"] for r in rows if r["name"] == name and r["running"]])
+            name, measurements_of(pl, name), [r.get("job_id") for r in mine], ended,
+            [r["job_id"] for r in rows if r["name"] == name and r["running"]], skips)
         nxt, skip, reason = "none", None, None
         path = pl["select"] / f"{name}.json"
         if entry.get("selected") is not True:
@@ -1188,11 +1208,15 @@ def plan(project, cluster, now, sacct):
                             reason=reason, measurements=seq["measurements"],
                             jobs_without_measurement=seq["jobs_without_measurement"])
     any_running = any(r["running"] for r in budget)
+    # revision 1 item 1: localize (again) can still fix these, so settling now would drop the group only because
+    # of the order in which a person ran the steps
+    fixable = any(g["selected"] and (g["reason"] in FIXABLE or g["reason"].startswith("chain: "))
+                  for g in groups.values())
     if already is not None:
         state = already["outcome"]
     elif closed:
         state = "closed"
-    elif submits or any_running or any(g["next"] == "wait" for g in groups.values()):
+    elif submits or any_running or fixable or any(g["next"] == "wait" for g in groups.values()):
         state = "open"
     else:
         state = "settled"

@@ -6,12 +6,18 @@
 #   check          the job q2-check, --time=03:00:00: q2chk_muonw, q2chk_muon1, q2chk_muonh, q2chk_muon2
 #   check2 <id>    the job q2-check2, --time=01:00:00, --dependency=afterany:<id> (the check job's id, digits only):
 #                  q2chk_muonh measured again (the driver writes it to q2chk_muonh_r1)
-#   check3         the job q2-check3, --time=00:30:00, --parsable: q2chk_muonh measured again before the production (no
-#                  gate); the submission is added to $PROJECT/q2/submit_log.jsonl (the tool's submit-log --submitted)
-#   run            the production: the tool's submit-plan decides, by the rules alone, which groups to submit (one job
-#                  per group, named the group, --time=01:31:00, --parsable, Q2_GROUP and Q2_SKIP_J exported) and the
-#                  state; each job submitted is added to the submit record; when the state is settled or closed, the
-#                  tool's submit-log --settle writes it once
+#   check3         (deltaai only) the job q2-check3, --time=00:30:00, --parsable, Q2_GROUP and Q2_SKIP_J exported
+#                  empty: q2chk_muonh measured again before the production (no gate); the submission is added to
+#                  $PROJECT/q2/submit_log.jsonl (the tool's submit-log --submitted)
+#   run            (deltaai only) the production: the tool's submit-plan decides, by the rules alone, which groups to
+#                  submit (one job per group, named the group, --time=01:31:00, --parsable, Q2_GROUP and Q2_SKIP_J
+#                  exported) and the state; after the yes, the clock is read again before each sbatch and nothing more
+#                  is submitted after the deadline (2026-12-01T04:59Z); each job submitted is added to the submit
+#                  record; when the state is settled or closed, the tool's submit-log --settle writes it once
+# check3 and run (revision 1 of part 2b): DeltaAI is the place of Q2 (revision 12 item 14), so anvil is refused; unless
+# DRY_RUN is set, the script holds the lock $PROJECT/q2/submit.lock (a folder made with mkdir) from its start to its
+# end, and refuses when the lock is there already: two terminals must not submit the same group twice or write the
+# settled row twice. A lock left by a script that was killed is removed by hand (rmdir) once no submission runs.
 # Before submitting (exit 2 at the first that fails, its reason in one line without a number or a path): the current
 # folder is the root of $HOME/soap-cbs-q2, clean, with a full HEAD; uname -m is the cluster's (aarch64 for deltaai,
 # x86_64 for anvil; SLURM_CLUSTER_NAME, set only inside a job, is checked by the job); $PROJECT/q2/select/ of the
@@ -78,15 +84,30 @@ case "$MODE" in
             TIME=01:00:00
             RUN_GROUPS=(q2chk_muonh) ;;
     check3) [ $# -eq 2 ] || fail "this mode takes no job id"
+            [ "$CLUSTER" = deltaai ] || fail "this mode runs on deltaai only, the place of Q2"
             NAME=q2-check3
             TIME=00:30:00
             RUN_GROUPS=(q2chk_muonh) ;;
     run) [ $# -eq 2 ] || fail "run takes no other argument"
+         [ "$CLUSTER" = deltaai ] || fail "this mode runs on deltaai only, the place of Q2"
          NAME=
          TIME=01:31:00
          RUN_GROUPS=() ;;
     *) fail "the mode is not one of the modes of this script" ;;
 esac
+# 0. the lock of the submissions (check3 and run, not DRY_RUN): mkdir is atomic, so of two scripts started together
+# only one goes on; the trap removes the lock however this script ends (INT, TERM and HUP end it through exit)
+if [ -z "${DRY_RUN:-}" ] && { [ "$MODE" = check3 ] || [ "$MODE" = run ]; }; then
+    LOCK=$PROJECT_DIR/q2/submit.lock
+    if ! mkdir "$LOCK" 2> /dev/null; then
+        [ ! -e "$LOCK" ] || fail "another submission is in progress; if none is, remove \$PROJECT/q2/submit.lock"
+        fail "the lock of the submissions cannot be made"
+    fi
+    trap 'rmdir -- "$LOCK" 2> /dev/null' EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+fi
 # 1. the tree
 TOP=$(git rev-parse --show-toplevel 2> /dev/null) || fail "the current folder is not in a git repository"
 WANT=$(cd "$HOME/$WANT_TREE" 2> /dev/null && pwd -P || true)
@@ -128,6 +149,9 @@ log_submitted() {
     PROJECT="$PROJECT_DIR" "$PY" "$TOOL" submit-log --submitted --cluster "$CLUSTER" --mode "$1" --group "$2" \
         --job-id "$3" --commit "$HEAD" --time-limit "$4" --skip "$5"
 }
+# The submit-plan's deadline (2026-12-01T04:59Z, the tool's DEADLINE) in seconds since the epoch; run reads the clock
+# again before each sbatch, since the answer may come after it
+DEADLINE_EPOCH=1796101140
 # The job id of sbatch --parsable's output (<id> or <id>;<cluster>), or nothing
 parsed_id() {
     local id=${1%%;*}
@@ -194,6 +218,8 @@ if [ "$MODE" = run ]; then
         [ -d logs ] || mkdir logs || fail "logs cannot be made"
         for ((i = 0; i < N; i++)); do
             G=${SUB_GROUPS[$i]}
+            NOW=$(date -u +%s 2> /dev/null) && [[ $NOW =~ ^[0-9]+$ ]] || halt "the clock cannot be read"
+            [ "$NOW" -lt "$DEADLINE_EPOCH" ] || halt "the deadline has passed"
             run_args "$G" "${SUB_SKIPS[$i]}"
             OUT=$(sbatch "${ARGS[@]}") || halt "sbatch failed for $G"
             ID=$(parsed_id "$OUT") || halt "sbatch gave no job id for $G"
@@ -217,8 +243,10 @@ ARGS=(--account="$ACCOUNT" --partition="$PARTITION" --gpus-per-node="$GPUS" --cp
 [ "$MODE" != check3 ] || ARGS+=(--parsable)
 ARGS+=(--job-name="$NAME" --time="$TIME")
 [ -z "$DEP" ] || ARGS+=(--dependency="afterany:$DEP")
-ARGS+=(--comment="$HEAD q2 $MODE" --export="ALL,Q2_MODE=$MODE,Q2_CLUSTER=$CLUSTER,SUBMIT_COMMIT=$HEAD"
-       --output=logs/%x-%j.out "$JOB")
+EXPORT="ALL,Q2_MODE=$MODE,Q2_CLUSTER=$CLUSTER,SUBMIT_COMMIT=$HEAD"
+# check3: a Q2_GROUP or Q2_SKIP_J left in this shell would reach the job through ALL and stop it after its wait
+[ "$MODE" != check3 ] || EXPORT+=",Q2_GROUP=,Q2_SKIP_J="
+ARGS+=(--comment="$HEAD q2 $MODE" --export="$EXPORT" --output=logs/%x-%j.out "$JOB")
 if [ -n "${DRY_RUN:-}" ]; then
     printf 'DRY_RUN: sbatch'; printf ' %q' "${ARGS[@]}"; echo
     echo "DRY_RUN: nothing was submitted"
