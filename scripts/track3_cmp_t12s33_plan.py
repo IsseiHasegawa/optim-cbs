@@ -6,13 +6,13 @@ track3_cmp_ledger_t12s33.patched() only.
 
     python scripts/track3_cmp_t12s33_plan.py frozen-check [--first <commit> | --no-first]
 
-frozen-check (spec 14-6 sec. 5 and 11): the 27 files of revision 7 (7) against c3e6025, the 4 frozen files of stage
-3-1 against 53afcca, and the files of sec. 0 against the commit of the first submission: --first gives it, --no-first
-says there is none yet, and with neither it is read from sacct as spec 14-5 sec. 2 reads it (the head of the comment
-of the earliest submitted job named t12s33-<label>[r<n>], the check job left out, checked against the submit_commit of
-that job's ledgers in $PROJECT/ledger/runs_t12s33; none before the first submission). One line per check; exit 1 if a
-file changed or the first commit cannot be told; exit 2 with the type of the error only if a ledger of that job is
-still not JSON when it is read again 5 s later (spec 14-6 sec. 21-2, K6).
+frozen-check (spec 14-6 sec. 5, 11 and 23): the 27 files of revision 7 (7) against c3e6025, the 4 frozen files of
+stage 3-1 against 53afcca, and the files of sec. 0: --first <commit> compares them with that commit, --no-first says
+there is no submission yet, and with neither they are compared with each submit_commit of the run ledgers in
+$PROJECT/ledger/runs_t12s33 (sec. 23, todo12.md revision 15; not compared while there is no ledger; sacct is not
+read). One line per check; exit 1 if a file changed, $PROJECT is not set or a ledger has no submit_commit of 40
+hexadecimal digits; exit 2 with the type of the error only if a ledger is still not JSON when it is read again 5 s
+later (spec 14-6 sec. 21-2, K6).
 """
 import argparse
 import datetime
@@ -517,6 +517,8 @@ def switch_files():
     return S.SWITCH_FILES
 
 
+# first_commit_of, check_first_commit and sacct_jobs_text are no longer used by frozen-check (sec. 23: Anvil's sacct
+# does not show the comment of a pending or just started job); they stay for their tests.
 def first_commit_of(sacct_text):
     """The head of the comment of the earliest submitted production job (sec. 11), or None before the first
     submission. sacct lines: JobID|JobName|Comment|Submit. PlanError if such a job's comment cannot be read."""
@@ -568,8 +570,30 @@ def sacct_jobs_text():
     return res.stdout
 
 
-def frozen_problems(repo, first):
-    """(lines, problems) of sec. 2 and 0: the 27 files, the 4 files, and the files of sec. 0 since the first commit."""
+def submit_commits(ledger_dir, sleep=time.sleep):
+    """The submit_commit of the run ledgers of 3-3 (sec. 23), without repeats, in the order of their text; none without
+    the directory. A ledger that is not JSON (a running job may be writing it) is read again once after REREAD_S
+    seconds (sec. 21-2, K6); then ValueError goes on. PlanError if a ledger has no submit_commit of 40 hexadecimal
+    digits (no run_id or value in the message)."""
+    if not Path(ledger_dir).is_dir():
+        return []
+    try:
+        recs = CL.load_all(ledger_dir)
+    except ValueError:
+        sleep(REREAD_S)
+        recs = CL.load_all(ledger_dir)
+    commits = set()
+    for r in recs:
+        c = r.get("submit_commit")
+        if not isinstance(c, str) or not re.fullmatch(r"[0-9a-f]{40}", c):
+            raise PlanError("a run ledger of 3-3 has no submit_commit of 40 hexadecimal digits (spec 14-6 sec. 23)")
+        commits.add(c)
+    return sorted(commits)
+
+
+def frozen_problems(repo, first, commits=None):
+    """(lines, problems) of sec. 2 and 0: the 27 files, the 4 files, and the files of sec. 0 since each of commits (the
+    submit_commit of the run ledgers, sec. 23) or, with commits None (--first, --no-first), since the first commit."""
     lines, bad = [], []
     for what, base, files in (("the 27 files of revision 7 (7)", SWITCH_BASE, switch_files()),
                               ("the 4 frozen files of stage 3-1", FROZEN4_BASE, FROZEN4)):
@@ -578,7 +602,16 @@ def frozen_problems(repo, first):
             lines.append(f"{what}: unchanged since {base}")
         else:
             bad.append(f"{what} changed since {base} (git diff exit {res.returncode})")
-    if first is None:
+    if commits is not None:
+        if not commits:
+            lines.append("the files of spec 14-6 sec. 0: no run yet, not compared")
+        for c in commits:
+            res = git(repo, "diff", "--quiet", c, "HEAD", "--", *FROZEN)
+            if res.returncode == 0:
+                lines.append(f"the files of spec 14-6 sec. 0: unchanged since {c} (a commit of the runs so far)")
+            else:
+                bad.append(f"the files of spec 14-6 sec. 0 changed since {c} (git diff exit {res.returncode})")
+    elif first is None:
         lines.append("the files of spec 14-6 sec. 0: no submission yet, not compared")
     else:
         res = git(repo, "diff", "--quiet", first, "HEAD", "--", *FROZEN)
@@ -600,17 +633,17 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         if args.no_first or args.first:
-            first = args.first
+            lines, bad = frozen_problems(REPO, args.first)
         else:
             project = os.environ.get("PROJECT")
-            ledger_dir = Path(project) / "ledger" / LW.LEDGER_SUB["job"] if project else Path("/nonexistent")
-            first_job = first_commit_of(sacct_jobs_text())
+            if not project:
+                raise PlanError("PROJECT is not set; the run ledgers of 3-3 cannot be read (spec 14-6 sec. 23)")
             try:
-                first = check_first_commit(first_job, ledger_dir)
+                commits = submit_commits(Path(project) / "ledger" / LW.LEDGER_SUB["job"])
             except ValueError as e:  # still not JSON after the second reading: the type only (sec. 21-2, K6)
                 print(f"ERROR: {type(e).__name__}", file=sys.stderr)
                 return 2
-        lines, bad = frozen_problems(REPO, first)
+            lines, bad = frozen_problems(REPO, None, commits)
     except PlanError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
