@@ -28,6 +28,11 @@ stop (sha256, check, nan, load, data, overlap, oom, other; sec. 3-6), with the r
 A point is recorded as invalid only when the shared code marks the whole probe invalid; the forms whose B is null are
 listed in null_forms (the point's and each probe's); either way the next j runs (sec. 3-5, revision 1). --skip-j
 records those js as invalid without measuring them (sec. 3-8).
+
+Sec. 3-9 as part 1 revision 2 (spec 14-7 part 2b sec. 6) has it, for a group of 3-3: a content localized on DeltaAI
+(it holds "localized") is checked against $PROJECT/q2/select/_final.json by the tool's final_chain and is not chosen
+again (the ledger gets reselect "skipped (final)" and final_sha256); only with --cluster deltaai, else the stop check.
+A content without "localized" (measured on Anvil) is chosen again as before (reselect "done").
 """
 import argparse
 import contextlib
@@ -71,8 +76,8 @@ TRAIN_GLOB = "fineweb_train_*.bin"
 TRAIN_SHARDS, RESERVED = 103, 8
 # Sec. 3-4 5 and 6-3: whether every group measures the halves; the 24 points of revision 12 item 15 (1) always do
 MEASURE_HALVES = True
-# Sec. 3-3: the SHA-256 of block 0, committed from the check job before part 2; None: recorded only
-BLOCK0_SHA256 = None
+# Sec. 3-3: the SHA-256 of block 0, the same in the 4 groups of the check job (spec 14-7 part 2b sec. 6)
+BLOCK0_SHA256 = "6cbab44df787c399571f346f4d0d4e689ff21607050622405541c9a61c3e1702"
 # Sec. 3-1: the source of the copies and the SHA-256 of the lines between each pair of marks
 COPY_SOURCE = "1ad7d1f"
 COPY_SHA256 = ("1d3985bde01098ea1cefc879f4f0c1e78f2f6f9a0a68d28f4901c84e9646111c",  # _load_data_shard
@@ -657,7 +662,17 @@ def run(args, group, job, pl, screen, log, environ):
         halves = halves_of(group)
         led.update(select_sha256=select_sha, run_id=content["run_id"], skip_j=sorted(skip), measure_halves=halves)
         if group.kind == "q2":
-            reselect(group, content, pl)
+            try:
+                final = Q.final_chain(group.name, content, pl["select"])
+            except Q.ToolError as e:
+                raise Stop("check", f"the content's chain to the final selection: {e}")
+            if final is None:
+                reselect(group, content, pl)
+                led["reselect"] = "done"
+            elif args.cluster != "deltaai":
+                raise Stop("check", f"the content is localized (final) but --cluster is {args.cluster!r}, not deltaai")
+            else:
+                led.update(reselect="skipped (final)", final_sha256=final)
         cf = cooldown_frac(content)
         t0 = time.perf_counter()
         data = probe_data(args.data_dir)
