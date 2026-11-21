@@ -77,6 +77,12 @@ def data_dir(tmp_path_factory):
     return d
 
 
+@pytest.fixture(autouse=True)
+def no_block0_constant(monkeypatch):
+    """Spec 14-7 part 2b sec. 10-2: block 0 of the small data is not the real one, so its constant is None here."""
+    monkeypatch.setattr(D, "BLOCK0_SHA256", None)
+
+
 @pytest.fixture
 def small(monkeypatch):
     """The driver with the small model and probe on the CPU, not compiled; shards_used is the real one unless a test

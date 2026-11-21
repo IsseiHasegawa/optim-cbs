@@ -1,14 +1,17 @@
 #!/bin/bash
 #SBATCH --no-requeue
-# exp03 TODO12 Q2 (todo/todo12.md revision 12, "Q2の事前登録"), spec 14-7 part 2a sec. 3: the job of Q2's check
-# groups, the same file on DeltaAI and Anvil. todo12_q2_submit.sh gives the account, the partition, the GPU, the CPUs,
-# the memory (DeltaAI only), --job-name (q2-check or q2-check2), --time, --comment="<HEAD> q2 <mode>",
-# --output=logs/%x-%j.out and --export=ALL,Q2_MODE=<check|check2>,Q2_CLUSTER=<deltaai|anvil>,SUBMIT_COMMIT=<HEAD>.
+# exp03 TODO12 Q2 (todo/todo12.md revision 12, "Q2の事前登録"), spec 14-7 part 2a sec. 3 and part 2b sec. 7: the job
+# of Q2, the same file on DeltaAI and Anvil. todo12_q2_submit.sh gives the account, the partition, the GPU, the CPUs,
+# the memory (DeltaAI only), --job-name (q2-check, q2-check2, q2-check3, or the group's name for run), --time,
+# --comment="<HEAD> q2 <mode>", --output=logs/%x-%j.out and
+# --export=ALL,Q2_MODE=<check|check2|check3|run>,Q2_CLUSTER=<deltaai|anvil>,SUBMIT_COMMIT=<HEAD> (run adds
+# Q2_GROUP=<group>,Q2_SKIP_J=<j or empty>).
 # In order (exit 2 at the first that fails, before any group is measured):
 #   1. TORCHDYNAMO_*, TORCH_COMPILE_*, TORCHINDUCTOR_*, TRITON_*, NVIDIA_TF32_OVERRIDE, CUBLAS_WORKSPACE_CONFIG,
 #      PYTHONPATH, PYTHONHOME or DRY_RUN in the job's environment;
 #   2. the inputs, the job name of the mode, and SLURM_SUBMIT_DIR: the root of $HOME/soap-cbs-q2, clean, at
-#      SUBMIT_COMMIT;
+#      SUBMIT_COMMIT; run: Q2_GROUP one of the 14 groups of 3-3 and the job's name, Q2_SKIP_J empty or one j of 1-8;
+#      check, check2, check3: Q2_GROUP and Q2_SKIP_J empty;
 #   3. the cluster: uname -m aarch64 (deltaai); uname -m x86_64 and SLURM_CLUSTER_NAME anvil (anvil);
 #   4. the environment: module purge on DeltaAI (its output dropped), CONDA_*, PIP_* and VIRTUAL_ENV unset, the bin of
 #      the table's Python first in PATH, PROJECT, PYTHONNOUSERSITE=1, WANDB_MODE=disabled, TMPDIR=/tmp/q2_<job id>
@@ -16,8 +19,9 @@
 #   5. pip freeze's SHA-256, the versions of torch, CUDA, cuDNN, NCCL and triton, and a GPU that torch sees.
 # 6. records what the job ran on (the GPU, the node, SLURM_CLUSTER_NAME, uname -m here; module list, LD_LIBRARY_PATH,
 # gcc and cc, pip freeze's SHA-256 and the versions in $PROJECT/q2/logs/q2job_j<job id>.env.log). 7. measures the
-# groups of the mode one after another (check: q2chk_muonw, q2chk_muon1, q2chk_muonh, q2chk_muon2; check2:
-# q2chk_muonh, which the driver writes to its next measurement folder, _r1) with torchrun --standalone --local-addr
+# groups of the mode one after another (check: q2chk_muonw, q2chk_muon1, q2chk_muonh, q2chk_muon2; check2 and check3:
+# q2chk_muonh, which the driver writes to its next measurement folder, _r<n>; run: Q2_GROUP, with --skip-j Q2_SKIP_J
+# when that is not empty) with torchrun --standalone --local-addr
 # 127.0.0.1; a group that stops does not stop the next. torchrun --standalone binds its rendezvous store and the store
 # it shares with the worker to port 0, a free port the system gives (torch 2.14.0, torch/distributed/run.py and
 # elastic/rendezvous), so two jobs on one node do not meet on a port. --local-addr 127.0.0.1 keeps the rendezvous from
@@ -60,13 +64,27 @@ LEFT=$(compgen -e | grep -E -e "$REFUSED" -e '^DRY_RUN$' || true)
 MODE=${Q2_MODE:-}
 CLUSTER=${Q2_CLUSTER:-}
 COMMIT=${SUBMIT_COMMIT:-}
+GROUP=${Q2_GROUP:-}
+SKIP_J=${Q2_SKIP_J:-}
+SKIP_ARGS=()
 case "$MODE" in
     check) WANT_NAME=q2-check
            RUN_GROUPS=(q2chk_muonw q2chk_muon1 q2chk_muonh q2chk_muon2) ;;
     check2) WANT_NAME=q2-check2
             RUN_GROUPS=(q2chk_muonh) ;;
-    *) stop "Q2_MODE is not check or check2" ;;
+    check3) WANT_NAME=q2-check3
+            RUN_GROUPS=(q2chk_muonh) ;;
+    run) GROUP_RE='^(q2_(muonw|muon1|muonh|muon2)_(95|975|929)_s1|q2_muonh_95_s[23])$'
+         [[ $GROUP =~ $GROUP_RE ]] || stop "Q2_GROUP is not one of the groups of the production"
+         [[ -z $SKIP_J || $SKIP_J =~ ^[1-8]$ ]] || stop "Q2_SKIP_J is not empty or one j"
+         WANT_NAME=$GROUP
+         RUN_GROUPS=("$GROUP")
+         [ -z "$SKIP_J" ] || SKIP_ARGS=(--skip-j "$SKIP_J") ;;
+    *) stop "Q2_MODE is not one of the modes of the job" ;;
 esac
+if [ "$MODE" != run ]; then
+    [ -z "$GROUP" ] && [ -z "$SKIP_J" ] || stop "Q2_GROUP or Q2_SKIP_J is set in a check mode"
+fi
 case "$CLUSTER" in
     deltaai | anvil) ;;
     *) stop "Q2_CLUSTER is not deltaai or anvil" ;;
@@ -184,8 +202,9 @@ N_RUN=0
 N_OK=0
 for G in "${RUN_GROUPS[@]}"; do
     code=0
+    # ${SKIP_ARGS[@]+...}: an empty array under set -u (bash before 4.4)
     "$PYBIN/torchrun" --standalone --nproc_per_node=1 --local-addr 127.0.0.1 scripts/track3_cmp_q2_probe.py \
-        --group "$G" --data-dir "$DATA" --cluster "$CLUSTER" < /dev/null \
+        --group "$G" --data-dir "$DATA" --cluster "$CLUSTER" ${SKIP_ARGS[@]+"${SKIP_ARGS[@]}"} < /dev/null \
         2>> "$PROJECT/q2/logs/${G}_j$SLURM_JOB_ID.torchrun.log" || code=$?
     echo "q2 $G torchrun exit $code"
     N_RUN=$((N_RUN + 1))

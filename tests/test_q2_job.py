@@ -571,6 +571,7 @@ def measured(tmp_path_factory, data_dir):  # noqa: F811
         mp.setattr(D, "device_of", lambda: D.torch.device("cpu"))
         mp.setattr(D, "build_model", lambda device: TQ.tiny(0))
         mp.setattr(D, "shards_used", lambda data_dir, batch, K: 1)
+        mp.setattr(D, "BLOCK0_SHA256", None)  # spec 14-7 part 2b sec. 10-2: the small data's block 0
         for g, job in list(JOBS.items()) + [("q2chk_muonh", SECOND_JOB)]:
             if not (Q.places(project)["select"] / f"{g}.json").exists():
                 TQ.write_group(project, g)
