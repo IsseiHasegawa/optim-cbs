@@ -5,7 +5,9 @@ import datetime
 import hashlib
 import json
 import math
+import subprocess
 import sys
+import time
 import types
 from pathlib import Path
 
@@ -637,3 +639,181 @@ def test_21_k6_frozen_check_exits_2_with_the_type_only(tmp_path, monkeypatch, fr
     assert PL.main(["frozen-check"]) == 2
     cap = capsys.readouterr()
     assert cap.out == "" and cap.err == "ERROR: JSONDecodeError\n"
+
+
+# ----------------------------------------------------------------------------- spec 14-6 revision 5 (sec. 23)
+
+@pytest.fixture
+def sec0(tmp_path, monkeypatch, frozen_files):
+    """A git repository with the files of sec. 0 in three commits: old, then mid with other files of sec. 0, then HEAD
+    with the same files of sec. 0 as mid (another file changed); the 27 files and the 4 files compared with old (they
+    are not there, so unchanged). $PROJECT is an empty directory, and subprocess.run fails on sacct."""
+    repo, project = tmp_path / "repo", tmp_path / "project"
+    repo.mkdir()
+    project.mkdir()
+    g = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(g + ["init", "-q"], check=True)
+
+    def commit(sec0_text, other_text):
+        for f in PL.FROZEN:
+            (repo / f).parent.mkdir(parents=True, exist_ok=True)
+            (repo / f).write_text(f"{f} {sec0_text}\n")
+        (repo / "other.txt").write_text(other_text + "\n")
+        subprocess.run(g + ["add", "-A"], check=True)
+        subprocess.run(g + ["commit", "-q", "-m", sec0_text + other_text], check=True)
+        return subprocess.run(g + ["rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    old, mid, head = commit("v0", "a"), commit("v1", "a"), commit("v1", "b")
+    monkeypatch.setattr(PL, "REPO", repo)
+    monkeypatch.setattr(PL, "SWITCH_BASE", old)
+    monkeypatch.setattr(PL, "FROZEN4_BASE", old)
+    monkeypatch.setenv("PROJECT", str(project))
+    real_run = subprocess.run
+
+    def run(cmd, *a, **kw):
+        if list(cmd)[:1] == ["sacct"]:
+            pytest.fail("frozen-check called sacct")
+        return real_run(cmd, *a, **kw)
+    monkeypatch.setattr(subprocess, "run", run)
+    return types.SimpleNamespace(old=old, mid=mid, head=head, project=project,
+                                 led=project / "ledger" / "runs_t12s33")
+
+
+def put(sec0, commit, job="23000001", pt=PL.Point("muonw", "95", 524288)):
+    """A run ledger of 3-3 submitted at commit."""
+    return make_rec(sec0.project, pt, 3250, 1, job=job, commit=commit, submit_commit=commit)
+
+
+def frozen_check(capsys, *args):
+    code = PL.main(["frozen-check", *args])
+    cap = capsys.readouterr()
+    return code, cap.out, cap.err
+
+
+def sec0_lines(out):
+    return [x for x in out.splitlines() if "spec 14-6 sec. 0" in x]
+
+
+def unchanged(c):
+    return f"the files of spec 14-6 sec. 0: unchanged since {c} (a commit of the runs so far)"
+
+
+def test_23_no_ledger_no_run_yet(sec0, capsys):
+    for led in ("absent", "empty"):
+        if led == "empty":
+            sec0.led.mkdir(parents=True)
+        code, out, err = frozen_check(capsys)
+        assert code == 0 and err == ""
+        assert out.splitlines() == [f"the 27 files of revision 7 (7): unchanged since {sec0.old}",
+                                    f"the 4 frozen files of stage 3-1: unchanged since {sec0.old}",
+                                    "the files of spec 14-6 sec. 0: no run yet, not compared"]
+
+
+def test_23_a_ledger_at_head(sec0, capsys):
+    rec = put(sec0, sec0.head)
+    code, out, err = frozen_check(capsys)
+    assert code == 0 and err == "" and sec0_lines(out) == [unchanged(sec0.head)]
+    assert rec["run_id"] not in out and str(sec0.project) not in out
+
+
+@pytest.mark.parametrize("which,exit_git", [("old", 1), ("absent", 128)])
+def test_23_a_ledger_whose_files_of_sec_0_differ(sec0, capsys, which, exit_git):
+    c = sec0.old if which == "old" else "c" * 40  # absent: a commit this repository does not have
+    rec = put(sec0, c)
+    code, out, err = frozen_check(capsys)
+    assert code == 1 and sec0_lines(out) == []
+    assert err == f"ERROR: the files of spec 14-6 sec. 0 changed since {c} (git diff exit {exit_git})\n"
+    assert rec["run_id"] not in out + err and str(sec0.project) not in out + err
+
+
+def test_23_the_commits_of_several_ledgers(sec0, capsys):
+    put(sec0, sec0.head, job="1")
+    put(sec0, sec0.mid, job="2")
+    put(sec0, sec0.head, job="3")
+    code, out, err = frozen_check(capsys)
+    assert code == 0 and err == ""
+    assert sec0_lines(out) == [unchanged(c) for c in sorted({sec0.mid, sec0.head})]  # each commit once, in text order
+    put(sec0, sec0.old, job="4")
+    code, out, err = frozen_check(capsys)
+    assert code == 1 and sec0_lines(out) == [unchanged(c) for c in sorted({sec0.mid, sec0.head})]
+    assert err == f"ERROR: the files of spec 14-6 sec. 0 changed since {sec0.old} (git diff exit 1)\n"
+
+
+@pytest.mark.parametrize("value", ["missing", None, 40, "short", "long", "upper", "g" * 40])
+def test_23_a_ledger_without_a_submit_commit_of_40_hexadecimal_digits(sec0, capsys, value):
+    put(sec0, sec0.head, job="1")
+    rec = put(sec0, sec0.head, job="2")
+    path = sec0.led / f"{rec['run_id']}.json"
+    data = json.loads(path.read_text())
+    given = dict(short=sec0.head[:39], long=sec0.head + "0", upper=sec0.head.upper()).get(value, value)
+    if value == "missing":
+        del data["submit_commit"]
+    else:
+        data["submit_commit"] = given
+    path.write_text(json.dumps(data))
+    code, out, err = frozen_check(capsys)
+    assert code == 1 and out == ""
+    assert err == "ERROR: a run ledger of 3-3 has no submit_commit of 40 hexadecimal digits (spec 14-6 sec. 23)\n"
+    assert rec["run_id"] not in err and str(sec0.project) not in err
+    assert not (isinstance(given, str) and given in err)
+
+
+def test_23_a_ledger_being_written_is_read_again_once(sec0, capsys, monkeypatch):
+    put(sec0, sec0.head, job="1")
+    part = sec0.led / "exp03-step6-muoncmp-s3_q95_muon1_B524288_K3250_s1_j2.json"
+    part.write_text('{"run_id": "exp03-step6')  # a running job is writing it
+    slept = []
+    real = PL.submit_commits
+    assert real.__defaults__ == (time.sleep,) and PL.REREAD_S == 5
+
+    def done_writing(s):
+        slept.append(s)
+        part.unlink()
+        put(sec0, sec0.mid, job="2", pt=PL.Point("muon1", "95", 524288))
+    monkeypatch.setattr(PL, "submit_commits", lambda d: real(d, sleep=done_writing))
+    code, out, err = frozen_check(capsys)
+    assert code == 0 and err == "" and slept == [5]
+    assert sec0_lines(out) == [unchanged(c) for c in sorted({sec0.mid, sec0.head})]
+
+
+def test_23_a_ledger_still_not_json_exits_2_with_the_type_only(sec0, capsys, monkeypatch):
+    put(sec0, sec0.head, job="1")
+    rid = "exp03-step6-muoncmp-s3_q95_muon1_B524288_K3250_s1_j2"
+    (sec0.led / f"{rid}.json").write_text('{"run_id": "' + rid)
+    slept = []
+    real = PL.submit_commits
+    monkeypatch.setattr(PL, "submit_commits", lambda d: real(d, sleep=slept.append))
+    code, out, err = frozen_check(capsys)
+    assert code == 2 and out == "" and err == "ERROR: JSONDecodeError\n" and slept == [5]
+
+
+@pytest.mark.parametrize("project", [None, ""])
+def test_23_no_project_exits_1(sec0, capsys, monkeypatch, project):
+    put(sec0, sec0.head)
+    if project is None:
+        monkeypatch.delenv("PROJECT")
+    else:
+        monkeypatch.setenv("PROJECT", project)
+    code, out, err = frozen_check(capsys)
+    assert code == 1 and out == ""
+    assert err == "ERROR: PROJECT is not set; the run ledgers of 3-3 cannot be read (spec 14-6 sec. 23)\n"
+
+
+def test_23_sacct_is_not_read(sec0, capsys):
+    with pytest.raises(pytest.fail.Exception):  # the stand-in of the fixture catches a call of sacct
+        PL.sacct_jobs_text()
+    put(sec0, sec0.head)
+    code, out, err = frozen_check(capsys)
+    assert code == 0 and sec0_lines(out) == [unchanged(sec0.head)]
+
+
+def test_23_first_and_no_first_do_not_read_the_ledgers(sec0, capsys):
+    put(sec0, sec0.old)  # the ledgers alone would fail the check
+    code, out, err = frozen_check(capsys, "--no-first")
+    assert code == 0 and err == "" and sec0_lines(out) == [
+        "the files of spec 14-6 sec. 0: no submission yet, not compared"]
+    code, out, err = frozen_check(capsys, "--first", sec0.mid)
+    assert code == 0 and err == "" and sec0_lines(out) == [
+        f"the files of spec 14-6 sec. 0: unchanged since the first submission's commit {sec0.mid}"]
+    code, out, err = frozen_check(capsys, "--first", sec0.old)
+    assert code == 1 and err == ("ERROR: the files of spec 14-6 sec. 0 changed since the first submission's commit "
+                                 f"{sec0.old} (git diff exit 1)\n")
