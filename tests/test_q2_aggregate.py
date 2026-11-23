@@ -1,4 +1,4 @@
-"""Spec 14-7 part 1 addition sec. 16 with revision 1 (sec. 19) (exp03 TODO12 Q2): aggregate and upload
+"""Spec 14-7 part 1 addition sec. 16 with revisions 1 and 2 (sec. 19, 20) (exp03 TODO12 Q2): aggregate and upload
 (scripts/track3_cmp_q2_aggregate.py). The measured cluster's records are written as the driver and the tool write them
 (write_ledger, Q.new_points_dir, Q.submit_log_submitted and Q.submit_log_settle); Anvil's contents and _final.json as
 select --final writes them; the two 14-8 outputs in their production form in a temporary clone of the tools (and once
@@ -305,9 +305,9 @@ class World:
                     commit=H40, measured_at=MEASURED_AT)
 
     def measure(self, name, status="complete", skip=(), skip_records=None, stop=None, end=END_OK, js=None,
-                submit=True, submit_skip="auto", edit=None, led_edit=None):
+                submit=True, submit_skip="auto", edit=None, led_edit=None, job=None, sacct=True):
         """One measurement of the group as the driver leaves it, its submitted row and its sacct line."""
-        job = str(next(_JOBS))
+        job = job or str(next(_JOBS))
         pl = Q.places(self.delta)
         folder = Q.new_points_dir(pl["points"], name)
         skip_records = skip if skip_records is None else skip_records
@@ -333,8 +333,18 @@ class World:
         if submit:
             sk = (skip[0] if skip else "-") if submit_skip == "auto" else submit_skip
             Q.submit_log_submitted(self.delta, WHEN, "deltaai", "run", name, job, H40, "01:31:00", str(sk))
-        self.sacct_rows.append(f"{job}|{name}|{'RUNNING' if status == 'running' else 'COMPLETED'}|100|gres/gpu=1\n")
+        if sacct:
+            self.sacct_rows.append(f"{job}|{name}|{'RUNNING' if status == 'running' else 'COMPLETED'}|100|gres/gpu=1\n")
         return job, folder
+
+    def submit_only(self, name, state="PENDING"):
+        """A submitted row of the group whose job has made no measurement yet; its sacct line (none if state is
+        None: the job is not in sacct)."""
+        job = str(next(_JOBS))
+        Q.submit_log_submitted(self.delta, WHEN, "deltaai", "run", name, job, H40, "01:31:00", "-")
+        if state:
+            self.sacct_rows.append(f"{job}|{name}|{state}|0|gres/gpu=1\n")
+        return job
 
     def measure_check(self, method):
         """A measurement of a check group (stage 1's B6, one point), as check-groups and the driver write it."""
@@ -744,9 +754,13 @@ def test_2_settled_and_complete_every_group_is_used(tmp_path, monkeypatch):
 
 
 def sentinel_edit(j, rec):
+    """Every form's value in every part, their n and m, and the probe's loss: the mark of a value not to list."""
     for part in A.PARTS:
-        rec["estimates"][part]["muonh_up"]["b_seq"] = SENTINEL
-        rec["estimates"][part]["s1"]["d0"]["b_s1_seq"] = SENTINEL
+        est = rec["estimates"][part]
+        for path in A.VALUE_AT.values():
+            A.get(est, *path[:-1])[path[-1]] = SENTINEL
+        for path in A.NM_AT.values():
+            A.get(est, *path).update(n=SENTINEL, m=SENTINEL)
     rec["probe"]["loss_mean"] = SENTINEL
     return rec
 
@@ -950,10 +964,6 @@ def led_change(**fields):
     return change
 
 
-def ch_points_missing(w, name):
-    (w.folder(name) / "j5.json").unlink()
-
-
 def ch_point_unreadable(w, name):
     (w.folder(name) / "j4.json").write_text("{")
 
@@ -993,7 +1003,7 @@ CHAINS = [
     (led_change(tree_clean=False), "ledgerのtree_cleanが真でない"),
     (led_change(cluster="anvil"), "ledgerのクラスタがdeltaaiでない"),
     (led_change(driver_sha256="0" * 64), "ledgerのdriverのSHA-256がHEADのdriverと違う"),
-    (ch_points_missing, "点の記録がj1〜j8の8つでない"), (ch_point_unreadable, "点の記録が読めない"),
+    (ch_point_unreadable, "点の記録が読めない"),
     (rec_change(2, group="q2_muon2_95_s1"), "点の記録の組・run・j・s・保存点のSHA-256がAnvilの中身と違う"),
     (rec_change(3, run_id="another"), "点の記録の組・run・j・s・保存点のSHA-256がAnvilの中身と違う"),
     (rec_change(4, j=5), "点の記録の組・run・j・s・保存点のSHA-256がAnvilの中身と違う"),
@@ -1839,3 +1849,388 @@ def test_the_real_14_8_outputs_with_a_sigma_hat_table_pass_the_content_gate(tmp_
     for c in conds.values():
         assert set(c) >= {"cbs", "b_hat", "marks", "points"}
         assert ("rho_meas" in c) is (c["beta"] != "95")
+
+
+# ============================================================================= revision 2 (sec. 20)
+
+def test_20_1_closed_groups_that_waited_without_a_measurement(tmp_path, monkeypatch):
+    pending, missing, foreign = "q2_muon1_95_s1", "q2_muon1_975_s1", "q2_muon1_929_s1"
+    w = World(tmp_path, monkeypatch, measure=False, settle=False)
+    for name in w.contents:
+        if name == pending:
+            w.submit_only(name)
+        elif name == missing:
+            w.submit_only(name, state=None)
+        elif name != foreign:
+            w.measure(name)
+    w.sacct_rows.append(f"999|{foreign}|RUNNING|5|gres/gpu=1\n")  # a job of its name not in the submit record
+    row = w.settle(now=LATE)
+    assert [(row["groups"][n]["next"], row["groups"][n]["why"]) for n in (pending, missing, foreign)] == [
+        ("wait", "a job is waiting or running"), ("wait", "a submitted job is not in sacct"),
+        ("wait", "a job not in the submit record")]
+    w.run()
+    doc = w.doc()
+    assert group(doc, pending)["reason"] == f"{A.DEADLINE_TEXT}：a job is waiting or running"
+    assert group(doc, missing)["reason"] == f"{A.DEADLINE_TEXT}：a submitted job is not in sacct"
+    assert group(doc, foreign)["reason"] == f"{A.DEADLINE_TEXT}：a job not in the submit record"
+    assert group(doc, foreign)["marks"] == [A.NOT_IN_RECORD_MARK] and group(doc, pending)["marks"] == []
+    assert len(used(doc)) == 11
+
+
+def test_20_1_closed_a_running_last_measurement_out_of_the_rules_is_the_deadline(tmp_path, monkeypatch):
+    """Sec. 3-3: in a closed row, a last measurement still running gives the deadline's reason before the rules'."""
+    name = "q2_muon2_929_s1"
+    w = World(tmp_path, monkeypatch, measure=False, settle=False)
+    for n in w.contents:
+        # its job is not in the submit record (rule 1) and still runs at the deadline
+        w.measure(n, status="running", submit=False) if n == name else w.measure(n)
+    g = w.settle(now=LATE)["groups"][name]
+    assert (g["ok"], g["next"], g["measurements"][0]["state"]) == (False, "none", "running")
+    w.run()
+    assert group(w.doc(), name)["reason"] == f"{A.DEADLINE_TEXT}：{g['reason']}"
+    assert g["reason"] == "rule 1: a measurement's job is not in the submit record"
+
+
+def test_20_1_closed_wait_with_the_last_complete_is_used_by_its_end_time(tmp_path, monkeypatch):
+    a, b, late_a, late_b = "q2_muonw_95_s1", "q2_muonw_975_s1", "q2_muonw_929_s1", "q2_muon2_95_s1"
+    w = World(tmp_path, monkeypatch, measure=False, settle=False)
+    folders = {}
+    for name in w.contents:
+        late = name in (late_a, late_b)
+        _, folders[name] = w.measure(name, end=END_LATE if late else END_OK, edit=sentinel_edit if late else None)
+        if name in (a, late_a):
+            w.submit_only(name)  # another job of the group still waits
+        elif name in (b, late_b):
+            w.submit_only(name, state=None)  # a submitted job sacct does not list
+    row = w.settle(now=LATE)
+    for n in (a, late_a):
+        assert (row["groups"][n]["next"], row["groups"][n]["why"]) == ("wait", "a job is waiting or running")
+    for n in (b, late_b):
+        assert (row["groups"][n]["next"], row["groups"][n]["why"]) == ("wait", "a submitted job is not in sacct")
+    w.run()
+    doc = w.doc()
+    assert group(doc, a)["used"] and group(doc, b)["used"] and len(used(doc)) == 12
+    assert group(doc, late_a)["reason"] == group(doc, late_b)["reason"] == A.DEADLINE_TEXT
+    assert str(SENTINEL).encode() not in outputs_bytes(w.out)
+    for n in (late_a, late_b):
+        e = next(x for x in doc["measurements"] if x["folder"] == folders[n].name)
+        assert e["late"] and e["marks"] == [A.LATE] and "points" not in e
+
+
+def test_20_1_a_job_not_in_the_record_marks_the_group_which_is_used(tmp_path, monkeypatch):
+    name = "q2_muonh_975_s1"
+    w = World(tmp_path, monkeypatch, settle=False)
+    w.sacct_rows.append(f"999|{name}|RUNNING|5|gres/gpu=1\n")
+    row = w.settle(now=LATE)
+    assert (row["groups"][name]["why"], row["groups"][name]["ok"]) == ("a job not in the submit record", True)
+    w.run()
+    doc = w.doc()
+    g = group(doc, name)
+    assert g["used"] and g["marks"] == [A.NOT_IN_RECORD_MARK] and used(doc) == list(Q.ORDER)
+    assert A.NOT_IN_RECORD_MARK in c3(doc, "muonh", "975", "muonh_up")["marks"]
+    assert A.NOT_IN_RECORD_MARK in c3(doc, "muonh", "975", "kappa", "b_c_ratio")["marks"]
+    assert A.NOT_IN_RECORD_MARK not in c3(doc, "muonh", "929", "muonh_up")["marks"]
+    assert c2(doc, "muonh", "975", "s1_d0")["marks"]["group"] == [A.NOT_IN_RECORD_MARK]
+    assert c2(doc, "muonh", "95", "s1_d0")["marks"]["group"] == []
+    assert A.NOT_IN_RECORD_MARK in doc["main_judgment"]["notes"]
+    assert [e["marks"] for e in doc["measurements"] if e["group"] == name] == [[A.NOT_IN_RECORD_MARK]]
+
+
+def test_20_1_measurements_after_a_closed_row_are_after_the_deadline(tmp_path, monkeypatch):
+    known, foreign, noledger = "q2_muonw_95_s1", "q2_muon1_95_s1", "q2_muon2_95_s1"
+    w = World(tmp_path, monkeypatch, settle=False)
+    pending = w.submit_only(known)  # waits in the queue at the deadline, starts after the closed row
+    row = w.settle(now=LATE)
+    assert row["outcome"] == "closed" and row["groups"][known]["next"] == "wait"
+    _, f_known = w.measure(known, job=pending, submit=False, sacct=False, edit=sentinel_edit, end=END_LATE)
+    _, f_foreign = w.measure(foreign, submit=False, sacct=False, edit=sentinel_edit, end=END_LATE)
+    f_none = Q.new_points_dir(Q.places(w.delta)["points"], noledger)  # no ledger: its job is not known
+    w.run()
+    doc = w.doc()
+    assert used(doc) == list(Q.ORDER)  # each group's measurement to use is the one its row lists
+    assert group(doc, known)["marks"] == [] and group(doc, foreign)["marks"] == [A.NOT_IN_RECORD_MARK]
+    assert group(doc, noledger)["marks"] == [A.NOT_IN_RECORD_MARK]
+    for f in (f_known, f_foreign, f_none):
+        e = next(x for x in doc["measurements"] if x["folder"] == f.name)
+        assert e["late"] and e["marks"] == [A.LATE] and e["role"] == A.UNUSED and e["reason"] == A.LATE
+        assert "points" not in e
+    assert str(SENTINEL).encode() not in outputs_bytes(w.out)
+    fake, _ = uploaded(tmp_path, monkeypatch, w)
+    for f in (f_known, f_foreign, f_none):
+        run = next(r for r in fake.runs if r.kw["name"] == f.name)
+        assert run.logged == [] and run.kw["config"]["late"] is True
+    assert str(SENTINEL) not in repr([(r.kw, r.logged) for r in fake.runs])
+
+
+@pytest.mark.parametrize("what", ["ledger", "folder", "not complete", "seven records", "unreadable ledger"])
+def test_20_2_returned_records_missing_stop_with_nothing_written(tmp_path, monkeypatch, what):
+    name = "q2_muonw_929_s1"
+    w = World(tmp_path, monkeypatch)
+    f = w.folder(name)
+    if what == "ledger":
+        w.ledger_path(f).unlink()
+    elif what == "folder":
+        shutil.rmtree(f)
+    elif what == "not complete":
+        w.edit_ledger(f, status="running", end_time=None)
+    elif what == "seven records":
+        (f / "j5.json").unlink()
+    else:
+        w.ledger_path(f).write_text("{")
+    with pytest.raises(Q.ToolError) as e:
+        w.run()
+    assert str(e.value) == f"the returned records are incomplete: {name}" and not w.out.exists()
+
+
+def test_20_2_main_exit_1_and_a_measurement_before_the_last(tmp_path, monkeypatch, capsys):
+    name = "q2_muon2_975_s1"
+    w = World(tmp_path, monkeypatch, measure=False, settle=False)
+    for n in w.contents:
+        if n == name:
+            _, first = w.measure(n, status="stopped", stop=dict(code="nan", j=2, detail="x"), js=[1])
+        w.measure(n)
+    w.settle()
+    # a ledger whose content differs: that group only is not used
+    w.edit_ledger(w.folder("q2_muonh_95_s1"), end_time="2026-11-27T02:00:00-05:00")
+    w.run()
+    assert group(w.doc(), "q2_muonh_95_s1")["reason"] == A.MISMATCH and len(used(w.doc())) == 13
+    # the ledger of the stopped measurement before the last is missing: exit 1
+    w.ledger_path(first).unlink()
+    out2 = tmp_path / "out2"
+    monkeypatch.setattr(A, "utc_now", lambda: AFTER)
+    monkeypatch.setattr(FIT, "squeue_text", lambda: "")
+    monkeypatch.setattr(A, "REPO", w.repo)
+    monkeypatch.setenv("PROJECT", str(w.anvil))
+    assert A.main(["aggregate", "--measured", str(w.delta), "--t12s33", str(w.t12s33), "--out-dir", str(out2)]) == 1
+    assert capsys.readouterr().err == f"aggregate: failed: the returned records are incomplete: {name}\n"
+    assert not out2.exists()
+
+
+def test_20_2_a_no_ledger_measurement_needs_its_folder_only(tmp_path, monkeypatch):
+    name = "q2_muon1_929_s1"
+    w = World(tmp_path, monkeypatch, measure=False, settle=False)
+    for n in w.contents:
+        if n != name:
+            w.measure(n)
+    folder = Q.new_points_dir(Q.places(w.delta)["points"], name)  # the driver stopped before its ledger had it
+    row = w.settle()
+    assert row["groups"][name]["measurements"][0]["state"] == "no-ledger"
+    w.run()
+    assert group(w.doc(), name)["reason"] == f"{A.RULES}rule 1: a measurement folder has no ledger"
+    assert len(used(w.doc())) == 13
+    folder.rmdir()
+    with pytest.raises(Q.ToolError, match=re.escape(f"the returned records are incomplete: {name}")):
+        w.run(out_dir=str(tmp_path / "out2"))
+    assert not (tmp_path / "out2").exists()
+
+
+class FailAt(FakeWandb):
+    """W&B that fails at the n-th wandb.init (the network, not an existing id)."""
+
+    def __init__(self, n):
+        super().__init__()
+        self.n, self.calls = n, 0
+
+    def init(self, **kw):
+        self.calls += 1
+        if self.calls == self.n:
+            raise ConnectionError("x")
+        return super().init(**kw)
+
+
+def test_20_4_an_upload_run_again_sends_only_what_was_not_sent(tmp_path, monkeypatch):
+    w = World(tmp_path, monkeypatch)
+    w.run()
+    short = hashlib.sha256((w.out / "q2_aggregate.json").read_bytes()).hexdigest()[:8]
+    wd = tmp_path / "wandb"
+    wd.mkdir()
+    monkeypatch.setitem(sys.modules, "wandb", FailAt(3))
+    with pytest.raises(Q.ToolError, match=re.escape(f"{Q.ORDER[2]}: wandb.init failed (ConnectionError)")):
+        A.upload(str(w.anvil), str(w.out), AFTER, "", str(wd))
+    record = wd / f"q2_upload_{short}.jsonl"
+    assert [json.loads(x)["id"] for x in record.read_text().splitlines()] == [f"{n}-{short}" for n in Q.ORDER[:2]]
+    # W&B has the two runs: init of them would fail; they are skipped
+    second = FakeWandb(existing={f"{n}-{short}" for n in Q.ORDER[:2]})
+    monkeypatch.setitem(sys.modules, "wandb", second)
+    lines = A.upload(str(w.anvil), str(w.out), AFTER, "", str(wd))
+    assert lines[:2] == [f"upload: {n} already sent" for n in Q.ORDER[:2]]
+    assert [r.kw["name"] for r in second.runs] == list(Q.ORDER[2:]) + [f"q2-aggregate-{short}"]
+    assert len(record.read_text().splitlines()) == 15 and sorted(A.OUT_FILES) == sorted(
+        p.name for p in w.out.iterdir())
+    third = FakeWandb()
+    monkeypatch.setitem(sys.modules, "wandb", third)
+    lines = A.upload(str(w.anvil), str(w.out), AFTER, "", str(wd))
+    assert third.runs == [] and len(lines) == 15 and all(x.endswith(" already sent") for x in lines)
+    # a run sent but not in the record (it stopped before the record): W&B refuses its id, the upload stops
+    record.write_text("".join(x + "\n" for x in record.read_text().splitlines()[1:]))
+    fourth = FakeWandb(existing={f"{Q.ORDER[0]}-{short}"})
+    monkeypatch.setitem(sys.modules, "wandb", fourth)
+    with pytest.raises(Q.ToolError, match=re.escape(f"{Q.ORDER[0]}: wandb.init failed (RuntimeError)")):
+        A.upload(str(w.anvil), str(w.out), AFTER, "", str(wd))
+    record.write_text("{\n")
+    with pytest.raises(Q.Refused, match="the record of the runs sent cannot be read"):
+        A.upload(str(w.anvil), str(w.out), AFTER, "", str(wd))
+
+
+def test_20_5_minus_inf_only_in_what_aggregate_reads(tmp_path, monkeypatch):
+    w = World(tmp_path, monkeypatch)
+    r = result()
+    r["comparisons"] = dict(WD=dict(r_difference=dict(value="-inf", interval=["-inf", 0.1])))
+    w.set_14_8(res=r)
+    w.run()
+    assert used(w.doc()) == list(Q.ORDER)
+    t = sigma_table()
+    t["differences"] = [dict(what="r", value="-inf")]
+    w.set_14_8(res=result(sigma=t))
+    with pytest.raises(Q.Refused, match='a 14-8 output has "-inf"'):
+        w.run(out_dir=str(tmp_path / "out2"))
+
+
+def test_20_6_a_point_whose_lr_multiplier_cannot_be_made(tmp_path, monkeypatch):
+    no_lr, skipped, has_cf = "q2_muonw_95_s1", "q2_muon1_95_s1", "q2_muon2_95_s1"
+    w = World(tmp_path, monkeypatch, measure=False, settle=False)
+
+    def drop_lr(j, r):
+        if j == 2:
+            r.pop("lr_mult")
+        return r
+
+    def drop_cf(d):
+        d.pop("cooldown_frac")
+    nan = dict(code="nan", j=3, detail="x")
+    for name in w.contents:
+        if name == no_lr:
+            w.measure(name, edit=drop_lr, led_edit=drop_cf)
+        elif name == skipped:
+            w.measure(name, status="stopped", stop=nan, js=[1, 2])
+            w.measure(name, status="stopped", stop=nan, js=[1, 2])
+            w.measure(name, skip=(3,), led_edit=drop_cf)
+        elif name == has_cf:
+            w.measure(name, edit=drop_lr)
+        else:
+            w.measure(name)
+    w.settle()
+    w.run()
+    doc = w.doc()
+    assert group(doc, no_lr)["reason"] == group(doc, skipped)["reason"] == f"{A.CHAIN}{A.NO_LR}"
+    assert group(doc, has_cf)["used"] and len(used(doc)) == 12
+    e = next(x for x in doc["measurements"] if x["folder"] == has_cf)
+    assert next(p for p in e["points"] if p["j"] == 2)["lr_mult"] == D.lr_mult(-(-K * 2 // 8), K, CF)
+
+
+def test_20_7_bounds_with_computed_values():
+    ten, tenth = (0.1 + 0.2) / 0.3 * 10, 0.3 / 3
+    two, half = (0.1 + 0.2) / 0.15, 0.15 / (0.1 + 0.2)
+    assert ten > 10 and tenth < 0.1 and two > 2 and half < 0.5  # off the bounds by the floats' error
+    for x in (ten, tenth, 10.0, 0.1):
+        assert A.within(x, 0.1, 10), x
+    for x in (10 * (1 + 1e-8), 0.1 * (1 - 1e-8)):
+        assert not A.within(x, 0.1, 10), x
+    meas = meas_(1.0, [0.5, 1.5])
+    for rho in (two, half, 2.0, 0.5):
+        assert A.judge(rho, None, meas, False)["magnification"] == A.WITHIN, rho
+    for rho in (2 * (1 + 1e-8), 0.5 * (1 - 1e-8)):
+        assert A.judge(rho, None, meas, False)["magnification"] == A.BEYOND, rho
+    # the note of the first half: 1.1 and 0.9, also as computed, are not more than 10% off
+    up, down = (0.1 + 0.2) * 1.1 / 0.3, 0.3 * 9 / 3.0
+    assert up > 1.1 and down < 0.9
+    for b, h in ((1.0, 1.1), (1.0, 0.9), (0.3, (0.1 + 0.2) * 1.1), (3.0, 0.3 * 9)):
+        assert A.half_note([pt(j, b, half=h) for j in range(1, 6)], "s1_d0")["note"] is None, (b, h)
+    for h in (1.1 * (1 + 1e-8), 0.9 * (1 - 1e-8)):
+        assert A.half_note([pt(j, 1.0, half=h) for j in range(1, 6)], "s1_d0")["note"] == A.HALF_NOTE, h
+    # rho_est within the relative 1e-9 of 1 is 1: no direction
+    assert A.judge(1 + 1e-12, None, meas_(0.45, [0.3, 0.5]), False)["direction"] == A.NO_DIRECTION
+    assert A.judge(1 + 1e-8, None, meas_(1.45, [1.2, 1.7]), False)["direction"] == A.AGREE
+
+
+def test_20_7_comparison_2_at_ten_through_the_floats(tmp_path, monkeypatch):
+    q = q2_input()
+    v_in, v_out = 0.078125 * (1 - 1e-12), 0.078125 * (1 - 1e-7)
+    cond_of(q, "muon2", "95")["b_hat"].update(value=v_in, tokens=v_in * X1)
+    cond_of(q, "muon2", "975")["b_hat"].update(value=v_out, tokens=v_out * X1)
+    w = World(tmp_path, monkeypatch, q2=q, scale={("q2_muon2_95_s1", "s1"): 100.0, ("q2_muon2_975_s1", "s1"): 100.0})
+    w.run()
+    doc = w.doc()
+    r_in, r_out = c2(doc, "muon2", "95", "s1_d0"), c2(doc, "muon2", "975", "s1_d0")
+    assert r_in["ratio"] > 10 and r_in["verdict"] == A.ORDER_OK
+    assert r_out["ratio"] > 10 and r_out["verdict"] == A.ORDER_NG
+
+
+def test_20_8_a_failed_write_leaves_no_file_and_every_measured_content_is_recorded(tmp_path, monkeypatch):
+    w = World(tmp_path, monkeypatch, measure=False, settle=False)
+    for name in w.contents:
+        w.measure(name, end=END_LATE if name == "q2_muonw_95_s1" else END_OK)
+    w.settle(now=LATE)
+    real, calls = A._write_bytes, []
+
+    def write(f, data):
+        calls.append(1)
+        if len(calls) == 4:
+            raise OSError("disk full")
+        real(f, data)
+    monkeypatch.setattr(A, "_write_bytes", write)
+    why = "writing the outputs failed (OSError); the files written are removed"
+    with pytest.raises(Q.ToolError, match=re.escape(why)):
+        w.run()
+    assert not w.out.exists()  # the out-dir this run made is removed too
+    w.out.mkdir()  # an empty out-dir given: kept, left empty
+    calls.clear()
+    with pytest.raises(Q.ToolError, match=re.escape(why)):
+        w.run()
+    assert w.out.is_dir() and list(w.out.iterdir()) == []
+    monkeypatch.setattr(A, "_write_bytes", real)
+    w.run()
+    man = json.loads((w.out / "manifest.json").read_text())
+    assert len([x for x in man["inputs"] if x["what"] == "measured content"]) == 14
+    assert group(w.doc(), "q2_muonw_95_s1")["reason"] == A.DEADLINE_TEXT  # it did not reach the chain
+
+
+@pytest.mark.parametrize("first,second", [(g_cutoff, g_dirty), (g_project, g_squeue_failed), (g_dirty, g_no_row),
+                                          (g_unit, g_out_not_empty), (g_minus_inf, g_no_final),
+                                          (g_no_final, g_measured_final), (g_two_rows, g_measured_final)],
+                         ids=lambda f: f.__name__)
+def test_20_two_gates_fail_and_the_first_refuses(tmp_path, monkeypatch, first, second):
+    w = World(tmp_path, monkeypatch)
+    kw = dict(second(w) or {})
+    kw.update(first(w) or {})
+    why = dict(GATES)[first]
+    with watching(w.delta) as seen:
+        with pytest.raises(Q.Refused) as e:
+            w.run(**kw)
+    assert str(e.value) == why and seen == []
+
+
+def test_20_the_deadline_one_second_before_and_after(tmp_path, monkeypatch):
+    before, after = "q2_muonw_95_s1", "q2_muonw_975_s1"
+    ends = {before: "2026-11-30T23:58:59-05:00", after: "2026-11-30T23:59:01-05:00"}
+    w = World(tmp_path, monkeypatch, measure=False, settle=False)
+    for name in w.contents:
+        w.measure(name, end=ends.get(name, END_OK))
+    w.settle(now=LATE)
+    w.run()
+    doc = w.doc()
+    assert group(doc, before)["used"] and group(doc, after)["reason"] == A.DEADLINE_TEXT
+    assert len(used(doc)) == 13
+
+
+def test_20_a_skipped_point_in_the_middle_of_the_cooldown(tmp_path, monkeypatch):
+    p = A.point_of(dict(j=8, s=2925, invalid=True, skipped=True, nonfinite_fields=[]), 3250, 0.2)
+    assert p["lr_mult"] == D.lr_mult(2925, 3250, 0.2) == pytest.approx(0.5)  # progress 0.9, cooldown_frac 0.2
+    name = "q2_muonh_929_s1"
+    w = World(tmp_path, monkeypatch, measure=False, settle=False)
+    nan = dict(code="nan", j=7, detail="x")
+    for n in w.contents:
+        if n == name:
+            w.measure(n, status="stopped", stop=nan, js=range(1, 7))
+            w.measure(n, status="stopped", stop=nan, js=range(1, 7))
+            _, third = w.measure(n, skip=(7,), led_edit=lambda d: d.update(cooldown_frac=0.2))
+        else:
+            w.measure(n)
+    w.settle()
+    w.run()
+    doc = w.doc()
+    e = next(x for x in doc["measurements"] if x["folder"] == third.name)
+    p7 = next(x for x in e["points"] if x["j"] == 7)
+    assert p7["skipped"] and p7["lr_mult"] == D.lr_mult(-(-K * 7 // 8), K, 0.2) and 0.1 < p7["lr_mult"] < 1
+    lv = level(doc, name, "muonh_up")
+    assert (lv["n"], lv["n_invalid"], lv["n_below_eta_min"]) == (6, 1, 1)

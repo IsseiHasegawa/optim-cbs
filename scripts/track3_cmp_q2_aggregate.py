@@ -1,6 +1,6 @@
 """exp03 TODO12 Q2 (todo/todo12.md revision 12 "Q2の事前登録", revision 13 (9) and revision 14 "Q2の集計の読み方と細部";
-spec 14-7 part 1 addition with its revision 1): aggregate, the judgments of Q2 from the records of the measured cluster
-once its submit record is settled or closed, and upload, the outputs of aggregate to W&B.
+spec 14-7 part 1 addition with its revisions 1 and 2): aggregate, the judgments of Q2 from the records of the measured
+cluster once its submit record is settled or closed, and upload, the outputs of aggregate to W&B.
 
     PROJECT=<Anvil's PROJECT> python scripts/track3_cmp_q2_aggregate.py aggregate --measured <dir> --t12s33 <dir>
         --out-dir <dir>
@@ -16,7 +16,9 @@ exactly one settled or closed row of deltaai in the measured cluster's submit re
 submission after it; the measured cluster's _final.json the same bytes as Anvil's. A refusal is the one line
 "aggregate: refused: <reason>" on the standard error, exit 2, nothing written.
 
-After the gate, per group in Q.ORDER (sec. 3): selected, the row's measurements checked again with
+After the gate, the returned records are checked first (sec. 20-2: every measurement the row lists has its folder
+and, but a no-ledger one, its ledger; a complete one is complete there with j1-j8; else exit 1 with nothing written).
+Then per group in Q.ORDER (sec. 3, 20-1): selected, the row's measurements checked again with
 Q.measurement_sequence, the measurement to use, its deadline (ledger end_time in UTC after Q.DEADLINE: not used, its
 values neither computed nor listed) and the chain Anvil's select -> _final.json -> the measured cluster's content ->
 the ledger -> the point records (sec. 3-5 with revision 1); a group that fails is "not used" with the reason and the
@@ -29,7 +31,8 @@ the gate is one line, "aggregate: failed: <reason>" or "aggregate: error: <type>
 upload (sec. 15) has the same gate of the clock and squeue, needs WANDB_DIR, checks outputs 1-5 against manifest.json
 and reads only --from's files: one run per measurement of the points table (id <folder>-<first 8 of the SHA-256 of
 q2_aggregate.json>) and one summary run (q2-aggregate-<the same 8>), all with resume="never" in the project
-soap-cbs-t12q2; a measurement after the deadline gets its config and marks only.
+soap-cbs-t12q2; a measurement after the deadline gets its config and marks only. Each run sent (after run.finish()
+returns) is added to $WANDB_DIR/q2_upload_<the same 8>.jsonl, and a run listed there is not sent again (sec. 20-4).
 
 The refusals and failures name no number but j and no path.
 """
@@ -56,7 +59,7 @@ import track3_cmp_t12s33_plan as PL  # noqa: E402  (CUTOFF)
 
 REPO = Path(__file__).resolve().parent.parent
 TOOL = "scripts/track3_cmp_q2_aggregate.py"
-SPEC = "14-7 part 1 addition (aggregate, upload), revision 1"
+SPEC = "14-7 part 1 addition (aggregate, upload), revision 2"
 RESULTS = ("experiments", "exp03_track3_baseline", "results")
 DRIVER = "scripts/track3_cmp_q2_probe.py"
 Q2_INPUT, RESULT = "t12s33_q2_input.json", "t12s33_result.json"
@@ -118,6 +121,11 @@ MAIN_DIRECTION = "𝔅_MuonHは、βを変えたときの実測（ρ_meas）の�
 MAIN_FACTOR = "倍率も2倍以内で予測した"
 NO_PAIR = "組がない"
 BETTER = {"muonh_up": "𝔅_MuonH（muonh_up）の方がβの変化をよく表した", "s1_d0": "S1（s1_d0）の方がβの変化をよく表した"}
+NOT_IN_RECORD_MARK = "投入の記録にないjobがあった（そのjobの測りは使わない）"
+NO_LR = "LRの倍率が出せない点がある"
+WAIT_WHYS = ("a job is waiting or running", "a submitted job is not in sacct")
+NOT_IN_RECORD_WHY = "a job not in the submit record"
+REL = 1e-9  # sec. 20-7: a value within this relative difference of a bound is the bound
 GPU_CAP_REASON = "not submitted: GPU hours cap"
 DEADLINE_REASON = "not submitted: after the deadline"
 
@@ -160,6 +168,16 @@ def utc_now():
 
 def git(repo, *args, text=True):
     return subprocess.run(["git", "-C", str(repo), "--no-optional-locks", *args], capture_output=True, text=text)
+
+
+def near(x, bound):
+    """Sec. 20-7: x is the bound when it is within REL of it (relative)."""
+    return abs(x - bound) <= REL * abs(bound)
+
+
+def within(x, lo, hi):
+    """lo <= x <= hi with both ends in, an end within REL counted as the end (sec. 20-7)."""
+    return (lo <= x or near(x, lo)) and (x <= hi or near(x, hi))
 
 
 def main_forms(method):
@@ -303,7 +321,7 @@ def read_14_8(files):
     tab = res["sigma_hat_tables"]
     if tab is not None and not (isinstance(tab, dict) and twelve(tab.get("r14"))):
         raise Q.Refused("the sigma-hat table does not have each row of R14 once")
-    if has_minus_inf(q2) or has_minus_inf(res):
+    if has_minus_inf(q2) or has_minus_inf(tab):  # sec. 20-5: what aggregate reads
         raise Q.Refused('a 14-8 output has "-inf"')
     for r in conds:
         if not isinstance(r.get("cbs"), dict):
@@ -425,11 +443,13 @@ def same_measurements(got, row):
 
 
 def not_used_reason(row, last, closed):
-    """Sec. 3-3: why the group has no measurement to use."""
+    """Sec. 3-3 with 20-1: why the group has no measurement to use."""
     reason = row.get("reason")
     reason = reason if isinstance(reason, str) else str(reason)
     if reason == GPU_CAP_REASON:
         return CAP
+    if closed and row.get("next") == "wait" and row.get("why") in WAIT_WHYS + (NOT_IN_RECORD_WHY,):
+        return f"{DEADLINE_TEXT}：{row.get('why')}"
     if (reason == DEADLINE_REASON or (closed and last is not None and last.get("state") == "running")
             or (closed and (reason in Q.FIXABLE or reason.startswith("chain: ")))):
         return f"{DEADLINE_TEXT}：{reason}"
@@ -461,7 +481,7 @@ def read_points(c, folder_path):
     return out
 
 
-def chain(g, c, a_bytes, a, led, folder):
+def chain(g, c, a_bytes, a, led, folder, m_bytes, m):
     """Sec. 3-5 with revision 1: (the failed check's name or None, the point records)."""
     entry = c["final"]["groups"].get(g.name)
     if a is None:
@@ -475,7 +495,6 @@ def chain(g, c, a_bytes, a, led, folder):
         return "選び直しができない", None
     if got is None or get(got[1], "run_id") != a.get("run_id"):
         return "選び直したrunが中身のrunと違う", None
-    m_bytes, m = read_json_file(c["meas"]["select"] / f"{g.name}.json", c["inputs"], "measured content")
     if m is None:
         return "測ったクラスタの中身がない", None
     loc = m.get("localized")
@@ -534,6 +553,32 @@ def chain(g, c, a_bytes, a, led, folder):
     return None, recs
 
 
+def check_returned(c):
+    """Sec. 20-2, before any value is computed: every measurement the row lists has its folder and (but a no-ledger
+    one) its ledger <group>_j<job id>.json in the measured cluster's copy; a complete one has a complete ledger there
+    and exactly the records j1-j8. Q.ToolError (exit 1, nothing written) names the first group that lacks one."""
+    pl = c["meas"]
+    for name in Q.ORDER:
+        listed = c["row"]["groups"][name].get("measurements")
+        for m in listed if isinstance(listed, list) else []:
+            if not isinstance(m, dict):
+                continue  # not a measurement: the group does not match its row (sec. 3-2)
+            folder = pl["points"] / m["dir"] if isinstance(m.get("dir"), str) and m["dir"] else None
+            ok = folder is not None and folder.is_dir()
+            if ok and m.get("state") != "no-ledger":
+                led_path = pl["ledger"] / f"{name}_j{m.get('job_id')}.json"
+                ok = m.get("job_id") is not None and led_path.is_file()
+                if ok and m.get("state") == "complete":
+                    try:
+                        led = json.loads(led_path.read_text())
+                    except (OSError, ValueError):
+                        led = None
+                    ok = (isinstance(led, dict) and led.get("status") == "complete"
+                          and Q.measured(folder) == list(range(1, Q.N_POINTS + 1)))
+            if not ok:
+                raise Q.ToolError(f"the returned records are incomplete: {name}")
+
+
 def content_config(content):
     """Sec. 15: the content's fields W&B's config takes."""
     if not isinstance(content, dict):
@@ -547,12 +592,28 @@ def group_result(name, c):
     g = Q.BY_NAME[name]
     row = c["row"]["groups"][name]
     res = dict(group=name, method=g.method, beta=g.beta, seed=g.seed, selected=row.get("selected") is True,
-               used=False, reason=None, measurement=None, job_id=None, cluster=None, commit=None, content=None)
+               used=False, reason=None, measurement=None, job_id=None, cluster=None, commit=None, content=None,
+               marks=[])
     a_bytes, a = read_json_file(c["anvil"]["select"] / f"{name}.json", c["inputs"], "Anvil content")
+    # sec. 20-8: every measured content there is is recorded, whether the group reaches the chain or not
+    m_bytes, m = read_json_file(c["meas"]["select"] / f"{name}.json", c["inputs"], "measured content")
     res["content"] = content_config(a)
     res["_content"] = a
     res["_measurements"] = Q.measurements_of(c["meas"], name)
     record_ledgers(c, name)
+    mine = [r for r in c["log"] if r.get("outcome") == "submitted" and r.get("group") == name]
+    row_meas = row.get("measurements")
+    listed = row_meas if isinstance(row_meas, list) else []
+    compared = res["_measurements"]
+    # sec. 20-1: in a closed row, the measurements after the row's list were made after it (after the deadline):
+    # not compared, listed as after the deadline; a job of them not in the submit record marks the group
+    if c["closed"] and len(compared) > len(listed):
+        jobs = {str(r.get("job_id")) for r in mine}
+        if any(not isinstance(x, dict) or str(x.get("job_id")) not in jobs for _, _, x in compared[len(listed):]):
+            res["marks"].append(NOT_IN_RECORD_MARK)
+        compared = compared[:len(listed)]
+    if row.get("why") == NOT_IN_RECORD_WHY and NOT_IN_RECORD_MARK not in res["marks"]:
+        res["marks"].append(NOT_IN_RECORD_MARK)
 
     def unused(reason):
         res["reason"] = reason
@@ -563,16 +624,14 @@ def group_result(name, c):
         entry = c["final"]["groups"].get(name)
         why = entry.get("reason") if isinstance(entry, dict) else None
         return unused(f"{NOT_SELECTED}：{why}" if why else NOT_SELECTED)
-    # 2. the measurements checked again
-    row_meas = row.get("measurements")
-    if not isinstance(row_meas, list) or not all(isinstance(m, dict) for m in row_meas):
+    # 2. the measurements checked again (in a closed row, those of its list only)
+    if not isinstance(row_meas, list) or not all(isinstance(x, dict) for x in row_meas):
         return unused(MISMATCH)
-    mine = [r for r in c["log"] if r.get("outcome") == "submitted" and r.get("group") == name]
     skips = {}
     for r in mine:
         skips.setdefault(str(r.get("job_id")), r.get("skip"))
-    running = {str(m.get("job_id")) for m in row_meas if m.get("state") == "running"}
-    seq = Q.measurement_sequence(name, res["_measurements"], [r.get("job_id") for r in mine],
+    running = {str(x.get("job_id")) for x in row_meas if x.get("state") == "running"}
+    seq = Q.measurement_sequence(name, compared, [r.get("job_id") for r in mine],
                                  lambda job: job not in running, (), skips)
     if not same_measurements(seq["measurements"], row_meas):
         return unused(MISMATCH)
@@ -591,11 +650,15 @@ def group_result(name, c):
     if end > Q.DEADLINE:
         return unused(DEADLINE_TEXT)
     # 5. the chain
-    why, recs = chain(g, c, a_bytes, a, led, folder)
+    why, recs = chain(g, c, a_bytes, a, led, folder, m_bytes, m)
     if why is not None:
         return unused(f"{CHAIN}{why}")
+    # sec. 20-6: a point whose LR multiplier cannot be made (no lr_mult in its record, no cooldown_frac in the ledger)
+    points = [point_of(recs[j], get(a, "K_run"), led.get("cooldown_frac")) for j in sorted(recs)]
+    if any(num(p["lr_mult"]) is None for p in points):
+        return unused(f"{CHAIN}{NO_LR}")
     res.update(used=True, measurement=folder, job_id=led.get("job_id"), cluster=led.get("cluster"),
-               commit=led.get("commit"), _recs=recs, _led=led)
+               commit=led.get("commit"), _recs=recs, _led=led, _points=points)
     return res
 
 
@@ -781,7 +844,7 @@ def half_note(points, form):
                 rs.append(h / w)
         out[part] = dict(median=statistics.median(rs) if rs else None, n=len(rs))
     med = out["first_half"]["median"]
-    out["note"] = NA if med is None else (HALF_NOTE if abs(med - 1) > HALF_LIMIT else None)
+    out["note"] = NA if med is None else (None if within(med, 1 - HALF_LIMIT, 1 + HALF_LIMIT) else HALF_NOTE)
     return out
 
 
@@ -812,14 +875,14 @@ def judge(rho, rho_reason, meas, mixed):
         direction = NO_INTERVAL
     elif inc is True:
         direction = UNDETERMINED
-    elif rho == 1:
+    elif near(rho, 1):
         direction = NO_DIRECTION
     elif (iv[0] > 1 and rho > 1) or (iv[1] < 1 and rho < 1):
         direction = AGREE
     else:
         direction = OPPOSITE
     factor = rho / num(v)
-    return dict(judged=True, direction=direction, magnification=WITHIN if 0.5 <= factor <= 2 else BEYOND,
+    return dict(judged=True, direction=direction, magnification=WITHIN if within(factor, 0.5, 2) else BEYOND,
                 factor=factor, reasons=[])
 
 
@@ -845,14 +908,7 @@ class Groups:
 
     def __init__(self, results):
         self.r = {x["group"]: x for x in results}
-        self.points = {}
-        for name, x in self.r.items():
-            if x["used"]:
-                cf = x["_led"].get("cooldown_frac")
-                pts = [point_of(x["_recs"][j], get(x, "_content", "K_run"), cf) for j in sorted(x["_recs"])]
-                if any(num(p["lr_mult"]) is None for p in pts):
-                    raise Q.ToolError(f"{name}: a point has no LR multiplier")
-                self.points[name] = pts
+        self.points = {name: x["_points"] for name, x in self.r.items() if x["used"]}
         commits = {self.r[n]["commit"] for n in self.points}
         self.commit_mark = COMMIT_MARK if len(commits) > 1 else None
 
@@ -868,6 +924,15 @@ class Groups:
         got = ratio(agg, self.points[num_name], self.points[den_name], form, self.batch_seq(num_name),
                     self.batch_seq(den_name))
         return got["value"], got["reason"], got["common"]
+
+    def marks(self, *names):
+        """The marks of the groups (sec. 20-1), each once."""
+        out = []
+        for n in names:
+            for mark in self.r.get(n, {}).get("marks") or []:
+                if mark not in out:
+                    out.append(mark)
+        return out
 
     def mixed(self, a, b):
         return a in self.points and b in self.points and self.r[a]["cluster"] != self.r[b]["cluster"]
@@ -906,7 +971,7 @@ def comparison2(groups, conds):
                            ratio=None, verdict=None, reasons=reasons)
                 if not reasons:
                     row["ratio"] = est / b_tokens
-                    row["verdict"] = ORDER_OK if 0.1 <= row["ratio"] <= 10 else ORDER_NG
+                    row["verdict"] = ORDER_OK if within(row["ratio"], 0.1, 10) else ORDER_NG
                 # recorded: the value over the js shared with the base beta's group
                 if b != BASE:
                     row["base_common"] = base_common(groups, form, name, s1_name(m, BASE))
@@ -919,7 +984,7 @@ def comparison2(groups, conds):
                 else:
                     row["pair"] = dict(pair_tokens=None, status=cbs.get("status"), text=NO_PAIR)
                 row["marks"] = dict(condition_marks(cond), b_hat=measured_marks(bh),
-                                    commit=groups.commit_mark)
+                                    commit=groups.commit_mark, group=groups.marks(name))
                 rows.append(row)
     return rows
 
@@ -979,6 +1044,7 @@ def comparison3(groups, conds, sig):
                                 marks.append(SIGMA_CHANGES)
                     if groups.commit_mark:
                         marks.append(groups.commit_mark)
+                    marks += [x for x in groups.marks(num_name, den_name) if x not in marks]
                     rows.append(dict(
                         comparison=3, method=m, beta=b, group=num_name, base_group=den_name, predictor=pred,
                         measured=key, rho_est=g0[0], rho_est_reason=g0[1], common=g0[2],
@@ -998,7 +1064,7 @@ def main_judgment(rows):
     """Sec. 10: MuonH x {0.975, 0.929} x muonh_up x rho_meas."""
     two = [find(rows, "muonh", b, "muonh_up", "rho_meas") for b in LEVELS]
     notes = []
-    for mark in (NOT_ROBUST, SIGMA_CHANGES, SIGMA_NO_ROW, COMMIT_MARK):
+    for mark in (NOT_ROBUST, SIGMA_CHANGES, SIGMA_NO_ROW, COMMIT_MARK, NOT_IN_RECORD_MARK):
         if any(mark in r["marks"] for r in two):
             notes.append(mark)
     per = {f"0.{r['beta']}": dict(judged=r["judgment"]["judged"], direction=r["judgment"]["direction"],
@@ -1079,7 +1145,7 @@ def late_mark(folder, led, row_by_dir, closed):
     row, or ended after the deadline; one whose end time is not known to be before the deadline is treated the same
     way (an ended-running measurement of a settled row ended before that row, which is before the deadline)."""
     rm = row_by_dir.get(folder)
-    if rm is not None and closed and rm.get("state") == "running":
+    if closed and (rm is None or rm.get("state") == "running"):
         return LATE
     end = parse_utc(led.get("end_time")) if isinstance(led, dict) else None
     if end is not None:
@@ -1131,7 +1197,7 @@ def measurement_entries(c, results, commit_mark):
             mark = late_mark(folder, led, row_by_dir, c["closed"])
             e = dict(group=name, folder=folder, n=n, job_id=get(led, "job_id") or get(row_by_dir.get(folder), "job_id"),
                      role=USED if used else UNUSED,
-                     reason=None if used else (x["reason"] if not x["used"] else BEFORE_USED), marks=[],
+                     reason=None if used else x["reason"] if not x["used"] else mark or BEFORE_USED, marks=[],
                      content=x["content"])
             if mark is not None:
                 e.update(marks=[mark], late=True)
@@ -1139,6 +1205,7 @@ def measurement_entries(c, results, commit_mark):
                 continue
             if commit_mark:
                 e["marks"].append(commit_mark)
+            e["marks"] += x["marks"]
             e.update(late=False, ledger=ledger_summary(led),
                      points=listed_points(c, c["meas"]["points"] / folder, x.get("_recs") if used else None,
                                           get(x, "_content", "K_run"), get(led, "cooldown_frac")))
@@ -1266,7 +1333,8 @@ def comparison_rows(c2, c3):
                          measured="b_hat", aggregation="G0", value=r["estimate_tokens"], reference=r["b_hat_tokens"]
                          if r["b_hat_value"] not in (NA, OUT) else r["b_hat_value"],
                          reference_interval=r["b_hat_interval_tokens"], factor=r["ratio"], verdict=r["verdict"],
-                         reasons=r["reasons"], marks=[r["marks"]["commit"]] if r["marks"]["commit"] else [],
+                         reasons=r["reasons"], marks=([r["marks"]["commit"]] if r["marks"]["commit"] else [])
+                         + r["marks"]["group"],
                          marks_14_8=dict(condition=r["marks"]["marks"], points=r["marks"]["points"],
                                          b_hat=r["marks"]["b_hat"])))
     for r in c3:
@@ -1320,6 +1388,32 @@ def summary_lines(c, results, c3, mj, sigma_none):
     return lines
 
 
+def _write_bytes(f, data):
+    f.write(data)
+
+
+def write_outputs(out, data):
+    """Sec. 13 with 20-8: the six files, each created exclusively; if one cannot be written, the files this run wrote
+    (and the out-dir if this run made it) are removed and Q.ToolError is raised (exit 1)."""
+    made = not out.exists()
+    written = []
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        for name in OUT_FILES:
+            with open(out / name, "xb") as f:
+                written.append(out / name)
+                _write_bytes(f, data[name])
+    except Exception as e:  # noqa: BLE001 - whatever stops the writing, no part of the outputs is left
+        for path in written:
+            path.unlink(missing_ok=True)
+        if made:
+            try:
+                out.rmdir()
+            except OSError:
+                pass
+        raise Q.ToolError(f"writing the outputs failed ({type(e).__name__}); the files written are removed")
+
+
 def aggregate(project, measured, t12s33, out_dir, now, queue, substituted=True, repo=REPO):
     """Sec. 2 to 14: the lines of the screen (the gate raises Q.Refused, a failure after it Q.ToolError)."""
     c = gate(project, measured, t12s33, out_dir, now, queue, substituted, repo)
@@ -1329,6 +1423,7 @@ def aggregate(project, measured, t12s33, out_dir, now, queue, substituted=True, 
         raise Q.ToolError("the driver is not at HEAD")
     c["driver_sha"] = sha_bytes(shown.stdout)
     c["inputs"].add("HEAD's driver", f"HEAD:{DRIVER}", shown.stdout)
+    check_returned(c)
     results = [group_result(name, c) for name in Q.ORDER]
     groups = Groups(results)
     measurements = measurement_entries(c, results, groups.commit_mark)
@@ -1355,11 +1450,7 @@ def aggregate(project, measured, t12s33, out_dir, now, queue, substituted=True, 
     manifest = dict(tool=TOOL, spec=SPEC, head=c["head"], inputs=c["inputs"].list,
                     outputs={n: sha_bytes(data[n]) for n in OUT_FILES[:5]})
     data[OUT_FILES[5]] = dumps(manifest)
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    for name in OUT_FILES:
-        with open(out / name, "xb") as f:
-            f.write(data[name])
+    write_outputs(Path(out_dir), data)
     return lines + [f"aggregate: wrote {name} {sha_bytes(data[name])}" for name in OUT_FILES]
 
 
@@ -1405,11 +1496,31 @@ def flat_point(p):
     return out
 
 
+def sent_ids(path):
+    """Sec. 20-4: the ids of the runs a previous upload of the same outputs sent ({"id": ...} per line)."""
+    if not path.exists():
+        return set()
+    try:
+        rows = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+    except (OSError, ValueError):
+        raise Q.Refused("the record of the runs sent cannot be read")
+    if not all(isinstance(r, dict) and isinstance(r.get("id"), str) for r in rows):
+        raise Q.Refused("the record of the runs sent cannot be read")
+    return {r["id"] for r in rows}
+
+
 def upload(project, from_dir, now, queue, wandb_dir, substituted=True):
-    """Sec. 15: the lines of the screen. wandb is imported here only."""
+    """Sec. 15 with 20-4: the lines of the screen. wandb is imported here only."""
     doc, short, data = upload_gate(project, from_dir, now, queue, wandb_dir, substituted)
+    record = Path(wandb_dir) / f"q2_upload_{short}.jsonl"
+    sent = sent_ids(record)
     import wandb
     lines = []
+
+    def done(name, run_id):
+        with open(record, "a") as f:
+            f.write(json.dumps(dict(id=run_id, name=name)) + "\n")
+        lines.append(f"upload: {name} sent")
 
     def start(name, run_id, config, job_type):
         try:
@@ -1419,19 +1530,26 @@ def upload(project, from_dir, now, queue, wandb_dir, substituted=True):
             raise Q.ToolError(f"{name}: wandb.init failed ({type(e).__name__}); nothing more sent")
 
     for e in doc["measurements"]:
+        run_id = f"{e['folder']}-{short}"
+        if run_id in sent:
+            lines.append(f"upload: {e['folder']} already sent")
+            continue
         config = dict(content=e.get("content"), group=e["group"], folder=e["folder"], n=e["n"], job_id=e["job_id"],
                       role=e["role"], reason=e["reason"], marks=e["marks"], late=e["late"], aggregate_sha256_8=short)
         if not e["late"]:
             led = e.get("ledger") or {}
             config["measurement"] = {k: led.get(k) for k in ("cluster", "gpu_name", "commit", "driver_sha256",
                                                              "block_sha256")}
-        run = start(e["folder"], f"{e['folder']}-{short}", config, "q2-measurement")
+        run = start(e["folder"], run_id, config, "q2-measurement")
         if not e["late"]:
             for p in sorted((p for p in e["points"] if not p.get("unreadable")), key=lambda p: p["j"]):
                 run.log(flat_point(p), step=p["j"])
         run.finish()
-        lines.append(f"upload: {e['folder']} sent")
+        done(e["folder"], run_id)
     name = f"q2-aggregate-{short}"
+    if name in sent:
+        lines.append(f"upload: {name} already sent")
+        return lines
     run = start(name, name, dict(aggregate_sha256_8=short, head=doc.get("head")), "q2-aggregate")
     mj = doc["main_judgment"]
     run.summary["main_judgment"] = mj["text"]
@@ -1446,7 +1564,7 @@ def upload(project, from_dir, now, queue, wandb_dir, substituted=True):
         art.add_file(str(Path(from_dir) / n), name=n)
     run.log_artifact(art)
     run.finish()
-    lines.append(f"upload: {name} sent")
+    done(name, name)
     return lines
 
 
