@@ -605,7 +605,8 @@ def test_j4_refusals(tree, case, err):
         led = tree.project / "ledger" / "runs_t12s33"
         led.mkdir(parents=True)
         (led / "exp03-step6-muoncmp-s3_q95_muonw_B524288_K3250_s1_j1.json").write_text(json.dumps(dict(
-            experiment="exp03", todo="todo12", stage=3, test="q95", role="step6_muoncmp_s3_q95")))
+            experiment="exp03", todo="todo12", stage=3, test="q95", role="step6_muoncmp_s3_q95",
+            submit_commit=tree.head)))
     elif case == "cutoff":
         kw["FAKE_NOW"] = str(int(PL.CUTOFF.timestamp()) + 1)
     elif case == "frozen":
@@ -676,7 +677,8 @@ def test_j4_resume_refusals(tree, case, err):
         led.mkdir(parents=True)
         rec = dict(experiment="exp03", todo="todo12", stage=3, test="q95", role="step6_muoncmp_s3_q95",
                    run_id="exp03-step6-muoncmp-s3_q95_muon1_B524288_K3250_s1_j100", job_id="100", cmp_method="muon1",
-                   mu=None, run_check_ok=False, final_step=3250, train_steps=3250, diverged=False, tree_changed=False)
+                   mu=None, run_check_ok=False, final_step=3250, train_steps=3250, diverged=False, tree_changed=False,
+                   submit_commit=tree.head)
         (led / f"{rec['run_id']}.json").write_text(json.dumps(rec))
     res = submit(tree, "resume", "w1", queue=queue)
     assert res.returncode == 1 and err in res.stderr, res.stderr
@@ -689,7 +691,8 @@ def test_j4_resume_refuses_a_stop_no_unstop_releases(tree, frozen_files, release
     plan = tree.project / "ledger" / "t12s33_plan"
     plan.mkdir(parents=True)
     pt = PL.Point("muonw", "95", 524288)
-    rec = TP.make_rec(tree.project, pt, 3250, 1, job="100", outcome="tree", label="w1")
+    rec = TP.make_rec(tree.project, pt, 3250, 1, job="100", outcome="tree", label="w1", commit=tree.head,
+                      submit_commit=tree.head)
     lines = [dict(kind="job_start"),
              dict(kind="before", serial=1, point=pt.name, slot="F", purpose="first", test="q95", K=3250, seed=1,
                   saves=list(PL.save_steps(3250)), lr_mult="1.0", retry_of_job=None, run_id=rec["run_id"]),

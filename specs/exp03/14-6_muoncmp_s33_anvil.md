@@ -487,3 +487,10 @@
 ### 22-3 共通
 - 本当の時計を読むのは`main()`の1か所だけ（10節）。
 - 第1段のsub-commandの動きは変えない。
+
+## 23. 改訂5：frozen-checkの基準（2026-11-21、3-3のrunの前。todo12.mdの改定15）
+- 起きたこと：3-3の第1波の4本（2026-11-20 16:34〜16:46 EST）が、jobのスクリプトの`frozen-check`で止まった（driverの前、runは0本）。`frozen-check`は「最初の投入のcommit」をsacctのcommentから読むが、Anvilのsacctには、待っているjobと始まったばかりのjobのcommentが出ない。12節の確かめのjobは、本番のjobがない時に走ったので、この道を通らなかった。
+- 直し：5節・11節の「0節のファイルが、最初の投入のcommitから変わっていない」を、「0節のファイルが、`$PROJECT/ledger/runs_t12s33`のrunの記録の`submit_commit`のそれぞれと同じ」とする。記録がなければ比べない。`PROJECT`がなければ止める。sacctは読まない。27のファイルと4つのファイルの確かめと、`--first`・`--no-first`は変えない。
+- 変えたのは`scripts/track3_cmp_t12s33_plan.py`だけ（0節のファイル）。jobのスクリプトと投入のスクリプトの説明の文に残る「sacct」は、0節の差をplan moduleだけにするため直さない。
+- 出し直し：todo12.mdの改定15の3・4のとおり。
+- 14-7・14-8が書く「0節（`1ad7d1f`）」：14-8の道具が`1ad7d1f`から読むのは13節のJSON（LRの表とselectの写し）で、このcommitでも同じなので、読み方は変わらない。
