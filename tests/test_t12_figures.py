@@ -189,7 +189,7 @@ def test_1_the_gate_refuses_with_one_line_and_exit_2(name, tmp_path, monkeypatch
     def main(*extra, part="t12s33", where=out):
         return T.main([part, "--out-dir", str(where), *extra])
 
-    assert main(part="all") == 2 and refused_line(capsys) == "not implemented"
+    assert main(part="all") == 2 and refused_line(capsys) == "input not committed"  # no aggregate output here
     (repo / "stray.txt").write_text("x")
     assert main() == 2 and refused_line(capsys) == "not clean"
     (repo / "stray.txt").unlink()
@@ -619,6 +619,19 @@ def test_16_each_kind_of_overlap_is_found(draw, kind):
     plt.close(fig)
 
 
+def test_16_a_bar_marker_is_as_thin_as_its_edge():
+    def draw(fig, ax):
+        ax.plot([2], [5], marker="_", ms=20, mew=1, linestyle="none", label="bar")
+        ax.text(2, 5.6, "x", ha="center", va="bottom", fontsize=8)  # above the bar, inside its width
+    fig = small_figure(draw)
+    assert not [x for x in OV.find_overlaps(fig) if x["b"] == "marker bar"]
+    plt.close(fig)
+    fig = small_figure(lambda f, ax: (ax.plot([2], [5], marker="_", ms=20, mew=1, linestyle="none", label="bar"),
+                                      ax.text(2, 5, "x", ha="center", va="center", fontsize=8)))
+    assert [x for x in OV.find_overlaps(fig) if x["b"] == "marker bar"]
+    plt.close(fig)
+
+
 def test_16_a_figure_without_overlaps_has_none():
     fig = small_figure(lambda fig, ax: (ax.set_xlabel("x"), ax.set_ylabel("y"), fig.text(0.02, 0.97, "title",
                                                                                          va="top")))
@@ -904,20 +917,130 @@ def test_4_axis_names_and_the_gray_band_name_of_revision_1_1(ran):
 
 
 @pytest.mark.parametrize("name", list(SCENARIOS))
-def test_19_each_symbol_of_a_and_f3_is_nearest_its_own_point(ran, name):
-    figs, _ = built(ran[name]["files"])
-    seen = 0
+def test_19_each_symbol_is_nearest_its_own_point_in_every_figure(ran, name):
+    figs, _ = built(ran[name]["files"])  # revision 2 (sec. 15-3): every figure, F1 and F4 too
+    seen = set()
     for F in figs:
-        if F.name in ("t12_fig_A", "t12_fig_F3"):
-            F.fig.canvas.draw()
-            rend = F.fig.canvas.get_renderer()
-            for ax, t, members in F.symbol_places:
-                b = t.get_window_extent(renderer=rend)
-                cx, cy = (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2
-                pts = point_centres(ax)
-                own = min(math.hypot(cx - x, cy - y) for lab, x, y in pts if lab in members)
-                assert all(own < math.hypot(cx - x, cy - y) for lab, x, y in pts if lab not in members), (
-                    F.name, t.get_text(), members)
-                seen += 1
+        F.fig.canvas.draw()
+        rend = F.fig.canvas.get_renderer()
+        for ax, t, members in F.symbol_places:
+            b = t.get_window_extent(renderer=rend)
+            cx, cy = (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2
+            pts = point_centres(ax)
+            own = min(math.hypot(cx - x, cy - y) for lab, x, y in pts if lab in members)
+            assert all(own < math.hypot(cx - x, cy - y) for lab, x, y in pts if lab not in members), (
+                F.name, t.get_text(), members)
+            seen.add(F.name)
         plt.close(F.fig)
-    assert seen
+    assert {"t12_fig_A", "t12_fig_F3"} <= seen
+    if name == "missing":
+        assert {"t12_fig_F1", "t12_fig_F4"} & seen  # the extended figures have symbols to place here
+
+
+# ----------------------------------------------------------------------------- revision 2 (without torch)
+
+def test_20_the_constants_kept_here_are_aggregates_by_ast():
+    src = (REPO / T.AGG_SOURCE).read_text()
+    got = T.agg_constants(src)
+    assert T.agg_differences(src) == []
+    assert {k: got[k] for k in T.AGG} == T.AGG
+    loaded = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+                             "import track3_cmp_t12_figures; "
+                             "print(sorted(m for m in ('track3_cmp_q2_aggregate', 'torch') if m in sys.modules))",
+                             str(REPO / "scripts")], capture_output=True, text=True, check=True).stdout.strip()
+    assert loaded == "[]"  # aggregate is read, never imported (it needs torch)
+    changed = src.replace('KAPPA = "kappa"', 'KAPPA = "kappa2"')
+    assert T.agg_differences(changed) == ["KAPPA"]
+    assert T.agg_differences(src.replace('INVALID, NULL, VALUE = "無効", "null", "値あり"',
+                                         'INVALID, NULL, VALUE = "無効", "null", "値"')) == ["VALUE"]
+    assert T.agg_differences("x = 1\n") == list(T.AGG)
+
+
+def test_21_the_all_tests_skip_without_torch_and_these_do_not():
+    body = (REPO / "tests" / "test_t12_figures_all.py").read_text().split('"""', 2)[2]
+    assert 'pytest.importorskip("torch")' in body
+    before = body.split('pytest.importorskip("torch")')[0]
+    assert set(re.findall(r"^(?:import|from) (\S+)", before, re.M)) <= {
+        "hashlib", "json", "math", "os", "re", "shutil", "subprocess", "sys", "pathlib", "pytest"}
+    assert not re.search(r"^pytest\.importorskip", Path(__file__).read_text(), re.M)  # this file is never skipped
+
+
+def test_22_the_mark_cells_are_read_as_sec_15_3_says():
+    assert T.split_marks("") == [] and T.split_marks("a; b") == ["a", "b"]
+    cell = json.dumps(dict(condition=dict(marks=["4×のLRがβから移した値"], points={
+        "muon1_975_524288": dict(state="同定", marks=[]), "muon1_975_2097152": dict(state="未同定", marks=["印1"])}),
+        base_condition=dict(marks=None, points=None),
+        measured=dict(failed_mark=False, undefined_counted_as_1=0, mark="点推定が区間の外")), ensure_ascii=False)
+    got = T.marks_of_14_8(cell, "x")
+    assert got == ["4×のLRがβから移した値", "印1", "点推定が区間の外"]  # no state, no key, no bool or count
+    assert T.marks_of_14_8("", "x") == []
+    with pytest.raises(T.Stopped):
+        T.marks_of_14_8("4×のLRがβから移した値", "x")  # not JSON
+    assert T.symbols_of([T.CASE_C_MARK, T.FROM_BETA_4X, "x", "y"]) == {
+        "†": [T.CASE_C_MARK], "‡": [T.FROM_BETA_4X], "¶": ["x", "y"]}
+
+
+@pytest.mark.parametrize("lim,height,want", [
+    ((2e4, 3e6), 150, [3e4, 1e5, 3e5, 1e6, 3e6]),  # (1) 10^k, (2) 3×10^k
+    ((1.5e5, 4e5), 150, [2e5, 3e5]),  # one 3×10^k only: (3) 2×10^k and 5×10^k
+    ((1.21e5, 1.79e5), 150, [1.3e5, 1.7e5]),  # none of those: (4) the ends to two digits, rounded inwards
+    ((1e3, 1e9), 60, [1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9]),  # a 3×10^k whose label touches a 10^k's is left out
+])
+def test_23_the_ticks_of_a_tokens_axis(lim, height, want):
+    with plt.rc_context(T.RC):
+        F = T.Figure("x", 2.0, 200, S.Translator())
+        ax = F.axes(40, 10, 100, height)
+        got = T.token_axis(F, ax, "y", lim)
+        assert got == pytest.approx(want)
+        labels = [t.get_text() for t in ax.get_yticklabels() if t.get_text()]
+        assert labels == [T.token_label(v) for v in got]
+        assert not [t for t in ax.get_yticklabels(minor=True) if t.get_text()]
+        plt.close(F.fig)
+    assert [T.token_label(v) for v in (500, 3e4, 1.3e5, 2e6, 2.5e7, 2e9, 1e10)] == [
+        "500", "30K", "130K", "2M", "25M", "2×10$^{9}$", "1×10$^{10}$"]
+
+
+FILL3 = {"rest": "abc", "tr": "発散", "g": "q2_muonh_975_s1", "b": "975", "b2": "929", "dir": "向きが合う",
+         "dir2": "実測の向きが決まらない（区間がない）", "dir3": "向きが合う", "dir4": "実測の向きが決まらない（区間がない）",
+         "mag": "2倍以内で合う", "mag2": "2倍を超えてずれる", "mag3": "2倍以内で合う", "mag4": "2倍を超えてずれる",
+         "k": "1", "k2": "1"}
+FILL3_EN = {"rest": "abc", "tr": "diverged", "g": "MuonH β 0.975 seed 1", "b": "0.975", "b2": "0.929",
+            "dir": "direction agrees", "dir2": "measured direction undetermined (no CI)", "dir3": "direction agrees",
+            "dir4": "measured direction undetermined (no CI)", "mag": "within 2×", "mag2": "off by more than 2×",
+            "mag3": "within 2×", "mag4": "off by more than 2×", "k": "1", "k2": "1"}
+
+
+def test_25_every_row_and_form_of_sec_3_3_is_translated():
+    for ja, en in S.AGG_WORDS:
+        assert S.lookup(ja) == en, ja
+    for ja, en in S.AGG_TEMPLATES:
+        text = ja
+        for k, v in sorted(FILL3.items(), key=lambda kv: -len(kv[0])):
+            text = text.replace("{" + k + "}", v)
+        assert S.lookup(text) == en.format(**{k: FILL3_EN.get(k, "") for k in S.SLOTS}), ja
+    # the row that replaces sec. 3's form with {rest}
+    assert S.lookup("投入の記録にないjobがあった（そのjobの測りは使わない）") == (
+        "a job not in the submission record (its measurements are not used)")
+    assert S.lookup("投入の記録にないjobがあった（何か）") is None
+    assert S.lookup("記録の鎖：使う測りのledgerがない") == "record chain: no ledger for the measurement used"
+    assert S.lookup("記録の鎖：表にない鎖") is None  # {tr}: the whole is other if the inside is not covered
+
+
+def test_25_rules_8_and_9():
+    one = "出ない（q2_muonh_975_s1を使わない：12/5までに行えなかった（期限）：a job is waiting or running）"
+    assert S.lookup(one) == ("not available (MuonH β 0.975 seed 1 not used: not done (deadline 2026-11-30): a job "
+                             "is waiting or running)")
+    two = ("出ない（q2_muon2_975_s1を使わない：選ばれていない：no run、q2_muon2_95_s1を使わない：記録の鎖："
+           "測ったクラスタの中身の_final.jsonへの鎖が通らない（a、b））")
+    assert S.lookup(two) == ("not available (Muon2 β 0.975 seed 1 not used: not selected: no run; Muon2 β 0.95 seed 1 "
+                             "not used: record chain: measured cluster's selection record does not chain to "
+                             "_final.json (a、b))")  # the 、 inside a reason does not cut
+    assert S.lookup("出ない（q2_muonw_95_s1を使わない：表にない理由）") is None
+    three = "、".join(f"q2_muonw_{b}_s1を使わない：選ばれていない" for b in ("95", "975", "929"))
+    assert S.lookup(f"出ない（{three}）") is None  # one or two items only
+    text = ("向き：β0.975 向きが合う、β0.929 実測の向きが決まらない（区間がない）（向きが合う 1、実測の向きが決まらない（区間がない） 1）。"
+            "倍率：β0.975 2倍以内で合う、β0.929 2倍以内で合う（2倍以内で合う 2）")
+    assert S.lookup(text) == ("direction: β 0.975 direction agrees, β 0.929 measured direction undetermined (no CI) "
+                              "(direction agrees 1, measured direction undetermined (no CI) 1); factor: β 0.975 within "
+                              "2×, β 0.929 within 2× (within 2× 2)")
+    assert S.lookup("向き：β0.975 向きが合う、β0.929 向きが合う（向きが合う 3）") is None  # a count is 1 or 2

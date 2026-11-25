@@ -14,6 +14,11 @@ translated one by one and joined by "; "; 5. parts joined by "; " likewise; 6. a
 "¼× <state>" and "<method>_<beta>_<tokens> <state>" is "MuonW β 0.975 ¼× <state>" (the state by sec. 3's table);
 7. reasons of rule 6 joined by ", " are translated one by one and joined by ", ". In 4, 5 and 7 one part that
 cannot be translated makes the whole string "other (see record)".
+
+Sec. 3-3 (revision 2) adds aggregate's words and forms, the inserted values {g} (a group q2_<method>_<beta>_s<n>,
+written "MuonH β 0.975 seed 1"), {dir} and {mag} (the five words of the direction and the two of the factor only) and
+{k} (a count, 1 or 2), and two ways of reading: 8. inside 出ない（…）, the items are cut only at a 、 followed by q2_
+(one or two items, each "{g}を使わない：{tr}"); 9. the counts in the brackets of 向き and 倍率 are one or two items.
 """
 import re
 from fractions import Fraction
@@ -76,7 +81,6 @@ ROWS = (
     ("選ばれていない", "not selected"),
     ("記録が測りの一覧と合わない", "records disagree with the list"),
     ("測り直しの規則と合わない：{rest}", "rerun rule not met: {rest}"),
-    ("記録の鎖：{rest}", "record chain: {rest}"),
     ("出ない（入る点が4未満）", "not available (fewer than 4 points)"),
     ("出ない（共通のjが4未満）", "not available (fewer than 4 common checkpoints)"),
     ("出ない（平均が0以下）", "not available (mean ≤ 0)"),
@@ -88,7 +92,6 @@ ROWS = (
     ("σ̂で判定が変わる", "verdict changes with σ̂"),
     ("σ̂の表に行がない", "no σ̂ row"),
     ("測りのcommitが組で違う", "measurement commits differ"),
-    ("投入の記録にないjobがあった（{rest}）", "a job outside the submission record"),
     ("LRの倍率が出せない点がある", "a point without an LR multiplier"),
     ("probeの大きさに敏感（偏りの恐れ）", "sensitive to probe size (possible bias)"),
     ("向きが合う", "direction agrees"),
@@ -184,16 +187,98 @@ TEMPLATES = (
     ("driverのdecideの状態 {s} が主の状態と違う（{tr}）", "driver's decide state {s} differs from the main state ({tr})"),
 )
 
+# Sec. 3-3 (revision 2), table 1: aggregate's words and short sentences. The row 投入の記録にないjobがあった（そのjobの
+# 測りは使わない） replaces sec. 3's 投入の記録にないjobがあった（{rest}）, which would match first.
+AGG_WORDS = (
+    ("確かめの組", "check group"),
+    ("読めない", "unreadable"),
+    ("終わりの時刻が期限の前と分からない測り（値を並べない）",
+     "measurement whose end time is not known to be before the deadline (values not listed)"),
+    ("出ない（バッチの系列数がない）", "not available (no batch size in sequences)"),
+    ("出ない（組を使わない）", "not available (group not used)"),
+    ("実測がない", "no measured record"),
+    ("実測の値がない", "measured value not positive and finite"),
+    ("B̂の値がない", "B̂ not positive and finite"),
+    ("Anvilの中身がない", "Anvil selection record missing"),
+    ("Anvilの中身が_final.jsonと合わない", "Anvil selection record does not match _final.json"),
+    ("選び直しができない", "re-selection failed"),
+    ("選び直したrunが中身のrunと違う", "re-selected run differs from the selection record's run"),
+    ("測ったクラスタの中身がない", "measured cluster's selection record missing"),
+    ("測ったクラスタの中身にlocalizedがない", "measured cluster's selection record has no localized entry"),
+    ("測ったクラスタの中身のlocalizedがAnvilの中身・_final.jsonと合わない",
+     "measured cluster's localized entry does not match Anvil's selection record or _final.json"),
+    ("測ったクラスタの中身のrunがAnvilの中身と違う", "measured cluster's selection record has a different run from Anvil's"),
+    ("測ったクラスタの中身の8点がAnvilの中身と違う",
+     "measured cluster's selection record has different 8 points from Anvil's"),
+    ("使う測りのledgerがcompleteでない", "ledger of the measurement used is not complete"),
+    ("ledgerの中身のSHA-256が測ったクラスタの中身と違う",
+     "ledger's selection-record SHA-256 differs from the measured cluster's selection record"),
+    ("ledgerのrunがAnvilの中身と違う", "ledger's run differs from Anvil's selection record"),
+    ("ledgerの選び直しの記録が_final.jsonと合わない", "ledger's re-selection entry does not match _final.json"),
+    ("ledgerの区画0のSHA-256がdriverの定数と違う", "ledger's block-0 SHA-256 differs from the driver constant"),
+    ("ledgerのmeasure_halvesが真でない", "ledger's measure_halves is not true"),
+    ("ledgerのtree_cleanが真でない", "ledger's tree_clean is not true"),
+    ("ledgerのクラスタがdeltaaiでない", "ledger's cluster is not deltaai"),
+    ("ledgerのdriverのSHA-256がHEADのdriverと違う", "ledger's driver SHA-256 differs from HEAD's driver"),
+    ("点の記録がj1〜j8の8つでない", "point records are not exactly j1–j8"),
+    ("点の記録が読めない", "point records unreadable"),
+    ("点の記録の組・run・j・s・保存点のSHA-256がAnvilの中身と違う",
+     "point records' group, run, j, s or checkpoint SHA-256 differ from Anvil's selection record"),
+    ("点の記録のjob idがledgerと違う", "point records' job id differs from the ledger"),
+    ("飛ばした点の記録が無効でない", "a skipped point's record is not marked invalid"),
+    ("飛ばした点の記録のdriver・commit・クラスタがledgerと違う",
+     "a skipped point's driver, commit or cluster differs from the ledger"),
+    ("点の記録のdriver・commit・クラスタがledgerと違う", "point records' driver, commit or cluster differ from the ledger"),
+    ("飛ばした点のjがledgerのskip_jと違う", "skipped js differ from the ledger's skip_j"),
+    ("使う測りのledgerがない", "no ledger for the measurement used"),
+    ("使う測りの終わりの時刻が読めない", "end time of the measurement used unreadable"),
+    ("投入の記録にないjobがあった（そのjobの測りは使わない）",
+     "a job not in the submission record (its measurements are not used)"),
+)
+
+# Sec. 3-3 (revision 2), table 2: aggregate's forms with inserted values (the specific forms before β0.{b}：{tr})
+AGG_TEMPLATES = (
+    ("選ばれていない：{rest}", "not selected: {rest}"),
+    ("記録の鎖：{tr}", "record chain: {tr}"),
+    ("12/5までに行えなかった（期限）：{rest}", "not done (deadline 2026-11-30): {rest}"),
+    ("測ったクラスタの中身の_final.jsonへの鎖が通らない（{rest}）",
+     "measured cluster's selection record does not chain to _final.json ({rest})"),
+    ("実測が出ない：{tr}", "measured value not available: {tr}"),
+    ("実測が範囲の外：{tr}", "measured value out of range: {tr}"),
+    ("組を使わない：{tr}", "group not used: {tr}"),
+    ("B̂が出ない：{tr}", "B̂ not available: {tr}"),
+    ("B̂が範囲の外：{tr}", "B̂ out of range: {tr}"),
+    ("向き：β0.{b} {dir}、β0.{b2} {dir2}（{dir3} {k}）", "direction: β {b} {dir}, β {b2} {dir2} ({dir3} {k})"),
+    ("向き：β0.{b} {dir}、β0.{b2} {dir2}（{dir3} {k}、{dir4} {k2}）",
+     "direction: β {b} {dir}, β {b2} {dir2} ({dir3} {k}, {dir4} {k2})"),
+    ("倍率：β0.{b} {mag}、β0.{b2} {mag2}（{mag3} {k}）", "factor: β {b} {mag}, β {b2} {mag2} ({mag3} {k})"),
+    ("倍率：β0.{b} {mag}、β0.{b2} {mag2}（{mag3} {k}、{mag4} {k2}）",
+     "factor: β {b} {mag}, β {b2} {mag2} ({mag3} {k}, {mag4} {k2})"),
+    ("β0.{b}：ρ_measが出ない", "β {b}: ρ_meas not available"),
+    ("β0.{b}：ρ_measが範囲の外", "β {b}: ρ_meas out of range"),
+    ("β0.{b}：ρ_measがない", "β {b}: ρ_meas missing"),
+    ("β0.{b}：ρ_estが出ない", "β {b}: ρ_est not available"),
+    ("β0.{b}：{tr}", "β {b}: {tr}"),
+)
+
 PAIR = re.compile(r"r\((?P<b>[0-9]+(?:/[0-9]+)?)x?\)")
 P = r"r\([0-9]+(?:/[0-9]+)?x?\)"
 HANDLE = re.compile(r"(?P<h>\(job [0-9]+, serial [0-9A-Za-z]+\)) (?P<rest>.+)", re.S)
 JAPANESE = re.compile(r"[　-ヿ㐀-䶿一-鿿＀-￯]")
 KINDS = ("区分B", "再現しなかった", "誤りで走らせ直した（3-1の誤り）", "誤りで走らせ直した（3-2・3-3の誤り）")
+# Sec. 3-3: a group of track3_cmp_q2 (118-119), the five words of the direction and the two of the factor
+GROUP = r"q2_(?:muonw|muon1|muonh|muon2)_(?:95|975|929)_s[1-3]"
+GROUP_PARTS = re.compile(r"q2_(?P<m>muonw|muon1|muonh|muon2)_(?P<b>95|975|929)_s(?P<s>[1-3])")
+DIRECTIONS = ("実測の向きが決まらない（区間がない）", "実測の向きが決まらない", "向きが合う", "向きが逆", "推定の向きがない")
+MAGNIFICATIONS = ("2倍以内で合う", "2倍を超えてずれる")
+_DIR = "|".join(re.escape(w) for w in DIRECTIONS)
+_MAG = "|".join(re.escape(w) for w in MAGNIFICATIONS)
 SLOTS = {"X": P, "pairs": rf"なし|{P}(?:, {P})*", "n": r"[0-9]+", "job": r"[0-9]+",
          "q": r"r14|b_hat|rho_meas|b_c_ratio|b_c", "m": "|".join(METHOD), "b": r"[0-9]+", "s": r"[^ ,]+",
          "s2": r".+", "slot": r"[A-Za-z0-9_]+", "rest": r".+", "rest2": r"[^（）]*", "tr": r".+",
          "name": r"WD|Hyperball", "kind": "|".join(re.escape(k) for k in KINDS), "how": "|".join(HOW),
-         "howja": r"試した|補間|βから移した"}
+         "howja": r"試した|補間|βから移した", "g": GROUP, "b2": r"[0-9]+", "dir": _DIR, "dir2": _DIR, "dir3": _DIR,
+         "dir4": _DIR, "mag": _MAG, "mag2": _MAG, "mag3": _MAG, "mag4": _MAG, "k": r"[12]", "k2": r"[12]"}
 FRACTION = {"1/4": "¼", "1/2": "½"}
 BATCH_REASON = re.compile(r"(?P<b>[0-9]+(?:/[0-9]+)?)x (?P<st>.+)")
 POINT_REASON = re.compile(rf"(?P<m>{'|'.join(METHOD)})_(?P<beta>[0-9]+)_(?P<tok>[0-9]+) (?P<st>.+)")
@@ -204,6 +289,14 @@ def batch_label(b):
     f = Fraction(b)
     text = str(f.numerator) if f.denominator == 1 else f"{f.numerator}/{f.denominator}"
     return FRACTION.get(text, text) + "×"
+
+
+def group_label(name):
+    """q2_muonh_975_s1 -> MuonH β 0.975 seed 1 (sec. 3-3's {g}); None if it is not a group of the 14."""
+    m = GROUP_PARTS.fullmatch(name or "")
+    if m is None:
+        return None
+    return f"{METHOD[m['m']]} β 0.{m['b']} seed {m['s']}"
 
 
 def pair_label(name):
@@ -231,18 +324,20 @@ def _value(slot, v):
         return "none" if v == "なし" else ", ".join(pair_label(p) for p in v.split(", "))
     if slot == "m":
         return METHOD[v]
-    if slot == "b":
+    if slot in ("b", "b2"):
         return f"0.{v}"
     if slot in ("s", "s2"):
         return "none" if v == "なし" else v
-    if slot in ("tr", "kind"):
+    if slot in ("tr", "kind") or slot.startswith(("dir", "mag")):
         return lookup(v)
     if slot == "how":
         return HOW[v]
+    if slot == "g":
+        return group_label(v)
     return v
 
 
-COMPILED = tuple((_compile(ja), en) for ja, en in ROWS + WORDS + TEMPLATES)
+COMPILED = tuple((_compile(ja), en) for ja, en in ROWS + WORDS + TEMPLATES + AGG_WORDS + AGG_TEMPLATES)
 STATES = tuple((_compile(ja), en) for ja, en in ROWS)
 
 
@@ -310,6 +405,25 @@ def _joined(text, sep, each, joiner):
 
 
 NO_N = ((_compile("{m}のnが0"), "n = 0 for {m}"),)  # sec. 3-2: this form is listed with ", "
+GROUP_UNUSED = re.compile(rf"(?P<g>{GROUP})を使わない：(?P<tr>.+)", re.S)
+
+
+def _groups_not_used(text):
+    """Rule 8 (sec. 3-3): 出ない（{g}を使わない：{tr}） with one or two items, cut only at a 、 followed by q2_ (a reason
+    may hold its own 、 and brackets); every item translated, or None."""
+    if not (text.startswith("出ない（") and text.endswith("）")):
+        return None
+    items = re.split(r"、(?=q2_)", text[len("出ない（"):-1])
+    if not 1 <= len(items) <= 2:
+        return None
+    out = []
+    for it in items:
+        m = GROUP_UNUSED.fullmatch(it)
+        why = lookup(m["tr"]) if m else None
+        if why is None:
+            return None
+        out.append(f"{group_label(m['g'])} not used: {why}")
+    return "not available (" + "; ".join(out) + ")"
 
 
 def lookup(text):
@@ -322,6 +436,9 @@ def lookup(text):
     if not JAPANESE.search(text):
         return text
     got = _one(text)
+    if got is not None:
+        return got
+    got = _groups_not_used(text)  # before rules 4 and 5: a reason inside may hold 。 or "; "
     if got is not None:
         return got
     m = HANDLE.fullmatch(text)
