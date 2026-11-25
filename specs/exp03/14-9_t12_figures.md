@@ -1,6 +1,6 @@
 # spec 14-9：TODO12の図と付録の表 ― 14-8と`aggregate`の出力から描く
 
-- 版：改訂0（2026-11-24、比較実験の流れの図のチャットのClaude。2026-11-24ユーザー承認。下書き1〜5の経緯は末尾の「経緯」）。
+- 版：改訂1（2026-11-24 19:3x EST、比較実験の流れの図のチャットのClaude。ユーザー承認：2026-11-24 19:24 EST）。改訂0（mainの`6d81c20`）からの変更は、末尾の「改訂1の変更」（実装1〔branch `feat/14-9-t12-figures`、`3508d21`〕のレビューと、todo12.mdの改定17）。下書き1〜5の経緯は末尾の「経緯」。
 - 背景：TODO12（MuonW・MuonH・Muon1・Muon2の比較）の問いQ1・Q2・Q4に答える図と付録の表を、本物の値を開く前に、描き方を決めてcommitする。図の形は、メンターのイメージ図（A〜Dの4面）を手本に、このチャットでユーザーと詰めた（14節の決めの記録）。試作は仮の数字で作った（Macの`~/Downloads/todo12_s32s33/t12_figmock_2026-11-24_*`）。**試作の図とコードの文字列は写さない。文字列と規則は、このspecだけから取る。**
 - 読者：Claude Code（実装）、比較実験の図のチャットのClaude（実装の依頼とレビュー、本物の値での描画）、本番のチャットのClaude（14-8・`aggregate`の出力のcommit）、ユーザー。
 - 場面：
@@ -13,7 +13,7 @@
   4. 値の出ない点の値を描くこと、外挿の値を描くこと。
   5. 文字が点・線・ほかの文字に重なった図、論文の大きさで読めない図を渡すこと。
   6. AとDで、別の版の14-8の出力をまぜて描くこと。
-- 事前登録：todo12.mdの「段階3-2・3-3」の節（647〜965行）、改定12〜15と、改定16（𝔅_MuonHの照らし。このspecと同じcommitで入れる。照らしの記録は`experiments/exp03_track3_baseline/todo/todo12_muonh_up_check.md`）。このspecが引くtodo12.mdの版は、このspecと同じcommitの版（改定16を入れた後）。行番号は改定16より前の番号（改定16は末尾に足すので変わらない）。このspecと事前登録が食い違えば、事前登録が優先する。食い違いを見つけたら、実装を止めて報告する。
+- 事前登録：todo12.mdの「段階3-2・3-3」の節（647〜965行）、改定12〜15と、改定16（𝔅_MuonHの照らし。照らしの記録は`experiments/exp03_track3_baseline/todo/todo12_muonh_up_check.md`）、改定17（Q3の期限と載せる条件。mainの`244f502`）。このspecが引くtodo12.mdの版は、改訂0はmainの`6d81c20`の版、改訂1はmainの`244f502`の版（改定17を入れた後）。行番号は改定16より前の番号（改定16・17は末尾に足したので変わらない）。このspecと事前登録が食い違えば、事前登録が優先する。食い違いを見つけたら、実装を止めて報告する。
 - 値：このspecを書いた時点で、3-2・3-3・Q2の値は、誰も見ていない。
 
 ## 0. 範囲と変えないもの
@@ -26,11 +26,11 @@
 - READMEは道具の行を足すだけ。
 - 読み込むもの（変えない）：matplotlib、numpy、標準ライブラリ。`track3_cmp_q2`は定数（`BETA_VALUE`など）だけ。14-8の道具と`aggregate`は、状態の文字列の定数を読むときと、テストの模したデータを作るとき（9節）だけ読み込む。本番の描画は、出力のファイルだけを読む。
 - 変えないもの：14-8と`aggregate`のコードとspec、凍結したファイル（27のファイル〔`c3e6025`〕、4つのファイル〔`53afcca`〕、spec 14-6の0節の12のファイル）、共有のコード3つ、既存のテスト、todo12.md（改定16は文書のcommitで入れる）、CLAUDE.md、既存の図と`results/`の中のファイル。
-- 環境：図のclone（`~/Documents/soap-cbs-figs`）に専用のvenv（`.venv-figs`）を作り、Bridges-2の`$PROJECT/envs/soap`と同じ版を入れる（matplotlib 3.11.2、numpy 2.5.3、Python 3.12）。流れMの作業ツリー（`~/Documents/soap-cbs`）の`.venv`には何も入れない。テストは、このvenvと、既存の`~/Documents/soap-cbs/.venv/bin/python`（読むだけ）の両方で通ること。
+- 環境：図のclone（`~/Documents/soap-cbs-figs`）に専用のvenv（`.venv-figs`）を作り、Bridges-2の`$PROJECT/envs/soap`と同じ版を入れる（matplotlib 3.11.2、numpy 2.5.3、Python 3.12）。【改訂1】Pythonはuvの3.12.13（Bridges-2は3.12.14。パッチ版だけ違う。図はMacでだけ描く）。matplotlibが引く版も、CLAUDE.mdの記録に固定する（fonttools 4.67.0、pillow 12.3.0、contourpy 1.4.0、cycler 0.12.1、kiwisolver 1.5.1、pyparsing 3.3.3）。torchは入れない：`aggregate`は、part `t12s33`の道具とテストでは読み込まない（モジュールの最上位でも読み込まない）。part `all`での扱いは実装2で決める。流れMの作業ツリー（`~/Documents/soap-cbs`）の`.venv`には何も入れない。テストは、このvenvと、既存の`~/Documents/soap-cbs/.venv/bin/python`（読むだけ）の両方で通ること。
 
 ## 1. 起動、入力の置き場所、門
 - 起動：`python scripts/track3_cmp_t12_figures.py <part> --out-dir <dir> [--s33-run <n>] [--q2-run <n>]`。
-  - `<part>`：`t12s33`（14-8の出力だけで描ける図と表：`t12_fig_A`、F1〜F4、T1〜T4）、`all`（すべての図と表）。
+  - `<part>`：`t12s33`（14-8の出力だけで描ける図と表：`t12_fig_A`、F1〜F4、T1〜T6、T8の14-8の分。改訂1で7節に合わせて直した）、`all`（すべての図と表）。
   - `--s33-run`・`--q2-run`：出し直しの番号（10節）。既定は最初の出力。
 - 入力の置き場所【決定：2026-11-24 16:49 EST。spec 14-8の13節の4と本番の引き継ぎ書4-2の1に合わせる】：
   - 14-8の出力（最初）：`experiments/exp03_track3_baseline/results/`の直下の4つ（`t12s33_runs.csv`、`t12s33_kstar.csv`、`t12s33_result.json`、`t12s33_q2_input.json`）。出し直し：`results/t12s33_r<n>/`。
@@ -43,6 +43,7 @@
   5. `all`だけ：`manifest.json`の`inputs`のうち、`what`が`14-8 t12s33_q2_input.json`と`14-8 t12s33_result.json`の2行のパスとSHA-256が、図の道具が読む14-8の2つのファイルと同じ。`manifest.json`の`outputs`が、読む`aggregate`の5つのファイルのSHA-256と同じ。違えば拒む（`inputs disagree`）。
 - 読んではいけないもの：Q2の点の記録・driverのlog・測りのledger（`q2/points/q2_*`、`q2/logs/q2_*`、`ledger/runs_q2/q2_*`）、3-3のledger・計画の記録・runのフォルダ。道具はこれらのパスを組み立てず、`PROJECT`も`os.environ`も読まない（テストで確かめる）。
 - `--out-dir`は、作業ツリーの外で、ないか空のフォルダ。
+- 【改訂1】門を過ぎた後、入力の形が2節と違う（知らない真偽の文字、欠けたキー、数でない値など）ときは、`t12 figures: stopped: <理由>`の1行でexit 2にする（理由に数字・パスを入れない）。part `t12s33`では`--q2-run`を使わず、記録に`null`と書く。
 - テストだけが、関数の引数で入力の置き場所とrepoを差し替えられる（CLIにも環境変数にも置かない）。
 
 ## 2. 入力
@@ -60,7 +61,8 @@
   - `lr_how`は「`tested（試した）`」の形。全角の「（」より前の語で判定する。
   - 真偽の文字は、14-8のCSVが`True`・`False`、`aggregate`のCSVが`true`・`false`。それ以外の文字なら止める。
   - βは文字列`"95"`・`"975"`・`"929"`。数には`track3_cmp_q2.BETA_VALUE`で直す。1−βは0.05・0.025・0.071。
-  - `cbs.pair`は`r(1/4x)`の形の名前。帯のバッチの値は`cbs.pair_tokens`を使う。
+  - `cbs.pair`は`r(1/4x)`の形の名前。帯のバッチの値は`cbs.pair_tokens`を使う。【改訂1：実装1で分かった】14-8のコードは組の名前を`r(1/4)`（xなし）と書く。道具は`r(1/4)`と`r(1/4x)`の両方を読む。
+  - 【改訂1】`t12s33_result.json`の`mode`の本番の値は、14-8のコードに名前つきの定数がなく、文字`production`を直に書く。案Cの印の文（「案Cの注記（Anvilで広げた）」）、‡の文（「4×のLRがβから移した値」）、場合4の文も同じ。道具の側に定数として置き、テストで14-8の出力と照らす。
   - 手法の名前はコードでは小文字。図と表ではMuonW・Muon1・MuonH・Muon2と書く。
 - 入力のすべてのファイルのSHA-256と、HEADのcommitを、図と表の記録（4節の4）に書く。
 
@@ -104,7 +106,7 @@
 | 区分B / 再現しなかった / 誤りで走らせ直した（3-1の誤り） / 誤りで走らせ直した（3-2・3-3の誤り） | category B / not reproduced / rerun after an error (3-1) / rerun after an error (3-2/3-3) |
 | 無効 / null / 値あり | invalid / null / value |
 | 使う / 使わない / 確かめの組（段階1のB6） | used / not used / check group (stage 1, B6) |
-| 12/5までに行えなかった（GPU時間の上限） / （期限） | not done by 12/5 (GPU-hour cap) / (deadline) |
+| 12/5までに行えなかった（GPU時間の上限） / （期限） | not done (30 GPU-hour cap) / not done (deadline 2026-11-30) 【改訂1：改定17の8。「12/5までに」の部分は訳さず、括弧の理由を残す】 |
 | 期限の後の測り / 使う測りの前の測り / 選ばれていない | measured after the deadline / earlier measurement / not selected |
 | 記録が測りの一覧と合わない / 測り直しの規則と合わない：… / 記録の鎖：… | records disagree with the list / rerun rule not met: … / record chain: … |
 | 出ない（入る点が4未満） / （共通のjが4未満） / （平均が0以下） / （比が0以下のjがある） / （比が定まらないjがある） / （nかmのない点がある） / （クラスタが混ざる） | not available (fewer than 4 points) / (fewer than 4 common checkpoints) / (mean ≤ 0) / (a ratio ≤ 0) / (an undefined ratio) / (a point without n or m) / (clusters mixed) |
@@ -119,12 +121,96 @@
 | 𝔅_MuonH（muonh_up）の方がβの変化をよく表した / S1（s1_d0）の方が… | 𝔅_MuonH (muonh_up) tracked the β change better / S1 GNS (s1_d0) tracked … better |
 - Claude Codeは、実装のはじめに、14-8と`aggregate`のコードから、図と表に出る欄に入りうる日本語の文字列（定数と、f文字列の型）をすべて抜き出し、この表で覆えないものの一覧を報告する（値は開かない）。覆えないものの訳は、チャットのClaudeがspecの改訂として決め、値を開く前に入れる。値を開いた後に見つかったものは「other (see record)」のまま。
 
+### 3-2. 14-8の文字列の追加の対応表【改訂1。実装1が報告した、表で覆えない75件（`3508d21`の`strings_not_covered.json`）から。値は開いていない】
+- 差し込みの記号：`{X}`＝組の名前1つ（「¼×→½×」に直す）、`{pairs}`＝「, 」で区切った組の名前（それぞれ直す。空なら「none」）、`{n}`＝整数、`{job}`＝job id、`{q}`＝量の名前（`r14`・`b_hat`・`rho_meas`・`b_c`・`b_c_ratio`。そのまま）、`{m}`＝手法（MuonW・Muon1・MuonH・Muon2に直す）、`{b}`＝βの数字（`975`なら「0.975」）、`{s}`・`{slot}`＝英語の名前（そのまま）、`{rest}`＝そのまま残す文字列、`{tr}`＝この節と3節の表で訳す文字列（訳せなければ全体を「other (see record)」）。
+- 読み方の規則（実装1が足した4つを採る。2つを足す）：
+  1. 日本語のない文字列は、そのまま残す。
+  2. 組の名前だけの文字列は「¼×→½×」の形に直す。
+  3. 先頭のrunの取っ手「(job <id>, serial <n>) 」は値として残し、残りを訳す。
+  4. 「。」で区切った文は1文ずつ訳し、「; 」でつなぐ。1文でも訳せなければ全体を「other (see record)」にする。
+  5. 【改訂1で足す】「; 」で区切った文（14-8の`sides_of`）も、1つずつ訳して「; 」でつなぐ。
+  6. 【改訂1で足す】点の名前を含む理由「`<batch>x <状態>`」（例「1/4x 発散」）は「¼× diverged」、「`<手法>_<β>_<tokens>` <状態>」（例「muonw_975_131072 発散」）は「MuonW β 0.975 ¼× diverged」（tokensを1×＝524,288 tokensで割った倍率）。状態は3節の表で訳す。
+  7. 【改訂1、2026-11-24 19:42 ESTユーザー承認】規則6の形の理由が「, 」で並ぶとき（例「1/4x 未同定, 1/2x 発散」）は、すべてが規則6の形なら1つずつ訳して「, 」でつなぐ（例「¼× unidentified (unbounded CI), ½× diverged」）。1つでもその形でなければ、全体を「other (see record)」にする。
+- 単語と短い文：
+
+| 日本語（14-8のコード） | 英語 |
+|---|---|
+| 上側 / 下側 / 両側 | upper side / lower side / both sides |
+| 上 / 下（`b_c`の`side`） | above / below |
+| 試した / 補間 / βから移した | tested / interpolated / from β |
+| `{s}`（試した）などの`lr_how`の形 | LR tested / LR interpolated / LR from β（「（」より前の語で決める） |
+| 約27〜52% / 約17〜37% | about 27–52% / about 17–37% |
+| なし | none |
+| 値 | value |
+| 区別できる（単独。3-2の判定） | distinguishable |
+| 帯の上 / 帯の下（単独の`direction`） | above band / below band |
+| 表にない | not in the table |
+| 収束しない | did not converge |
+| 自由度が0 | zero degrees of freedom |
+| (読めない最後の行) | (unreadable last line) |
+| anvil（すべて） | anvil (all) |
+| ledgerがない | no ledger |
+| seedが1でない | seed is not 1 |
+| job_endの行がない | no job_end record |
+| 案Cの注記（Anvilで広げた） | extended on Anvil (case C) |
+| 確かめ未了（LRの表のcheck_status） | check pending (LR table check_status) |
+| 4×のLRがβから移した値 | 4× LR taken from another β |
+| R14の点推定が(1/4, 1)の外 | R14 point estimate outside (1/4, 1) |
+| r(1/4)の点推定が0.6を超える | r(¼×→½×) point estimate above 0.6 |
+| 4つの組がすべて0.6以下 / 4つの組はすべて0.6以下 | all four pairs ≤ 0.6 |
+| このバッチのref_stepsはDangらの表の値でなく計画の値 | ref_steps at this batch is the planned value, not Dang et al.'s |
+| このバッチの長さはDangらの表の値でない（計画の値） | length at this batch is not Dang et al.'s (planned value) |
+| nが3でない手法がある（式は√(1/n₁＋1/n₂)） | a method has n ≠ 3 (formula √(1/n₁ + 1/n₂)) |
+| 区間が1を含む・含まないは記述で、判定ではない（todo12.md 798） | whether the CI contains 1 is descriptive, not a test (todo12.md 798) |
+| 3-3のLは`final_val_loss_text`（5桁） | L of 3-3 is final_val_loss_text (5 digits) |
+| TODO3・TODO8の照合は`final_val_loss_full` | TODO3/TODO8 matched on final_val_loss_full |
+| (2)・(3)は値を開いた後に人が確かめる（上のrunの取っ手） | (2) and (3) are checked by a person after the values are open (run handles above) |
+| fit_batchのexpが溢れたので、この道具で作った | made by this tool (fit_batch exp overflow) |
+| driverのdecideは3-2の枠を入れない | driver's decide excludes the 3-2 slots |
+| driverの最後の状態ではない | not the driver's final state |
+| 点の状態 / 実測CBSの場合・状態・組 / 副の組 / S6の組 / 比べ方の状態 / 効果の文（σ̂の違いの`what`） | point state / measured CBS case, state, pair / secondary pairs / S6 pairs / comparison state / effect sentence |
+
+- 差し込みのある型：
+
+| 日本語の型 | 英語の型 |
+|---|---|
+| 区分A：{rest} | category A: {rest} |
+| 表にない組み合わせ：point_end {s}, job_end {s} | unlisted combination: point_end {s}, job_end {s}（「なし」は「none」） |
+| 欠けた組：{X}（{tr}）, {X}（{tr}）… | missing pairs: {X} ({tr}), … |
+| またいだ組：{pairs} / 区間が0.6をまたぐ組：{pairs} | pairs whose CI crosses 0.6: {pairs} |
+| 区間が作れない組：{pairs} | pairs without a CI: {pairs} |
+| 最初に超えた組：{X} | first pair above 0.6: {X} |
+| 参考：{pairs} | reference: {pairs} |
+| TODO8の形の印（すべての組）は{pairs}がまたぐ | TODO8-style mark (all pairs): CI crosses 0.6 at {pairs} |
+| 主の結果は場合{n}の範囲の組だけを見る（改定13の1） | the main result uses only the pairs of case {n} (revision 13 (1)) |
+| 差がなくても9項目のどれかが「区別できる」になる見込みは{tr}（todo12.md 799） | chance that one of the 9 items is "distinguishable" with no true difference: {tr} (todo12.md 799) |
+| βの側（0.{b}）：{tr} | β side ({b}): {tr} |
+| 基準のβの側（0.{b}）：{tr} | base β side ({b}): {tr} |
+| 実測CBSの主の結果が場合{n}（{tr}） | main measured-CBS result is case {n} ({tr}) |
+| 範囲の外（{tr}） | out of range ({tr}) |
+| nが3でない（{n}） | n ≠ 3 ({n}) |
+| {m}のnが0（「, 」で並ぶ） | n = 0 for {m} |
+| {q}の「出ない」「範囲の外」 | {q}: not available / out of range |
+| {q}の区間が1を含むか | {q}: whether the CI contains 1 |
+| 同定のバッチが{n}つ | {n} identified batches |
+| 枠Fの数えるrunが{n}本ある（記録で最も早いものを使う） | {n} counted runs in slot F (the earliest in the records is used) |
+| 記録の最後の行が読めない（job {job}） | last record line unreadable (job {job}) |
+| LRの表の版が違う（job {job}のjob_start） | LR table version differs (job_start of job {job}) |
+| K_maxが違う（job {job}のjob_start） | K_max differs (job_start of job {job}) |
+| 始めなかった枠：{slot}（{rest}） | slot not started: {slot} ({rest}) |
+| {tr}：{rest}（{rest}）（`marks_list`の`kind`・`text`・`source`） | {tr}: {rest} ({rest})（`kind`は3節の表の区分の訳。`text`は訳さず残す） |
+| driverのdecideの状態 {s} が主の状態と違う（{tr}） | driver's decide state {s} differs from the main state ({tr}) |
+
+- 覆わないもの：`{m} β0.{b}: 出ない（check inputs）`（check inputsの出力は門で拒むので出ない）。`aggregate`の60件は、実装2の前に同じ形で足す（改訂2）。
+- この節の訳を足した後も、図と表に「other (see record)」が出たら、記録の`unmapped`に出し、訳は足さない（3節の規則）。値を開く前に見つかったものだけ、改訂として足す。
+
 ## 4. どの図と表にも当てる決まり
 1. 値と印は2節の入力だけから読む。判定・区間・状態・印は出力のものを使い、作り直さない。例外（道具が作るもの）は次の3つだけ：Bの除いた点の印（`lr_mult`＜0.1を読むだけ）、Dのκの比の線（`aggregate`の`kappa`と同じ式）、§の印（4節の9の§の規則）。
 2. 値の出ない点（状態が「同定」でない点、「出ない」「範囲の外」、`state`が「値あり」でない点、使わない測り・組、期限の後の測り、正でない値）は、値を描かない。外挿の値（`kstar_extrapolated`）は描かない。値の出ない点はすべて、表T8（6節）に名前・状態・理由（3節の訳と元の文）を書く。図の枠の外には「Not drawn: n (caption)」と数だけを書き（0なら「none」）、名前と理由（訳）は図の説明の文（4節の5の`_caption.tex`）に書く。
 3. 文字は英語（3節の訳）。凡例・注記・「Not drawn」・印の説明は、すべてグラフの枠の外。グラフの枠の中に文字を置かない。
 4. 出力：図ごとにPDF（`pdf.fonttype`＝42）とPNG（300 dpi）と、図の説明の文（`<図の名前>_caption.tex`。4節の11の注記、「Not drawn」の一覧、印の一覧、入力の出所）と記録のJSON（入力のSHA-256、HEAD、門の結果、描いた点と描かなかった点と理由〔元の文と訳〕、付けた印、軸の範囲、重なりの確かめの結果、unmappedの一覧、道具の版）。PDFは`metadata={"CreationDate": None}`で、同じ入力から同じバイトにする。表はCSVとLaTeX（`booktabs`）。
-5. 大きさ：論文の本文の幅で作る。本文の4面の図は5.5×8.2 in（2×2。試作v8で8 ptの字と重なり0件を確かめた形）、`t12_fig_A`は5.5×3.6 in、付録の図は幅5.5 in。字はその大きさで、軸・目盛り・凡例・注記が8 pt、見出しが9.5 pt。図の中の注記は1面に1行までとし、それより長い注記・一覧は図の説明の文に書く。縮めて載せない（頁が足りなければ図を2頁に分けるか、表と説明の文に移す。描くものは変えない）【確認：`paper/paper_en.tex`は`iclr2027_conference`の体裁。CPALの体裁と頁の上限は【未確認】。体裁が分かったら幅だけを変える】。
+5. 大きさ：論文の本文の幅で作る。本文の4面の図は5.5×8.2 in（2×2。試作v8で8 ptの字と重なり0件を確かめた形）、`t12_fig_A`は5.5×3.6 in、付録の図は幅5.5 in。字はその大きさで、軸・目盛り・凡例・注記が8 pt、見出しが9.5 pt。図の中の注記は1面に1行までとし、それより長い注記・一覧は図の説明の文に書く。縮めて載せない（頁が足りなければ図を2頁に分けるか、表と説明の文に移す。描くものは変えない）【確認：`paper/paper_en.tex`は`iclr2027_conference`の体裁】。【改訂1：改定17】CPAL 2027への投稿はやめた（2026-11-24）。出す先と体裁は未定なので、幅5.5 inのまま作り、体裁が決まったら幅だけを変える。描くものは変えない。
+   - 【改訂1】図の中の注記の「1行」は、枠の外の「Not drawn: n (caption)」と記号の説明を、1つの行にまとめたもの（例「Not drawn: none · † extended on Anvil (case C) (6)」）。入りきらないときは、記号の説明を説明の文に回し、図の行には記号と数だけを書く（例「† (6) · ‡ (4), see caption」）。
 6. 色と形（1つの意味に1つの印）：
    - 色＝比べる組。橙`#eb6834`＝WDの組（MuonW・Muon1）、青`#2a78d6`＝Hyperballの組（MuonH・Muon2）。
    - 組の中：MuonW・MuonHは実線と丸、Muon1・Muon2は破線と四角。
@@ -139,15 +225,18 @@
 8. 本文の図の一番上：4つのoptimizerと塗り（LRの元の3つ）の凡例の1行と、「Compared: WD pair (orange) and Hyperball pair (blue) only.」の1行。
 9. 印：
    - 一般の規則：入力の印の欄（`marks`、`marks_14_8`、`mark`、`failed_mark`、`undefined_counted_as_1`、`robust`、`sigma_hat_*`、`half_note`、`check_status`、`case_c`、`marks_list`、`unused_reason`）にある文字列は、すべて表T8と記録に出す。図には、次の記号だけを点か行に付け、枠の外に記号の説明と数を書く。
-   - †：案Cの注記（`case_c`が真）。
-   - ‡：4×のLRがβから移した値（14-8の`marks`の文）。
+   - †：案Cの注記（`case_c`が真）。説明の文は「† extended on Anvil (case C)」【改訂1】。
+   - ‡：4×のLRがβから移した値（14-8の`marks`の文）。説明の文は「‡ 4× LR taken from another β」【改訂1】。
    - §：比べ方3の行で、nullの点を除いた【決定：2026-11-24 16:06 EST、照らしの記録3節の6】。規則：`q2_comparisons.csv`の比べ方3、`aggregation`＝G0、`estimator`が`muonh_up`か`s1_d0`の行について、`q2_levels.csv`の（`group`、`form`＝その`estimator`、G0）の行と（`base_group`、同じ形、G0）の行のどちらかで`n_null`≧1なら付ける。κの行には付けない。Dでは推定の点に外側の輪を付け、主の判定の行なら主の注記に「(§)」を添える。説明の文：「§ null points (bound vacuous) excluded: <行>: <数> points」。
-   - ¶：そのほかの印がある（表T8を見よ）。
+   - ¶：そのほかの印がある（表T8を見よ）。説明の文は「¶ other marks, see Table T8」。
+   - 【改訂1】同じ位置に重なる同じ色の点に付く記号は、1つにまとめる（数は点ごとに数える）。
 10. 軸の範囲の規則（値を見る前に決める）：
     - 範囲は、その面に描く点の点推定と、区間の端のうち正で有限のものだけから作る。区間の端が0なら下へ、＋∞なら上へ、点から枠の端までの矢印を描く。正で有限の端がなければ点推定だけで作る。描く点がなければ、枠の外に「No value to draw」と書き、既定の範囲（A・B：10³〜10⁷、C：10⁵〜10⁷、D：1/4〜4）。
     - A・Bの縦軸：最小÷1.5〜最大×1.5（log）。
     - Cの横軸：Cに描く点の最小÷2〜最大×2。縦軸：横軸の範囲を、Cに描く推定値とseedの幅が入るよう、最小÷2・最大×2まで広げる。
     - Dの縦軸：最小÷1.2〜最大×1.2を2のべき乗の区切りに広げ、少なくとも1/4〜4。Dの横軸：1−β＝0.0125〜0.1（log₂）、目盛り0.0125・0.025・0.05・0.071・0.1の下にβ。
+    - 【改訂1：実装1の仮の決めを採る】付録の図：比の軸（log₂。F1の上の段、F3の下の段）は、点・区間の端・1・帯の端を含めて最小÷1.2〜最大×1.2。差・損失・r(b)の軸（線形。F1の下の段、F2、F4）は、点・区間の端・基準の線（0、0.5、0.6）・帯の端を含めて、幅の15%を両側に足す。F3の上の段はAと同じ。同じ段の面は縦軸の範囲を共有する。
+    - 【改訂1、2026-11-24 20:00 ESTユーザー承認】比の軸の目盛り：候補{1/4、1/2、2/3、0.8、0.9、1、1.1、1.25、1.5、2、4}から、次の順で選び、小数で書く（「2⁰」の形にしない）。(1) 範囲に入れば1を置く。(2) 範囲に入る候補を、下の端に近いもの、上の端に近いもの、の順に試し、置いた目盛りの字と重ならなければ置く。(3) 残りを1に近い順に同じく試す。結果が3つ未満でもよい。描くものと範囲は変えない。
 11. 「言えないこと」の注記（todo12 894〜913行から）。図の説明の文（`_caption.tex`）に、面ごとに次の文を書く。図の中には、Cの問いの「secondary」と、Dの「Bold: main test (MuonH)」だけを書く：
     - A：「Across-pair differences are not tested; WD/Hyperball states: Fig. F1.」
     - B：「Across-optimizer differences are not tested. Per-checkpoint estimates ≠ whole-run steps.」
@@ -164,7 +253,7 @@
 - 問い：How much can we reduce the number of steps by increasing batch size? (β = 0.95)
 - 1面に4つのoptimizer。横軸：バッチ（tokens、log₂、2¹⁷〜2²¹と¼×〜4×）。縦軸：K*（log）。
 - 点：`state`が「同定」の点だけ、K*とFieller 95%区間。LRの元の塗り（4節の6）。4つのoptimizerは横にずらす（×0.955、0.985、1.015、1.045）。
-- 線：各optimizerの1×のK*を通る完全なscalingの細い点線（1×が同定でなければ描かない）。
+- 線：各optimizerの1×のK*を通る完全なscalingの細い点線（1×が同定でなければ描かない）。【改訂1】説明の文に「Dotted lines: perfect scaling through each optimizer's 1× K*.」を書く（図の中には書かない）。
 - 実測CBSの帯：`cbs.status`が「決まる」のoptimizerだけ、`cbs.pair_tokens`の範囲を背面の薄い帯で塗る。同じ範囲の帯は1本にまとめ、帯の上（枠の外）に名前を書く。色は、同じ比べる組だけならその色、まざれば灰色。「決まる」でないoptimizerは、帯を描かず、「Rule result」（場合4）か「Not drawn」（ほか）に訳を書く。参考の組（場合1・3）は描かない。
 - 描かないもの：β0.975・0.929（付録F3）、CBSより右をすべて塗る帯。
 
@@ -200,9 +289,14 @@
 
 ### 図
 - F1（WD・Hyperballの比べ、S3）：2列（WD、Hyperball）×2段。上の段：バッチごとのK*の比と区間、1の線、格子の偏りの帯（`band`）。下の段：r(b)の差と区間、帯（rの平均×係数）。状態の訳と効果の文・比べた項目の数・多重比較の見込みは枠の外の表に。LRの元の塗り。σ̂で状態が変わる所は¶。
+  - 【改訂1】縦軸の名前は、14-8の`ratio_of`・`difference_of`（「muon1÷muonw」の形）から作る：上の段「K*(Muon1) / K*(MuonW)」、下の段「r(Muon1) − r(MuonW)」（Hyperballの列はMuon2とMuonH）。点の形は菱形（どのoptimizerの形とも違う）、色は組の色。2つ以上の点から作る値の塗りは、元の点のLRの元のうち最も弱いもの（試した＞補間＞βから移した）。
 - F2（3-2の揺れ、S5）：手法ごとに、K＝3,250の最終val lossのseed 1〜3の点と平均（`s32`）。WD・Hyperballの判定の訳。「Same tokens (K = 3,250); a different question from F1」。
+  - 【改訂1、2026-11-24 19:40 ESTユーザー承認】seedの点は、枠で決まった横のずらし（枠F：−0.12、S2：0、S3：＋0.12。手法の位置からの差）で置く。走らせ直し（seedが1〜3でないrun）は元の枠の位置に置き、説明の文に「Slot <枠>: seed <n> (rerun)」と書く。見出しは「(β = 0.95, 1×, slots F, S2, S3)」。値は変えない。平均は横棒。
 - F3（momentumの実測、S4）：手法ごとの小さい4面。上の段：βの3水準のK*（Aと同じ描き方。βは線の太さと形：β0.95は太い実線、0.975は細い破線、0.929は細い点線）と実測CBSの帯（「決まる」のときだけ）。下の段：バッチごとのK*の比（各β÷β0.95、`momentum`）と区間、1の線。
+  - 【改訂1】完全なscalingの線は引かない（3つのβで線が増えて点が読めなくなるため。βごとの比は下の段にある）。βで横にずらす（β0.95：×1.0、0.975：×1.03、0.929：×0.97。上と下の段で同じ）。帯の名前は帯の上（枠の外）に、その帯のβを書く。同じ面で隣り合う帯の間には、細い白い隙間（2 pt）を入れる。
 - F4（r(b)）：12条件のr(b)と区間、0.5・0.6の線、主の結果の訳。12の小さい面。S6の組には¶。
+  - 【改訂1】0.6の線は黒の破線、0.5の線は黒の点線（凡例に書く）。
+- 【改訂1】付録の図の名前：`t12_fig_F1`〜`t12_fig_F7`。見出しと軸の名前の言い回しは、実装1のもの（`3508d21`）を採る。
 - F5（Q2の比べ方1の全β）：手法ごと（MuonHは2つの推定量）の小さい5面、色はβ。
 - F6（Q2の比べ方2の全条件）：Cと同じ描き方で、手法ごとの小さい4面、色はβ。
 - F7：`sigma_hat_tables`がNoneでないときだけ。Dと同じ形を、σ̂で作り直した表で描いた図。Noneなら作らず、記録に「not drawn: sigma_hat_tables is None」。
@@ -219,6 +313,8 @@
 | T7 | Q2：比べ方2・3のすべての行（G0〜G5、頑健さ、σ̂、印）、主の判定の行、S1との比べ、seed 1〜3の値、前半の注記、組の値と点の数・除いた理由の数 | `q2_comparisons.csv`、`q2_levels.csv`、`q2_aggregate.json` |
 | T8 | 値の出ない点と、すべての印（元の文と訳） | すべての入力 |
 - T1〜T6は`t12s33`で、T7・T8は`all`で作る（T8は`t12s33`でも14-8の分を作る）。
+- 【改訂1】T5・T6は「項目・欄・値」の3列の形。値の出ない量は、値と区間の欄を空にし、状態と理由の欄に訳を書く。T8のLaTeXには日本語の元の文の列を入れない（元の文はCSVと記録のJSONに残す）。
+- 【改訂1、2026-11-24 19:38 ESTユーザー承認】訳さず残す差し込み（3-2節の`{rest}`）に日本語があるとき、LaTeXの表のセルは「see CSV (Japanese text)」、図の説明の文（`_caption.tex`）の項目は「see record (Japanese text)」に置き換える。CSVと記録のJSONには元のまま残す。道具が書くどの`.tex`にも日本語の文字を入れない。
 
 ## 7. 走らせる順
 - 14-8の出力がmainに入った後：`t12s33`で、`t12_fig_A`、F1〜F4、T1〜T6、T8（14-8の分）。
@@ -271,7 +367,7 @@
 - mainへのmerge（本番の引き継ぎ書1-4と同じ）：branchは`origin/main`から切る（`feat/14-9-…`）。mergeは切り離したHEADで`git merge --no-ff`。mainが動いていたら、関わるファイルが変わっていないことをファイルの名前で照らしてから入れる。pushが拒まれたときのやり直しは2回まで。本番のチャットの作業ツリー・cloneには触れない。
 - 段と日程（EST）：
   1. 文書のcommit（改定16、照らしの記録、このspec）：11/25の昼ごろまで。遅くとも11/25 23:59。
-  2. 実装1（門、`t12s33`の図と表、訳、重なりの確かめ、テスト）：11/26の朝を目標（メンターへの「測定」の報告、T5Tは11/27）。
+  2. 実装1（門、`t12s33`の図と表、訳、重なりの確かめ、テスト）：11/26の朝を目標（メンターへの「測定」の報告、T5Tは11/27）。【改訂1】1回目は`3508d21`（branch `feat/14-9-t12-figures`、2026-11-24 19:17 EST、mainに入れていない）。改訂1の直しを同じbranchに足し、レビューの後にmainへ入れる。改訂1は、直しと同じbranchの1つ目のcommitで入れる（specを先にcommitし、その後にコードの直し）。
   3. 実装2（`all`、Q2の図と表）：11/28を目標。`aggregate`の出力は早くて11/26の夜、遅くて12/1。
   4. 本物の値での描画：それぞれの出力がmainに入った後。
 - 11/26は感謝祭。人の手の空きは【未確認】。
@@ -294,7 +390,8 @@
 | 16:19 | 試作v7の形 | ユーザー承認 |
 | 16:40 | Bの点ごとのseedの帯をやめる。本文は4面の図だけ、付録はすべて | ユーザー承認 |
 | 16:49 | 独立レビュー3の指摘1〜12を入れる。14-8の出力は`results/`の直下（16:40の`todo12_s33/`を取り消す）。文書のcommitと実装は図のチャットのClaude Code。照らしの記録の3節を承認 | ユーザー承認 |
-- 未決：Q3の図とほかの図の並べ方（11/30の後）。3-3の曲線と流れMの曲線を同じ図に並べるか（11/30の後）。CPALの体裁と頁の上限（幅だけを変える）。
+| 19:24 | 改訂1（実装1のレビュー：14-8の訳75件、図の直し7つ、実装1の仮の決めの採用、改定17の2点） | ユーザー承認 |
+- 未決：Q3の図とほかの図の並べ方（11/30の後）。3-3の曲線と流れMの曲線を同じ図に並べるか（改定17の9：両方の値を見た後の決めなので、見せ方だけを決め、主張と判定は変えない）。出す先の体裁と頁の上限（幅だけを変える。CPALはやめた）。`aggregate`の文字列の訳（60件）と、part `all`でtorchのない環境をどう扱うか（実装2の前に改訂2で決める）。
 
 ## 経緯：下書き4・5の変更（独立レビュー3の指摘。2026-11-24 16:49 ESTユーザー承認）
 1. 出し直しの規則（10節、1節の`--s33-run`・`--q2-run`）。
@@ -309,3 +406,14 @@
 10. 実装を2段に分けた（12節）。図のcloneに専用のvenv（0節）。重なりの誤検出の扱い（8節）。
 11. 照らしの記録の細部は、照らしの記録の最終版で直した。
 12. 試作の文字列を写さないこと（冒頭）。commitの期限の書き方（冒頭）。
+
+## 改訂1の変更（2026-11-24 19:24 ESTユーザー承認。実装1〔`3508d21`〕のレビューとtodo12.mdの改定17から。値は開いていない）
+1. 事前登録の版に改定17（mainの`244f502`）を足した。改定17が図に触れるのは2点：(a) 「12/5までに行えなかった」の訳（改定17の8。3節の表）。(b) CPALをやめたこと（4節の5）。ほかの項目（Q3の期限・正本、848・948行を見せ方に限ること）は、このspecの規則を変えない。
+2. 環境（0節）：Python 3.12.13（uv）、matplotlibが引く版の固定、torchを入れないこと。
+3. 起動と形の誤り（1節）、part `t12s33`の図と表の一覧の食い違いを直した（1節と7節）。
+4. 実装1で分かったspecとコードの違い（2節）：組の名前`r(1/4)`、`mode`と印の文が定数でないこと。
+5. 14-8の文字列の訳75件と、読み方の規則2つ（3-2節）。
+6. 図の注記を1行にまとめる規則、†・‡の説明の文、同じ位置の記号をまとめること（4節の5・9）。
+7. 付録の図の軸の範囲と、比の軸の目盛り（4節の10）。
+8. Aの点線の説明（5節）、F1の軸の名前と菱形と塗り、F2のseedのずらし、F3のβのずらしと帯の隙間と点線を引かないこと、F4の線、付録の図の名前、T5・T6・T8の形（6節）。
+9. 実装1を採った所（言い回し、配置）は、実装1のコードをそのまま正とする。
