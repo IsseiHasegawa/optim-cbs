@@ -1,21 +1,29 @@
-"""exp03 TODO12, spec 14-9 sec. 3: the Japanese strings of the 14-8 and aggregate outputs and their English forms for
-the figures and tables. The table is fixed before the values are seen; a string it does not cover is written
-"other (see record)" and listed as unmapped in the record, never translated after the fact.
+"""exp03 TODO12, spec 14-9 sec. 3 and 3-2 (revision 1): the Japanese strings of the 14-8 and aggregate outputs and
+their English forms for the figures and tables. The tables are fixed before the values are seen; a string they do not
+cover is written "other (see record)" and listed as unmapped in the record, never translated after the fact.
 
-A template's {X} is a pair name as the outputs write it (r(1/4), or r(1/4x)) and is written ¼×→½×; {name} is a
-comparison name (WD, Hyperball); {rest} is kept as it is. A pair name alone is written ¼×→½× as well. Three ways of
-reading a string besides a whole-string match: a string without Japanese is already English and is kept; a leading run
-handle "(job <id>, serial <n>) " is a
-value and is kept in front of the translated rest; a text of several sentences joined by 「。」 is translated sentence
-by sentence and joined by "; " (the table has sentence templates such as 「{X}までの組は0.6以下」 that only occur
-inside such texts). If any sentence is not covered, the whole text is "other (see record)".
+Inserted values (sec. 3-2): {X} a pair name (r(1/4) or r(1/4x), written ¼×→½×); {pairs} pair names joined by ", "
+(each written so; なし is "none"); {n} a whole number; {job} a job id; {q} a quantity name (kept); {m} a method
+(written MuonW, Muon1, MuonH, Muon2); {b} the digits of a beta (975 is written 0.975); {s} and {slot} English names
+(kept; なし is "none"); {rest} kept as it is; {tr} translated by these tables (if it cannot be, the whole string is
+"other (see record)"); {name} a comparison name; {kind} a kind of the list of marks (translated).
+
+The ways of reading (sec. 3-2): 1. a string without Japanese is kept; 2. a pair name alone is written ¼×→½×; 3. a
+leading run handle "(job <id>, serial <n>) " is kept and the rest translated; 4. sentences joined by 「。」 are
+translated one by one and joined by "; "; 5. parts joined by "; " likewise; 6. a reason "<batch>x <state>" is
+"¼× <state>" and "<method>_<beta>_<tokens> <state>" is "MuonW β 0.975 ¼× <state>" (the state by sec. 3's table);
+7. reasons of rule 6 joined by ", " are translated one by one and joined by ", ". In 4, 5 and 7 one part that
+cannot be translated makes the whole string "other (see record)".
 """
 import re
 from fractions import Fraction
 
 OTHER = "other (see record)"
+X1_TOKENS = 524288
+METHOD = {"muonw": "MuonW", "muon1": "Muon1", "muonh": "MuonH", "muon2": "Muon2"}
+HOW = {"tested": "LR tested", "interpolated": "LR interpolated", "from_beta": "LR from β"}
 
-# Spec 14-9 sec. 3's table, one row per Japanese form (a row of the spec with "/" is split into its forms)
+# Sec. 3's table, one row per Japanese form (a row of the spec with "/" is split into its forms)
 ROWS = (
     ("同定", "identified"),
     ("未同定", "unidentified (unbounded CI)"),
@@ -61,8 +69,8 @@ ROWS = (
     ("使う", "used"),
     ("使わない", "not used"),
     ("確かめの組（段階1のB6）", "check group (stage 1, B6)"),
-    ("12/5までに行えなかった（GPU時間の上限）", "not done by 12/5 (GPU-hour cap)"),
-    ("12/5までに行えなかった（期限）", "not done by 12/5 (deadline)"),
+    ("12/5までに行えなかった（GPU時間の上限）", "not done (30 GPU-hour cap)"),  # revision 1 (todo12.md revision 17)
+    ("12/5までに行えなかった（期限）", "not done (deadline 2026-11-30)"),
     ("期限の後の測り", "measured after the deadline"),
     ("使う測りの前の測り", "earlier measurement"),
     ("選ばれていない", "not selected"),
@@ -100,11 +108,95 @@ ROWS = (
     ("S1（s1_d0）の方がβの変化をよく表した", "S1 GNS (s1_d0) tracked the β change better"),
 )
 
+# Sec. 3-2 (revision 1): the words and short sentences of the 14-8 code
+WORDS = (
+    ("上側", "upper side"), ("下側", "lower side"), ("両側", "both sides"),
+    ("上", "above"), ("下", "below"),
+    ("試した", "tested"), ("補間", "interpolated"), ("βから移した", "from β"),
+    ("{how}（{howja}）", "{how}"),
+    ("約27〜52%", "about 27–52%"), ("約17〜37%", "about 17–37%"),
+    ("なし", "none"),
+    ("値", "value"),
+    ("区別できる", "distinguishable"),
+    ("帯の上", "above band"), ("帯の下", "below band"),
+    ("表にない", "not in the table"),
+    ("収束しない", "did not converge"),
+    ("自由度が0", "zero degrees of freedom"),
+    ("(読めない最後の行)", "(unreadable last line)"),
+    ("anvil（すべて）", "anvil (all)"),
+    ("ledgerがない", "no ledger"),
+    ("seedが1でない", "seed is not 1"),
+    ("job_endの行がない", "no job_end record"),
+    ("案Cの注記（Anvilで広げた）", "extended on Anvil (case C)"),
+    ("確かめ未了（LRの表のcheck_status）", "check pending (LR table check_status)"),
+    ("4×のLRがβから移した値", "4× LR taken from another β"),
+    ("R14の点推定が(1/4, 1)の外", "R14 point estimate outside (1/4, 1)"),
+    ("r(1/4)の点推定が0.6を超える", "r(¼×→½×) point estimate above 0.6"),
+    ("4つの組がすべて0.6以下", "all four pairs ≤ 0.6"), ("4つの組はすべて0.6以下", "all four pairs ≤ 0.6"),
+    ("このバッチのref_stepsはDangらの表の値でなく計画の値",
+     "ref_steps at this batch is the planned value, not Dang et al.'s"),
+    ("このバッチの長さはDangらの表の値でない（計画の値）", "length at this batch is not Dang et al.'s (planned value)"),
+    ("nが3でない手法がある（式は√(1/n₁＋1/n₂)）", "a method has n ≠ 3 (formula √(1/n₁ + 1/n₂))"),
+    ("区間が1を含む・含まないは記述で、判定ではない（todo12.md 798）",
+     "whether the CI contains 1 is descriptive, not a test (todo12.md 798)"),
+    ("3-3のLは`final_val_loss_text`（5桁）", "L of 3-3 is final_val_loss_text (5 digits)"),
+    ("TODO3・TODO8の照合は`final_val_loss_full`", "TODO3/TODO8 matched on final_val_loss_full"),
+    ("(2)・(3)は値を開いた後に人が確かめる（上のrunの取っ手）",
+     "(2) and (3) are checked by a person after the values are open (run handles above)"),
+    ("fit_batchのexpが溢れたので、この道具で作った", "made by this tool (fit_batch exp overflow)"),
+    ("driverのdecideは3-2の枠を入れない", "driver's decide excludes the 3-2 slots"),
+    ("driverの最後の状態ではない", "not the driver's final state"),
+    ("点の状態", "point state"), ("実測CBSの場合・状態・組", "measured CBS case, state, pair"),
+    ("副の組", "secondary pairs"), ("S6の組", "S6 pairs"), ("比べ方の状態", "comparison state"),
+    ("効果の文", "effect sentence"),
+)
+
+# Sec. 3-2 (revision 1): the forms with inserted values
+TEMPLATES = (
+    ("区分A：{rest}", "category A: {rest}"),
+    ("表にない組み合わせ：point_end {s}, job_end {s2}", "unlisted combination: point_end {s}, job_end {s2}"),
+    ("またいだ組：{pairs}", "pairs whose CI crosses 0.6: {pairs}"),
+    ("区間が0.6をまたぐ組：{pairs}", "pairs whose CI crosses 0.6: {pairs}"),
+    ("区間が作れない組：{pairs}", "pairs without a CI: {pairs}"),
+    ("最初に超えた組：{X}", "first pair above 0.6: {X}"),
+    ("参考：{pairs}", "reference: {pairs}"),
+    ("TODO8の形の印（すべての組）は{pairs}がまたぐ", "TODO8-style mark (all pairs): CI crosses 0.6 at {pairs}"),
+    ("主の結果は場合{n}の範囲の組だけを見る（改定13の1）",
+     "the main result uses only the pairs of case {n} (revision 13 (1))"),
+    ("差がなくても9項目のどれかが「区別できる」になる見込みは{tr}（todo12.md 799）",
+     'chance that one of the 9 items is "distinguishable" with no true difference: {tr} (todo12.md 799)'),
+    ("βの側（0.{b}）：{tr}", "β side ({b}): {tr}"),
+    ("基準のβの側（0.{b}）：{tr}", "base β side ({b}): {tr}"),
+    ("実測CBSの主の結果が場合{n}（{tr}）", "main measured-CBS result is case {n} ({tr})"),
+    ("範囲の外（{tr}）", "out of range ({tr})"),
+    ("nが3でない（{n}）", "n ≠ 3 ({n})"),
+    ("{m}のnが0", "n = 0 for {m}"),
+    ("{q}の「出ない」「範囲の外」", "{q}: not available / out of range"),
+    ("{q}の区間が1を含むか", "{q}: whether the CI contains 1"),
+    ("同定のバッチが{n}つ", "{n} identified batches"),
+    ("枠Fの数えるrunが{n}本ある（記録で最も早いものを使う）",
+     "{n} counted runs in slot F (the earliest in the records is used)"),
+    ("記録の最後の行が読めない（job {job}）", "last record line unreadable (job {job})"),
+    ("LRの表の版が違う（job {job}のjob_start）", "LR table version differs (job_start of job {job})"),
+    ("K_maxが違う（job {job}のjob_start）", "K_max differs (job_start of job {job})"),
+    ("始めなかった枠：{slot}（{rest}）", "slot not started: {slot} ({rest})"),
+    ("{kind}：{rest}（{rest2}）", "{kind}: {rest} ({rest2})"),
+    ("driverのdecideの状態 {s} が主の状態と違う（{tr}）", "driver's decide state {s} differs from the main state ({tr})"),
+)
+
 PAIR = re.compile(r"r\((?P<b>[0-9]+(?:/[0-9]+)?)x?\)")
+P = r"r\([0-9]+(?:/[0-9]+)?x?\)"
 HANDLE = re.compile(r"(?P<h>\(job [0-9]+, serial [0-9A-Za-z]+\)) (?P<rest>.+)", re.S)
 JAPANESE = re.compile(r"[　-ヿ㐀-䶿一-鿿＀-￯]")
-SLOTS = {"X": PAIR.pattern.replace("(?P<b>", "(?:"), "name": r"WD|Hyperball", "rest": r".+"}
+KINDS = ("区分B", "再現しなかった", "誤りで走らせ直した（3-1の誤り）", "誤りで走らせ直した（3-2・3-3の誤り）")
+SLOTS = {"X": P, "pairs": rf"なし|{P}(?:, {P})*", "n": r"[0-9]+", "job": r"[0-9]+",
+         "q": r"r14|b_hat|rho_meas|b_c_ratio|b_c", "m": "|".join(METHOD), "b": r"[0-9]+", "s": r"[^ ,]+",
+         "s2": r".+", "slot": r"[A-Za-z0-9_]+", "rest": r".+", "rest2": r"[^（）]*", "tr": r".+",
+         "name": r"WD|Hyperball", "kind": "|".join(re.escape(k) for k in KINDS), "how": "|".join(HOW),
+         "howja": r"試した|補間|βから移した"}
 FRACTION = {"1/4": "¼", "1/2": "½"}
+BATCH_REASON = re.compile(r"(?P<b>[0-9]+(?:/[0-9]+)?)x (?P<st>.+)")
+POINT_REASON = re.compile(rf"(?P<m>{'|'.join(METHOD)})_(?P<beta>[0-9]+)_(?P<tok>[0-9]+) (?P<st>.+)")
 
 
 def batch_label(b):
@@ -124,29 +216,104 @@ def pair_label(name):
 
 
 def _compile(template):
-    parts = re.split(r"\{(X|name|rest)\}", template)
+    parts = re.split(r"\{(" + "|".join(SLOTS) + r")\}", template)
     out = ""
     for i, p in enumerate(parts):
         out += f"(?P<{p}>{SLOTS[p]})" if i % 2 else re.escape(p)
     return re.compile(out, re.S)
 
 
-COMPILED = tuple((_compile(ja), en) for ja, en in ROWS)
+def _value(slot, v):
+    """The English of an inserted value; None if a {tr} or {kind} cannot be translated."""
+    if slot == "X":
+        return pair_label(v)
+    if slot == "pairs":
+        return "none" if v == "なし" else ", ".join(pair_label(p) for p in v.split(", "))
+    if slot == "m":
+        return METHOD[v]
+    if slot == "b":
+        return f"0.{v}"
+    if slot in ("s", "s2"):
+        return "none" if v == "なし" else v
+    if slot in ("tr", "kind"):
+        return lookup(v)
+    if slot == "how":
+        return HOW[v]
+    return v
 
 
-def _one(text):
-    """A whole-string match against the table, or None."""
-    for rx, en in COMPILED:
+COMPILED = tuple((_compile(ja), en) for ja, en in ROWS + WORDS + TEMPLATES)
+STATES = tuple((_compile(ja), en) for ja, en in ROWS)
+
+
+def _one(text, table=COMPILED):
+    """A whole-string match against a table, or None."""
+    for rx, en in table:
         m = rx.fullmatch(text)
-        if m:
-            got = m.groupdict()
-            return en.format(X=pair_label(got["X"]) if got.get("X") else "", name=got.get("name") or "",
-                             rest=got.get("rest") or "")
+        if not m:
+            continue
+        got = {k: _value(k, v) for k, v in m.groupdict().items() if v is not None}
+        if any(v is None for v in got.values()):
+            continue
+        return en.format(**{k: got.get(k, "") for k in SLOTS})
     return None
 
 
+def _reason(text):
+    """Rule 6: '<batch>x <state>' or '<method>_<beta>_<tokens> <state>', the state by sec. 3's table."""
+    m = BATCH_REASON.fullmatch(text)
+    if m:
+        st = _one(m["st"], STATES)
+        return None if st is None else f"{batch_label(m['b'])} {st}"
+    m = POINT_REASON.fullmatch(text)
+    if m:
+        st = _one(m["st"], STATES)
+        if st is None:
+            return None
+        return f"{METHOD[m['m']]} β 0.{m['beta']} {batch_label(Fraction(int(m['tok']), X1_TOKENS))} {st}"
+    return None
+
+
+def _missing_pairs(text):
+    """欠けた組：{X}（{tr}）, {X}（{tr}）… -> missing pairs: {X} ({tr}), … (the reason may hold its own brackets)."""
+    head = "欠けた組："
+    if not text.startswith(head):
+        return None
+    s, i, items = text, len(head), []
+    while i < len(s):
+        m = re.compile(P + "（").match(s, i)
+        if not m:
+            return None
+        depth, j = 1, m.end()
+        while j < len(s) and depth:
+            depth += {"（": 1, "）": -1}.get(s[j], 0)
+            j += 1
+        if depth:
+            return None
+        why = lookup(s[m.end():j - 1])
+        if why is None:
+            return None
+        items.append(f"{pair_label(m.group()[:-1])} ({why})")
+        if s.startswith(", ", j):
+            j += 2
+        elif j != len(s):
+            return None
+        i = j
+    return "missing pairs: " + ", ".join(items) if items else None
+
+
+def _joined(text, sep, each, joiner):
+    """Rules 4, 5 and 7: every part translated, or None."""
+    parts = [p for p in text.split(sep) if p]
+    done = [each(p) for p in parts]
+    return joiner.join(done) if parts and all(d is not None for d in done) else None
+
+
+NO_N = ((_compile("{m}のnが0"), "n = 0 for {m}"),)  # sec. 3-2: this form is listed with ", "
+
+
 def lookup(text):
-    """The English form of an output string, or None if the table does not cover it (sec. 3)."""
+    """The English form of an output string, or None if the tables and rules do not cover it (sec. 3, 3-2)."""
     if text is None:
         return None
     text = str(text)
@@ -162,15 +329,19 @@ def lookup(text):
         rest = lookup(m["rest"])
         return None if rest is None else f"{m['h']} {rest}"
     if "。" in text:
-        parts = [p for p in text.split("。") if p]
-        done = [lookup(p) for p in parts]
-        if parts and all(d is not None for d in done):
-            return "; ".join(done)
+        return _joined(text, "。", lookup, "; ")
+    if "; " in text:
+        return _joined(text, "; ", lookup, "; ")
+    got = _reason(text) or _missing_pairs(text)
+    if got is not None:
+        return got
+    if ", " in text:
+        return _joined(text, ", ", _reason, ", ") or _joined(text, ", ", lambda p: _one(p, NO_N), ", ")
     return None
 
 
 class Translator:
-    """Translates and keeps the strings the table does not cover (for the record's unmapped list)."""
+    """Translates and keeps the strings the tables do not cover (for the record's unmapped list)."""
 
     def __init__(self):
         self.unmapped = set()

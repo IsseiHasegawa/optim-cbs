@@ -77,6 +77,9 @@ SCENARIOS = {
                            ("muon1", "929", 1048576): 8.0},  # K* above K_max: not reached, an extrapolated K*
                     special={"muonw_975_131072": lambda env, pt, K: ("diverged", "nan"),
                              "muon2_975_262144": lambda env, pt, K: ("complete", "3.10000"),
+                             # 3-2's slot S2 diverges at seed 2 and is run again with seed 11 (F2's rerun)
+                             "muon1_95_524288": lambda env, pt, K: ("diverged", "nan") if env["CMP_SEED"] == "2"
+                             else ("complete", f"{loss(pt, K):.5f}"),
                              "muonh_929_2097152": lambda env, pt, K: ("complete", f"{loss(pt, K, slope=0.0003):.5f}")},
                     seed_shift=0.012, waiting=("muon2_929_524288",),
                     marks=[dict(kind="区分B", points=["muonw_95_524288"], text="テストの印", source="改定14")]),
@@ -131,14 +134,6 @@ def mock_repo(tmp, files, s33_run=None):
 def placed(files, s33_run=None):
     base = T.RESULTS / (f"t12s33_r{s33_run}" if s33_run else "")
     return {(base / n).as_posix(): b for n, b in files.items()}
-
-
-@pytest.fixture
-def scenario(request, tmp_path, monkeypatch):
-    """(name, the four outputs, a clean third repository holding them at results/)."""
-    name = request.param
-    files = s33_outputs(name, tmp_path / "make", monkeypatch)
-    return name, files, mock_repo(tmp_path, placed(files))
 
 
 def run(repo, out, **kw):
@@ -417,17 +412,28 @@ def test_8_templates_are_filled_and_the_rest_is_other():
     assert S.lookup("(job 30000001, serial 011) seedのずれ") == "(job 30000001, serial 011) seed shifted"
     assert S.lookup("r(2)") == "2×→4×" and S.lookup("ledger_dir, status") == "ledger_dir, status"
     tr = S.Translator()
-    assert tr("区分B：テストの印（改定14）") == S.OTHER and tr("同定") == "identified"
-    assert tr.unmapped_list() == ["区分B：テストの印（改定14）"]
+    assert tr("これは表にない文") == S.OTHER and tr("同定") == "identified"
+    assert tr("区分B：テストの印（改定14）") == "category B: テストの印 (改定14)"  # sec. 3-2's {kind}：{rest}（{rest2}）
+    assert tr.unmapped_list() == ["これは表にない文"]
 
 
-def test_8_unmapped_strings_go_to_the_record(ran):
-    r = ran["missing"]
-    rec = json.loads((r["out"] / "t12_record_t12s33.json").read_text())
-    assert "区分B：テストの印（改定14）" in rec["unmapped"]
-    assert "区分B：テストの印（改定14）" in record(r, "t12_fig_A")["unmapped"]
-    t8 = (r["out"] / "t12_table_T8.csv").read_text()
-    assert "mark,MuonW β 0.95 1×,marks,区分B：テストの印（改定14）,other (see record)" in t8
+UNKNOWN = "これは表にない文（テスト）"
+
+
+def test_8_unmapped_strings_go_to_the_record(ran, tmp_path):
+    files = dict(ran["missing"]["files"])
+    res = json.loads(files["t12s33_result.json"])
+    res["comparisons"]["WD"]["multiple_comparison"] = UNKNOWN  # changed in memory: 14-8 writes no such sentence
+    files["t12s33_result.json"] = (json.dumps(res, indent=1, ensure_ascii=False, allow_nan=False) + "\n").encode()
+    repo = mock_repo(tmp_path, placed(files))
+    run(repo, tmp_path / "out")
+    rec = json.loads((tmp_path / "out" / "t12_record_t12s33.json").read_text())
+    assert rec["unmapped"] == [UNKNOWN]
+    assert json.loads((tmp_path / "out" / "t12_fig_F1.json").read_text())["unmapped"] == [UNKNOWN]
+    t3 = (tmp_path / "out" / "t12_table_T3.csv").read_text()
+    assert S.OTHER in t3 and UNKNOWN not in t3  # the original is in the record only
+    t8 = (ran["missing"]["out"] / "t12_table_T8.csv").read_text()
+    assert "mark,MuonW β 0.95 1×,marks,区分B：テストの印（改定14）,category B: テストの印 (改定14)" in t8
 
 
 # ----------------------------------------------------------------------------- 10: the axis ranges
@@ -622,3 +628,174 @@ def test_17_the_existing_code_and_tests_this_file_uses_are_unchanged():
             "scripts/track3_cmp_t12s33_fit.py", "scripts/track3_cmp_q2.py"]
     res = subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", "HEAD", "--", *used])
     assert res.returncode == 0
+
+
+# ----------------------------------------------------------------------------- revision 1
+
+FILL_JA = {"X": "r(1/2)", "pairs": "r(1), r(2)", "n": "3", "job": "123", "q": "rho_meas", "m": "muon1", "b": "975",
+           "s": "identified", "s2": "None", "slot": "S2", "rest": "abc", "rest2": "def", "tr": "発散", "name": "WD",
+           "kind": "区分B", "how": "tested", "howja": "試した"}
+FILL_EN = {"X": "½×→1×", "pairs": "1×→2×, 2×→4×", "n": "3", "job": "123", "q": "rho_meas", "m": "Muon1",
+           "b": "0.975", "s": "identified", "s2": "None", "slot": "S2", "rest": "abc", "rest2": "def",
+           "tr": "diverged", "name": "WD", "kind": "category B", "how": "LR tested"}
+
+
+def test_8_every_word_and_form_of_sec_3_2_is_translated_with_one_inserted_example():
+    for ja, en in S.WORDS + S.TEMPLATES:
+        text = ja
+        for k, v in FILL_JA.items():
+            text = text.replace("{" + k + "}", v)
+        assert S.lookup(text) == en.format(**{k: FILL_EN.get(k, "") for k in S.SLOTS}), ja
+    assert S.lookup("TODO8の形の印（すべての組）はなしがまたぐ") == "TODO8-style mark (all pairs): CI crosses 0.6 at none"
+    assert S.lookup("表にない組み合わせ：point_end なし, job_end time") == (
+        "unlisted combination: point_end none, job_end time")
+    assert S.lookup("範囲の外（上）") == "out of range (above)"
+    assert S.lookup("muonwのnが0, muon1のnが0") == "n = 0 for MuonW, n = 0 for Muon1"
+    assert S.lookup("欠けた組：r(1/4)（1/4x はさめず（届かず）, 1/2x 発散）, r(1/2)（1/2x 発散）") == (
+        "missing pairs: ¼×→½× (¼× not bracketed (did not reach 3.28), ½× diverged), ½×→1× (½× diverged)")
+    assert S.lookup("3-3のLは`final_val_loss_text`（5桁）。TODO3・TODO8の照合は`final_val_loss_full`") == (
+        "L of 3-3 is final_val_loss_text (5 digits); TODO3/TODO8 matched on final_val_loss_full")
+
+
+def test_8_rules_5_6_and_7():
+    assert S.lookup("βの側（0.975）：出ない; 基準のβの側（0.95）：R14の点推定が(1/4, 1)の外") == (
+        "β side (0.975): not available; base β side (0.95): R14 point estimate outside (1/4, 1)")
+    assert S.lookup("βの側（0.975）：出ない; これは表にない文") is None  # rule 5: one part not covered
+    assert S.lookup("1/4x 発散") == "¼× diverged"
+    assert S.lookup("muonw_975_131072 発散") == "MuonW β 0.975 ¼× diverged"
+    assert S.lookup("muonh_929_2097152 はさめず（届かず）") == "MuonH β 0.929 4× not bracketed (did not reach 3.28)"
+    assert S.lookup("1/4x 未同定, 1/2x 発散") == "¼× unidentified (unbounded CI), ½× diverged"
+    assert S.lookup("muon2_95_131072 未同定, muon2_95_262144 発散") == (
+        "Muon2 β 0.95 ¼× unidentified (unbounded CI), Muon2 β 0.95 ½× diverged")
+    assert S.lookup("1/4x 未同定, 1/2x 表にない状態") is None  # rule 7: one reason not of rule 6's form
+    tr = S.Translator()
+    assert tr("1/4x 未同定, 何か") == S.OTHER and tr.unmapped_list() == ["1/4x 未同定, 何か"]
+
+
+def test_8_the_two_rows_of_12_5_follow_revision_17():
+    assert S.lookup("12/5までに行えなかった（GPU時間の上限）") == "not done (30 GPU-hour cap)"
+    assert S.lookup("12/5までに行えなかった（期限）") == "not done (deadline 2026-11-30)"
+
+
+@pytest.mark.parametrize("name", list(SCENARIOS))
+def test_10_ratio_ticks_are_decimals_chosen_in_the_order_of_revision_1(ran, name):
+    figs, _ = built(ran[name]["files"])
+    r = OV.EPS_PT * T.DPI / 72.0
+    for F in figs:
+        F.fig.canvas.draw()
+        rend = F.fig.canvas.get_renderer()
+        for ax, ticks in F.ratio_axes:
+            assert 1.0 in ticks and set(ticks) <= set(T.RATIO_TICKS)
+            labs = [t for t in ax.get_yticklabels() if t.get_text() and t.get_visible()]
+            if not ax.yaxis.get_tick_params()["labelleft"]:  # F3's other panels share the left panel's labels
+                continue
+            assert [t.get_text() for t in labs] == [f"{v:.3g}" for v in ticks]
+            assert all(re.fullmatch(r"[0-9.]+", t.get_text()) for t in labs)  # decimals, not 2^n
+            boxes = [t.get_window_extent(renderer=rend) for t in labs]
+            assert not any(OV._overlap(a, b, r) for i, a in enumerate(boxes) for b in boxes[i + 1:])
+        plt.close(F.fig)
+    if name != "extreme":
+        for f in ("t12_fig_F1", "t12_fig_F3"):
+            assert all(len(v["yticks"]) >= 3 for v in record(ran[name], f)["axes"].values() if v.get("yticks"))
+
+
+def test_10_the_extreme_f1_ratio_row_keeps_0_25_and_1_without_overlaps(ran):
+    rec = record(ran["extreme"], "t12_fig_F1")
+    for col in ("WD", "Hyperball"):
+        ticks = rec["axes"][f"F1 {col} ratio"]["yticks"]
+        assert 0.25 in ticks and 1.0 in ticks
+        assert ticks == [0.25, 0.5, 0.8, 1.0]  # (1) 1, (2) 0.25 then 1.1 (on 1's label), (3) 0.9 no, 0.8, 2/3 no, 0.5
+    assert rec["overlaps"] == []
+
+
+@pytest.mark.parametrize("name", list(SCENARIOS))
+def test_4_the_note_outside_the_frames_is_one_line(ran, name):
+    figs, _ = built(ran[name]["files"])
+    for F in figs:
+        texts = [t.get_text() for t in F.fig.texts]
+        lines = [t for t in texts if "Not drawn" in t]
+        assert len(lines) == len(F.note_lines) == 1, F.name
+        assert "\n" not in lines[0]
+        assert not any(t.startswith(tuple(T.SYMBOLS)) for t in texts)  # no line of the symbols apart
+        for s in {m["symbol"] for m in F.marks}:
+            assert f"{s} {T.SYMBOL_TEXT[s]} (" in lines[0] or (f"{s} (" in lines[0] and lines[0].endswith(", see caption"))
+        plt.close(F.fig)
+
+
+def test_6_f1_names_its_axes_from_ratio_of_and_difference_of(ran):
+    rec = record(ran["normal"], "t12_fig_F1")
+    assert rec["axes"]["F1 WD ratio"]["ylabel"] == "K*(Muon1) / K*(MuonW)"
+    assert rec["axes"]["F1 Hyperball ratio"]["ylabel"] == "K*(Muon2) / K*(MuonH)"
+    assert rec["axes"]["F1 WD diff"]["ylabel"] == "r(Muon1) − r(MuonW)"
+    assert rec["axes"]["F1 Hyperball diff"]["ylabel"] == "r(Muon2) − r(MuonH)"
+    res = json.loads(ran["normal"]["files"]["t12s33_result.json"])
+    assert res["comparisons"]["WD"]["ratio_of"] == "muon1÷muonw"  # what 14-8 writes
+    with pytest.raises(T.Stopped):
+        T.compare_label("muon1/muonw", "ratio")
+
+
+def test_6_f2_places_the_runs_by_their_slot_and_names_the_reruns(ran):
+    for name, r in ran.items():
+        pts = [x for x in record(r, "t12_fig_F2")["drawn"] if x["what"] == "point"]
+        assert pts
+        for x in pts:
+            method = T.METHODS.index(next(k for k, v in T.NAME.items() if x["item"].startswith(v + " ")))
+            assert x["x"] == pytest.approx(method + T.SLOT_OFFSET[x["slot"]])
+    pts = [x for x in record(ran["missing"], "t12_fig_F2")["drawn"] if x["what"] == "point"]
+    rerun = [x for x in pts if x["seed"] not in (1, 2, 3)]
+    assert [(x["item"].split()[0], x["slot"]) for x in rerun] == [("Muon1", "S2")]  # seed 2 diverged, run again
+    cap = (ran["missing"]["out"] / "t12_fig_F2_caption.tex").read_text()
+    assert f"Muon1: Slot S2: seed {rerun[0]['seed']} (rerun)." in cap
+    assert f"Muon1: Slot S2: seed {rerun[0]['seed']} (rerun)." in record(ran["missing"], "t12_fig_F2")["caption_notes"]
+    runs = [x for x in pts if x["item"].startswith("Muon1 ") and x["slot"] == "S2"]
+    assert len(runs) == 1  # one counted run per slot here, so no count line
+    assert not any("counted runs" in n for n in record(ran["missing"], "t12_fig_F2")["caption_notes"])
+    figs, _ = built(ran["missing"]["files"])
+    heading = [t.get_text() for t in figs[2].fig.texts if t.get_gid() == OV.HEADING][0]
+    assert heading.endswith("(β = 0.95, 1×, slots F, S2, S3)")
+    for F in figs:
+        plt.close(F.fig)
+
+
+def test_6_f3_moves_points_by_beta_draws_no_perfect_scaling_and_parts_adjacent_bands(ran):
+    for name, r in ran.items():
+        rec = record(r, "t12_fig_F3")
+        for x in rec["drawn"]:
+            if x["what"] != "point":
+                continue
+            beta = re.search(r"β (0\.[0-9]+)", x["item"])[1]
+            b = {v: k for k, v in T.BETA_TEXT.items()}[beta]
+            batch = next(bb for bb in T.BATCHES if T.batch_label(bb) in x["item"].split()[-1])
+            assert x["x"] == pytest.approx(batch * T.OFFSET_F3[b])
+    figs, _ = built(ran["normal"]["files"])
+    F3 = figs[3]
+    for ax in F3.fig.axes:
+        for line in ax.lines:
+            assert "perfect scaling" not in line.get_label()
+            if line.get_linestyle() == ":":
+                assert line.get_label().endswith(("β 0.929", "β 0.929 ratio")) or line.get_label() == "1"
+    bands = [x for x in record(ran["normal"], "t12_fig_F3")["drawn"] if x["what"] == "band" and "MuonH" in x["panel"]]
+    assert sorted(x["tokens"] for x in bands) == [[524288, 1048576], [1048576, 2097152]]
+    ax = next(ax for ax in F3.fig.axes if ax.get_ylabel() == "" and any("MuonH β" in ln.get_label() for ln in ax.lines))
+    lo, hi = ax.get_xlim()
+    per_pt = ax.bbox.width / math.log2(hi / lo) / (F3.fig.dpi / 72.0)
+    left = next(x for x in bands if x["tokens"][1] == 1048576)["drawn_span"][1]
+    right = next(x for x in bands if x["tokens"][0] == 1048576)["drawn_span"][0]
+    assert math.log2(right / left) * per_pt == pytest.approx(2.0)  # the white gap is 2 pt
+    for F in figs:
+        plt.close(F.fig)
+
+
+@pytest.mark.parametrize("name", list(SCENARIOS))
+def test_6_no_tex_the_tool_writes_has_japanese(ran, name):
+    out = ran[name]["out"]
+    for p in out.glob("*.tex"):
+        assert not S.JAPANESE.search(p.read_text()), p.name
+    t8 = (out / "t12_table_T8.tex").read_text()
+    assert "Original" not in t8.splitlines()[2]
+    rec = json.loads((out / "t12_record_t12s33.json").read_text())
+    if name == "missing":  # the kept text of the list of marks (category B: テストの印 (改定14))
+        assert rec["tex_japanese_replaced"]["t12_table_T8.tex"] >= 1 and T.SEE_CSV.replace("(", "") in t8.replace(
+            "(", "")
+    for tab in ("t12_table_T5", "t12_table_T6"):
+        assert (out / f"{tab}.csv").read_text().splitlines()[0] == "Item,Field,Value"
