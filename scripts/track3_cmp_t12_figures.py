@@ -47,7 +47,7 @@ from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator  # noqa: 
 
 REPO = HERE.parent
 TOOL = "scripts/track3_cmp_t12_figures.py"
-SPEC = "14-9 revision 1, implementation 1"
+SPEC = "14-9 revision 1.1, implementation 1"
 LINE = "t12 figures:"
 RESULTS = Path("experiments", "exp03_track3_baseline", "results")
 S33_FILES = FIT.OUT_FILES
@@ -88,11 +88,20 @@ CAPTION_NOTE = {
     "F1": "Effective LR not matched; band is an assumption, not a measurement. No multiple-comparison correction.",
     "LR": "Effects of β include the LR chosen for each β (same LR as β 0.95 only: MuonW, Muon1/2 β 0.929).",
     "dotted": "Dotted lines: perfect scaling through each optimizer's 1× K*.",
+    "band": "Band: first pair (b, 2b) with K*(2b)/K*(b) > 0.6; band color is the pair color, gray when the pairs are "
+            "mixed.",  # revision 1.1
+    "kstar": "K*: fitted steps to reach val loss 3.28, with 95% Fieller CI.",
 }
 SEE_CSV, SEE_RECORD = "see CSV (Japanese text)", "see record (Japanese text)"  # revision 1, 19:38 EST
 QUESTION_A = "How much can we reduce the number of steps by increasing batch size? (β = 0.95)"
 TITLE_A = "A. Observation of Critical Batch Size"
 COMPARED = "Compared: WD pair (orange) and Hyperball pair (blue) only."
+# Revision 1.1 (sec. 4-6, 4-7 and 5 A)
+BAND_NAME = "first pair (b, 2b) with K*(2b)/K*(b) > 0.6"
+YLABEL_K = "Steps to val loss 3.28, K*"
+XLABEL_BATCH = "Batch size (tokens)"
+GRAY_TEXT = "#6b6b6b"  # the name of a gray band only; the band's fill stays GRAY
+LW_JOIN, LW_PERFECT = 1.0, 0.6
 
 # Sec. 4-5: 8 pt text, 9.5 pt headings, STIX; sizes in pt
 FS, FS_HEAD, MS, DPI = 8, 9.5, 4.0, 300
@@ -470,6 +479,7 @@ class Figure:
         self.drawn, self.not_drawn, self.rules, self.marks, self.ranges, self.notes = [], [], [], [], {}, []
         self.unmapped, self.band_boxes, self.ratio_axes, self.note_lines = set(), {}, [], []
         self.caption, self.caption_japanese = [], 0
+        self.symbol_places = []  # (axes, the symbols' text, the names of the points it belongs to)
 
     # placing, in pt from the left and from the top of the figure
     def axes(self, left, top, width, height):
@@ -639,11 +649,19 @@ CANDIDATES = tuple([("top", 0, d, "center", "bottom") for d in (2.0, 11.0)]
                    + [("top", 0, 20.0, "center", "bottom"), ("bottom", 0, -20.0, "center", "top")]
                    + [("y", s * 16.0, 0, "left" if s > 0 else "right", "center") for s in (1, -1)])
 SYMBOLS = ("†", "‡", "¶")
+# With nearest (revision 1.1), after CANDIDATES: places on rings round the point itself (radius in pt, angle in
+# degrees from the right, counter-clockwise), the nearer rings first
+RING = tuple(("y", r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), "center", "center")
+             for rs, step in (((7.0, 10.0, 13.0, 17.0, 22.0), 15), ([5.0 + 0.5 * i for i in range(60)], 3))
+             for r in rs for a in range(0, 360, step))
 
 
-def place_symbols(F, ax, items, ylim, log=True):
+def place_symbols(F, ax, items, ylim, log=True, nearest=False):
     """Sec. 4-9: the symbols next to their points, at the first place among above the interval, below it, right and
-    left that overlaps nothing; the first place if none is free (the overlap check then reports it)."""
+    left that overlaps nothing; the first place if none is free (the overlap check then reports it). With nearest
+    (A and F3, sec. 11-19 of revision 1.1) a place must also have its centre nearer to its own point than to any
+    other point of the panel; if no free place is, the first such place is taken even if it overlaps (the overlap
+    check then reports it), since a symbol read as another point's is worse than a reported overlap."""
     marked = [it for it in items if it.get("syms")]
     if not marked:
         return
@@ -654,6 +672,12 @@ def place_symbols(F, ax, items, ylim, log=True):
     shapes = OV.drawn_shapes(ax, px)
     taken = [t.get_window_extent(renderer=r) for t, _ in OV.texts_of(fig)]
     frame = ax.bbox
+    centres = [(it["name"], ax.transData.transform((it["x"], it["y"]))) for it in items]
+
+    def near(b, names):
+        cx, cy = (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2
+        own = min(math.hypot(cx - x, cy - y) for n, (x, y) in centres if n in names)
+        return all(own < math.hypot(cx - x, cy - y) for n, (x, y) in centres if n not in names)
     todo = []  # points drawn on the same place in the same colour carry one string of their symbols
     for it in marked:
         px_at = ax.transData.transform((it["x"], it["y"]))
@@ -671,8 +695,8 @@ def place_symbols(F, ax, items, ylim, log=True):
         s = "".join(it["syms"])
         hi = it["hi"] if it.get("hi") is not None and math.isfinite(it["hi"]) else ylim[1]
         lo = it["lo"] if it.get("lo") is not None and (it["lo"] > 0 or not log) else ylim[0]
-        tried, chosen = [], None
-        for where, dx, dy, ha, va in CANDIDATES:
+        tried, chosen, names = [], None, {m["name"] for m in it["members"]}
+        for where, dx, dy, ha, va in CANDIDATES + (RING if nearest else ()):
             y = {"top": hi if it.get("hi") is not None else it["y"],
                  "bottom": lo if it.get("lo") is not None else it["y"], "y": it["y"]}[where]
             t = ax.annotate(s, xy=(it["x"], y), xytext=(dx, dy), textcoords="offset points", ha=ha, va=va,
@@ -681,15 +705,17 @@ def place_symbols(F, ax, items, ylim, log=True):
             free = (b.x0 >= frame.x0 and b.x1 <= frame.x1 and b.y0 >= frame.y0 and b.y1 <= frame.y1
                     and not any(OV._hits(k, g, b) for _, k, g in shapes)
                     and not any(OV._overlap(b, o, 0) for o in taken))
-            if free:
+            if free and (not nearest or near(b, names)):
                 chosen = (t, b)
                 break
             tried.append((t, b))
         if chosen is None:
-            chosen, tried = tried[0], tried[1:]
+            first = next((i for i, (_, b) in enumerate(tried) if nearest and near(b, names)), 0)
+            chosen = tried.pop(first)
         for t, _ in tried:
             t.remove()
         taken.append(chosen[1])
+        F.symbol_places.append((ax, chosen[0], [m["name"] for m in it["members"]]))
         for m in it["members"]:
             for sym in m["syms"]:
                 F.mark(m["panel"], m["name"], sym, m.get("sym_texts", {}).get(sym, []))
@@ -725,7 +751,7 @@ def no_value(F, panel, left=None, top=None, width=None):
 
 
 def opt_handles(methods=METHODS, lines=True):
-    return [Line2D([], [], color=COLOR[m], marker=MARKER[m], linestyle=DASH[m] if lines else "none", lw=0.8, ms=MS,
+    return [Line2D([], [], color=COLOR[m], marker=MARKER[m], linestyle=DASH[m] if lines else "none", lw=LW_JOIN, ms=MS,
                    mew=0.7, label=NAME[m]) for m in methods]
 
 
@@ -773,9 +799,10 @@ def band_label(F, ax, x0, x1, text, color):
 # ----------------------------------------------------------------------------- A (sec. 5)
 
 def panel_A(F, d, ax, panel="A"):
-    """K* of the four optimizers at beta 0.95 (state 同定 only), the perfect-scaling lines through 1x, the measured CBS
-    bands of the optimizers whose cbs.status is 決まる."""
-    items = []
+    """K* of the four optimizers at beta 0.95 (state 同定 only), each optimizer's drawn points joined in batch order
+    and broken at a point not drawn (revision 1.1), the perfect-scaling lines through the drawn 1x points, the
+    measured CBS bands of the optimizers whose cbs.status is 決まる."""
+    items, at = [], {}
     for m in METHODS:
         for b in BATCHES:
             p = d.point(m, BASE_BETA, b)
@@ -788,6 +815,7 @@ def panel_A(F, d, ax, panel="A"):
                               sym_texts={"†": [CASE_C_MARK], "¶": [x for x in p["marks"] if x != CASE_C_MARK]
                                          + ([f"check_status: {p['check_status']}"]
                                             if p["check_status"] not in CHECK_DONE else [])}))
+            at[(m, b)] = items[-1]
     ylim, has = log_range(items, 1.5, (1e3, 1e7))
     ax.set_yscale("log")
     batch_axis(ax)
@@ -799,12 +827,27 @@ def panel_A(F, d, ax, panel="A"):
     xs = [lo_x * (hi_x / lo_x) ** (i / 200) for i in range(201)]
     for m in METHODS:
         p1 = d.point(m, BASE_BETA, X1)
-        if p1["state"] == FIT.IDENT and finite_pos(p1["kstar"]):
-            ax.plot(xs, [p1["kstar"] * X1 / x for x in xs], linestyle=":", lw=0.6, color=COLOR[m], zorder=2,
+        if (m, X1) in at:  # moved as its points are, so that it passes through the drawn 1x point
+            k1, x1 = p1["kstar"], X1 * OFFSET_A[m]
+            ax.plot(xs, [k1 * x1 / x for x in xs], linestyle=":", lw=LW_PERFECT, color=COLOR[m], zorder=2,
                     label=f"{NAME[m]} perfect scaling")
-            F.drawn.append(dict(panel=panel, item=f"{NAME[m]} perfect scaling", what="line", through=p1["kstar"]))
+            F.drawn.append(dict(panel=panel, item=f"{NAME[m]} perfect scaling", what="line", through=k1, at_x=x1))
         else:
             F.miss(panel, f"{NAME[m]} perfect-scaling line (1× point)", p1["state"], what="line")
+    for m in METHODS:
+        runs, cur = [], []
+        for b in BATCHES:  # a point not drawn ends a run; a run of one point is the point alone
+            if (m, b) in at:
+                cur.append(at[(m, b)])
+            else:
+                runs.append(cur)
+                cur = []
+        runs.append(cur)
+        for run_ in (r for r in runs if len(r) >= 2):
+            ax.plot([it["x"] for it in run_], [it["y"] for it in run_], linestyle=DASH[m], lw=LW_JOIN,
+                    color=COLOR[m], zorder=2, label=f"{NAME[m]} joining line")
+            F.drawn.append(dict(panel=panel, item=f"{NAME[m]} joining line", what="line",
+                                points=[it["name"] for it in run_]))
     groups = {}
     for m in METHODS:
         c = d.q2cond[(m, BASE_BETA)]["cbs"]
@@ -819,18 +862,26 @@ def panel_A(F, d, ax, panel="A"):
         pairs = {PAIR_OF[m] for m in ms}
         color = ORANGE if pairs == {"WD"} else BLUE if pairs == {"Hyperball"} else GRAY
         ax.axvspan(tokens[0], tokens[1], color=color, alpha=0.15, lw=0, zorder=0)
-        band_label(F, ax, tokens[0], tokens[1], ", ".join(NAME[m] for m in ms), color)
+        band_label(F, ax, tokens[0], tokens[1], ", ".join(NAME[m] for m in ms), GRAY_TEXT if color == GRAY else color)
         F.drawn.append(dict(panel=panel, item="measured CBS band", what="band", tokens=list(tokens),
                             members=[NAME[m] for m in ms], color=color))
     draw_items(F, ax, items, ylim)
-    ax.set_xlabel("Batch size (tokens)")
-    ax.set_ylabel("K* (steps)")
-    place_symbols(F, ax, items, ylim)
+    ax.set_xlabel(XLABEL_BATCH)
+    ax.set_ylabel(YLABEL_K)
+    place_symbols(F, ax, items, ylim, nearest=True)
     return items
 
 
+def band_legend(F, left, top):
+    """Revision 1.1: the band's legend, one line outside the frame (a white box with a gray edge, since a gray fill
+    means a band of mixed pairs, and the band's name)."""
+    F.fig.legend(handles=[Rectangle((0, 0), 1, 1, facecolor="white", edgecolor=GRAY, lw=0.6, label=BAND_NAME)],
+                 loc="upper left", bbox_to_anchor=(left / F.W, 1 - top / F.H), frameon=False, handlelength=1.6,
+                 handleheight=0.8, handletextpad=0.4, borderaxespad=0, borderpad=0.1)
+
+
 def fig_A(d, tr):
-    F = Figure("t12_fig_A", 5.5, 3.6 * 72, tr)
+    F = Figure("t12_fig_A", 5.5, 3.75 * 72, tr)
     left, right = 44.0, 10.0
     top = 3.0
     legend_line(F, top, opt_handles() + how_handles())
@@ -841,12 +892,14 @@ def fig_A(d, tr):
     top += HB + 2
     F.text(left - 37, top, QUESTION_A)
     top += LH + 2 * LH + 1
-    bottom = TICK2 + XL + LH + 4
+    bottom = TICK2 + XL + LH + LH + 4
     ax = F.axes(left, top, F.W - left - right, F.H - top - bottom)
     panel_A(F, d, ax)
+    y = top + (F.H - top - bottom) + TICK2 + XL
+    band_legend(F, left - 37, y)
     prefix = "No value to draw. " if any(n["panel"] == "A" for n in F.notes) else ""
-    F.note_line(left - 37, top + (F.H - top - bottom) + TICK2 + XL, prefix, panel="A")
-    F.caption = [CAPTION_NOTE["A"], CAPTION_NOTE["dotted"]]
+    F.note_line(left - 37, y + LH, prefix, panel="A")
+    F.caption = [CAPTION_NOTE["A"], CAPTION_NOTE["dotted"], CAPTION_NOTE["band"], CAPTION_NOTE["kstar"]]
     return F
 
 
@@ -954,7 +1007,7 @@ def fig_F1(d, tr):
             if part == "ratio":
                 ratio_axis(F, ax, ylim)
                 batch_axis(ax)
-                ax.set_xlabel("Batch size (tokens)")
+                ax.set_xlabel(XLABEL_BATCH)
                 ref_line(ax, 1.0, "1")
                 if bands:
                     ax.axhspan(bands[0][1][0], bands[0][1][1], color=color, alpha=0.15, lw=0, zorder=0)
@@ -1164,12 +1217,12 @@ def fig_F3(d, tr):
                                 drawn_span=[g0, g1], members=[f"β {BETA_TEXT[b]}" for b in bs], color=COLOR[m]))
         draw_items(F, ax, items, ylim_u)
         if i == 0:
-            ax.set_ylabel("K* (steps)")
+            ax.set_ylabel(YLABEL_K)
         else:
             ax.tick_params(labelleft=False)
-        ax.set_xlabel("Batch (tokens)")
+        ax.set_xlabel(XLABEL_BATCH)
         F.ranges[panel] = dict(x=list(ax.get_xlim()), y=list(ylim_u), yscale="log", xscale="log2")
-        place_symbols(F, ax, items, ylim_u)
+        place_symbols(F, ax, items, ylim_u, nearest=True)
     for i, (ax, items, lines, m, panel) in enumerate(lower):
         ratio_axis(F, ax, ylim_l)
         batch_axis(ax)
@@ -1182,12 +1235,12 @@ def fig_F3(d, tr):
             ax.set_ylabel("Ratio to β = 0.95")
         else:
             ax.tick_params(labelleft=False)
-        ax.set_xlabel("Batch (tokens)")
+        ax.set_xlabel(XLABEL_BATCH)
         F.ranges[panel] = dict(x=list(ax.get_xlim()), y=list(ylim_l), yscale="log2", xscale="log2",
                                yticks=list(ax.get_yticks()))
-        place_symbols(F, ax, items, ylim_l)
+        place_symbols(F, ax, items, ylim_l, nearest=True)
     F.note_line(4, H - LH - 6)
-    F.caption = [CAPTION_NOTE["LR"]]
+    F.caption = [CAPTION_NOTE["LR"], CAPTION_NOTE["band"]]
     return F
 
 

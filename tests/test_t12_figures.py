@@ -80,6 +80,8 @@ SCENARIOS = {
                              # 3-2's slot S2 diverges at seed 2 and is run again with seed 11 (F2's rerun)
                              "muon1_95_524288": lambda env, pt, K: ("diverged", "nan") if env["CMP_SEED"] == "2"
                              else ("complete", f"{loss(pt, K):.5f}"),
+                             # a middle point of A (beta 0.95) not drawn: Muon1's joining line breaks there
+                             "muon1_95_262144": lambda env, pt, K: ("diverged", "nan"),
                              "muonh_929_2097152": lambda env, pt, K: ("complete", f"{loss(pt, K, slope=0.0003):.5f}")},
                     seed_shift=0.012, waiting=("muon2_929_524288",),
                     marks=[dict(kind="区分B", points=["muonw_95_524288"], text="テストの印", source="改定14")]),
@@ -361,11 +363,14 @@ def test_4_rule_result_and_not_drawn_are_written_apart(ran):
     a = record(r, "t12_fig_A")
     assert [x["item"] for x in a["rule_results"]] == ["Muon2 measured CBS"]
     assert a["rule_results"][0]["text_en"] == "no pair above 0.6 up to 4× (rule result)"
-    assert [x["item"] for x in a["not_drawn"] if x["what"] == "band"] == ["MuonH measured CBS band"]
+    assert [x["item"] for x in a["not_drawn"] if x["what"] == "band"] == ["Muon1 measured CBS band",
+                                                                          "MuonH measured CBS band"]
     assert "Muon2 measured CBS" not in {x["item"] for x in a["not_drawn"]}
     cap = (r["out"] / "t12_fig_A_caption.tex").read_text()
     assert "Rule result: Muon2 measured CBS: no pair above 0.6 up to 4$\\times$ (rule result)." in cap
-    assert "Not drawn (1): MuonH measured CBS band (undetermined within error (a CI crosses 0.6))." in cap
+    assert ("Not drawn (3): Muon1 $\\beta$ 0.95 $\\frac{1}{2}$$\\times$ (diverged); Muon1 measured CBS band "
+            "(undetermined (smallest-batch pair missing)); MuonH measured CBS band (undetermined within error (a CI "
+            "crosses 0.6)).") in cap
     assert any("; Rule result: 1 (caption)" in t for t in _fig_texts(r, "t12_fig_A"))
 
 
@@ -376,7 +381,7 @@ def test_5_the_bands_of_a(ran):
     assert sorted((x["tokens"], x["members"], x["color"]) for x in bands["normal"]) == [
         ([524288, 1048576], ["MuonH"], T.BLUE), ([1048576, 2097152], ["MuonW", "Muon1", "Muon2"], T.GRAY)]
     assert [(x["tokens"], x["members"], x["color"]) for x in bands["missing"]] == [
-        ([1048576, 2097152], ["MuonW", "Muon1"], T.ORANGE)]
+        ([1048576, 2097152], ["MuonW"], T.ORANGE)]  # Muon1's 1/2x diverged (revision 1.1): its smallest pair is gone
     d = inputs_of(ran["normal"]["files"])
     for x in bands["normal"]:
         for name in x["members"]:
@@ -799,3 +804,120 @@ def test_6_no_tex_the_tool_writes_has_japanese(ran, name):
             "(", "")
     for tab in ("t12_table_T5", "t12_table_T6"):
         assert (out / f"{tab}.csv").read_text().splitlines()[0] == "Item,Field,Value"
+
+
+# ----------------------------------------------------------------------------- revision 1.1
+
+def a_name(m, b):
+    return f"{T.NAME[m]} β 0.95 {T.batch_label(b)}"
+
+
+def point_centres(ax):
+    """[(label, x, y)] in display px of the points of an axes (each point is a line of one marker)."""
+    return [(ln.get_label(), *xy) for ln in ax.lines
+            if ln.get_linestyle() in ("None", "none", "", " ") and ln.get_marker() not in (None, "None", "none", "")
+            for xy in ln.get_transform().transform(ln.get_xydata())]
+
+
+def test_18_a_joins_each_optimizer_and_breaks_at_a_point_not_drawn(ran):
+    for name, r in ran.items():
+        rec = record(r, "t12_fig_A")
+        drawn = {x["item"] for x in rec["drawn"] if x["what"] == "point"}
+        for m in T.METHODS:
+            runs, cur = [], []
+            for b in T.BATCHES:
+                if a_name(m, b) in drawn:
+                    cur.append(a_name(m, b))
+                else:
+                    runs.append(cur)
+                    cur = []
+            want = [x for x in runs + [cur] if len(x) >= 2]
+            got = [x["points"] for x in rec["drawn"]
+                   if x["what"] == "line" and x["item"] == f"{T.NAME[m]} joining line"]
+            assert got == want, (name, m)
+        assert not any("joining" in x["item"] for x in rec["not_drawn"])  # a break is not counted apart
+    rec = record(ran["missing"], "t12_fig_A")
+    assert "Muon1 β 0.95 ½×" in {x["item"] for x in rec["not_drawn"]}
+    assert [x["points"] for x in rec["drawn"] if x["item"] == "Muon1 joining line"] == [
+        ["Muon1 β 0.95 1×", "Muon1 β 0.95 2×", "Muon1 β 0.95 4×"]]  # ¼× stays a point alone
+    figs, _ = built(ran["missing"]["files"])
+    A = figs[0]
+    ax = A.fig.axes[0]
+    for m in T.METHODS:
+        joins = [ln for ln in ax.lines if ln.get_label() == f"{T.NAME[m]} joining line"]
+        assert joins
+        for ln in joins:
+            assert (ln.get_linestyle(), ln.get_linewidth(), ln.get_color(), ln.get_zorder()) == (
+                T.DASH[m], 1.0, T.COLOR[m], 2)
+            assert [round(x / T.OFFSET_A[m]) for x in ln.get_xdata()] == sorted(
+                round(x / T.OFFSET_A[m]) for x in ln.get_xdata())  # in batch order, at the moved places
+    (muon1,) = [ln for ln in ax.lines if ln.get_label() == "Muon1 joining line"]
+    assert min(muon1.get_xdata()) == pytest.approx(T.X1 * T.OFFSET_A["muon1"])  # nothing across ½×
+    handles = A.fig.legends[0].legend_handles
+    assert [h.get_linewidth() for h in handles[:4]] == [1.0] * 4  # as the joining lines drawn
+    pts = {x["item"]: x for x in rec["drawn"] if x["what"] == "point"}
+    for m in T.METHODS:
+        (ps,) = [ln for ln in ax.lines if ln.get_label() == f"{T.NAME[m]} perfect scaling"]
+        p1 = pts[a_name(m, T.X1)]
+        assert ps.get_linewidth() == 0.6 and ps.get_zorder() == 2
+        assert all(x * y == pytest.approx(p1["x"] * p1["y"]) for x, y in ps.get_xydata())  # through the drawn 1x
+    assert all(p.get_zorder() == 0 for p in ax.patches if p.get_alpha() == 0.15)
+    assert {c.get_zorder() for c in ax.collections} == {3}  # the intervals
+    assert {ln.get_zorder() for ln in ax.lines if ln.get_label() in pts} == {4}  # the points, white inside
+    band = A.fig.legends[1]
+    assert [t.get_text() for t in band.get_texts()] == [T.BAND_NAME]
+    (box,) = band.get_patches()
+    assert box.get_facecolor() == matplotlib_rgba("white") and box.get_edgecolor() == matplotlib_rgba(T.GRAY)
+    A.fig.canvas.draw()
+    rend = A.fig.canvas.get_renderer()
+    note = next(t for t in A.fig.texts if t.get_text().startswith("Not drawn"))
+    xlab = ax.xaxis.label.get_window_extent(renderer=rend)
+    leg = band.get_window_extent(renderer=rend)
+    assert xlab.y0 >= leg.y1 and leg.y0 >= note.get_window_extent(renderer=rend).y1  # between them
+    assert tuple(A.fig.get_size_inches()) == pytest.approx((5.5, 3.75))
+    for F in figs:
+        plt.close(F.fig)
+    cap = (ran["missing"]["out"] / "t12_fig_A_caption.tex").read_text()
+    assert T.latex(T.CAPTION_NOTE["band"]) in cap and T.latex(T.CAPTION_NOTE["kstar"]) in cap
+    assert T.latex(T.CAPTION_NOTE["band"]) in (ran["missing"]["out"] / "t12_fig_F3_caption.tex").read_text()
+
+
+def matplotlib_rgba(c):
+    from matplotlib.colors import to_rgba
+    return to_rgba(c)
+
+
+def test_4_axis_names_and_the_gray_band_name_of_revision_1_1(ran):
+    figs, _ = built(ran["normal"]["files"])
+    A, F1, F3 = figs[0], figs[1], figs[3]
+    ax = A.fig.axes[0]
+    assert (ax.get_ylabel(), ax.get_xlabel()) == (T.YLABEL_K, T.XLABEL_BATCH)
+    f3 = F3.fig.axes
+    assert f3[0].get_ylabel() == T.YLABEL_K and {a.get_xlabel() for a in f3} == {T.XLABEL_BATCH}
+    assert {a.get_xlabel() for a in F1.fig.axes} == {T.XLABEL_BATCH, "Pair (b, 2b)"}
+    gray = [t for t in ax.texts if t.get_text() == "MuonW, Muon1, Muon2"]  # the band of mixed pairs
+    assert len(gray) == 1 and gray[0].get_color() == T.GRAY_TEXT
+    assert [p.get_facecolor()[:3] for p in ax.patches if p.get_alpha() == 0.15 and
+            p.get_facecolor()[:3] == matplotlib_rgba(T.GRAY)[:3]]  # the fill stays GRAY
+    for F in figs:
+        plt.close(F.fig)
+
+
+@pytest.mark.parametrize("name", list(SCENARIOS))
+def test_19_each_symbol_of_a_and_f3_is_nearest_its_own_point(ran, name):
+    figs, _ = built(ran[name]["files"])
+    seen = 0
+    for F in figs:
+        if F.name in ("t12_fig_A", "t12_fig_F3"):
+            F.fig.canvas.draw()
+            rend = F.fig.canvas.get_renderer()
+            for ax, t, members in F.symbol_places:
+                b = t.get_window_extent(renderer=rend)
+                cx, cy = (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2
+                pts = point_centres(ax)
+                own = min(math.hypot(cx - x, cy - y) for lab, x, y in pts if lab in members)
+                assert all(own < math.hypot(cx - x, cy - y) for lab, x, y in pts if lab not in members), (
+                    F.name, t.get_text(), members)
+                seen += 1
+        plt.close(F.fig)
+    assert seen
