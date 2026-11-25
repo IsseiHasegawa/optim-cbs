@@ -19,6 +19,7 @@ and W&B. Exit codes: 0 done, 1 refused or stopped (the reason is printed).
 """
 import argparse
 import bisect
+import io
 import json
 import math
 import os
@@ -586,6 +587,11 @@ def word_of(kind, lo, hi):
 
 # ----------------------------------------------------------------------------- the units (secs. 6, 7)
 
+def fit_params(fit, x, n):
+    """Sec. 14's fit in judge.json (jsonable drops the TP.Fit object itself)."""
+    return dict(x=x, alpha=float(fit.alpha), beta=float(fit.beta), n=n)
+
+
 def fixed_rows(runs, s2, base_batches, diverged):
     """Sec. 6: each level's fixed batches (main levels FIXED_BATCHES, the base level the four), state and class."""
     rows = {}
@@ -596,13 +602,14 @@ def fixed_rows(runs, s2, base_batches, diverged):
             pts = sorted((r for r in runs if r["counted"] and r["fixed"] and r["level"] == level and r["batch"] == b),
                          key=order_key)
             row = dict(unit=unit, level=level, batch=b, runs=[r["run_id"] for r in pts], state="no_points",
-                       decide=None, ln_kstar=None, diverged=unit in diverged, k_max=s2["k_max"][b])
+                       decide=None, ln_kstar=None, diverged=unit in diverged, k_max=s2["k_max"][b], fit_params=None)
             if pts:
                 d = P.decide_row([dict(K=r["K"], L=r["L"], run_id=r["run_id"]) for r in pts], s2["k_max"][b], b, unit)
                 row.update(state=d["state"], decide=d)
                 if d["state"] == "identified":
                     fit = TP.Fit([r["K"] for r in pts], [r["L"] for r in pts])
                     row["ln_kstar"] = (TARGET - fit.alpha) / fit.beta
+                    row["fit_params"] = fit_params(fit, "ln K", len(pts))
             st = row["state"]
             row["class"] = ("curve" if st == "identified" else "excluded" if st == "censored_above" else "data"
                             if st in DATA_STATES or row["diverged"] else "missing")
@@ -642,7 +649,7 @@ def config_row(role, level, runs, diverged):
     pts = sorted((r for r in runs if r["counted"] and r["role"] == role and r["level"] == level), key=order_key)
     row = dict(unit=unit, role=role, level=level, role_kind=role_kind(role, level), runs=[r["run_id"] for r in pts],
                pts=pts, state="no_points", decide=None, diverged=unit in diverged, ln_T_star=None, ln_steps_star=None,
-               extrapolated=None, fit=None, residual_sigma=None)
+               extrapolated=None, fit=None, residual_sigma=None, fit_params=None)
     if pts:
         d = P.decide_row([dict(K=r["T"] // B1, L=r["L"], run_id=r["label"]) for r in pts], P.K_EQ_MAX, B1, unit)
         row.update(state=d["state"], decide=d)
@@ -650,6 +657,7 @@ def config_row(role, level, runs, diverged):
             fit = TP.Fit([r["T"] // B1 for r in pts], [r["L"] for r in pts])
             rss = math.fsum((y - fit.alpha - fit.beta * x) ** 2 for x, y in zip(fit.x, fit.y))
             row["residual_sigma"] = math.sqrt(rss / (len(pts) - 2))
+            row["fit_params"] = fit_params(fit, "ln(T // 524288)", len(pts))
     st = row["state"]
     row["case"] = "a" if st == "identified" else "b" if st in DATA_STATES or row["diverged"] else "c"
     if st == "identified":
@@ -658,6 +666,7 @@ def config_row(role, level, runs, diverged):
         row["xs"] = [math.log(r["T"]) for r in by_t]
         row["ys"] = [math.log(r["steps"]) for r in by_t]
         row["fit"] = fit
+        row["fit_params"] = fit_params(fit, "ln(T // 524288)", len(pts))
         row["ln_T_star"] = (TARGET - fit.alpha) / fit.beta + LN_B1
         row["ln_steps_star"] = float(steps_at(row["xs"], row["ys"], row["ln_T_star"]))
         row["extrapolated"] = not row["xs"][0] <= row["ln_T_star"] <= row["xs"][-1]
@@ -1200,13 +1209,30 @@ def table_lines(res):
 
 
 def write_outputs(out, res):
-    out.mkdir()
-    (out / "judge.json").write_text(json.dumps(jsonable(res), indent=1, ensure_ascii=False, allow_nan=False) + "\n")
-    (out / "table.md").write_text("\n".join(table_lines(res)) + "\n")
-    with open(out / "draws.npz", "wb") as f:
-        np.savez(f, **res["_draws"])
-    (out / "summary.json").write_text(json.dumps(res["summary"], indent=1, ensure_ascii=False, allow_nan=False)
-                                      + "\n")
+    """Sec. 14 takes the first out/ written as the one that counts, and judge never overwrites it, so out/ must
+    appear only with all four files: they are made in memory, written into a temporary folder beside out and renamed
+    to out. A killed judge may leave the temporary folder, but under a name that is never out."""
+    judged = json.dumps(jsonable(res), indent=1, ensure_ascii=False, allow_nan=False) + "\n"
+    table = "\n".join(table_lines(res)) + "\n"
+    buf = io.BytesIO()
+    np.savez(buf, **res["_draws"])
+    summary = json.dumps(res["summary"], indent=1, ensure_ascii=False, allow_nan=False) + "\n"
+    files = (("judge.json", judged), ("table.md", table), ("draws.npz", buf.getvalue()), ("summary.json", summary))
+    tmp = out.parent / f".{out.name}.partial-{os.getpid()}-{os.urandom(4).hex()}"
+    tmp.mkdir()
+    try:
+        for name, data in files:
+            with open(tmp / name, "w" if isinstance(data, str) else "wb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+        # os.rename would replace an empty out/ on POSIX
+        if out.exists():
+            raise JudgeError(f"{out} exists; it is not overwritten")
+        os.rename(tmp, out)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
 
 
 def git(*args):

@@ -1728,3 +1728,160 @@ def test_the_tool_runs_as_a_program(monkeypatch, capsys):
     with pytest.raises(SystemExit) as e:
         runpy.run_path(str(tool), run_name="__main__")
     assert e.value.code == 0 and "snapshot" in capsys.readouterr().out
+
+
+# ============================================================================= fix 1 (2026-11-24): C1 and C2
+# ----------------------------------------------------------------------------- C1: out/ only with all four files
+
+def judged_world(world):
+    """The full world's result, with the environment judge adds before write_outputs."""
+    world.full()
+    res = world.run()
+    res["environment"] = dict(numpy=J.NUMPY_VERSION, python="3", platform="p", machine="m", head="a" * 40)
+    return res
+
+
+@pytest.mark.parametrize("how", ["savez", "nan", "fsync"])
+def test_fix1_c1_a_failure_part_way_leaves_neither_out_nor_a_temporary_folder(world, monkeypatch, how):
+    """C1-1: np.savez failing and a NaN that json.dumps refuses (summary.json, the last file written before the fix),
+    and os.fsync failing at the second file in the temporary folder: the error comes out, and neither out/ nor a
+    temporary folder is left."""
+    res = judged_world(world)
+    parent = world.tmp / "snap"
+    parent.mkdir()
+    if how == "savez":
+        def savez(*a, **k):
+            raise OSError("made-up savez failure")
+        monkeypatch.setattr(J.np, "savez", savez)
+        want = pytest.raises(OSError, match="made-up savez failure")
+    elif how == "nan":
+        res["summary"]["sigma_hat"] = math.nan
+        want = pytest.raises(ValueError, match="not JSON compliant")
+    else:
+        calls, real_fsync = [], os.fsync
+
+        def fsync(fd):
+            calls.append(fd)
+            if len(calls) == 2:
+                raise OSError("made-up fsync failure")
+            real_fsync(fd)
+        monkeypatch.setattr(J.os, "fsync", fsync)
+        want = pytest.raises(OSError, match="made-up fsync failure")
+    with want:
+        J.write_outputs(parent / "out", res)
+    assert list(parent.iterdir()) == []
+
+
+def test_fix1_c1_the_four_files_only_through_a_temporary_folder_with_the_same_contents(world, monkeypatch):
+    """C1-2: judge writes out/ with the four files only, through a temporary folder .out.partial-<pid>-<8 hex digits>
+    beside it (each file fsynced) that is renamed to out/ and not left; the contents are those of the formulas before
+    the fix. A temporary folder left by a killed judge neither stops judge nor is touched."""
+    import re
+    world.full()
+    snap = world.snapshot()
+    left = snap / ".out.partial-1-0123abcd"
+    left.mkdir()
+    (left / "judge.json").write_text("{")
+    before = sorted(p.name for p in snap.iterdir())
+    root, sha = world.repo()
+    real, real_rename, real_fsync = J.run, os.rename, os.fsync
+    renames, synced = [], []
+
+    def rename(src, dst):
+        renames.append((Path(src), Path(dst), sorted(p.name for p in Path(src).iterdir())))
+        real_rename(src, dst)
+
+    def fsync(fd):
+        synced.append(fd)
+        real_fsync(fd)
+    monkeypatch.setattr(J, "run", lambda s, r, h: real(s, root, sha))
+    monkeypatch.setattr(J.os, "rename", rename)
+    monkeypatch.setattr(J.os, "fsync", fsync)
+    res = J.judge(snap, now=AFTER, numpy_version=J.NUMPY_VERSION, porcelain="", head="f" * 40)
+    out = snap / "out"
+    four = ["draws.npz", "judge.json", "summary.json", "table.md"]
+    assert sorted(p.name for p in out.iterdir()) == four
+    assert sorted(p.name for p in snap.iterdir()) == sorted(before + ["out"])
+    assert (left / "judge.json").read_text() == "{" and [p.name for p in left.iterdir()] == ["judge.json"]
+    [(tmp, dst, names)] = renames
+    assert dst == out and tmp.parent == snap and names == four and not tmp.exists()
+    assert re.fullmatch(rf"\.out\.partial-{os.getpid()}-[0-9a-f]{{8}}", tmp.name)
+    assert len(synced) == 4
+    dumps = dict(indent=1, ensure_ascii=False, allow_nan=False)
+    assert (out / "judge.json").read_text() == json.dumps(J.jsonable(res), **dumps) + "\n"
+    assert (out / "table.md").read_text() == "\n".join(J.table_lines(res)) + "\n"
+    assert (out / "summary.json").read_text() == json.dumps(res["summary"], **dumps) + "\n"
+    with np.load(out / "draws.npz") as z:
+        assert sorted(z.files) == sorted(res["_draws"])
+        for k in z.files:
+            assert np.array_equal(z[k], res["_draws"][k], equal_nan=True)
+
+
+@pytest.mark.parametrize("kept", [None, "x"])
+def test_fix1_c1_an_existing_out_is_not_overwritten(world, kept):
+    """C1-3: an out/ that is there when write_outputs is called (empty, which os.rename would replace, or holding a
+    file) stops it with JudgeError; out/ is unchanged and no temporary folder is left."""
+    res = judged_world(world)
+    parent = world.tmp / "snap"
+    out = parent / "out"
+    out.mkdir(parents=True)
+    if kept:
+        (out / kept).write_bytes(b"kept")
+    with pytest.raises(J.JudgeError, match="not overwritten"):
+        J.write_outputs(out, res)
+    assert [p.name for p in parent.iterdir()] == ["out"]
+    assert [(p.name, p.read_bytes()) for p in out.iterdir()] == ([(kept, b"kept")] if kept else [])
+
+
+# ----------------------------------------------------------------------------- C2: the fits in judge.json
+
+def test_fix1_c2_judge_json_has_each_fits_alpha_beta_and_n(world, monkeypatch):
+    """C2-1: every fixed batch and every configuration in judge.json has fit_params: where the fit is computed (a
+    fixed batch identified; a configuration identified or with three counted points or more) x, alpha, beta and n of
+    TP.Fit on its counted points, else null; summary.json and table.md do not have it. The world has fixed batches
+    identified, next and without points, and configurations identified with two and with three points, next with
+    three and next with one."""
+    unit = 13_107_200
+    world.full(skip=("adapt_up_mu0929", "simple_mu0975", "adapt_s1_mu0975", "repeats", "fixed_mu0975_B1048576",
+                     "fixed_mu0929_B2097152"))
+    for T, loss in ((76 * unit, 3.2801), (T1, 3.24), (183 * unit, 3.23)):
+        world.copy_run("adapt_up", "0929", T, loss, round(T / (0.8 * B1)))
+    for T, loss in ((T1, 3.31), (150 * unit, 3.30), (183 * unit, 3.29)):
+        world.copy_run("simple", "0975", T, loss, round(T / (0.8 * B1)))
+    world.copy_run("adapt_s1", "0975", T1, 3.29, 4062)
+    world.fixed_run("0975", 1048576, 1625, 3.30)
+    world.repeats()
+    snap = world.snapshot()
+    root, sha = world.repo()
+    real = J.run
+    monkeypatch.setattr(J, "run", lambda s, r, h: real(s, root, sha))
+    J.judge(snap, now=AFTER, numpy_version=J.NUMPY_VERSION, porcelain="", head="f" * 40)
+    judged = json.loads((snap / "out" / "judge.json").read_text())
+    counted = {}
+    for r in judged["runs"]:
+        if r["counted"]:
+            counted.setdefault(r["unit"], []).append(r)
+    seen = set()
+    for part in ("fixed", "configs"):
+        for u, row in judged[part].items():
+            assert "fit_params" in row
+            pts = counted.get(u, [])
+            assert [r["run_id"] for r in pts] == row["runs"]
+            if part == "fixed":
+                fitted, x, ks = row["state"] == "identified", "ln K", [r["K"] for r in pts]
+            else:
+                fitted = row["state"] == "identified" or len(pts) >= 3
+                x, ks = "ln(T // 524288)", [r["T"] // B1 for r in pts]
+            got = row["fit_params"]
+            seen.add((part, row["state"], len(pts), fitted))
+            if not fitted:
+                assert got is None
+                continue
+            fit = TP.Fit(ks, [r["L"] for r in pts])
+            assert set(got) == {"x", "alpha", "beta", "n"} and got["x"] == x and got["n"] == len(pts)
+            assert abs(got["alpha"] - fit.alpha) <= 1e-12 and abs(got["beta"] - fit.beta) <= 1e-12
+    assert {("fixed", "identified", 2, True), ("fixed", "next", 1, False), ("fixed", "no_points", 0, False),
+            ("configs", "identified", 2, True), ("configs", "identified", 3, True), ("configs", "next", 3, True),
+            ("configs", "next", 1, False)} <= seen
+    for name in ("summary.json", "table.md"):
+        assert "fit_params" not in (snap / "out" / name).read_text()
