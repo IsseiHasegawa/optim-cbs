@@ -221,7 +221,7 @@
    - 紫`#6250d6`はDのドラフトの式の線だけ（F5・F6を除く）。灰色`#9a9a9a`は2つの組がまざる帯と「1」の線。【改訂1.1、2026-11-24 21:57 ESTユーザー承認】灰色の帯の名前の字だけは、読めるよう濃い灰色`#6b6b6b`にする（帯の塗りは変えない）。
    - 例外：F5・F6は色＝β（β0.95：黒`#111111`、β0.975：緑`#1baf7a`、β0.929：紫`#6250d6`）。
    - 字体はSTIX（`STIXGeneral`、mathtextは`stix`）。
-7. 名前：推定量は「𝔅_MuonH as implemented (muonh_up)」「S1 GNS (baseline; no κ)」（「proposed estimator」とは書かない）。Aの帯は「first pair (b, 2b) with K*(2b)/K*(b) > 0.6」。【改訂1.1、2026-11-24 21:57 ESTユーザー承認】AとF3の上の段の縦軸は「Steps to val loss 3.28, K*」（F3は、改訂1の「実装1の軸の名前を採る」の例外）。A・F1・F3・F4の横軸の名前は「Batch size (tokens)」に揃える（F4・F1の下の段の組の軸「Pair (b, 2b)」はそのまま）。Cの横軸は「B̂ (tokens): two-point conversion from K* at 1× and 4× (not a measurement of B_noise)」。Bの縦軸は「Estimated noise scale (tokens)」、Cの縦軸は「Estimated noise scale, level mean (tokens)」。Dの縦軸は「Ratio to β = 0.95」、線は「Draft formula: κ ratio (other factors fixed)」、灰色の線は「1 (no change)」。
+7. 名前：推定量は「𝔅_MuonH as implemented (muonh_up)」「S1 GNS (baseline; no κ)」（「proposed estimator」とは書かない）。Aの帯は「first pair (b, 2b) with K*(2b)/K*(b) > 0.6」。【改訂1.1、2026-11-24 21:57 ESTユーザー承認】AとF3の上の段の縦軸は「Steps to val loss 3.28, K*」（F3は、改訂1の「実装1の軸の名前を採る」の例外）。A・F1・F3・F4の横軸の名前は「Batch size (tokens)」に揃える（F4・F1の下の段の組の軸「Pair (b, 2b)」はそのまま。F4は実装1のとおり横軸の名前を書かず、組の目盛りだけ）。Cの横軸は「B̂ (tokens): two-point conversion from K* at 1× and 4× (not a measurement of B_noise)」。Bの縦軸は「Estimated noise scale (tokens)」、Cの縦軸は「Estimated noise scale, level mean (tokens)」。Dの縦軸は「Ratio to β = 0.95」、線は「Draft formula: κ ratio (other factors fixed)」、灰色の線は「1 (no change)」。
 8. 本文の図の一番上：4つのoptimizerと塗り（LRの元の3つ）の凡例の1行と、「Compared: WD pair (orange) and Hyperball pair (blue) only.」の1行。
 9. 印：
    - 一般の規則：入力の印の欄（`marks`、`marks_14_8`、`mark`、`failed_mark`、`undefined_counted_as_1`、`robust`、`sigma_hat_*`、`half_note`、`check_status`、`case_c`、`marks_list`、`unused_reason`）にある文字列は、すべて表T8と記録に出す。図には、次の記号だけを点か行に付け、枠の外に記号の説明と数を書く。
@@ -230,6 +230,7 @@
    - §：比べ方3の行で、nullの点を除いた【決定：2026-11-24 16:06 EST、照らしの記録3節の6】。規則：`q2_comparisons.csv`の比べ方3、`aggregation`＝G0、`estimator`が`muonh_up`か`s1_d0`の行について、`q2_levels.csv`の（`group`、`form`＝その`estimator`、G0）の行と（`base_group`、同じ形、G0）の行のどちらかで`n_null`≧1なら付ける。κの行には付けない。Dでは推定の点に外側の輪を付け、主の判定の行なら主の注記に「(§)」を添える。説明の文：「§ null points (bound vacuous) excluded: <行>: <数> points」。
    - ¶：そのほかの印がある（表T8を見よ）。説明の文は「¶ other marks, see Table T8」。
    - 【改訂1】同じ位置に重なる同じ色の点に付く記号は、1つにまとめる（数は点ごとに数える）。
+   - 【改訂1.1、2026-11-24 23:5x ESTユーザー承認。実装〔`69e2ba6`〕が足した規則を採る】記号の置き場所（AとF3）：候補の位置のうち、記号の箱の中心が自分の点に、ほかのどの点よりも近く、ほかと重ならない所に置く。候補で見つからなければ、自分の点のまわりの輪の上（粗い輪、次に0.5 pt・3°刻みの細かい輪）を探す。それでも見つからなければ、重なっても自分の点に最も近い所に置き、重なりの確かめ（exit 1）で人が開いて判断する（8節）。どの点の記号かは、説明の文の点の名前つきの一覧で確かめられる。F1・F4と本文の4面の図（B〜D）に同じ規則を当てるかは、改訂2で決める。
 10. 軸の範囲の規則（値を見る前に決める）：
     - 範囲は、その面に描く点の点推定と、区間の端のうち正で有限のものだけから作る。区間の端が0なら下へ、＋∞なら上へ、点から枠の端までの矢印を描く。正で有限の端がなければ点推定だけで作る。描く点がなければ、枠の外に「No value to draw」と書き、既定の範囲（A・B：10³〜10⁷、C：10⁵〜10⁷、D：1/4〜4）。
     - A・Bの縦軸：最小÷1.5〜最大×1.5（log）。
@@ -404,6 +405,7 @@
 | 16:49 | 独立レビュー3の指摘1〜12を入れる。14-8の出力は`results/`の直下（16:40の`todo12_s33/`を取り消す）。文書のcommitと実装は図のチャットのClaude Code。照らしの記録の3節を承認 | ユーザー承認 |
 | 19:24 | 改訂1（実装1のレビュー：14-8の訳75件、図の直し7つ、実装1の仮の決めの採用、改定17の2点） | ユーザー承認 |
 | 21:57 | 改訂1.1（図Aのずれの直し：結ぶ線、帯の凡例、縦軸の名前ほか。独立レビュー1回の指摘をすべて採る） | ユーザー承認 |
+| 23:5x | 改訂1.1に追記（実装〔`69e2ba6`〕が足した記号の置き場所の規則をAとF3に採る。F4の横軸の名前の読み方） | ユーザー承認 |
 - 未決：Q3の図とほかの図の並べ方（11/30の後）。3-3の曲線と流れMの曲線を同じ図に並べるか（改定17の9：両方の値を見た後の決めなので、見せ方だけを決め、主張と判定は変えない）。出す先の体裁と頁の上限（幅だけを変える。CPALはやめた）。`aggregate`の文字列の訳（60件）と、part `all`でtorchのない環境をどう扱うか（実装2の前に改訂2で決める）。
 
 ## 経緯：下書き4・5の変更（独立レビュー3の指摘。2026-11-24 16:49 ESTユーザー承認）
@@ -440,3 +442,4 @@
 5. 6節のF3：「Aと同じ描き方」の範囲と、帯の説明の文。
 6. 9節・11節：Aのβ0.95に値の出ない点を含む模したデータと、テスト18・19。must-fix 4、should-fix 2。
 - 番号：`aggregate`の訳を足す改訂2とは別のものとして、改訂1.1とした。
+7. 追記（2026-11-24 23:5x EST）：4節の9に記号の置き場所の規則（AとF3。実装が足したもの）、4節の7にF4の横軸の名前の読み方を足した。
