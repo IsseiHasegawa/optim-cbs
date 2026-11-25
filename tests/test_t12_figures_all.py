@@ -366,7 +366,7 @@ def test_6_section_mark_follows_the_n_null_of_the_two_groups(ran):
                for t in rec["note_lines"])
     cap = (r["out"] / "t12_fig_main_caption.tex").read_text()
     assert "(\\S{}). Draft" in cap  # the main row has §: "(§)" after the main test's notes
-    assert "\\S{} null points (bound vacuous) excluded: " in cap and "MuonH $\\beta$ 0.975 muonh\\_up: 1 points" in cap
+    assert "\\S{} null points (bound vacuous) excluded: " in cap and "MuonH $\\beta$ 0.975 muonh\\_up: 1 point." in cap
     t7a = (r["out"] / "t12_table_T7a.csv").read_text().splitlines()
     assert any(",§" in line or "§¶" in line or line.endswith("§") for line in t7a)
 
@@ -469,9 +469,10 @@ def test_13_q2_run_reads_its_folder_and_names_its_files(ran, tmp_path, monkeypat
     before = {p.name: p.read_bytes() for p in (tmp_path / "o0").iterdir()}
     assert T.main(["all", "--out-dir", str(tmp_path / "o1"), "--s33-run", "1", "--q2-run", "1"]) == 0
     names = sorted(p.name for p in (tmp_path / "o1").iterdir())
-    assert names == sorted(n.replace("all.json", "all_r1.json") if n.startswith("t12_record") else
-                           re.sub(r"(t12_(?:fig|table)_[A-Za-z0-9]+)", r"\1_r1", n) for n in before)
-    rec = json.loads((tmp_path / "o1" / "t12_fig_main_r1.json").read_text())
+    sfx = "_s33r1_q2r1"  # revision 2.1: the names say which output is the second one
+    assert names == sorted(n.replace("all.json", f"all{sfx}.json") if n.startswith("t12_record") else
+                           re.sub(r"(t12_(?:fig|table)_[A-Za-z0-9]+)", rf"\1{sfx}", n) for n in before)
+    rec = json.loads((tmp_path / "o1" / f"t12_fig_main{sfx}.json").read_text())
     assert rec["q2_run"] == 1 and rec["s33_run"] == 1
     want = {f"{RESULTS}/t12s33_r1/{n}": hashlib.sha256(b).hexdigest() for n, b in files["r1"]["s33"].items()}
     want.update({f"{RESULTS}/{T.Q2_DIR}_r1/{n}": hashlib.sha256(b).hexdigest() for n, b in files["r1"]["q2"].items()})
@@ -569,3 +570,96 @@ def test_24_f7_says_sigma_from_the_sweep_plan_and_is_not_bold(ran):
     close(figs)
     assert len({w for w in widths if w[0] == "^"}) == 1 and len({w for w in widths if w[0] == "x"}) == 1
     assert len({w for w in widths if w[0] == "_"}) <= 1  # no row drawn bolder (here every measured ratio is 出ない)
+
+
+# ----------------------------------------------------------------------------- revision 2.1
+
+def test_26_c_and_f6_get_the_double_dagger_of_comparison_2s_condition(ran):
+    r = ran["normal"]
+    (figs, _), d, q = built(r)
+    close(figs)
+    row = q.comp(2, "muon1", "975", "s1_d0")
+    assert isinstance(json.loads(row["raw"]["marks_14_8"])["condition"], list)  # comparison 2's form
+    assert T.FROM_BETA_4X in row["marks_14_8"]
+    f6 = {(m["symbol"], m["item"]) for m in record(r, "t12_fig_F6")["marks"]}
+    assert ("‡", "Muon1 β 0.975 s1_d0") in f6 and ("‡", "Muon2 β 0.929 s1_d0") in f6
+    t7a = (r["out"] / "t12_table_T7a.csv").read_text()
+    assert "‡" in t7a
+
+
+def test_27_a_note_that_needs_two_lines_gets_them_and_the_figure_grows(ran, monkeypatch):
+    r = ran["missing"]
+    (figs, _), d, q = built(r)
+    close(figs)
+    tr = S.Translator()
+    with plt.rc_context(T.RC):
+        one = T.fig_main(d, q, tr)
+        assert not one.wants_two
+        h1 = one.H
+        plt.close(one.fig)
+        monkeypatch.setattr(T, "MAIN_TEST", "Bold: main test (MuonH) of this test")  # one line no longer fits
+        F = T.two_if_needed(lambda two: T.fig_main(d, q, tr, two=two))
+        assert F.two == {"CD"} and F.H == pytest.approx(h1 + T.LH) and F.layout["axes_height"] == one.layout[
+            "axes_height"]
+        note = next(x for x in F.note_lines if x["panel"] == "D")
+        assert note["lines"] == 2
+        texts = [t.get_text() for t in F.fig.texts]
+        i = next(i for i, t in enumerate(texts) if t.startswith(T.MAIN_TEST))
+        assert texts[i] == T.MAIN_TEST + ", § applies." and texts[i + 1].startswith("Not drawn: ")  # the order kept
+        assert OV.find_overlaps(F.fig) == []
+        plt.close(F.fig)
+
+
+@pytest.mark.parametrize("kind", ["normal", "missing", "extreme"])
+def test_28_d_and_f7_put_symbols_on_the_main_tests_two_rows_only(ran, kind):
+    r = ran[kind]
+    (figs, _), d, q = built(r)
+    main_items = {f"MuonH β {b} {w}" for b in ("0.975", "0.929") for w in ("muonh_up", "measured")}
+    seen_off = 0
+    for F in figs:
+        if F.name not in ("t12_fig_main", "t12_fig_F7"):
+            continue
+        panel = "D" if F.name == "t12_fig_main" else "F7"
+        ax = F.fig.axes[3] if F.name == "t12_fig_main" else F.fig.axes[0]
+        for a, _, members in F.symbol_places:
+            if a is ax:
+                assert set(members) <= main_items, members
+        for m in F.marks:
+            if m["panel"] == panel and m["symbol"] in T.SYMBOLS:
+                assert m.get("in_figure", True) == (m["item"] in main_items), m
+                seen_off += not m.get("in_figure", True)
+        rings = {ln.get_label() for ln in ax.lines if ln.get_marker() == "o" and ln.get_markerfacecolor() == "none"}
+        assert rings == {row for row, _ in F.sections}  # § on every estimate it applies to, main or not
+    close(figs)
+    if kind == "missing":
+        assert seen_off  # marks of other points went to the caption and T8 only
+        cap = (r["out"] / "t12_fig_main_caption.tex").read_text()
+        assert "D: MuonW $\\beta$ 0.975 measured" in cap.split("\\P{} other marks, see Table T8:")[1]
+
+
+def test_29_the_not_drawn_list_has_no_repeated_state_and_one_point(ran):
+    for kind, r in ran.items():
+        for p in r["out"].glob("*_caption.tex"):
+            cap = p.read_text()
+            for w in ("not available: not available", "out of range: out of range", "not used: not used"):
+                assert w not in cap, (kind, p.name, w)
+            assert not re.search(r"\b1 points\b", cap), (kind, p.name)
+    cap = (ran["missing"]["out"] / "t12_fig_main_caption.tex").read_text()
+    assert "MuonW $\\beta$ 0.975 s1\\_d0: 1 point;" in cap
+    assert ("C: Muon2 $\\beta$ 0.95 s1\\_d0 (out of range: R14 point estimate outside (1/4, 1))" in cap
+            or "C: Muon2" not in cap)
+    assert "D: MuonW $\\beta$ 0.929 s1\\_d0 (not available (MuonW $\\beta$ 0.929 seed 1 not used:" in cap
+
+
+@pytest.mark.parametrize("kind", ["normal", "missing", "extreme"])
+def test_30_b_hat_sigma_hat_and_fraktur_b_are_mathtext_in_the_figures(ran, kind):
+    (figs, _), _, _ = built(ran[kind])
+    seen = set()
+    for F in figs:
+        texts = [t.get_text() for t, _ in OV.texts_of(F.fig)]
+        assert not [t for t in texts if "̂" in t or "𝔅" in t], F.name
+        seen |= {k for k in ("$\\hat{B}$", "$\\hat{\\sigma}$", "\\mathfrak{B}") if any(k in t for t in texts)}
+    close(figs)
+    assert {"$\\hat{B}$", "\\mathfrak{B}"} <= seen  # C's and F6's axis, the legends of B and D
+    if kind == "missing":
+        assert "$\\hat{\\sigma}$" in seen  # F7's heading

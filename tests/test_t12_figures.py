@@ -1044,3 +1044,79 @@ def test_25_rules_8_and_9():
                               "(direction agrees 1, measured direction undetermined (no CI) 1); factor: β 0.975 within "
                               "2×, β 0.929 within 2× (within 2× 2)")
     assert S.lookup("向き：β0.975 向きが合う、β0.929 向きが合う（向きが合う 3）") is None  # a count is 1 or 2
+
+
+# ----------------------------------------------------------------------------- revision 2.1 (without torch)
+
+def test_13_the_names_of_the_second_outputs_of_revision_2_1():
+    assert [T.suffix_of("t12s33", n, None) for n in (None, 1)] == ["", "_r1"]
+    assert [T.suffix_of("all", a, b) for a, b in ((None, None), (1, None), (None, 2), (1, 2), (3, 3))] == [
+        "", "_s33r1", "_q2r2", "_s33r1_q2r2", "_s33r3_q2r3"]
+    assert T.suffix_of("t12s33", None, 2) == ""  # t12s33 does not use --q2-run
+
+
+def test_26_marks_14_8_of_revision_2_1():
+    two = json.dumps(dict(condition=["4×のLRがβから移した値", "印A"], points={
+        "muon1_975_524288": dict(state="同定", marks=[])}, b_hat=dict(failed_mark=True, undefined_counted_as_1=3,
+                                                                     mark="点推定が区間の外")), ensure_ascii=False)
+    assert T.marks_of_14_8(two, "x") == ["4×のLRがβから移した値", "印A", "failed_mark: true",
+                                          "undefined_counted_as_1: 3", "点推定が区間の外"]  # (a), (b), (c)
+    three = json.dumps(dict(condition=dict(marks=["印B"], points={"p": dict(state="未同定", marks=["印C"])}),
+                            measured=dict(failed_mark=False, undefined_counted_as_1=0)), ensure_ascii=False)
+    assert T.marks_of_14_8(three, "x") == ["印B", "印C"]  # comparison 3's condition by the four keys; false and 0
+    assert T.marks_of_14_8(json.dumps(dict(measured=dict(undefined_counted_as_1=1))), "x") == [
+        "undefined_counted_as_1: 1"]
+    tr = S.Translator()
+    assert T.mark_en(tr, "failed_mark: true") == "bootstrap failures above the limit (failed_mark)"
+    assert T.mark_en(tr, "undefined_counted_as_1: 3") == "undefined draws counted as 1: 3"
+    assert T.mark_en(tr, "failed_mark: True") == "failed_mark: True"  # 14-8's own form (part t12s33) is kept
+    assert T.symbols_of(T.marks_of_14_8(two, "x")) == {"‡": ["4×のLRがβから移した値"], "¶": [
+        "印A", "failed_mark: true", "undefined_counted_as_1: 3", "点推定が区間の外"]}
+    assert tr.unmapped_list() == []
+
+
+def note_figure(two=frozenset(), edge=None):
+    F = T.Figure("x", 7.0, 120, S.Translator())
+    F.two = two
+    F.miss("p", "a", "出ない")
+    for i in range(3):
+        F.mark("p", f"i{i}", "†", [T.CASE_C_MARK])
+    F.mark("p", "j", "¶", ["何か"])
+    F.mark("p", "k", "‡", [T.FROM_BETA_4X], in_figure=False)  # not on a point: not counted in the note
+    return F
+
+
+def test_27_the_steps_of_the_note_line():
+    prefix = T.MAIN_TEST + ", § applies. "
+    got = []
+    with plt.rc_context(T.RC):
+        for edge in (420, 285, 255, 200):  # pt; the four steps need about 412, 278, 247 and 194
+            F = note_figure()
+            F.note_line(4, 60, prefix, panel="p", edge=edge)
+            got.append(F.note_lines[-1]["text"])
+            assert not F.wants_two
+            plt.close(F.fig)
+        F = note_figure()
+        F.note_line(4, 60, prefix, panel="p", edge=150)
+        assert F.wants_two == {"note"} and F.note_lines[-1]["lines"] == 1
+        plt.close(F.fig)
+        F = note_figure(two=frozenset({"note"}))
+        F.note_line(4, 60, prefix, panel="p", edge=150)
+        two = [t.get_text() for t in F.fig.texts]
+        assert F.note_lines[-1]["lines"] == 2 and two == [T.MAIN_TEST + ", § applies.", "Not drawn: 1 (caption)"]
+        assert OV.find_overlaps(F.fig) == []
+        plt.close(F.fig)
+    head = "Bold: main test (MuonH), § applies. Not drawn: 1 (caption)"
+    assert got == [head + " · † extended on Anvil (case C) (3) · ¶ other marks, see Table T8 (1)",
+                   head + " · † (3) · ¶ (1), see caption", head + " · †¶ see caption", head]  # (1)-(4); ‡ is off
+
+
+@pytest.mark.parametrize("name", list(SCENARIOS))
+def test_30_no_combining_mark_is_left_in_the_figures_text(ran, name):
+    figs, _ = built(ran[name]["files"])
+    for F in figs:
+        texts = [t.get_text() for t, _ in OV.texts_of(F.fig)]
+        assert not [t for t in texts if "̂" in t or "𝔅" in t], F.name
+        plt.close(F.fig)
+    assert T.math_text("B̂ (tokens) and σ̂, 𝔅") == "$\\hat{B}$ (tokens) and $\\hat{\\sigma}$, $\\mathfrak{B}$"
+    assert T.XLABEL_BHAT.startswith("$\\hat{B}$ (tokens)")
