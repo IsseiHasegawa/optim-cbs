@@ -1,0 +1,665 @@
+"""Spec 14-9 sec. 11 with revision 2 (exp03 TODO12, implementation 2): the part all of
+scripts/track3_cmp_t12_figures.py (t12_fig_main A-D, F5-F7, T7a-T7d and the Q2 rows of T8) on aggregate's outputs.
+
+aggregate needs torch, so this file is skipped without it (sec. 15-1 (5)); tests/test_t12_figures.py is not. The
+inputs are never hand-written (sec. 9): the 14-8 outputs are test_t12_figures' scenarios (the real 14-8 tool), and
+aggregate's six outputs are made by the real aggregate in tests/test_q2_aggregate.py's World, with its SUB set to the
+14-8 outputs' place (results/, or results/t12s33_r1/ for the second output). The four 14-8 files and the six of
+aggregate are committed into a third repository that is a clone of the World's, so that the manifest's head (with
+aggregate's source copied into it before aggregate runs) is there for gate 6.
+
+Changes to what the tools write, each needed because no driver or World scenario makes it:
+- missing: one mark the tables do not cover is added to the marks of MuonW beta 0.929 in t12s33_q2_input.json before
+  that file goes to aggregate and to the figures (the unmapped string of sec. 9); null values are written into one
+  point record of MuonW beta 0.95 (s1_d0) and of MuonH beta 0.975 (muonh_up) as the driver would write them.
+- gate tests: the manifest's head or the committed outputs are changed in the third repository.
+"""
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("torch")
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_q2_aggregate as TA  # noqa: E402
+import test_t12_figures as TT  # noqa: E402
+import track3_cmp_q2 as Q  # noqa: E402
+import track3_cmp_q2_aggregate as A  # noqa: E402
+import track3_cmp_t12_figures as T  # noqa: E402
+import track3_cmp_t12_strings as S  # noqa: E402
+import track3_fig_overlap as OV  # noqa: E402
+import track3_sweep_plan as SP  # noqa: E402
+
+from matplotlib import pyplot as plt  # noqa: E402
+
+RESULTS = "/".join(A.RESULTS)
+FIGS = TT.FIGS + ("t12_fig_main", "t12_fig_F5", "t12_fig_F6", "t12_fig_F7")
+TABLES = TT.TABLES[:-1] + ("t12_table_T7a", "t12_table_T7b", "t12_table_T7c", "t12_table_T7d", "t12_table_T8")
+UNKNOWN_MARK = "模したデータの印（表にない文）"
+
+
+@pytest.fixture(autouse=True)
+def no_project(monkeypatch):
+    monkeypatch.delenv("PROJECT", raising=False)
+
+
+# ----------------------------------------------------------------------------- sec. 9: aggregate's worlds
+
+def null_edit(name, nulls):
+    """A point record with the value of a form null in every part (the driver's null), at the j given."""
+    def edit(j, rec):
+        for form, jj in nulls.get(name, ()):
+            if j == jj:
+                path = A.VALUE_AT[form]
+                for part in A.PARTS:
+                    A.get(rec["estimates"][part], *path[:-1])[path[-1]] = None
+        return rec
+    return edit
+
+
+# The World's own scales give every optimizer the same S1 values; here each optimizer and beta has its own (B in
+# sequences per j at seed 1; seeds 2 and 3 of MuonH keep the World's), so that the points do not lie on each other
+S1_SCALE = {"muonw": {"95": 10.0, "975": 8.0, "929": 12.0}, "muon1": {"95": 14.0, "975": 10.5, "929": 18.0},
+            "muonh": {"95": 7.0, "975": 4.5, "929": 9.5}, "muon2": {"95": 20.0, "975": 17.0, "929": 26.0}}
+
+
+def s1_scales(factor=None):
+    """The World's scale dict of S1_SCALE, each optimizer's values times factor[method] (all betas)."""
+    factor = factor or {}
+    return {(f"q2_{m}_{b}_s1", "s1"): v * factor.get(m, 1.0) for m, bs in S1_SCALE.items() for b, v in bs.items()}
+
+
+def world_normal(tmp, mp, q2, res):
+    return TA.World(tmp, mp, q2=q2, res=res, scale=s1_scales())
+
+
+MISSING_UNSELECTED = ("q2_muon2_95_s1", "q2_muon2_975_s1")
+MISSING_UNLOCALIZED = "q2_muon1_975_s1"
+MISSING_LATE = "q2_muonw_929_s1"
+MISSING_NULLS = {"q2_muonw_95_s1": (("s1_d0", 3),), "q2_muonh_975_s1": (("muonh_up", 2),)}
+
+
+def world_missing(tmp, mp, q2, res):
+    """Two groups not selected, one not localized, one measured after the deadline (the row closed), null points."""
+    w = TA.World(tmp, mp, selected=[n for n in Q.ORDER if n not in MISSING_UNSELECTED], measure=False, settle=False,
+                 localized={MISSING_UNLOCALIZED}, q2=q2, res=res, scale=s1_scales())
+    for name in w.contents:
+        if name == MISSING_UNLOCALIZED:
+            continue
+        if name == MISSING_LATE:
+            w.measure(name, end=TA.END_LATE)
+        else:
+            w.measure(name, edit=null_edit(name, MISSING_NULLS))
+    w.settle(now=TA.LATE)
+    return w
+
+
+def extreme_factors(q2):
+    """MuonW's S1 times what puts its beta 0.95 level near 100 × its B-hat, Muon1's near 1/100 (the level of S1 is
+    about 4.5 × its scale × 1024 tokens over the points j1-j8 with LR multiplier >= 0.1); the same factor at every
+    beta, so that D's ratios stay as they are."""
+    out = {}
+    for m, want in (("muonw", 100.0), ("muon1", 0.01)):
+        c = next(c for c in q2["conditions"] if (c["method"], c["beta"]) == (m, "95"))
+        b_hat = c["b_hat"]["value"] * c["b_hat"]["unit_tokens"]
+        out[m] = want * b_hat / (4.5 * 1024 * S1_SCALE[m]["95"])
+    return out
+
+
+def world_extreme(tmp, mp, q2, res):
+    """MuonW's s1_d0 at beta 0.95 about 100 × B-hat and Muon1's about 1/100 (test 3 checks the factor)."""
+    return TA.World(tmp, mp, q2=q2, res=res, scale=s1_scales(extreme_factors(q2)))
+
+
+WORLDS = {"normal": world_normal, "missing": world_missing, "extreme": world_extreme}
+
+
+def add_mark(q2_bytes):
+    """missing: the mark the tables do not cover, on MuonW beta 0.929 (see the module's docstring)."""
+    q2 = json.loads(q2_bytes)
+    c = next(c for c in q2["conditions"] if (c["method"], c["beta"]) == ("muonw", "929"))
+    c["marks"] = list(c.get("marks") or []) + [UNKNOWN_MARK]
+    return (json.dumps(q2, indent=1, ensure_ascii=False, allow_nan=False) + "\n").encode()
+
+
+def aggregate_run(kind, s33, tmp, mp, sub):
+    """aggregate on the 14-8 outputs s33 placed at sub: (the World, the 14-8 files as aggregate read them)."""
+    mp.setattr(TA, "SUB", sub)
+    files = dict(s33)
+    if kind == "missing":
+        files["t12s33_q2_input.json"] = add_mark(files["t12s33_q2_input.json"])
+    w = WORLDS[kind](tmp, mp, json.loads(files["t12s33_q2_input.json"]), json.loads(files["t12s33_result.json"]))
+    for name in ("t12s33_q2_input.json", "t12s33_result.json"):
+        assert (w.repo / sub / name).read_bytes() == files[name]  # 14-8's write and the World's give the same bytes
+    (w.repo / T.AGG_SOURCE).write_bytes((REPO / T.AGG_SOURCE).read_bytes())  # for gate 6 at the manifest's head
+    TA.commit(w.repo)
+    w.run()
+    return w, files
+
+
+def put(repo, sub, files):
+    for name, data in files.items():
+        (repo / sub / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / sub / name).write_bytes(data)
+
+
+def all_repo(kind, tmp, mp):
+    """The third repository of a scenario (kind normal, missing, extreme, or r1: normal's outputs and, as the second
+    ones, extreme's 14-8 outputs at t12s33_r1/ with their aggregate at todo12_q2_r1/). Returns (repo, {what: files})."""
+    base = "normal" if kind == "r1" else kind
+    tmp = Path(tmp).resolve()
+    s33 = TT.s33_outputs(base, tmp / "s33", mp)
+    w, files = aggregate_run(base, s33, tmp / "world", mp, RESULTS)
+    repo = tmp / "repo"
+    TT.git(tmp, "clone", "-q", str(w.repo), str(repo))
+    put(repo, RESULTS, files)
+    put(repo, f"{RESULTS}/{T.Q2_DIR}", {n: (w.out / n).read_bytes() for n in A.OUT_FILES})
+    got = dict(first=dict(s33=files, q2={n: (w.out / n).read_bytes() for n in A.OUT_FILES}))
+    if kind == "r1":
+        s33b = TT.s33_outputs("extreme", tmp / "s33b", mp)
+        w2, files2 = aggregate_run("extreme", s33b, tmp / "world2", mp, f"{RESULTS}/t12s33_r1")
+        put(repo, f"{RESULTS}/t12s33_r1", files2)
+        put(repo, f"{RESULTS}/{T.Q2_DIR}_r1", {n: (w2.out / n).read_bytes() for n in A.OUT_FILES})
+        TT.git(repo, "fetch", "-q", str(w2.repo), "HEAD")  # the second manifest's head
+        got["r1"] = dict(s33=files2, q2={n: (w2.out / n).read_bytes() for n in A.OUT_FILES})
+    TT.commit(repo)
+    return repo, got
+
+
+@pytest.fixture(scope="module")
+def ran(tmp_path_factory):
+    """Each scenario's third repository and one run of the part all on it."""
+    got = {}
+    with pytest.MonkeyPatch.context() as mp:
+        mp.delenv("PROJECT", raising=False)
+        for kind in ("normal", "missing", "extreme"):
+            tmp = tmp_path_factory.mktemp(f"all_{kind}")
+            repo, files = all_repo(kind, tmp, mp)
+            lines, code = T.run("all", tmp / "out", repo=repo)
+            got[kind] = dict(repo=repo, files=files, out=tmp / "out", lines=lines, code=code)
+    return got
+
+
+def record(r, fig):
+    return json.loads((r["out"] / f"{fig}.json").read_text())
+
+
+def figs_of(r):
+    """The figures of the part all: F7 only when the 14-8 result has the sigma-hat tables (sec. 6)."""
+    res = json.loads(r["files"]["first"]["s33"]["t12s33_result.json"])
+    return tuple(f for f in FIGS if f != "t12_fig_F7" or res["sigma_hat_tables"] is not None)
+
+
+def built(r):
+    rel = {f"{T.RESULTS.as_posix()}/{n}": b for n, b in r["files"]["first"]["s33"].items()}
+    rel.update({f"{T.RESULTS.as_posix()}/{T.Q2_DIR}/{n}": b for n, b in r["files"]["first"]["q2"].items()})
+    files = T.input_files("all", None)
+    d, q = T.Inputs(files, rel), T.Q2Inputs(files, rel)
+    return T.build(d, S.Translator(), q), d, q
+
+
+def close(figs):
+    for F in figs:
+        plt.close(F.fig)
+
+
+# ----------------------------------------------------------------------------- 1: gates 5 and 6
+
+def refused(capsys):
+    err = capsys.readouterr().err
+    assert TT.REFUSED.fullmatch(err), err
+    return err.split("refused: ")[1].strip()
+
+
+def test_1_gates_5_and_6(ran, tmp_path, monkeypatch, capsys):
+    src = ran["normal"]["repo"]
+    repo = tmp_path / "repo"
+    TT.git(tmp_path, "clone", "-q", str(src), str(repo))
+    monkeypatch.setattr(T, "REPO", repo)
+    monkeypatch.setattr(T, "Inputs", lambda *a: pytest.fail("an input was read after the gate refused"))
+
+    def main():
+        return T.main(["all", "--out-dir", str(tmp_path / "out")])
+    q2dir = repo / RESULTS / T.Q2_DIR
+    points = (q2dir / "q2_points.csv").read_bytes()
+    (q2dir / "q2_points.csv").write_bytes(points + b"\n")  # an output that is not the manifest's
+    TT.commit(repo)
+    assert main() == 2 and refused(capsys) == "inputs disagree"
+    (q2dir / "q2_points.csv").write_bytes(points)
+    TT.commit(repo)
+    man_bytes = (q2dir / "manifest.json").read_bytes()
+    man = json.loads(man_bytes)
+    for change in ("path", "sha256"):
+        bad = json.loads(man_bytes)
+        row = next(x for x in bad["inputs"] if x["what"] == "14-8 t12s33_result.json")
+        row[change] = row[change] + "x"
+        (q2dir / "manifest.json").write_text(json.dumps(bad, indent=1, ensure_ascii=False) + "\n")
+        TT.commit(repo)
+        assert main() == 2 and refused(capsys) == "inputs disagree", change
+    # gate 6: a head the clone does not have, then a head whose aggregate has another constant
+    bad = dict(man, head="f" * 40)
+    (q2dir / "manifest.json").write_text(json.dumps(bad, indent=1, ensure_ascii=False) + "\n")
+    TT.commit(repo)
+    assert main() == 2 and refused(capsys) == "aggregate constants unknown"
+    agg = repo / T.AGG_SOURCE
+    good = agg.read_bytes()
+    agg.write_bytes(good.replace(b"SEQ = 1024", b"SEQ = 2048"))
+    TT.commit(repo)
+    other = TT.git(repo, "rev-parse", "HEAD").stdout.strip()
+    agg.write_bytes(good)
+    (q2dir / "manifest.json").write_text(json.dumps(dict(man, head=other), indent=1, ensure_ascii=False) + "\n")
+    TT.commit(repo)
+    assert main() == 2 and refused(capsys) == "aggregate constants differ"
+    assert not (tmp_path / "out").exists() or not any((tmp_path / "out").iterdir())
+
+
+# ----------------------------------------------------------------------------- 2: what is opened
+
+RUNNER = TT.RUNNER.replace('T.run("t12s33"', 'T.run("all"')
+
+
+def test_2_only_the_inputs_are_opened_for_reading_while_drawing(ran, tmp_path):
+    r = ran["normal"]
+    runner = tmp_path / "runner.py"
+    runner.write_text(RUNNER.format(scripts=str(REPO / "scripts")))
+    env = {k: v for k, v in os.environ.items() if k != "PROJECT"}
+    env["MPLCONFIGDIR"] = str(tmp_path / "mplconfig")
+    res = subprocess.run([sys.executable, str(runner), str(r["repo"]), str(tmp_path / "o1"), str(tmp_path / "o2")],
+                         capture_output=True, text=True, env=env, check=True)
+    got = json.loads(res.stdout.splitlines()[-1])
+    skip = [Path(got["mpl"]).resolve(), (tmp_path / "mplconfig").resolve()] + [Path(p).resolve()
+                                                                                for p in got["prefixes"]]
+    seen = {Path(p).resolve() for p in got["opened"]}
+    left = {p for p in seen if not any(p == s or s in p.parents for s in skip)}
+    assert left == {(r["repo"] / rel).resolve() for _, rel in T.input_files("all", None)}
+
+
+# ----------------------------------------------------------------------------- 3: every file, no overlap, 8 pt
+
+@pytest.mark.parametrize("kind", ["normal", "missing", "extreme"])
+def test_3_all_writes_every_figure_and_table_without_overlaps(ran, kind):
+    r = ran[kind]
+    names = sorted(p.name for p in r["out"].iterdir())
+    figs_ = figs_of(r)
+    want = sorted([f"{f}{ext}" for f in figs_ for ext in (".pdf", ".png", "_caption.tex", ".json")]
+                  + [f"{t}.{ext}" for t in TABLES for ext in ("csv", "tex")] + ["t12_record_all.json"])
+    assert names == want
+    assert r["code"] == 0, r["lines"]
+    for f in figs_:
+        assert record(r, f)["overlaps"] == [], f
+    for p in r["out"].glob("*.tex"):
+        assert p.read_text().isascii(), p.name  # no Japanese, and every other sign written for LaTeX
+    part = json.loads((r["out"] / "t12_record_all.json").read_text())
+    assert part["figures_not_drawn"] == ({} if "t12_fig_F7" in figs_ else {
+        "t12_fig_F7": "not drawn: sigma_hat_tables is None"})
+    (figs, _), _, _ = built(r)
+    for F in figs:
+        sizes = [t.get_fontsize() for t, _ in OV.texts_of(F.fig)]
+        assert sizes and min(sizes) >= 8
+    close(figs)
+    main = record(r, "t12_fig_main")
+    assert main["layout"]["axes_height"] > 90  # pt
+
+
+def test_3_f7_is_not_made_without_the_sigma_hat_tables(ran, tmp_path):
+    r = ran["normal"]
+    (figs, _), d, q = built(r)
+    close(figs)
+    d.result["sigma_hat_tables"] = None  # changed in memory: no scenario of the driver leaves 3-2's seeds this close
+    names = [n for n, f in T.makers("all", d, q, S.Translator())[0] if f is None]
+    assert names == ["t12_fig_F7"]
+
+
+# ----------------------------------------------------------------------------- 4: what is not drawn
+
+def test_4_b_counts_its_points_and_the_tables_list_q2_rows(ran):
+    r = ran["missing"]
+    rec = record(r, "t12_fig_main")
+    nd = [x for x in rec["not_drawn"] if x["panel"] == "B"]
+    n = sum(x.get("points", 1) for x in nd)
+    assert any(x["item"] == "MuonW β 0.95 seed 1 s1_d0 j3" and x["state"] == "null" for x in nd)
+    assert any(x["item"] == "Muon2 β 0.95 seed 1 s1_d0 j1–j8" and x["points"] == 8 for x in nd)  # not selected
+    assert any(t["panel"] == "B" and t["text"].startswith(f"Not drawn: {n} points (caption)")
+               for t in rec["note_lines"])
+    drawn = {x["item"] for x in rec["drawn"] if x["what"] == "point"}
+    assert "MuonW β 0.95 seed 1 s1_d0 j3" not in drawn
+    t8 = (r["out"] / "t12_table_T8.csv").read_text()
+    assert "not drawn,MuonW β 0.95 seed 1 s1_d0 j3,state,null,null" in t8
+    assert f"not used,Muon2 β 0.95 seed 1,reason_not_used,{A.NOT_SELECTED}：{Q.NO_RUN}" in t8
+    late = next(x for x in json.loads(r["files"]["first"]["q2"]["q2_aggregate.json"])["measurements"]
+                if x["group"] == MISSING_LATE)
+    assert f"mark,MuonW β 0.929 seed 1 {late['folder']},marks,{A.LATE},{S.lookup(A.LATE)}" in t8
+    assert "excluded from level mean" in t8  # the points of LR multiplier < 0.1
+    cap = (r["out"] / "t12_fig_main_caption.tex").read_text()
+    assert "B: MuonW $\\beta$ 0.95 seed 1 s1\\_d0 j3 (null)" in cap
+
+
+# ----------------------------------------------------------------------------- 6: the marks
+
+def test_6_section_mark_follows_the_n_null_of_the_two_groups(ran):
+    r = ran["missing"]
+    (figs, _), d, q = built(r)
+    close(figs)
+    got = {T.comp_label(x) for x in q.comps if q.section(x)}
+    want = set()
+    for x in q.comps:
+        if x["comparison"] != 3 or x["aggregation"] != "G0" or x["estimator"] not in T.MAIN_FORMS:
+            continue
+        lvs = [q.level(g, x["estimator"]) for g in (x["group"], x["base_group"])]
+        if any(v is not None and (v["n_null"] or 0) >= 1 for v in lvs):
+            want.add(T.comp_label(x))
+    assert got == want and got
+    assert not any("kappa" in g for g in got)
+    assert "comparison 3 MuonH β 0.975 muonh_up rho_meas G0" in got  # the main row
+    rec = record(r, "t12_fig_main")
+    assert any(t["panel"] == "D" and t["text"].startswith("Bold: main test (MuonH), § applies.")
+               for t in rec["note_lines"])
+    cap = (r["out"] / "t12_fig_main_caption.tex").read_text()
+    assert "(\\S{}). Draft" in cap  # the main row has §: "(§)" after the main test's notes
+    assert "\\S{} null points (bound vacuous) excluded: " in cap and "MuonH $\\beta$ 0.975 muonh\\_up: 1 point." in cap
+    t7a = (r["out"] / "t12_table_T7a.csv").read_text().splitlines()
+    assert any(",§" in line or "§¶" in line or line.endswith("§") for line in t7a)
+
+
+def test_6_every_mark_string_of_the_q2_inputs_is_in_t8(ran):
+    for kind, r in ran.items():
+        (figs, _), d, q = built(r)
+        close(figs)
+        t8 = (r["out"] / "t12_table_T8.csv").read_text()
+        texts = {m for x in q.points for m in x["marks"]} | {m for x in q.comps for m in x["marks"] + x["marks_14_8"]}
+        texts |= {x["half_note"] for x in q.levels if x["half_note"]}
+        texts |= set(q.doc["main_judgment"].get("notes") or [])
+        for t in texts:
+            assert f",{t}," in t8 or f',"{t}",' in t8, (kind, t)
+
+
+# ----------------------------------------------------------------------------- 7: names and notes
+
+def test_7_names_and_notes(ran):
+    r = ran["normal"]
+    (figs, _), _, _ = built(r)
+    labels = [t.get_text() for F in figs for leg in F.fig.legends for t in leg.get_texts()]
+    close(figs)
+    joined = " | ".join(labels)
+    assert "as implemented (muonh_up)" in joined and "baseline; no κ" in joined and "1 (no change)" in joined
+    assert "proposed estimator" not in joined.lower()
+    texts = [t for F in figs for t in [x.get_text() for x in F.fig.texts]]
+    assert any("secondary" in t for t in texts)
+    cap = (r["out"] / "t12_fig_main_caption.tex").read_text()
+    for key in ("A", "B", "C", "LR"):
+        assert T.latex(T.CAPTION_NOTE[key]) in cap
+    assert T.latex("𝔅 vs S1: ") in cap
+    assert T.latex(T.CAPTION_NOTE["C"]) in (r["out"] / "t12_fig_F6_caption.tex").read_text()
+    assert T.latex(T.CAPTION_NOTE["B"]) in (r["out"] / "t12_fig_F5_caption.tex").read_text()
+
+
+# ----------------------------------------------------------------------------- 8: the unmapped strings
+
+def test_8_the_unmapped_strings_are_the_one_put_in(ran):
+    for kind, r in ran.items():
+        rec = json.loads((r["out"] / "t12_record_all.json").read_text())
+        assert rec["unmapped"] == ([UNKNOWN_MARK] if kind == "missing" else []), kind
+
+
+# ----------------------------------------------------------------------------- 9, 10: D
+
+def test_9_the_kappa_line(ran):
+    rec = record(ran["normal"], "t12_fig_main")
+    line = next(x for x in rec["drawn"] if x["item"] == "Draft formula: κ ratio")
+    assert round(line["at"]["0.929"], 4) == 1.5193 and round(line["at"]["0.975"], 4) == 0.4566
+
+
+def test_10_the_range_of_d_and_its_arrows(ran):
+    for kind, r in ran.items():
+        rec = record(r, "t12_fig_main")
+        pts = [x for x in rec["drawn"] if x["panel"] == "D" and x["what"] == "point"]
+        vals = [x["y"] for x in pts] + [e for x in pts for e in (x["low"], x["high"])
+                                        if e not in (None, "+inf") and e > 0]
+        lo, hi = rec["axes"]["D"]["y"]
+        assert lo == min(2.0 ** math.floor(math.log2(min(vals) / 1.2)), 0.25)
+        assert hi == max(2.0 ** math.ceil(math.log2(max(vals) * 1.2)), 4.0)
+        assert rec["axes"]["D"]["x"] == [0.0125, 0.1]
+    ext = [x for x in record(ran["extreme"], "t12_fig_main")["drawn"] if x["panel"] == "D" and x["what"] == "point"]
+    assert any(x["high"] == "+inf" for x in ext) and any(x["low"] == 0 for x in ext)
+    (figs, _), _, _ = built(ran["extreme"])
+    main = next(F for F in figs if F.name == "t12_fig_main")
+    import matplotlib
+    ax = main.fig.axes[3]
+    arrows = [p for p in ax.patches if isinstance(p, matplotlib.patches.FancyArrowPatch)]
+    assert len(arrows) >= 2
+    close(figs)
+
+
+# ----------------------------------------------------------------------------- 12: one meaning, one mark
+
+@pytest.mark.parametrize("kind", ["normal", "missing", "extreme"])
+def test_12_the_marks_keep_their_meaning(ran, kind):
+    r = ran[kind]
+    for f in figs_of(r):
+        for x in record(r, f)["drawn"]:
+            if x["what"] != "point":
+                continue
+            if x["how"] is None:  # not a K* point: filled whole
+                assert x["fillstyle"] == "full" and x["facecolor"] != "white", (f, x["item"])
+            if x["marker"] == "+":
+                assert x["lr_mult"] < 0.1
+            if x["marker"] == "_":
+                assert x["kind"] == "measured"
+            if x.get("lr_mult") is not None and x["lr_mult"] < 0.1:
+                assert x["marker"] == "+"
+
+
+# ----------------------------------------------------------------------------- 13: the second outputs
+
+def test_13_q2_run_reads_its_folder_and_names_its_files(ran, tmp_path, monkeypatch):
+    with pytest.MonkeyPatch.context() as mp:
+        repo, files = all_repo("r1", tmp_path / "make", mp)
+    monkeypatch.setattr(T, "REPO", repo)
+    assert T.main(["all", "--out-dir", str(tmp_path / "o0")]) == 0
+    before = {p.name: p.read_bytes() for p in (tmp_path / "o0").iterdir()}
+    assert T.main(["all", "--out-dir", str(tmp_path / "o1"), "--s33-run", "1", "--q2-run", "1"]) == 0
+    names = sorted(p.name for p in (tmp_path / "o1").iterdir())
+    sfx = "_s33r1_q2r1"  # revision 2.1: the names say which output is the second one
+    assert names == sorted(n.replace("all.json", f"all{sfx}.json") if n.startswith("t12_record") else
+                           re.sub(r"(t12_(?:fig|table)_[A-Za-z0-9]+)", rf"\1{sfx}", n) for n in before)
+    rec = json.loads((tmp_path / "o1" / f"t12_fig_main{sfx}.json").read_text())
+    assert rec["q2_run"] == 1 and rec["s33_run"] == 1
+    want = {f"{RESULTS}/t12s33_r1/{n}": hashlib.sha256(b).hexdigest() for n, b in files["r1"]["s33"].items()}
+    want.update({f"{RESULTS}/{T.Q2_DIR}_r1/{n}": hashlib.sha256(b).hexdigest() for n, b in files["r1"]["q2"].items()})
+    assert rec["inputs_sha256"] == want
+    assert {p.name: p.read_bytes() for p in (tmp_path / "o0").iterdir()} == before
+    # the second aggregate read the second 14-8 outputs: with the first ones it is refused
+    assert T.main(["all", "--out-dir", str(tmp_path / "o2"), "--q2-run", "1"]) == 2
+
+
+# ----------------------------------------------------------------------------- 14: the same bytes again
+
+def test_14_the_same_inputs_give_the_same_bytes(ran, tmp_path):
+    r = ran["missing"]
+    T.run("all", tmp_path / "again", repo=r["repo"])
+    for p in r["out"].iterdir():
+        if p.suffix == ".png":
+            continue
+        assert (tmp_path / "again" / p.name).read_bytes() == p.read_bytes(), p.name
+
+
+# ----------------------------------------------------------------------------- 15: the records
+
+def test_15_the_records_have_every_item(ran):
+    r = ran["missing"]
+    for f in figs_of(r):
+        rec = record(r, f)
+        assert {"caption_notes", "note_lines", "rule_results", "versions", "inputs_sha256", "head", "gate", "drawn",
+                "not_drawn", "marks", "axes", "overlaps", "unmapped"} <= set(rec), f
+        assert set(rec["versions"]) == {"python", "matplotlib", "numpy", "platform"}
+        assert len(rec["inputs_sha256"]) == 10 and rec["gate"]["checks"][-2:] == [
+            "aggregate's manifest names these inputs", "aggregate constants at the manifest's head"]
+    part = json.loads((r["out"] / "t12_record_all.json").read_text())
+    assert part["versions"] == T.VERSIONS
+    assert "longtable" in part["latex_packages"]
+    assert (r["out"] / "t12_table_T7a.tex").read_text().startswith("% needs \\usepackage{longtable}")
+
+
+# ----------------------------------------------------------------------------- 19: the symbols
+
+@pytest.mark.parametrize("kind", ["normal", "missing", "extreme"])
+def test_19_each_symbol_is_nearest_its_own_point(ran, kind):
+    (figs, _), _, _ = built(ran[kind])
+    seen = 0
+    for F in figs:
+        F.fig.canvas.draw()
+        rend = F.fig.canvas.get_renderer()
+        for ax, t, members in F.symbol_places:
+            b = t.get_window_extent(renderer=rend)
+            cx, cy = (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2
+            pts = TT.point_centres(ax)
+            own = min(math.hypot(cx - x, cy - y) for lab, x, y in pts if lab in members)
+            assert all(own < math.hypot(cx - x, cy - y) for lab, x, y in pts if lab not in members), (
+                F.name, t.get_text(), members)
+            seen += 1
+    close(figs)
+    assert seen
+
+
+# ----------------------------------------------------------------------------- 22: the mark cells of aggregate
+
+def test_22_the_mark_cells_of_aggregate(ran):
+    r = ran["normal"]
+    (figs, _), d, q = built(r)
+    close(figs)
+    states = {p["state"] for p in d.points.values()}
+    for x in q.comps:
+        assert not set(x["marks_14_8"]) & states  # 同定 and the other states are never marks
+    row = next(x for x in q.comps if x["comparison"] == 3 and x["method"] == "muon1" and x["beta"] == "975")
+    raw = json.loads(row["raw"]["marks_14_8"])
+    assert raw["condition"]["points"]  # the 1x and 4x points' states are there
+    assert T.FROM_BETA_4X in row["marks_14_8"]
+
+
+# ----------------------------------------------------------------------------- 24: F7
+
+def test_24_f7_says_sigma_from_the_sweep_plan_and_is_not_bold(ran):
+    r = ran["missing"]
+    cap = (r["out"] / "t12_fig_F7_caption.tex").read_text()
+    assert cap.startswith(T.latex(f"Sensitivity figure: measured ratios recomputed with σ̂. The main test uses "
+                                  f"σ = {SP.SIGMA:g} (Fig. D)."))
+    assert SP.SIGMA == 0.0013
+    res = json.loads(r["files"]["first"]["s33"]["t12s33_result.json"])
+    assert res["sigma"]["value"] != SP.SIGMA and f"{res['sigma']['value']:g}" not in cap.split("(Fig. D)")[0]
+    rec = record(r, "t12_fig_F7")
+    assert not any("Bold: main test" in t["text"] for t in rec["note_lines"])
+    sig = {(x["method"], x["beta"]): x for x in res["sigma_hat_tables"]["r14"]}
+    for x in rec["drawn"]:
+        if x.get("kind") == "measured":
+            m, b = next(k for k, v in T.NAME.items() if x["item"].startswith(v)), x["item"].split()[2][2:]
+            assert x["y"] == pytest.approx(T.num(sig[(m, b)]["rho_meas"]["value"], "x"))
+    (figs, _), _, _ = built(r)
+    f7 = next(F for F in figs if F.name == "t12_fig_F7")
+    widths = {(ln.get_marker(), ln.get_markeredgewidth(), ln.get_markersize(), ln.get_alpha())
+              for ax in f7.fig.axes for ln in ax.lines if ln.get_marker() in ("_", "^", "x")}
+    close(figs)
+    assert len({w for w in widths if w[0] == "^"}) == 1 and len({w for w in widths if w[0] == "x"}) == 1
+    assert len({w for w in widths if w[0] == "_"}) <= 1  # no row drawn bolder (here every measured ratio is 出ない)
+
+
+# ----------------------------------------------------------------------------- revision 2.1
+
+def test_26_c_and_f6_get_the_double_dagger_of_comparison_2s_condition(ran):
+    r = ran["normal"]
+    (figs, _), d, q = built(r)
+    close(figs)
+    row = q.comp(2, "muon1", "975", "s1_d0")
+    assert isinstance(json.loads(row["raw"]["marks_14_8"])["condition"], list)  # comparison 2's form
+    assert T.FROM_BETA_4X in row["marks_14_8"]
+    f6 = {(m["symbol"], m["item"]) for m in record(r, "t12_fig_F6")["marks"]}
+    assert ("‡", "Muon1 β 0.975 s1_d0") in f6 and ("‡", "Muon2 β 0.929 s1_d0") in f6
+    t7a = (r["out"] / "t12_table_T7a.csv").read_text()
+    assert "‡" in t7a
+
+
+def test_27_a_note_that_needs_two_lines_gets_them_and_the_figure_grows(ran, monkeypatch):
+    r = ran["missing"]
+    (figs, _), d, q = built(r)
+    close(figs)
+    tr = S.Translator()
+    with plt.rc_context(T.RC):
+        one = T.fig_main(d, q, tr)
+        assert not one.wants_two
+        h1 = one.H
+        plt.close(one.fig)
+        monkeypatch.setattr(T, "MAIN_TEST", "Bold: main test (MuonH) of this test")  # one line no longer fits
+        F = T.two_if_needed(lambda two: T.fig_main(d, q, tr, two=two))
+        assert F.two == {"CD"} and F.H == pytest.approx(h1 + T.LH) and F.layout["axes_height"] == one.layout[
+            "axes_height"]
+        note = next(x for x in F.note_lines if x["panel"] == "D")
+        assert note["lines"] == 2
+        texts = [t.get_text() for t in F.fig.texts]
+        i = next(i for i, t in enumerate(texts) if t.startswith(T.MAIN_TEST))
+        assert texts[i] == T.MAIN_TEST + ", § applies." and texts[i + 1].startswith("Not drawn: ")  # the order kept
+        assert OV.find_overlaps(F.fig) == []
+        plt.close(F.fig)
+
+
+@pytest.mark.parametrize("kind", ["normal", "missing", "extreme"])
+def test_28_d_and_f7_put_symbols_on_the_main_tests_two_rows_only(ran, kind):
+    r = ran[kind]
+    (figs, _), d, q = built(r)
+    main_items = {f"MuonH β {b} {w}" for b in ("0.975", "0.929") for w in ("muonh_up", "measured")}
+    seen_off = 0
+    for F in figs:
+        if F.name not in ("t12_fig_main", "t12_fig_F7"):
+            continue
+        panel = "D" if F.name == "t12_fig_main" else "F7"
+        ax = F.fig.axes[3] if F.name == "t12_fig_main" else F.fig.axes[0]
+        for a, _, members in F.symbol_places:
+            if a is ax:
+                assert set(members) <= main_items, members
+        for m in F.marks:
+            if m["panel"] == panel and m["symbol"] in T.SYMBOLS:
+                assert m.get("in_figure", True) == (m["item"] in main_items), m
+                seen_off += not m.get("in_figure", True)
+        rings = {ln.get_label() for ln in ax.lines if ln.get_marker() == "o" and ln.get_markerfacecolor() == "none"}
+        assert rings == {row for row, _ in F.sections}  # § on every estimate it applies to, main or not
+    close(figs)
+    if kind == "missing":
+        assert seen_off  # marks of other points went to the caption and T8 only
+        cap = (r["out"] / "t12_fig_main_caption.tex").read_text()
+        assert "D: MuonW $\\beta$ 0.975 measured" in cap.split("\\P{} other marks, see Table T8:")[1]
+
+
+def test_29_the_not_drawn_list_has_no_repeated_state_and_one_point(ran):
+    for kind, r in ran.items():
+        for p in r["out"].glob("*_caption.tex"):
+            cap = p.read_text()
+            for w in ("not available: not available", "out of range: out of range", "not used: not used"):
+                assert w not in cap, (kind, p.name, w)
+            assert not re.search(r"\b1 points\b", cap), (kind, p.name)
+    cap = (ran["missing"]["out"] / "t12_fig_main_caption.tex").read_text()
+    assert "MuonW $\\beta$ 0.975 s1\\_d0: 1 point;" in cap
+    assert ("C: Muon2 $\\beta$ 0.95 s1\\_d0 (out of range: R14 point estimate outside (1/4, 1))" in cap
+            or "C: Muon2" not in cap)
+    assert "D: MuonW $\\beta$ 0.929 s1\\_d0 (not available (MuonW $\\beta$ 0.929 seed 1 not used:" in cap
+
+
+@pytest.mark.parametrize("kind", ["normal", "missing", "extreme"])
+def test_30_b_hat_sigma_hat_and_fraktur_b_are_mathtext_in_the_figures(ran, kind):
+    (figs, _), _, _ = built(ran[kind])
+    seen = set()
+    for F in figs:
+        texts = [t.get_text() for t, _ in OV.texts_of(F.fig)]
+        assert not [t for t in texts if "̂" in t or "𝔅" in t], F.name
+        seen |= {k for k in ("$\\hat{B}$", "$\\hat{\\sigma}$", "\\mathfrak{B}") if any(k in t for t in texts)}
+    close(figs)
+    assert {"$\\hat{B}$", "\\mathfrak{B}"} <= seen  # C's and F6's axis, the legends of B and D
+    if kind == "missing":
+        assert "$\\hat{\\sigma}$" in seen  # F7's heading

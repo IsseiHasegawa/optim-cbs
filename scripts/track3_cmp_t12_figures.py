@@ -5,23 +5,30 @@ outputs of 14-8 (and, in the part all, of aggregate) only.
 
 Implementation 1 (spec 14-9 sec. 12, step 2): the gate (sec. 1), the part t12s33 (t12_fig_A, F1-F4, T1-T6 and the
 14-8 rows of T8), the strings (sec. 3, track3_cmp_t12_strings) and the overlap check (sec. 8, track3_fig_overlap).
-The part all refuses with "not implemented" until implementation 2; aggregate is not imported here.
+Implementation 2 (revision 2, sec. 15): the part all, which also reads aggregate's six outputs (results/todo12_q2/,
+again results/todo12_q2_r<n>/) and draws t12_fig_main (A-D), F5-F7 and T7a-T7d with the Q2 rows of T8. aggregate is
+never imported (it needs torch): the constants it shares are kept here and compared with its source read by ast.
 
 The gate refuses with the one line "t12 figures: refused: <reason>" and exit 2 before the contents of an input are
 used: the working tree is not clean, an input is not in HEAD, an input differs from HEAD, or the 14-8 output is a
-check-inputs output; the out-dir must be outside the working tree and absent or empty. Inputs whose form is not 14-8's
-stop with "t12 figures: stopped: <what>" and exit 2. Each figure is written as PDF (fonttype 42, no creation date),
-PNG (300 dpi), <name>_caption.tex and <name>.json (the record); each table as CSV and LaTeX (booktabs). A figure with
-an overlap (sec. 8) is written and the run ends with exit 1. --s33-run <n> reads results/t12s33_r<n>/ and adds _r<n>
-to every name. Only run()'s arguments replace the repository (the tests); the command line and the environment never
-do.
+check-inputs output; for all also aggregate's manifest names other 14-8 inputs or other outputs ("inputs disagree"),
+and the constants of aggregate's source at the manifest's head differ from this tool's ("aggregate constants differ";
+"aggregate constants unknown" if that commit is not in the clone). The out-dir must be outside the working tree and
+absent or empty. Inputs whose form is not their tool's stop with "t12 figures: stopped: <what>" and exit 2. Each
+figure is written as PDF (fonttype 42, no creation date), PNG (300 dpi), <name>_caption.tex and <name>.json (the
+record); each table as CSV and LaTeX (booktabs; T7a longtable). A figure with an overlap (sec. 8) is written and the
+run ends with exit 1. --s33-run <n> reads results/t12s33_r<n>/ and --q2-run <m> results/todo12_q2_r<m>/; the names
+get _r<n> in t12s33, and _s33r<n>, _q2r<m> or both in all (revision 2.1). Only run()'s arguments replace the
+repository (the tests); the command line and the environment never do.
 """
 import argparse
+import ast
 import csv
 import hashlib
 import io
 import json
 import math
+import platform
 import re
 import subprocess
 import sys
@@ -30,24 +37,29 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import track3_cmp_q2 as Q  # noqa: E402  (BETA_VALUE only)
+import track3_cmp_q2 as Q  # noqa: E402  (BETA_VALUE and the groups only)
 import track3_cmp_t12_strings as S  # noqa: E402
 import track3_cmp_t12s33_fit as FIT  # noqa: E402  (the words and columns of 14-8's outputs)
 import track3_fig_overlap as OV  # noqa: E402
+import track3_sweep_plan as SP  # noqa: E402  (SIGMA, the sigma of 14-8's main analysis: F7's caption)
 
 import matplotlib  # noqa: E402
+import numpy  # noqa: E402
 
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt  # noqa: E402
+from matplotlib.legend_handler import HandlerTuple  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.font_manager import FontProperties  # noqa: E402
-from matplotlib.patches import FancyArrowPatch, Rectangle  # noqa: E402
+from matplotlib.patches import FancyArrowPatch, Patch, Rectangle  # noqa: E402
 from matplotlib.textpath import TextToPath  # noqa: E402
-from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator  # noqa: E402
+from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator, NullFormatter, NullLocator  # noqa: E402
 
 REPO = HERE.parent
 TOOL = "scripts/track3_cmp_t12_figures.py"
-SPEC = "14-9 revision 1.1, implementation 1"
+SPEC = "14-9 revision 2.1, implementation 2"
+VERSIONS = dict(python=platform.python_version(), matplotlib=matplotlib.__version__, numpy=numpy.__version__,
+                platform=platform.platform())  # sec. 15-1 (4)
 LINE = "t12 figures:"
 RESULTS = Path("experiments", "exp03_track3_baseline", "results")
 S33_FILES = FIT.OUT_FILES
@@ -65,6 +77,72 @@ CASE4 = "測った範囲（4×まで）で0.6を超えない"
 DECIDED = "決まる"
 DISTINGUISHABLE = "区別できる"
 CHECK_DONE = ("not_needed", "done")
+
+# Sec. 15-1 (1): what aggregate (scripts/track3_cmp_q2_aggregate.py) writes, kept here under its own top-level names;
+# the gate (6) and test 20 compare them with its source read by ast, never imported (it needs torch)
+AGG_SOURCE = "scripts/track3_cmp_q2_aggregate.py"
+Q2_DIR = "todo12_q2"
+AGG = dict(
+    OUT_FILES=("q2_aggregate.json", "q2_points.csv", "q2_levels.csv", "q2_comparisons.csv", "q2_summary.txt",
+               "manifest.json"),
+    POINT_COLS=("group", "folder", "n", "job_id", "role", "reason", "marks", "j", "s", "progress", "lr_mult",
+                "skipped", "invalid", "part", "form", "state", "b_seq", "b_tokens", "loss_mean", "measured_at",
+                "cluster", "gpu_name"),
+    LEVEL_COLS=("group", "used", "reason_not_used", "form", "aggregation", "value_seq", "value_tokens", "n",
+                "n_below_eta_min", "n_invalid", "n_null", "reason", "max_share", "first_half_median", "first_half_n",
+                "half_note", "second_half_median", "second_half_n"),
+    COMP_COLS=("comparison", "method", "beta", "group", "base_group", "estimator", "measured", "aggregation", "value",
+               "reason", "reference", "reference_interval", "includes_1", "factor", "verdict", "direction",
+               "magnification", "reasons", "robust", "sigma_hat_direction", "sigma_hat_magnification",
+               "sigma_hat_reasons", "marks", "marks_14_8"),
+    BASE="95", LEVELS=("975", "929"), SEQ=1024, X1=524288, ETA_MIN=0.1,
+    AGGS=("G0", "G1", "G2", "G3", "G4", "G5"), KAPPA="kappa", MEASURED=("rho_meas", "b_c_ratio"),
+    NM_AT={"muonh_up": ("muonh_up",), "s1_d0": ("s1", "d0")},  # its keys are the main forms
+    NA="出ない", OUT="範囲の外", INVALID="無効", NULL="null", VALUE="値あり", USED="使う", UNUSED="使わない",
+    CHECK="確かめの組",
+    AGREE="向きが合う", OPPOSITE="向きが逆", UNDETERMINED="実測の向きが決まらない",
+    NO_INTERVAL="実測の向きが決まらない（区間がない）", NO_DIRECTION="推定の向きがない", WITHIN="2倍以内で合う",
+    BEYOND="2倍を超えてずれる", ORDER_OK="桁が合う", ORDER_NG="桁が合わない", NO_PAIR="組がない",
+    MAIN_DIRECTION="𝔅_MuonHは、βを変えたときの実測（ρ_meas）の向きを予測した", MAIN_FACTOR="倍率も2倍以内で予測した",
+    BETTER={"muonh_up": "𝔅_MuonH（muonh_up）の方がβの変化をよく表した", "s1_d0": "S1（s1_d0）の方がβの変化をよく表した"},
+    NOT_ROBUST="集め方によって判定が変わる（頑健でない）", SIGMA_CHANGES="σ̂で判定が変わる", SIGMA_NO_ROW="σ̂の表に行がない",
+    COMMIT_MARK="測りのcommitが組で違う", NOT_IN_RECORD_MARK="投入の記録にないjobがあった（そのjobの測りは使わない）",
+    NO_LR="LRの倍率が出せない点がある", HALF_NOTE="probeの大きさに敏感（偏りの恐れ）", LATE="期限の後の測り",
+    UNKNOWN_END="終わりの時刻が期限の前と分からない測り（値を並べない）", CHECK_MARK="確かめの組（段階1のB6）",
+)
+MAIN_FORMS = tuple(AGG["NM_AT"])  # muonh_up, s1_d0
+MARK_KEYS = ("marks", "mark", "failed_mark", "undefined_counted_as_1")  # sec. 15-3: the keys of marks_14_8 read
+
+
+def main_forms(m):
+    """Sec. 5 B: MuonH's groups have muonh_up and s1_d0, the others s1_d0 (aggregate's main_forms)."""
+    return MAIN_FORMS if m == "muonh" else MAIN_FORMS[1:]
+
+
+def agg_constants(source):
+    """{name: value} of the top-level assignments of a source whose value is a literal (a name = literal, or names
+    = literals of the same length). Raises SyntaxError if the source does not parse."""
+    out = {}
+    for node in ast.parse(source).body:
+        if not isinstance(node, ast.Assign):
+            continue
+        for t in node.targets:
+            pairs = [(t, node.value)] if isinstance(t, ast.Name) else (
+                list(zip(t.elts, node.value.elts)) if isinstance(t, ast.Tuple) and isinstance(node.value, ast.Tuple)
+                and len(t.elts) == len(node.value.elts) else [])
+            for name, value in pairs:
+                if isinstance(name, ast.Name):
+                    try:
+                        out[name.id] = ast.literal_eval(value)
+                    except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+                        pass
+    return out
+
+
+def agg_differences(source):
+    """The names of AGG whose value in the source differs or is not there (sec. 15-1 (2), (3))."""
+    got = agg_constants(source)
+    return [k for k, v in AGG.items() if k not in got or got[k] != v]
 
 # Sec. 4-6: one meaning, one mark
 NAME = {"muonw": "MuonW", "muon1": "Muon1", "muonh": "MuonH", "muon2": "Muon2"}
@@ -252,18 +330,58 @@ def read_csv(b, name, cols):
     except (UnicodeDecodeError, csv.Error):
         raise Stopped(f"{name} is not CSV")
     if not rows or tuple(rows[0]) != tuple(cols):
-        raise Stopped(f"the columns of {name} are not 14-8's")
+        raise Stopped(f"the columns of {name} are not its tool's")
     if any(len(r) != len(cols) for r in rows[1:]):
-        raise Stopped(f"a row of {name} does not have 14-8's columns")
+        raise Stopped(f"a row of {name} does not have its tool's columns")
     return [dict(zip(cols, r)) for r in rows[1:]]
 
 
 # ----------------------------------------------------------------------------- sec. 1: the gate
 
-def input_files(part, s33_run, results=RESULTS):
-    """[(what, path in the repository)] of the inputs the part reads (sec. 1)."""
+def input_files(part, s33_run, results=RESULTS, q2_run=None):
+    """[(what, path in the repository)] of the inputs the part reads (sec. 1): the four 14-8 outputs, and for all
+    aggregate's six."""
     s33 = Path(results) / (f"t12s33_r{s33_run}" if s33_run else "")
-    return [(f"14-8 {n}", (s33 / n).as_posix()) for n in S33_FILES]
+    files = [(f"14-8 {n}", (s33 / n).as_posix()) for n in S33_FILES]
+    if part == "all":
+        q2 = Path(results) / (f"{Q2_DIR}_r{q2_run}" if q2_run else Q2_DIR)
+        files += [(f"aggregate {n}", (q2 / n).as_posix()) for n in AGG["OUT_FILES"]]
+    return files
+
+
+def gate_manifest(files, data, repo):
+    """Sec. 1, gates 5 and 6 (part all): aggregate's manifest names the two 14-8 files read here (path and SHA-256)
+    and the five outputs read here; the constants of aggregate's source at the manifest's head are this tool's."""
+    rel = {what: r for what, r in files}
+    try:
+        man = json.loads(data[rel["aggregate manifest.json"]].decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise Refused("inputs disagree")
+    ins = man.get("inputs") if isinstance(man, dict) else None
+    outs = man.get("outputs") if isinstance(man, dict) else None
+    if not isinstance(ins, list) or not isinstance(outs, dict):
+        raise Refused("inputs disagree")
+    for name in ("t12s33_q2_input.json", "t12s33_result.json"):
+        mine = rel[f"14-8 {name}"]
+        rows = [x for x in ins if isinstance(x, dict) and x.get("what") == f"14-8 {name}"]
+        if len(rows) != 1 or rows[0].get("path") != mine or rows[0].get("sha256") != sha256(data[mine]):
+            raise Refused("inputs disagree")
+    for name in AGG["OUT_FILES"][:5]:
+        if outs.get(name) != sha256(data[rel[f"aggregate {name}"]]):
+            raise Refused("inputs disagree")
+    head = man.get("head")
+    if not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head):
+        raise Refused("aggregate constants unknown")
+    shown = git(repo, "show", f"{head}:{AGG_SOURCE}", binary=True)
+    if shown.returncode != 0:
+        raise Refused("aggregate constants unknown")
+    try:
+        differ = agg_differences(shown.stdout.decode("utf-8"))
+    except (UnicodeDecodeError, SyntaxError, ValueError):
+        raise Refused("aggregate constants unknown")
+    if differ:
+        raise Refused("aggregate constants differ")
+    return ["aggregate's manifest names these inputs", "aggregate constants at the manifest's head"]
 
 
 def check_out_dir(out, repo):
@@ -276,8 +394,6 @@ def check_out_dir(out, repo):
 
 def gate(part, out_dir, repo, s33_run, q2_run, results=RESULTS):
     """Sec. 1, before an input's contents are used: (HEAD, [(what, path)], {path: bytes}, [checks passed])."""
-    if part == "all":
-        raise Refused("not implemented")
     check_out_dir(out_dir, repo)
     st = git(repo, "status", "--porcelain")
     if st.returncode != 0 or st.stdout.strip():
@@ -286,7 +402,7 @@ def gate(part, out_dir, repo, s33_run, q2_run, results=RESULTS):
     if res.returncode != 0:
         raise Refused("not clean")
     head = res.stdout.strip()
-    files = input_files(part, s33_run, results)
+    files = input_files(part, s33_run, results, q2_run)
     for _, rel in files:
         ls = git(repo, "ls-tree", "--name-only", "HEAD", "--", rel)
         if ls.returncode != 0 or ls.stdout.strip() != rel:
@@ -307,6 +423,8 @@ def gate(part, out_dir, repo, s33_run, q2_run, results=RESULTS):
         raise Refused("check inputs output")
     checks = ["out-dir outside the working tree and empty", "clean", "inputs in HEAD", "inputs equal HEAD",
               "14-8 mode production"]
+    if part == "all":
+        checks += gate_manifest(files, data, repo)
     return head, files, data, checks
 
 
@@ -401,6 +519,192 @@ class Inputs:
         return self.points[f"{m}_{b}_{x}"]
 
 
+def truth_q2_opt(text, where):
+    """aggregate's CSV: an empty cell is None, else true or false."""
+    return None if text == "" else truth_q2(text, where)
+
+
+def int_or_none(text, where):
+    if text == "":
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        raise Stopped(f"a count of {where} is not a whole number")
+
+
+def split_marks(text):
+    """Sec. 15-3: a marks cell of aggregate is its list joined by "; "; an empty cell has no mark."""
+    return [m for m in text.split("; ") if m] if text else []
+
+
+def marks_of_14_8(text, where):
+    """Sec. 15-3: marks_14_8 is a dict written as JSON; the marks are the strings under the keys marks, mark,
+    failed_mark and undefined_counted_as_1 (at any depth), each once; a key itself, and a string under another key
+    (state among them), is not a mark. A cell that is not JSON stops. Revision 2.1: (a) a list of strings right under
+    the key condition (comparison 2's form) is marks too; (b) failed_mark true is the mark "failed_mark: true";
+    (c) undefined_counted_as_1 of 1 or more is "undefined_counted_as_1: <n>" (their English: TOOL_MARKS)."""
+    if text == "":
+        return []
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        raise Stopped(f"marks_14_8 of {where} is not JSON")
+    out = []
+
+    def add(s):
+        if s not in out:
+            out.append(s)
+
+    def strings(x):
+        if isinstance(x, str):
+            add(x)
+        elif isinstance(x, (list, dict)):
+            for v in (x.values() if isinstance(x, dict) else x):
+                strings(v)
+
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k == "failed_mark" and isinstance(v, bool):
+                    if v:
+                        add("failed_mark: true")
+                elif k == "undefined_counted_as_1" and is_int(v):
+                    if v >= 1:
+                        add(f"undefined_counted_as_1: {v}")
+                elif k in MARK_KEYS or (k == "condition" and isinstance(v, list)):
+                    strings(v)
+                else:
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(obj)
+    return out
+
+
+# Sec. 15-3 (revision 2.1 (b), (c)): the English the tool writes for the marks it makes of marks_14_8's values
+TOOL_MARKS = ((re.compile(r"failed_mark: true"), "bootstrap failures above the limit (failed_mark)"),
+              (re.compile(r"undefined_counted_as_1: (?P<n>[1-9][0-9]*)"), "undefined draws counted as 1: {n}"))
+
+
+def mark_en(tr, text):
+    """The English of a mark: the tool's fixed sentence for its own marks of marks_14_8, else the tables'."""
+    for rx, en in TOOL_MARKS:
+        m = rx.fullmatch(str(text or ""))
+        if m:
+            return en.format(**m.groupdict())
+    return tr(text)
+
+
+def symbols_of(texts):
+    """Sec. 15-3: {symbol: [texts]}: the words of case C are †, 4×のLRがβから移した値 is ‡, any other mark ¶."""
+    out = {}
+    for t in texts:
+        out.setdefault("†" if t == CASE_C_MARK else "‡" if t == FROM_BETA_4X else "¶", []).append(t)
+    return out
+
+
+class Q2Inputs:
+    """aggregate's outputs read in their form (sec. 2): q2_points.csv, q2_levels.csv, q2_comparisons.csv and
+    q2_aggregate.json (manifest.json is read by the gate only)."""
+
+    def __init__(self, files, data):
+        by = {Path(rel).name: data[rel] for what, rel in files if what.startswith("aggregate ")}
+        self.doc = load_json(by["q2_aggregate.json"], "q2_aggregate.json")
+        if not isinstance(self.doc, dict) or not all(isinstance(self.doc.get(k), dict)
+                                                     for k in ("main_judgment", "seeds", "s1_comparison")):
+            raise Stopped("q2_aggregate.json has no main_judgment, seeds or s1_comparison")
+        self.points = [self._point(r) for r in read_csv(by["q2_points.csv"], "q2_points.csv", AGG["POINT_COLS"])]
+        self.levels = [self._level(r) for r in read_csv(by["q2_levels.csv"], "q2_levels.csv", AGG["LEVEL_COLS"])]
+        self.comps = [self._comp(r) for r in read_csv(by["q2_comparisons.csv"], "q2_comparisons.csv",
+                                                      AGG["COMP_COLS"])]
+        self._lv = {(r["group"], r["form"], r["aggregation"]): r for r in self.levels}
+        self._unused = {r["group"]: r["reason_not_used"] for r in self.levels if r["used"] is False}
+        for g in Q.GROUPS:
+            if not any(r["group"] == g.name for r in self.levels):
+                raise Stopped("q2_levels.csv lacks a group")
+
+    @staticmethod
+    def _point(r):
+        w = "q2_points.csv"
+        if r["group"] not in Q.BY_NAME or r["role"] not in (AGG["USED"], AGG["UNUSED"], AGG["CHECK"]):
+            raise Stopped("a row of q2_points.csv has an unknown group or role")
+        return dict(group=r["group"], folder=r["folder"], role=r["role"], reason=r["reason"],
+                    marks=split_marks(r["marks"]), j=int_or_none(r["j"], w), progress=num(r["progress"], w),
+                    lr_mult=num(r["lr_mult"], w), skipped=truth_q2_opt(r["skipped"], w),
+                    invalid=truth_q2_opt(r["invalid"], w), part=r["part"], form=r["form"], state=r["state"],
+                    b_tokens=num(r["b_tokens"], w))
+
+    @staticmethod
+    def _level(r):
+        w = "q2_levels.csv"
+        if r["group"] not in Q.BY_NAME:
+            raise Stopped("a row of q2_levels.csv has an unknown group")
+        return dict(group=r["group"], used=truth_q2(r["used"], w), reason_not_used=r["reason_not_used"],
+                    form=r["form"], aggregation=r["aggregation"], value_tokens=num(r["value_tokens"], w),
+                    n=int_or_none(r["n"], w), n_below_eta_min=int_or_none(r["n_below_eta_min"], w),
+                    n_invalid=int_or_none(r["n_invalid"], w), n_null=int_or_none(r["n_null"], w), reason=r["reason"],
+                    max_share=num(r["max_share"], w), half_note=r["half_note"], raw=r)
+
+    @staticmethod
+    def _comp(r):
+        w = "q2_comparisons.csv"
+        if r["comparison"] not in ("2", "3") or r["method"] not in METHODS or r["beta"] not in BETAS:
+            raise Stopped("a row of q2_comparisons.csv has an unknown comparison, method or beta")
+        ref = r["reference"]
+        ref = ref if ref in (AGG["NA"], AGG["OUT"]) else num(ref, w)
+        iv = [x for x in r["reference_interval"].split("; ")] if r["reference_interval"] else None
+        if iv is not None and len(iv) != 2:
+            raise Stopped("a reference interval of q2_comparisons.csv is not two numbers")
+        return dict(comparison=int(r["comparison"]), method=r["method"], beta=r["beta"], group=r["group"],
+                    base_group=r["base_group"], estimator=r["estimator"], measured=r["measured"],
+                    aggregation=r["aggregation"], value=num(r["value"], w), reason=r["reason"], reference=ref,
+                    reference_interval=None if iv is None else [num(x, w) for x in iv],
+                    includes_1=truth_q2_opt(r["includes_1"], w), factor=num(r["factor"], w), verdict=r["verdict"],
+                    direction=r["direction"], magnification=r["magnification"], reasons=split_marks(r["reasons"]),
+                    robust=truth_q2_opt(r["robust"], w), sigma_hat_direction=r["sigma_hat_direction"],
+                    sigma_hat_magnification=r["sigma_hat_magnification"],
+                    sigma_hat_reasons=split_marks(r["sigma_hat_reasons"]), marks=split_marks(r["marks"]),
+                    marks_14_8=marks_of_14_8(r["marks_14_8"], w), raw=r)
+
+    def level(self, group, form, agg="G0"):
+        return self._lv.get((group, form, agg))
+
+    def unused_reason(self, group):
+        """The reason a group is not used, or None if it is used."""
+        return self._unused.get(group)
+
+    def points_of(self, group, form):
+        """{j: row} of the used measurement's whole part of a form."""
+        return {r["j"]: r for r in self.points if r["group"] == group and r["role"] == AGG["USED"]
+                and r["part"] == "whole" and r["form"] == form}
+
+    def group_marks(self, group):
+        """The marks of the rows of the group's used measurement, each once (sec. 15-3: B and F5)."""
+        out = []
+        for r in self.points:
+            if r["group"] == group and r["role"] == AGG["USED"]:
+                out += [m for m in r["marks"] if m not in out]
+        return out
+
+    def comp(self, n, m, b, est, measured=None, agg="G0"):
+        for r in self.comps:
+            if (r["comparison"], r["method"], r["beta"], r["estimator"], r["aggregation"]) == (n, m, b, est, agg) and (
+                    measured is None or r["measured"] == measured):
+                return r
+        return None
+
+    def section(self, r):
+        """Sec. 4-9 §: the null points of the (group, form, G0) and (base_group, form, G0) levels of a row of
+        comparison 3 at G0 with a main form; 0 if neither has one (no § then)."""
+        if r["comparison"] != 3 or r["aggregation"] != "G0" or r["estimator"] not in MAIN_FORMS:
+            return 0
+        lvs = [self.level(g, r["estimator"], "G0") for g in (r["group"], r["base_group"])]
+        nulls = [x["n_null"] for x in lvs if x is not None and x["n_null"]]
+        return sum(nulls) if nulls else 0
+
+
 def point_label(p):
     return f"{NAME[p['method']]} β {BETA_TEXT[p['beta']]} {batch_label(p['batch'])}"
 
@@ -446,6 +750,16 @@ def sigma_changes(d):
 HAT = {"σ": r"\sigma", "β": r"\beta"}
 
 
+def math_text(s):
+    """Revision 2.1 (sec. 4-3): in a figure, a letter with a combining mark (B̂, σ̂) and 𝔅 are drawn by mathtext
+    ($\\hat{B}$, $\\hat{\\sigma}$, $\\mathfrak{B}$): matplotlib may leave the combining hat out."""
+    s = str(s)
+    if "̂" not in s and "𝔅" not in s:
+        return s
+    s = re.sub("(.)̂", lambda m: "$\\hat{" + HAT.get(m[1], m[1]) + "}$", s)
+    return s.replace("𝔅", r"$\mathfrak{B}$")
+
+
 def latex(s):
     """Text for the caption and the LaTeX tables (a letter with a combining hat becomes \\hat{})."""
     out, i, s = [], 0, str(s)
@@ -465,7 +779,13 @@ LATEX = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\
          "×": r"$\times$", "→": r"$\to$", "←": r"$\leftarrow$", "≤": r"$\leq$", "≥": r"$\geq$", "≠": r"$\neq$",
          "÷": r"$\div$", "−": r"$-$", "¼": r"$\frac{1}{4}$", "½": r"$\frac{1}{2}$", "β": r"$\beta$",
          "ρ": r"$\rho$", "σ": r"$\sigma$", "κ": r"$\kappa$", "∞": r"$\infty$", "∈": r"$\in$", "†": r"\dag{}",
-         "‡": r"\ddag{}", "§": r"\S{}", "¶": r"\P{}", "·": r"$\cdot$", "–": "--", "𝔅": r"$\mathfrak{B}$"}
+         "‡": r"\ddag{}", "§": r"\S{}", "¶": r"\P{}", "·": r"$\cdot$", "–": "--", "𝔅": r"$\mathfrak{B}$",
+         "η": r"$\eta$"}
+
+
+def in_panel(name, panel):
+    """panel None: every panel; a tuple: any of them; else that one."""
+    return panel is None or (name in panel if isinstance(panel, tuple) else name == panel)
 
 
 class Figure:
@@ -480,13 +800,19 @@ class Figure:
         self.unmapped, self.band_boxes, self.ratio_axes, self.note_lines = set(), {}, [], []
         self.caption, self.caption_japanese = [], 0
         self.symbol_places = []  # (axes, the symbols' text, the names of the points it belongs to)
+        self.sections = []  # § (sec. 4-9): (row name, null points), in the caption
+        self.by_panel = False  # the main figure lists its caption's items per panel (A-D)
+        self.layout = None  # the main figure's axes height and legend rows, recorded
+        self.q2_inputs = False  # the caption names aggregate's outputs too
+        self.two = frozenset()  # the notes given two lines (sec. 4-5 (5), revision 2.1)
+        self.wants_two = set()  # the notes that do not fit one line even without the symbols
 
     # placing, in pt from the left and from the top of the figure
     def axes(self, left, top, width, height):
         return self.fig.add_axes([left / self.W, (self.H - top - height) / self.H, width / self.W, height / self.H])
 
     def text(self, left, top, s, size=FS, ha="left", **kw):
-        return self.fig.text(left / self.W, 1 - top / self.H, s, va="top", ha=ha, fontsize=size, **kw)
+        return self.fig.text(left / self.W, 1 - top / self.H, math_text(s), va="top", ha=ha, fontsize=size, **kw)
 
     def heading(self, left, top, width, s, color=None):
         if color:
@@ -497,45 +823,79 @@ class Figure:
 
     # what is recorded
     def en(self, ja):
-        got = self.tr(ja)
+        got = mark_en(self.tr, ja)
         if got == S.OTHER:
             self.unmapped.add(str(ja))
         return got
 
-    def miss(self, panel, item, state, reason=None, what="point"):
-        self.not_drawn.append(dict(panel=panel, item=item, what=what, state=state, state_en=self.en(state),
-                                   reason=reason, reason_en=self.en(reason) if reason else None))
+    def miss(self, panel, item, state, reason=None, what="point", n=None):
+        """An item not drawn; n, the points it stands for (B and F5 count points, sec. 15-5)."""
+        x = dict(panel=panel, item=item, what=what, state=state, state_en=self.en(state), reason=reason,
+                 reason_en=self.en(reason) if reason else None)
+        if n is not None:
+            x["points"] = n
+        self.not_drawn.append(x)
 
     def rule(self, panel, item, text):
         self.rules.append(dict(panel=panel, item=item, text=text, text_en=self.en(text)))
 
-    def mark(self, panel, item, symbol, texts):
+    def mark(self, panel, item, symbol, texts, in_figure=True):
+        """A mark of an item; in_figure False: its symbol is not put on the point (D and F7 but the main test's two
+        rows, revision 2.1), it is in the caption's list and T8 only."""
         self.marks.append(dict(panel=panel, item=item, symbol=symbol, texts=list(texts),
-                               texts_en=[self.en(t) for t in texts]))
+                               texts_en=[self.en(t) for t in texts], **({} if in_figure else dict(in_figure=False))))
 
-    def count(self, panel=None):
-        nd = [x for x in self.not_drawn if panel is None or x["panel"] == panel]
-        rr = [x for x in self.rules if panel is None or x["panel"] == panel]
-        s = f"Not drawn: {len(nd) if nd else 'none'}" + (" (caption)" if nd else "")
+    def count(self, panel=None, points=False):
+        """The not-drawn count; with points (B and F5, sec. 15-5) the points the items stand for ("1 point")."""
+        nd = [x for x in self.not_drawn if in_panel(x["panel"], panel)]
+        rr = [x for x in self.rules if in_panel(x["panel"], panel)]
+        n = sum(x.get("points", 1) for x in nd) if points else len(nd)
+        s = f"Not drawn: {n if nd else 'none'}" + ((" point" if n == 1 else " points") if points and nd else "") + (
+            " (caption)" if nd else "")
         if rr:
             s += f"; Rule result: {len(rr)} (caption)"
         return s
 
-    def note_line(self, left, top, prefix="", panel=None, right=4.0):
-        """Sec. 4-5 (revision 1): the one line outside the frames: the not-drawn count, the rule results and the
-        symbols with their words and counts; only the symbols and counts if that does not fit (the words are in the
-        caption)."""
+    def note_line(self, left, top, prefix="", panel=None, right=4.0, edge=None, points=False, key="note"):
+        """Sec. 4-5 with revision 2.1: the note outside the frames, one line, in these steps until it fits: (1) the
+        count of what is not drawn, the rule results and the symbols with their words and counts, (2) the symbols and
+        counts only, "see caption" (revision 1), (3) the symbols only, "see caption", (4) no symbol (they are all in
+        the caption), (5) the words of (4) on two lines, given to the notes in self.two (the figure is then drawn again
+        with the room below the panel, sec. 8); a note that needs (5) and has not got it is added to self.wants_two.
+        What always stays, in this order: prefix (D's "Bold: main test (MuonH)", ", § applies"), "Not drawn: n
+        (caption)". edge: the x in pt the line must end before (else the figure's right side less right). Only the
+        symbols put on points are counted here."""
         used = {}
         for m in self.marks:
-            if panel is None or m["panel"] == panel:
+            if m["symbol"] in SYMBOLS and m.get("in_figure", True) and in_panel(m["panel"], panel):
                 used[m["symbol"]] = used.get(m["symbol"], 0) + 1
         syms = [s for s in SYMBOLS if s in used]
-        head = prefix + self.count(panel)
-        t = self.text(left, top, head + "".join(f" · {s} {SYMBOL_TEXT[s]} ({used[s]})" for s in syms))
-        edge = (self.W - right) * self.fig.dpi / 72.0
-        if syms and t.get_window_extent(renderer=self.fig.canvas.get_renderer()).x1 > edge:
-            t.set_text(head + " · " + " · ".join(f"{s} ({used[s]})" for s in syms) + ", see caption")
-        self.note_lines.append(dict(panel=panel, text=t.get_text()))
+        head = prefix + self.count(panel, points)
+        tries = [head + "".join(f" · {s} {SYMBOL_TEXT[s]} ({used[s]})" for s in syms)]
+        if syms:
+            tries += [head + " · " + " · ".join(f"{s} ({used[s]})" for s in syms) + ", see caption",
+                      head + " · " + "".join(syms) + " see caption", head]
+        t = self.text(left, top, tries[0])
+        limit = (edge if edge is not None else self.W - right) * self.fig.dpi / 72.0
+        rend = self.fig.canvas.get_renderer()
+        fits = False
+        for s in tries:
+            t.set_text(s)
+            if t.get_window_extent(renderer=rend).x1 <= limit:
+                fits = True
+                break
+        lines = [t.get_text()]
+        if not fits and key in self.two:  # (5): cut after a full stop or "; ", the first line as long as fits
+            cuts = [m.end() for m in re.finditer(r"\. |; ", head)]
+            first = next((c for c in reversed(cuts) if text_width(head[:c].rstrip()) * self.fig.dpi / 72.0
+                          <= limit - t.get_window_extent(renderer=rend).x0), cuts[0] if cuts else len(head))
+            lines = [head[:first].rstrip(), head[first:]]
+            t.set_text(lines[0])
+            self.text(left, top + LH, lines[1])
+        elif not fits:
+            self.wants_two.add(key)
+        self.note_lines.append(dict(panel=list(panel) if isinstance(panel, tuple) else panel, text=" ".join(lines),
+                                    lines=len(lines)))
         return t
 
 
@@ -617,28 +977,45 @@ def gapped_bands(ax, spans, gap_pt=2.0):
     return [(x0 * f if edges.count(x0) > 1 else x0, x1 / f if edges.count(x1) > 1 else x1) for x0, x1 in spans]
 
 
-def draw_items(F, ax, items, ylim, log=True):
-    """The points with their intervals; an end at 0 (log axis) or +inf is an arrow to the frame's edge."""
+def draw_items(F, ax, items, ylim, log=True, xlim=None):
+    """The points with their intervals; an end at 0 (log axis) or +inf is an arrow to the frame's edge. An item with
+    xlo and xhi has its interval across (C and F6: B-hat's), on a log x axis. A point that is not a K* point (how None:
+    B-D, F5-F7) is filled whole: the white and the left-half fills mean the LR source only (sec. 4-6)."""
     for it in items:
         x, y, lo, hi, c = it["x"], it["y"], it.get("lo"), it.get("hi"), it["color"]
         z = it.get("z", 3)
         lw = it.get("lw", 0.7)
+        a_ = it.get("alpha", 1.0)
         if lo is not None and hi is not None:
             down = lo <= 0 if log else False
             up = math.isinf(hi)
             a = ylim[0] if down else lo
             b = ylim[1] if up else hi
-            ax.vlines([x], [y if down else a], [y if up else b], colors=c, lw=lw, zorder=z, label=it["name"])
+            ax.vlines([x], [y if down else a], [y if up else b], colors=c, lw=lw, zorder=z, label=it["name"],
+                      alpha=a_)
             for flag, edge in ((down, ylim[0]), (up, ylim[1])):
                 if flag:
                     ax.add_patch(FancyArrowPatch((x, y), (x, edge), arrowstyle="-|>", mutation_scale=5, lw=lw,
-                                                 color=c, shrinkA=0, shrinkB=0, zorder=z, label=it["name"]))
-        kw = fill_kw(it["how"], c)
-        ax.plot([x], [y], linestyle="none", marker=it["marker"], ms=it.get("ms", MS), mec=c, mew=0.7, zorder=z + 1,
-                label=it["name"], **kw)
+                                                 color=c, shrinkA=0, shrinkB=0, zorder=z, label=it["name"], alpha=a_))
+        xlo, xhi = it.get("xlo"), it.get("xhi")
+        if xlo is not None and xhi is not None:
+            left, right = xlo <= 0, math.isinf(xhi)
+            ax.hlines([y], [x if left else xlo], [x if right else xhi], colors=c, lw=lw, zorder=z, label=it["name"],
+                      alpha=a_)
+            for flag, edge in ((left, xlim[0]), (right, xlim[1])):
+                if flag:
+                    ax.add_patch(FancyArrowPatch((x, y), (edge, y), arrowstyle="-|>", mutation_scale=5, lw=lw,
+                                                 color=c, shrinkA=0, shrinkB=0, zorder=z, label=it["name"], alpha=a_))
+        if it.get("how"):
+            kw = fill_kw(it["how"], c)
+        else:
+            kw = dict(fillstyle="full", markerfacecolor=c)
+        ax.plot([x], [y], linestyle="none", marker=it["marker"], ms=it.get("ms", MS), mec=c, mew=it.get("mew", 0.7),
+                zorder=z + 1, label=it["name"], alpha=a_, **kw)
         F.drawn.append(dict(panel=it["panel"], item=it["name"], what="point", x=x, y=y, low=lo, high=hi,
-                            how=it["how"], marker=it["marker"], fillstyle=kw["fillstyle"],
-                            facecolor=kw["markerfacecolor"], **it.get("record", {})))
+                            how=it.get("how"), marker=it["marker"], fillstyle=kw["fillstyle"],
+                            facecolor=kw["markerfacecolor"], **({} if xlo is None else dict(x_low=xlo, x_high=xhi)),
+                            **it.get("record", {})))
 
 
 CANDIDATES = tuple([("top", 0, d, "center", "bottom") for d in (2.0, 11.0)]
@@ -656,12 +1033,13 @@ RING = tuple(("y", r * math.cos(math.radians(a)), r * math.sin(math.radians(a)),
              for r in rs for a in range(0, 360, step))
 
 
-def place_symbols(F, ax, items, ylim, log=True, nearest=False):
+def place_symbols(F, ax, items, ylim, log=True, nearest=True, extra=()):
     """Sec. 4-9: the symbols next to their points, at the first place among above the interval, below it, right and
     left that overlaps nothing; the first place if none is free (the overlap check then reports it). With nearest
-    (A and F3, sec. 11-19 of revision 1.1) a place must also have its centre nearer to its own point than to any
-    other point of the panel; if no free place is, the first such place is taken even if it overlaps (the overlap
-    check then reports it), since a symbol read as another point's is worse than a reported overlap."""
+    (revision 1.1 for A and F3; revision 2, sec. 15-3, every figure) a place must also have its centre nearer to its
+    own point than to any other point of the panel (extra: [(name, x, y)] of points that are not items, D's star);
+    if no free place is, the first such place is taken even if it overlaps (the overlap check then reports it), since
+    a symbol read as another point's is worse than a reported overlap."""
     marked = [it for it in items if it.get("syms")]
     if not marked:
         return
@@ -673,6 +1051,7 @@ def place_symbols(F, ax, items, ylim, log=True, nearest=False):
     taken = [t.get_window_extent(renderer=r) for t, _ in OV.texts_of(fig)]
     frame = ax.bbox
     centres = [(it["name"], ax.transData.transform((it["x"], it["y"]))) for it in items]
+    centres += [(n, ax.transData.transform((x, y))) for n, x, y in extra]
 
     def near(b, names):
         cx, cy = (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2
@@ -880,8 +1259,10 @@ def band_legend(F, left, top):
                  handleheight=0.8, handletextpad=0.4, borderaxespad=0, borderpad=0.1)
 
 
-def fig_A(d, tr):
-    F = Figure("t12_fig_A", 5.5, 3.75 * 72, tr)
+def fig_A(d, tr, two=frozenset()):
+    grow = LH if "note" in two else 0.0  # sec. 4-5 (5): a second note line below
+    F = Figure("t12_fig_A", 5.5, 3.75 * 72 + grow, tr)
+    F.two = two
     left, right = 44.0, 10.0
     top = 3.0
     legend_line(F, top, opt_handles() + how_handles())
@@ -892,7 +1273,7 @@ def fig_A(d, tr):
     top += HB + 2
     F.text(left - 37, top, QUESTION_A)
     top += LH + 2 * LH + 1
-    bottom = TICK2 + XL + LH + LH + 4
+    bottom = TICK2 + XL + LH + LH + 4 + grow
     ax = F.axes(left, top, F.W - left - right, F.H - top - bottom)
     panel_A(F, d, ax)
     y = top + (F.H - top - bottom) + TICK2 + XL
@@ -906,8 +1287,11 @@ def fig_A(d, tr):
 # ----------------------------------------------------------------------------- F1 (sec. 6)
 
 def text_width(s, size=FS):
-    """The width in pt of a line of STIX text (for the line breaks of F1's table)."""
-    w, _, _ = TextToPath().get_text_width_height_descent(s, FontProperties(family="STIXGeneral", size=size), False)
+    """The width in pt of a line of STIX text (for the line breaks of F1's table), mathtext read as matplotlib reads
+    it (two $ or more)."""
+    s = math_text(s)
+    w, _, _ = TextToPath().get_text_width_height_descent(s, FontProperties(family="STIXGeneral", size=size),
+                                                         s.count("$") >= 2)
     return w
 
 
@@ -933,7 +1317,7 @@ def compare_label(text, part):
     return f"K*({a}) / K*({b})" if part == "ratio" else f"r({a}) − r({b})"
 
 
-def fig_F1(d, tr):
+def fig_F1(d, tr, two=frozenset()):
     """WD and Hyperball (S3): per batch the K* ratio with the LR-grid band, per pair the difference of r(b) with its
     band; the states, the effect, the items compared and the chance of a false 区別できる in the table below."""
     tables = {}
@@ -948,8 +1332,9 @@ def fig_F1(d, tr):
         tables[name] = [ln for r in rows for ln in wrapped(r, 5.5 * 72 / 2 - 10)]
     n_lines = max(len(v) for v in tables.values())
     block = 13 + LH + 100 + TICK2 + XL
-    H = 4 + 14 + 24 + 2 * block + n_lines * LH + LH + 8
+    H = 4 + 14 + 24 + 2 * block + n_lines * LH + LH + 8 + (LH if "note" in two else 0.0)
     F = Figure("t12_fig_F1", 5.5, H, tr)
+    F.two = two
     left, right = 44.0, 8.0
     colw = (F.W - 2 * left - right) / 2
     top = 4.0
@@ -1048,11 +1433,12 @@ def d_state(row):
 
 # ----------------------------------------------------------------------------- F2 (sec. 6)
 
-def fig_F2(d, tr):
+def fig_F2(d, tr, two=frozenset()):
     """3-2's spread (S5): per method the final val loss of the counted runs of slots F, S2 and S3 at K = 3,250 (s32),
     placed by their slot (revision 1), their mean as a short line, and the WD and Hyperball verdicts."""
-    H = 4 + 14 + 12 + 150 + TICK1 + LH + LH + 10
+    H = 4 + 14 + 12 + 150 + TICK1 + LH + LH + 10 + (LH if "note" in two else 0.0)
     F = Figure("t12_fig_F2", 5.5, H, tr)
+    F.two = two
     left, right = 52.0, 10.0
     top = 4.0
     F.heading(4, top, 0, f"F2. Spread of 3-2: final val loss at K = {PL.K_BASE_1X:,} (β = 0.95, 1×, slots F, S2, S3)")
@@ -1120,15 +1506,17 @@ def fig_F2(d, tr):
 
 # ----------------------------------------------------------------------------- F3 (sec. 6)
 
-def fig_F3(d, tr):
+def fig_F3(d, tr, two=frozenset()):
     """Momentum (S4): per method, above K* at the three betas (as A, moved sideways by beta; beta by the width and
     form of the line) with the measured CBS band of the betas whose status is 決まる, below the K* ratio to beta 0.95
     per batch with its interval and the line at 1. No perfect-scaling line (revision 1)."""
     up_h, lo_h, title_h = 110.0, 90.0, 13.0
     y_up = 4 + 14 + 12 + title_h + 2 * LH
     y_lo = y_up + up_h + TICK2 + XL + LH
-    H = y_lo + lo_h + TICK2 + XL + LH + 8
+    grow = LH if "note" in two else 0.0
+    H = y_lo + lo_h + TICK2 + XL + LH + 8 + grow
     F = Figure("t12_fig_F3", 5.5, H, tr)
+    F.two = two
     left, right, gap = 44.0, 8.0, 5.0
     colw = (F.W - left - right - 3 * gap) / 4
     top = 4.0
@@ -1239,22 +1627,24 @@ def fig_F3(d, tr):
         F.ranges[panel] = dict(x=list(ax.get_xlim()), y=list(ylim_l), yscale="log2", xscale="log2",
                                yticks=list(ax.get_yticks()))
         place_symbols(F, ax, items, ylim_l, nearest=True)
-    F.note_line(4, H - LH - 6)
+    F.note_line(4, H - LH - 6 - grow)
     F.caption = [CAPTION_NOTE["LR"], CAPTION_NOTE["band"]]
     return F
 
 
 # ----------------------------------------------------------------------------- F4 (sec. 6)
 
-def fig_F4(d, tr):
+def fig_F4(d, tr, two=frozenset()):
     """r(b) of the 12 conditions with their intervals, the lines at 0.5 and 0.6, the main result's words per panel;
     the S6 pairs (the whole interval below 0.5) marked ¶. Rows: MuonW | Muon1 at the three betas, then MuonH |
     Muon2."""
     order = [(m, b) for pair in (("muonw", "muon1"), ("muonh", "muon2")) for b in BETAS for m in pair]
     rows_n, ah, th = 6, 48.0, 13.0
     row_h = th + ah + TICK2 + LH + 4
-    H = 4 + 14 + 24 + rows_n * row_h + LH + 8
+    grow = LH if "note" in two else 0.0
+    H = 4 + 14 + 24 + rows_n * row_h + LH + 8 + grow
     F = Figure("t12_fig_F4", 5.5, H, tr)
+    F.two = two
     left, right, gap = 44.0, 8.0, 12.0
     colw = (F.W - left - right - gap) / 2
     top = 4.0
@@ -1307,12 +1697,746 @@ def fig_F4(d, tr):
         F.ranges[panel] = dict(x=list(ax.get_xlim()), y=list(ylim), yscale="linear", xscale="log2")
         place_symbols(F, ax, items, ylim, log=False)
         F.text(x0, y0 + th + ah + TICK2, "Main: " + main)
-    F.note_line(4, H - LH - 6)
+    F.note_line(4, H - LH - 6 - grow)
     F.caption = [CAPTION_NOTE["LR"]]
     return F
 
 
+# ----------------------------------------------------------------------------- the tokens axes (sec. 15-6)
+
+def token_label(v):
+    """Sec. 15-6: below 1000 a whole number, then K, M, and from 10^9 the form c×10^k (B would read as a batch)."""
+    if v < 1e3:
+        return f"{round(v):d}"
+    if v < 1e6:
+        return f"{round(v / 1e3, 6):g}K"
+    if v < 1e9:
+        return f"{round(v / 1e6, 6):g}M"
+    k = math.floor(math.log10(v) + 1e-9)
+    return f"{round(v / 10 ** k, 6):g}×10$^{{{k}}}$"
+
+
+def round2(v, up):
+    """v to two significant digits, rounded up (up) or down, so that it stays inside the range."""
+    m = 10.0 ** (math.floor(math.log10(v)) - 1)
+    q = v / m
+    return (math.ceil(q - 1e-9) if up else math.floor(q + 1e-9)) * m
+
+
+def token_candidates(lo, hi):
+    """(the 10^k, the 3×10^k, the 2×10^k and 5×10^k inside [lo, hi], the two ends to two digits inside it)."""
+    ks = range(math.floor(math.log10(lo)) - 1, math.ceil(math.log10(hi)) + 2)
+
+    def of(*cs):
+        return sorted(c * 10.0 ** k for k in ks for c in cs if lo <= c * 10.0 ** k <= hi)
+    return of(1), of(3), of(2, 5), [round2(lo, True), round2(hi, False)]
+
+
+def token_axis(F, ax, which, lim):
+    """Sec. 15-6 on a log tokens axis (B's y, C's x and y, F5's y, F6's x and y): (1) the 10^k inside the range,
+    (2) the 3×10^k, (3) if fewer than two have a label, the 2×10^k and 5×10^k, (4) if still fewer than two, the ends
+    rounded to two digits at their rounded place; a label that overlaps one already kept is left out (so the 10^k stay
+    most). The minor ticks without a label at 1-9×10^k. Returns the ticks."""
+    axis = ax.yaxis if which == "y" else ax.xaxis
+    (ax.set_yscale if which == "y" else ax.set_xscale)("log")
+    (ax.set_ylim if which == "y" else ax.set_xlim)(*lim)
+    tens, threes, more, ends = token_candidates(*lim)
+    every = sorted(set(tens + threes + more + ends))
+    axis.set_major_locator(FixedLocator(every))
+    axis.set_major_formatter(FuncFormatter(lambda v, pos: token_label(v)))
+    axis.set_minor_locator(LogLocator(base=10.0, subs=tuple(range(1, 10)), numticks=100))
+    axis.set_minor_formatter(NullFormatter())
+    F.fig.canvas.draw()
+    rend = F.fig.canvas.get_renderer()
+    eps = OV.EPS_PT * F.fig.dpi / 72.0
+    labels = ax.get_yticklabels() if which == "y" else ax.get_xticklabels()
+    boxes = {v: lab.get_window_extent(renderer=rend) for v, lab in zip(axis.get_ticklocs(), labels)}
+    kept = []
+
+    def add(vals):
+        for v in vals:
+            if v not in kept and not any(OV._overlap(boxes[v], boxes[k], eps) for k in kept):
+                kept.append(v)
+    add(tens + threes)
+    if len(kept) < 2:
+        add(more)
+    if len(kept) < 2:
+        add(ends)
+    axis.set_major_locator(FixedLocator(sorted(kept)))
+    return sorted(kept)
+
+
+# ----------------------------------------------------------------------------- B, C, D (sec. 5) and F5-F7 (sec. 15-5)
+
+TITLE = {"A": TITLE_A, "B": "B. Evolution of Estimated Critical Batch Size",
+         "C": "C. Estimated vs. Measured Critical Batch Size", "D": "D. Effect of Momentum Parameter (β)"}
+QUESTION = {"A": QUESTION_A, "B": "How does the estimated noise scale change during training? (β = 0.95)",
+            "C": "Is the estimate within an order of magnitude of the two-point conversion? (β = 0.95, secondary)",
+            "D": "Does the estimate predict how the CBS changes with β? (ratio to β = 0.95)"}
+EST_NAME = {"muonh_up": r"$\mathfrak{B}_{\mathrm{MuonH}}$ as implemented (muonh_up)",
+            "s1_d0": "S1 GNS (baseline; no κ)"}  # sec. 4-7
+XLABEL_PROGRESS = "Training progress (fraction of K)"
+PROGRESS_TICKS = [Fraction(i, 8) for i in range(1, 9)]
+XLABEL_BHAT = math_text("B̂ (tokens): two-point conversion from K* at 1× and 4× (not a measurement of B_noise)")
+YLABEL_B = "Estimated noise scale (tokens)"
+YLABEL_C = "Estimated noise scale, level mean (tokens)"
+YLABEL_D = "Ratio to β = 0.95"
+XLABEL_D = "1 − β ← larger β"
+MAIN_TEST = "Bold: main test (MuonH)"  # D's note (sec. 5 D)
+D_TICKS = (0.0125, 0.025, 0.05, 0.071, 0.1)
+OFFSET_D = {"muonw": 0.90, "muon1": 0.95, "muonh": 1.05, "muon2": 1.10}
+BETA_COLOR = {"95": BLACK, "975": GREEN, "929": PURPLE}  # F5 and F6 (sec. 4-6's exception)
+LW_MAIN, LW_LIGHT, ALPHA_LIGHT = 1.2, 0.6, 0.5
+CAPTION_NOTE.update({
+    "B": "Across-optimizer differences are not tested. Per-checkpoint estimates ≠ whole-run steps.",
+    "C": "Order-of-magnitude check only; chosen after 3-1 values were seen (todo12). B̂ is not a measurement of "
+         "B_noise. S1 GNS has no κ factor.",
+    "C_F6": "β = 0.975 / 0.929: Fig. F6.",
+    "Q3": "Adaptive batch size (Q3): reported separately.",
+    "seeds": "One seed per estimate (MuonH β 0.95: seeds 1–3).",
+    "draft": "Draft: smaller CBS at larger β.",
+    "F7": "Sensitivity figure: measured ratios recomputed with σ̂. The main test uses σ = {sigma:g} (Fig. D).",
+})
+
+
+def kappa(beta):
+    """Sec. 5 D: kappa^Nes_beta = (1 - beta^2)^2 + (1 - beta) beta^4 / (1 + beta) (aggregate's kappa)."""
+    return (1 - beta ** 2) ** 2 + (1 - beta) * beta ** 4 / (1 + beta)
+
+
+def kappa_ratio(one_minus_beta):
+    return kappa(1 - one_minus_beta) / kappa(Q.BETA_VALUE[AGG["BASE"]])
+
+
+def s1_sentence(q, tr):
+    """Sec. 15-5: the result of 𝔅 against S1 (s1_comparison)."""
+    s1 = q.doc["s1_comparison"]
+    if s1.get("written") is not True:
+        return "𝔅 vs S1: not compared (conditions not met)."
+    if s1.get("text") is None:
+        return "𝔅 vs S1: compared, no statement (rule not met)."
+    return f"𝔅 vs S1: {tr(s1['text'])}."
+
+
+def pack_legend(width, entries):
+    """The legend entries [(handle, label)] in rows that fit width pt, each entry in the first row with room for it
+    (a placement only)."""
+    rows, used = [], []
+    for h, lab in entries:
+        w = 12.8 + 3.2 + text_width(lab) + 7.2
+        i = next((i for i, u in enumerate(used) if u + w <= width), None)
+        if i is None:
+            rows.append([])
+            used.append(0.0)
+            i = len(rows) - 1
+        rows[i].append((h, lab))
+        used[i] += w
+    return rows
+
+
+def legend_rows(F, left, top, width, entries):
+    """The legend entries in rows that fit width pt (each row a legend of its own, left-aligned at left, 12 pt
+    apart); returns the number of rows."""
+    rows = pack_legend(width, entries)
+    for i, row in enumerate(rows):
+        F.fig.legend(handles=[h for h, _ in row], labels=[lab for _, lab in row], loc="upper left",
+                     bbox_to_anchor=(left / F.W, 1 - (top + 12 * i) / F.H), ncol=len(row), frameon=False,
+                     handlelength=1.6, handleheight=0.8, handletextpad=0.4, columnspacing=0.9, borderaxespad=0,
+                     borderpad=0.1, handler_map={tuple: HandlerTuple(ndivide=None, pad=0.3)})
+    return len(rows)
+
+
+def rows_needed(width, entries):
+    return len(pack_legend(width, entries))
+
+
+def b_legend():
+    return [(Line2D([], [], color=BLACK, marker="^", ls="-", lw=1.6, ms=MS, mew=0.7), EST_NAME["muonh_up"]),
+            ((Line2D([], [], color=BLACK, marker="o", ls="none", ms=MS, mew=0.7),
+              Line2D([], [], color=BLACK, marker="s", ls="none", ms=MS, mew=0.7)), EST_NAME["s1_d0"]),
+            (Line2D([], [], color=BLACK, marker="+", ls=":", lw=1.0, ms=MS, mew=0.9),
+             "excluded from level mean (LR mult < 0.1)")]
+
+
+def c_legend(n_seeds, seeds=True):
+    out = [(Line2D([], [], color=GRAY, ls=":", lw=0.8), "y = x"),
+           (Line2D([], [], color=GRAY, ls="--", lw=0.6), "×1/10 and ×10")]
+    if seeds:
+        out.append((Line2D([], [], color=BLUE, marker="|", ls="none", ms=8, mew=3, alpha=0.35),
+                    f"MuonH seeds 1–3 range (n = {n_seeds})"))
+    return out
+
+
+def d_legend():
+    return [(Line2D([], [], color=PURPLE, lw=1.0), "Draft formula: κ ratio (other factors fixed)"),
+            (Line2D([], [], color=GRAY, ls=":", lw=0.8), "1 (no change)"),
+            (Line2D([], [], color=BLACK, marker="*", ls="none", ms=6), "β = 0.95 (reference)"),
+            (Line2D([], [], color=BLACK, marker="_", ls="none", ms=8, mew=1.8), "Measured (95% CI)"),
+            (Line2D([], [], color=BLACK, marker="^", ls="none", ms=MS, mew=0.7), EST_NAME["muonh_up"]),
+            (Line2D([], [], color=BLACK, marker="x", ls="none", ms=MS, mew=0.9), EST_NAME["s1_d0"]),
+            (Patch(facecolor=BLUE, alpha=0.15, lw=0), "Within 2× of MuonH measured")]
+
+
+def beta_handles(kind="line"):
+    return [(Line2D([], [], color=BETA_COLOR[b], marker="o" if kind == "marker" else None,
+                    ls="-" if kind == "line" else "none", lw=1.0, ms=MS), f"β = {BETA_TEXT[b]}") for b in BETAS]
+
+
+def progress_axis(ax):
+    ax.set_xlim(1 / 16, 17 / 16)
+    ax.set_xticks([float(f) for f in PROGRESS_TICKS])
+    ax.set_xticklabels([str(f) for f in PROGRESS_TICKS])
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.set_xlabel(XLABEL_PROGRESS)
+
+
+def q2_series(F, q, panel, group, form, color, marker, ls, lw):
+    """Sec. 5 B (and F5): one series (a group and a form), its points in the order of j: drawn when the state is 値あり
+    with a positive tokens value, a progress and an LR multiplier; a point with LR multiplier < 0.1 is a small +; the
+    drawn points next to each other in j are joined (dotted where a + is an end) and a point not drawn breaks the
+    line. Not drawn: each of j1-j8 (sec. 15-5; a group not used, its 8 points). The group's marks go on the series'
+    last drawn point. Returns (items, the line pieces [(xs, ys, style)])."""
+    name = f"{S.group_label(group)} {form}"
+    why = q.unused_reason(group)
+    if why is not None:
+        F.miss(panel, f"{name} j1–j8", AGG["UNUSED"], why, n=8)
+        return [], []
+    pts = q.points_of(group, form)
+    if sorted(pts) != list(range(1, 9)):
+        raise Stopped("q2_points.csv does not have the 8 points of a used group")
+    items, at = [], {}
+    for j in range(1, 9):
+        r = pts[j]
+        it = f"{name} j{j}"
+        if r["state"] != AGG["VALUE"] or not finite_pos(r["b_tokens"]):
+            F.miss(panel, it, r["state"])
+            continue
+        if r["lr_mult"] is None:
+            F.miss(panel, it, r["state"], AGG["NO_LR"])
+            continue
+        if r["progress"] is None or not math.isfinite(r["progress"]):
+            F.miss(panel, it, r["state"], "no progress")
+            continue
+        low = r["lr_mult"] < AGG["ETA_MIN"]
+        items.append(dict(panel=panel, name=it, x=r["progress"], y=r["b_tokens"], color=color,
+                          marker="+" if low else marker, ms=3.5 if low else MS, mew=0.9 if low else 0.7,
+                          syms=[], record=dict(group=group, form=form, j=j, lr_mult=r["lr_mult"],
+                                               excluded_from_level_mean=low)))
+        at[j] = items[-1]
+    pieces = []
+    for j in range(1, 8):
+        if j in at and j + 1 in at:
+            a, b = at[j], at[j + 1]
+            style = ":" if "+" in (a["marker"], b["marker"]) else ls
+            if pieces and pieces[-1][2] == style and pieces[-1][0][-1] == a["x"]:
+                pieces[-1][0].append(b["x"])
+                pieces[-1][1].append(b["y"])
+            else:
+                pieces.append(([a["x"], b["x"]], [a["y"], b["y"]], style))
+    marks = q.group_marks(group)
+    if items and marks:
+        syms = symbols_of(marks)
+        items[-1]["syms"] = [s for s in SYMBOLS if s in syms]
+        items[-1]["sym_texts"] = syms
+    return items, [(xs, ys, st, lw, color, name) for xs, ys, st in pieces]
+
+
+def draw_pieces(F, ax, panel, pieces):
+    for xs, ys, st, lw, color, name in pieces:
+        ax.plot(xs, ys, linestyle=st, lw=lw if st != ":" else LW_JOIN, color=color, zorder=2, label=f"{name} line")
+        F.drawn.append(dict(panel=panel, item=f"{name} line", what="line", style=st, x=xs, y=ys))
+
+
+def panel_B(F, q, ax, panel="B"):
+    """Sec. 5 B: seed 1 at beta 0.95, the four optimizers' s1_d0 and MuonH's muonh_up (triangles, a thick line)."""
+    items, pieces = [], []
+    for m in METHODS:
+        for form in main_forms(m):
+            up = form == "muonh_up"
+            its, ps = q2_series(F, q, panel, f"q2_{m}_{AGG['BASE']}_s1", form, COLOR[m], "^" if up else MARKER[m],
+                                DASH[m], 1.6 if up else LW_JOIN)
+            items += its
+            pieces += ps
+    ylim, has = log_range(items, 1.5, (1e3, 1e7))
+    ticks = token_axis(F, ax, "y", ylim)
+    progress_axis(ax)
+    ax.set_ylabel(YLABEL_B)
+    F.ranges[panel] = dict(x=list(ax.get_xlim()), y=list(ylim), yscale="log", xscale="linear", yticks=ticks)
+    if not has:
+        no_value(F, panel)
+    draw_pieces(F, ax, panel, pieces)
+    draw_items(F, ax, items, ylim)
+    place_symbols(F, ax, items, ylim)
+    return items
+
+
+def c_items(F, d, q, panel, conds, color_of):
+    """Sec. 5 C (and F6): per condition and main form, x = B-hat (value × unit_tokens, its interval across) from the
+    14-8 Q2 input, y = the G0 level of the seed-1 group (used); the marks of its row of comparison 2."""
+    items = []
+    for m, b in conds:
+        bh = d.q2cond[(m, b)].get("b_hat") or {}
+        v, word = value_of(bh, "t12s33_q2_input.json b_hat")
+        unit = bh.get("unit_tokens")
+        group = f"q2_{m}_{b}_s1"
+        for form in main_forms(m):
+            name = f"{cond_label((m, b))} {form}"
+            if v is None:
+                F.miss(panel, name, word, bh.get("reason"))
+                continue
+            if not finite_pos(v) or not is_int(unit):
+                F.miss(panel, name, AGG["NA"], "B̂の値がない")
+                continue
+            why = q.unused_reason(group)
+            lv = q.level(group, form, "G0")
+            if why is not None or lv is None:
+                F.miss(panel, name, AGG["UNUSED"], why)
+                continue
+            if not finite_pos(lv["value_tokens"]):
+                F.miss(panel, name, AGG["NA"], lv["reason"] or None)
+                continue
+            lo, hi = interval_of(bh, "t12s33_q2_input.json b_hat")
+            row = q.comp(2, m, b, form)
+            texts = (row["marks"] + [t for t in row["marks_14_8"] if t not in row["marks"]]) if row else []
+            syms = symbols_of(texts)
+            items.append(dict(panel=panel, name=name, x=v * unit, y=lv["value_tokens"],
+                              xlo=None if lo is None else lo * unit, xhi=None if hi is None else hi * unit,
+                              color=color_of(m, b), marker="^" if form == "muonh_up" else MARKER[m],
+                              syms=[s for s in SYMBOLS if s in syms], sym_texts=syms,
+                              record=dict(group=group, form=form, b_hat_tokens=v * unit)))
+    return items
+
+
+def c_ranges(items, extra_y=()):
+    """Sec. 4-10: x from the drawn points (and their positive, finite interval ends) ÷2 to ×2; y that range,
+    widened to hold the estimates and the seeds' range ÷2 and ×2."""
+    xs = [it["x"] for it in items] + [e for it in items for e in (it.get("xlo"), it.get("xhi")) if finite_pos(e)]
+    if not items:
+        return (1e5, 1e7), (1e5, 1e7), False
+    xl = (min(xs) / 2, max(xs) * 2)
+    ys = [it["y"] for it in items] + [e for e in extra_y if finite_pos(e)]
+    return xl, (min(xl[0], min(ys) / 2), max(xl[1], max(ys) * 2)), True
+
+
+def c_lines(F, ax, panel, xl, yl):
+    lo, hi = min(xl[0], yl[0]), max(xl[1], yl[1])
+    xs = [lo, hi]
+    ax.plot(xs, xs, color=GRAY, ls=":", lw=0.8, zorder=1, label="y = x")
+    for f, lab in ((0.1, "×1/10"), (10.0, "×10")):
+        ax.plot(xs, [x * f for x in xs], color=GRAY, ls="--", lw=0.6, zorder=1, label=lab)
+    F.drawn.append(dict(panel=panel, item="y = x, ×1/10 and ×10", what="line"))
+
+
+def panel_C(F, d, q, ax, panel="C"):
+    """Sec. 5 C: beta 0.95, the four s1_d0 and MuonH's muonh_up against B-hat; MuonH's muonh_up with the range of its
+    seeds 1-3 (seeds.muonh_up.range_tokens) as a bar; y = x and ×1/10, ×10. Returns the number of seeds with a
+    value."""
+    items = c_items(F, d, q, panel, [(m, AGG["BASE"]) for m in METHODS], lambda m, b: COLOR[m])
+    seeds = q.doc["seeds"].get("muonh_up") or {}
+    rng = seeds.get("range_tokens")
+    n = sum(1 for x in (seeds.get("seeds") or {}).values() if isinstance(x, dict) and x.get("value_tokens") is not None)
+    rng = [num(e, "q2_aggregate.json seeds") for e in rng] if isinstance(rng, list) and len(rng) == 2 else None
+    xl, yl, has = c_ranges(items, rng or ())
+    xt = token_axis(F, ax, "x", xl)
+    yt = token_axis(F, ax, "y", yl)
+    F.ranges[panel] = dict(x=list(xl), y=list(yl), xscale="log", yscale="log", xticks=xt, yticks=yt)
+    if not has:
+        no_value(F, panel)
+    c_lines(F, ax, panel, xl, yl)
+    host = next((it for it in items if it["name"] == f"MuonH β 0.95 muonh_up"), None)
+    if rng is not None and host is not None:
+        ax.vlines([host["x"]], [rng[0]], [rng[1]], colors=BLUE, lw=3, alpha=0.35, zorder=2,
+                  label="MuonH seeds 1–3 range")
+        F.drawn.append(dict(panel=panel, item="MuonH seeds 1–3 range", what="bar", x=host["x"], low=rng[0],
+                            high=rng[1], n=n))
+    elif rng is not None:
+        F.miss(panel, "MuonH seeds 1–3 range", AGG["NA"], "B̂の値がない" if host is None else None, what="bar")
+    draw_items(F, ax, items, yl, xlim=xl)
+    ax.set_xlabel(XLABEL_BHAT)
+    ax.set_ylabel(YLABEL_C)
+    place_symbols(F, ax, items, yl)
+    return n
+
+
+def d_items(F, d, q, panel, measured_of, main=True):
+    """Sec. 5 D (and F7): per optimizer and beta 0.975, 0.929 the measured ratio (a thick bar, its interval; from
+    measured_of(m, b)) and the estimates of comparison 3 (rho_meas, G0, the main forms: triangle for muonh_up, × for
+    s1_d0), moved sideways by optimizer. main: MuonH's muonh_up and MuonH's measured bold and in front, the others
+    light. The estimates' marks (and §: an outer ring on every estimate it applies to) and the measured bar's marks
+    of 14-8; revision 2.1: †, ‡ and ¶ are put on the main test's two rows only (MuonH's muonh_up and MuonH's
+    measured, in F7 too), the other points' marks are in the caption's list and T8 only."""
+    items, rings = [], []
+
+    def symbols(it, syms, on_point):
+        if on_point:
+            it.update(syms=[s for s in SYMBOLS if s in syms], sym_texts=syms)
+            return it
+        for s in SYMBOLS:
+            if s in syms:
+                F.mark(panel, it["name"], s, syms[s], in_figure=False)
+        it["syms"] = []
+        return it
+    for m in METHODS:
+        bold = main and m == "muonh"
+        for b in AGG["LEVELS"]:
+            x = (1 - Q.BETA_VALUE[b]) * OFFSET_D[m]
+            look = dict(lw=LW_MAIN, z=5) if bold else dict(lw=LW_LIGHT, alpha=ALPHA_LIGHT if main else 1.0)
+            src = measured_of(m, b) or {}
+            v, word = value_of(src, "rho_meas")
+            name = f"{cond_label((m, b))} measured"
+            rows = [r for f in main_forms(m) for r in [q.comp(3, m, b, f, "rho_meas")] if r]
+            if v is None or not finite_pos(v):
+                F.miss(panel, name, word or AGG["NA"], src.get("reason"))
+            else:
+                lo, hi = interval_of(src, "rho_meas")
+                texts = []
+                for r in rows:
+                    texts += [t for t in r["marks_14_8"] if t not in texts]
+                items.append(symbols(dict(panel=panel, name=name, x=x, y=v, lo=lo, hi=hi, color=COLOR[m], marker="_",
+                                          ms=8 if bold else 7, mew=1.8 if bold else 1.4, record=dict(kind="measured"),
+                                          **look), symbols_of(texts), m == "muonh"))
+            for f in main_forms(m):
+                r = q.comp(3, m, b, f, "rho_meas")
+                ename = f"{cond_label((m, b))} {f}"
+                if r is None or not finite_pos(r["value"]):
+                    F.miss(panel, ename, AGG["NA"], (r or {}).get("reason") or None)
+                    continue
+                big = bold and f == "muonh_up"
+                it = symbols(dict(panel=panel, name=ename, x=x, y=r["value"], color=COLOR[m],
+                                  marker="^" if f == "muonh_up" else "x", ms=MS + 1 if big else MS,
+                                  mew=1.0 if big else 0.8, record=dict(kind="estimate", estimator=f),
+                                  **(dict(z=6) if big else dict(alpha=ALPHA_LIGHT) if main else {})),
+                             symbols_of(r["marks"]), m == "muonh" and f == "muonh_up")
+                n_null = q.section(r)
+                if n_null:
+                    rings.append(it)
+                    F.sections.append((ename, n_null))
+                    F.mark(panel, ename, "§", [f"n_null: {n_null}"])
+                items.append(it)
+    return items, rings
+
+
+def d_range(items):
+    """Sec. 4-10: min ÷1.2 to max ×1.2 of the points and their positive, finite interval ends, widened to powers of
+    2, at least 1/4 to 4."""
+    vals = [it["y"] for it in items] + [e for it in items for e in (it.get("lo"), it.get("hi")) if finite_pos(e)]
+    if not vals:
+        return (0.25, 4.0), False
+    lo = 2.0 ** math.floor(math.log2(min(vals) / 1.2))
+    hi = 2.0 ** math.ceil(math.log2(max(vals) * 1.2))
+    return (min(lo, 0.25), max(hi, 4.0)), True
+
+
+def power2_ticks(F, ax, ylim):
+    """D's y ticks: the powers of 2 in the range, in the order of revision 1's ratio axis (1; the ends; the others by
+    their nearness to 1), each kept only if its label overlaps no label already kept; written as decimals from 1/8
+    to 8 and as 2^k beyond (a decimal of 2^-13 would be ten characters)."""
+    inside = [2.0 ** k for k in range(round(math.log2(ylim[0])), round(math.log2(ylim[1])) + 1)]
+    ax.yaxis.set_major_locator(FixedLocator(inside))
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, pos: f"{v:g}" if 1 / 8 <= v <= 8
+                                               else f"$2^{{{round(math.log2(v))}}}$"))
+    F.fig.canvas.draw()
+    rend = F.fig.canvas.get_renderer()
+    eps = OV.EPS_PT * F.fig.dpi / 72.0
+    boxes = {v: lab.get_window_extent(renderer=rend) for v, lab in zip(ax.yaxis.get_ticklocs(), ax.get_yticklabels())}
+    order = [1.0, inside[0], inside[-1]] + sorted(inside, key=lambda v: abs(math.log2(v)))
+    kept = []
+    for v in order:
+        if v not in kept and not any(OV._overlap(boxes[v], boxes[k], eps) for k in kept):
+            kept.append(v)
+    ax.yaxis.set_major_locator(FixedLocator(sorted(kept)))
+    return sorted(kept)
+
+
+def panel_D(F, d, q, ax, panel="D", measured_of=None, main=True):
+    """Sec. 5 D (F7 with main False and the sigma-hat measured ratios)."""
+    measured_of = measured_of or (lambda m, b: d.q2cond[(m, b)].get("rho_meas"))
+    items, rings = d_items(F, d, q, panel, measured_of, main)
+    ylim, has = d_range(items)
+    ax.set_xscale("log", base=2)
+    ax.set_xlim(D_TICKS[0], D_TICKS[-1])
+    ax.set_xticks(list(D_TICKS))
+    # beta under each tick; "β" only under the first (beside each the labels of 0.05 and 0.071 would touch)
+    ax.set_xticklabels([f"{t:g}\n" + ("β " if i == 0 else "") + f"{1 - t:g}" for i, t in enumerate(D_TICKS)])
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.set_yscale("log", base=2)
+    ax.set_ylim(*ylim)
+    yt = power2_ticks(F, ax, ylim)
+    ax.yaxis.set_minor_locator(NullLocator())
+    F.ranges[panel] = dict(x=list(ax.get_xlim()), y=list(ylim), xscale="log2", yscale="log2", yticks=yt)
+    if not has:
+        no_value(F, panel)
+    xs = [D_TICKS[0] * (D_TICKS[-1] / D_TICKS[0]) ** (i / 200) for i in range(201)]
+    ax.plot(xs, [kappa_ratio(x) for x in xs], color=PURPLE, lw=1.0, zorder=2, label="Draft formula")
+    F.drawn.append(dict(panel=panel, item="Draft formula: κ ratio", what="line",
+                        at={BETA_TEXT[b]: kappa_ratio(1 - Q.BETA_VALUE[b]) for b in AGG["LEVELS"]}))
+    ax.axhline(1.0, color=GRAY, ls=":", lw=0.8, zorder=1, label="1 (no change)")
+    star = (1 - Q.BETA_VALUE[AGG["BASE"]], 1.0)
+    ax.plot([star[0]], [star[1]], linestyle="none", marker="*", ms=6, color=BLACK, zorder=5, label="β = 0.95 reference")
+    if main:
+        for b in AGG["LEVELS"]:
+            hm = next((it for it in items if it["name"] == f"MuonH β {BETA_TEXT[b]} measured"), None)
+            if hm is not None:
+                x0 = hm["x"]
+                ax.add_patch(Rectangle((x0 / 1.025, hm["y"] / 2), x0 * 1.025 - x0 / 1.025, hm["y"] * 1.5,
+                                       facecolor=BLUE, alpha=0.15, lw=0, zorder=0))
+                F.drawn.append(dict(panel=panel, item=f"MuonH β {BETA_TEXT[b]} within 2×", what="band",
+                                    low=hm["y"] / 2, high=hm["y"] * 2))
+    draw_items(F, ax, items, ylim)
+    for it in rings:
+        ax.plot([it["x"]], [it["y"]], linestyle="none", marker="o", ms=it.get("ms", MS) * 2.2, mfc="none",
+                mec=it["color"], mew=0.7, zorder=it.get("z", 3) + 1, label=it["name"], alpha=it.get("alpha", 1.0))
+    ax.set_xlabel(XLABEL_D)
+    ax.set_ylabel(YLABEL_D)
+    place_symbols(F, ax, items, ylim, extra=[("β = 0.95 reference", *star)])
+    return items, rings
+
+
+def fit_ylabel(ax, height):
+    """An axis name longer than its frame is broken into lines (a placement only, sec. 8)."""
+    lab = ax.get_ylabel()
+    if lab and text_width(lab) > height - 4:
+        ax.set_ylabel("\n".join(wrap_lines(lab, height - 4)))
+
+
+def wrap_lines(text, width):
+    """Lines of text that fit width pt (a placement only, sec. 8)."""
+    out, line = [], ""
+    for w in text.split(" "):
+        cand = f"{line} {w}" if line else w
+        if line and text_width(cand) > width:
+            out.append(line)
+            line = w
+        else:
+            line = cand
+    return out + [line]
+
+
+def fig_main(d, q, tr, two=frozenset()):
+    """Sec. 5: the main figure, 5.5 × 8.2 in, panels A-D in two rows (heading bands, the question, a thin line between
+    the panels); the legend of the optimizers and the LR fills and the "Compared" line on top; each panel's legend
+    under its x label (A and B, C and D at the same height) and its one note line under that."""
+    W_in, H_in = 5.5, 8.2
+    grow = {"AB": LH if "AB" in two else 0.0, "CD": LH if "CD" in two else 0.0}  # sec. 4-5 (5), per row
+    F = Figure("t12_fig_main", W_in, H_in * 72 + sum(grow.values()), tr)
+    F.two = two
+    F.by_panel = True
+    W, H = F.W, F.H
+    mid, gap = W / 2 - 6.0, 4.0  # the right column 12 pt wider: D's one note line is the longest
+    cols = {"A": (gap, mid - gap), "B": (mid + gap, W - gap), "C": (gap, mid - gap), "D": (mid + gap, W - gap)}
+    left_in, right_in = 54.0, 10.0
+    top = 3.0
+    legend_line(F, top, opt_handles() + how_handles())
+    top += LH + 2
+    F.text(W / 2, top, COMPARED, ha="center")
+    top += LH + 4
+    qlines = {p: wrap_lines(QUESTION[p], cols[p][1] - cols[p][0] - 6) for p in "ABCD"}
+    colw = cols["C"][1] - cols["C"][0]
+    c_xlab = wrap_lines(XLABEL_BHAT, 2 * (colw - left_in - (colw - left_in - right_in) / 2) - 6)  # centred on C
+    seeds_n = sum(1 for x in (q.doc["seeds"].get("muonh_up") or {}).get("seeds", {}).values()
+                  if isinstance(x, dict) and x.get("value_tokens") is not None)
+    legends = {"A": [(Rectangle((0, 0), 1, 1, facecolor="white", edgecolor=GRAY, lw=0.6), BAND_NAME)],
+               "B": b_legend(), "C": c_legend(seeds_n), "D": d_legend()}
+    nleg = {p: rows_needed(cols[p][1] - cols[p][0] - 4, legends[p]) for p in "ABCD"}
+    row1_fixed = HB + 2 + max(len(qlines["A"]), len(qlines["B"])) * LH + 2 + 2 * LH + 2 + TICK2 + XL \
+        + 12 * max(nleg["A"], nleg["B"]) + LH + 8
+    row2_fixed = HB + 2 + max(len(qlines["C"]), len(qlines["D"])) * LH + 6 + TICK2 + max(len(c_xlab) * LH + 3, XL) \
+        + 12 * max(nleg["C"], nleg["D"]) + LH + 4
+    h = (H_in * 72 - top - row1_fixed - row2_fixed - 6) / 2
+    F.layout = dict(axes_height=h, legend_rows=nleg, two_line_notes=sorted(two))
+    row1_fixed += grow["AB"]
+    row2_fixed += grow["CD"]
+    sep = []
+    for row, (pa, pb), fixed in ((0, ("A", "B"), row1_fixed), (1, ("C", "D"), row2_fixed)):
+        y0 = top
+        for p in (pa, pb):
+            x0, x1 = cols[p]
+            F.heading(x0, y0, x1 - x0, TITLE[p], HEAD[p])
+            for i, s in enumerate(qlines[p]):
+                F.text(x0 + 3, y0 + HB + 2 + i * LH, s)
+        y = y0 + HB + 2 + max(len(qlines[pa]), len(qlines[pb])) * LH + 2
+        y += 2 * LH + 2 if row == 0 else 4  # A's band names above its frame
+        axes = {p: F.axes(cols[p][0] + left_in, y, cols[p][1] - cols[p][0] - left_in - right_in, h) for p in (pa, pb)}
+        below = y + h + TICK2 + (XL if row == 0 else max(len(c_xlab) * LH + 3, XL))
+        if row == 0:
+            panel_A(F, d, axes["A"], panel="A")
+            panel_B(F, q, axes["B"], panel="B")
+        else:
+            panel_C(F, d, q, axes["C"], panel="C")
+            axes["C"].set_xlabel("\n".join(c_xlab))
+            panel_D(F, d, q, axes["D"], panel="D")
+        for p in (pa, pb):
+            fit_ylabel(axes[p], h)
+        nl = max(nleg[pa], nleg[pb])
+        for p in (pa, pb):
+            legend_rows(F, cols[p][0] + 3, below, cols[p][1] - cols[p][0] - 4, legends[p])
+            prefix = "No value to draw. " if any(n["panel"] == p for n in F.notes) else ""
+            if p == "D":
+                prefix += MAIN_TEST + (", § applies" if F.sections else "") + ". "
+            F.note_line(cols[p][0] + 1, below + 12 * nl, prefix, panel=p, edge=cols[p][1] + 2, points=p == "B",
+                        key=pa + pb)
+        top = y0 + fixed + h
+        if row == 0:
+            sep.append(top - 3)
+    for yy in sep:
+        F.fig.lines.append(Line2D([gap, W - gap], [1 - yy / H, 1 - yy / H], transform=F.fig.transFigure, color=GRAY,
+                                  lw=0.5, label="separator"))
+    y_top = 3.0 + 2 * LH + 4 + 2
+    F.fig.lines.append(Line2D([mid / W, mid / W], [1 - y_top / H, 2 / H], transform=F.fig.transFigure, color=GRAY,
+                              lw=0.5, label="separator"))
+    main_notes = [tr(n) for n in q.doc["main_judgment"].get("notes") or []]
+    main_has = any(row.startswith("MuonH β") and "muonh_up" in row for row, _ in F.sections)
+    F.caption = ["A: " + " ".join([CAPTION_NOTE["A"], CAPTION_NOTE["dotted"], CAPTION_NOTE["band"],
+                                   CAPTION_NOTE["kstar"]]),
+                 "B: " + CAPTION_NOTE["B"],
+                 "C: " + " ".join([CAPTION_NOTE["C_F6"], CAPTION_NOTE["Q3"], CAPTION_NOTE["C"]]),
+                 "D: " + " ".join([CAPTION_NOTE["LR"], CAPTION_NOTE["seeds"], s1_sentence(q, tr)]
+                                  + (["Main-test notes: " + "; ".join(main_notes) + (" (§)" if main_has else "") + "."]
+                                     if main_notes or main_has else []) + [CAPTION_NOTE["draft"]])]
+    return F
+
+
+def fig_F5(d, q, tr, two=frozenset()):
+    """Sec. 15-5: Q2's comparison 1 at the three betas, seed 1 only; panels MuonW, Muon1, Muon2 above and MuonH's
+    muonh_up and s1_d0 below; drawn as B with the color = beta and every line solid; one y range for the five."""
+    panels = [("muonw", "s1_d0"), ("muon1", "s1_d0"), ("muon2", "s1_d0"), ("muonh", "muonh_up"), ("muonh", "s1_d0")]
+    left, right, gap, title_h, ah = 44.0, 8.0, 8.0, 13.0, 118.0
+    colw = (5.5 * 72 - left - right - 2 * gap) / 3
+    row_h = title_h + ah + TICK1 + XL + 6
+    entries = beta_handles() + b_legend()
+    nl = rows_needed(5.5 * 72 - 8, entries)
+    H = 4 + 14 + 2 * row_h + 12 * nl + LH + 10
+    H += LH if "note" in two else 0.0
+    F = Figure("t12_fig_F5", 5.5, H, tr)
+    F.two = two
+    top = 4.0
+    F.heading(4, top, 0, "F5. Estimated noise scale during training at β = 0.95, 0.975 and 0.929 (seed 1)")
+    top += 14
+    made = []
+    for i, (m, form) in enumerate(panels):
+        r, c = divmod(i, 3)
+        x0, y0 = left + c * (colw + gap), top + r * row_h
+        panel = f"F5 {NAME[m]} {form}"
+        F.heading(x0, y0, 0, f"{NAME[m]} {form}")
+        items, pieces = [], []
+        for b in BETAS:
+            up = form == "muonh_up"
+            its, ps = q2_series(F, q, panel, f"q2_{m}_{b}_s1", form, BETA_COLOR[b], "^" if up else MARKER[m], "-",
+                                1.6 if up else LW_JOIN)
+            items += its
+            pieces += ps
+        made.append((F.axes(x0, y0 + title_h, colw, ah), items, pieces, panel, c, x0, y0))
+    ylim, _ = log_range([it for _, its, *_ in made for it in its], 1.5, (1e3, 1e7))
+    for ax, items, pieces, panel, c, x0, y0 in made:
+        yt = token_axis(F, ax, "y", ylim)
+        progress_axis(ax)
+        if c == 0:
+            ax.set_ylabel(YLABEL_B)
+            fit_ylabel(ax, ah)
+        else:
+            ax.tick_params(labelleft=False)
+        F.ranges[panel] = dict(x=list(ax.get_xlim()), y=list(ylim), xscale="linear", yscale="log", yticks=yt)
+        if not items:
+            no_value(F, panel, x0, y0 + 1, colw)
+        draw_pieces(F, ax, panel, pieces)
+        draw_items(F, ax, items, ylim)
+        place_symbols(F, ax, items, ylim)
+    y = top + 2 * row_h
+    legend_rows(F, 4, y, 5.5 * 72 - 8, entries)
+    F.note_line(4, y + 12 * nl, points=True)
+    F.caption = [CAPTION_NOTE["B"], CAPTION_NOTE["LR"]]
+    return F
+
+
+def fig_F6(d, q, tr, two=frozenset()):
+    """Sec. 15-5: Q2's comparison 2 at every condition, drawn as C, one panel per method (2 × 2), color = beta; no
+    seeds bar; one range for the four panels."""
+    left, right, gap, title_h, ah = 58.0, 10.0, 12.0, 13.0, 120.0
+    colw = (5.5 * 72 - left - right - gap - left) / 2
+    xlab = wrap_lines(XLABEL_BHAT, colw + 12)
+    row_h = title_h + ah + TICK1 + len(xlab) * LH + 3 + 8
+    entries = beta_handles("marker") + c_legend(0, seeds=False) + [
+        (Line2D([], [], color=BLACK, marker="^", ls="none", ms=MS, mew=0.7), EST_NAME["muonh_up"]),
+        ((Line2D([], [], color=BLACK, marker="o", ls="none", ms=MS, mew=0.7),
+          Line2D([], [], color=BLACK, marker="s", ls="none", ms=MS, mew=0.7)), EST_NAME["s1_d0"])]
+    nl = rows_needed(5.5 * 72 - 8, entries)
+    H = 4 + 14 + 2 * row_h + 12 * nl + LH + 10
+    H += LH if "note" in two else 0.0
+    F = Figure("t12_fig_F6", 5.5, H, tr)
+    F.two = two
+    top = 4.0
+    F.heading(4, top, 0, "F6. Estimated vs. measured CBS at every condition (seed 1)")
+    top += 14
+    made = []
+    for i, m in enumerate(METHODS):
+        r, c = divmod(i, 2)
+        x0, y0 = left + c * (colw + gap + left), top + r * row_h
+        panel = f"F6 {NAME[m]}"
+        F.heading(x0, y0, 0, NAME[m])
+        items = c_items(F, d, q, panel, [(m, b) for b in BETAS], lambda mm, b: BETA_COLOR[b])
+        made.append((F.axes(x0, y0 + title_h, colw, ah), items, panel, x0, y0))
+    allitems = [it for _, its, *_ in made for it in its]
+    xl, yl, _ = c_ranges(allitems)
+    for ax, items, panel, x0, y0 in made:
+        xt = token_axis(F, ax, "x", xl)
+        yt = token_axis(F, ax, "y", yl)
+        F.ranges[panel] = dict(x=list(xl), y=list(yl), xscale="log", yscale="log", xticks=xt, yticks=yt)
+        if not items:
+            no_value(F, panel, x0, y0 + 1, colw)
+        c_lines(F, ax, panel, xl, yl)
+        draw_items(F, ax, items, yl, xlim=xl)
+        ax.set_xlabel("\n".join(xlab))
+        ax.set_ylabel(YLABEL_C)
+        fit_ylabel(ax, ah)
+        place_symbols(F, ax, items, yl)
+    y = top + 2 * row_h
+    legend_rows(F, 4, y, 5.5 * 72 - 8, entries)
+    F.note_line(4, y + 12 * nl)
+    F.caption = [CAPTION_NOTE["C"], CAPTION_NOTE["LR"]]
+    return F
+
+
+def sigma_rows(d):
+    """{(method, beta): row} of the sigma-hat table's R14 (t12s33_result.json sigma_hat_tables.r14), or None."""
+    tab = d.result.get("sigma_hat_tables")
+    if tab is None:
+        return None
+    rows = tab.get("r14") if isinstance(tab, dict) else None
+    if not isinstance(rows, list):
+        raise Stopped("the sigma-hat table has no rows of R14")
+    return {(r.get("method"), r.get("beta")): r for r in rows if isinstance(r, dict)}
+
+
+def fig_F7(d, q, tr, two=frozenset()):
+    """Sec. 15-5: only when sigma_hat_tables is not None: D drawn with the measured ratios of the sigma-hat table's
+    R14 (the rows aggregate used); the estimates are D's. No "Bold: main test"; the main rows are not bold."""
+    sig = sigma_rows(d)
+    entries = d_legend()[:-1]  # no band of the main test
+    nl = rows_needed(5.5 * 72 - 8, entries)
+    ah = 170.0
+    H = 4 + 14 + 6 + ah + TICK2 + XL + 12 * nl + LH + 10
+    H += LH if "note" in two else 0.0
+    F = Figure("t12_fig_F7", 5.5, H, tr)
+    F.two = two
+    top = 4.0
+    F.heading(4, top, 0, "F7. Effect of β with the measured ratios recomputed at σ̂ (sensitivity)")
+    top += 14 + 6
+    ax = F.axes(52.0, top, 5.5 * 72 - 52.0 - 14.0, ah)
+    panel_D(F, d, q, ax, panel="F7", measured_of=lambda m, b: (sig.get((m, b)) or {}).get("rho_meas"), main=False)
+    y = top + ah + TICK2 + XL
+    legend_rows(F, 4, y, 5.5 * 72 - 8, entries)
+    F.note_line(4, y + 12 * nl, ("No value to draw. " if F.notes else "") + ("§ applies. " if F.sections else ""))
+    F.caption = [CAPTION_NOTE["F7"].format(sigma=SP.SIGMA), CAPTION_NOTE["LR"], CAPTION_NOTE["seeds"],
+                 s1_sentence(q, tr)]
+    return F
+
+
 # ----------------------------------------------------------------------------- the files of a figure (sec. 4-4)
+
+def n_points(n):
+    """Revision 2.1 (sec. 4-2): "1 point", "8 points"."""
+    return f"{n} point" if n == 1 else f"{n} points"
+
 
 def caption_text(F, head, inputs):
     """The caption (sec. 4-4): the notes, the items not drawn, the rule results, the marks and the inputs. An item
@@ -1324,21 +2448,36 @@ def caption_text(F, head, inputs):
         return text
     parts = [safe(c) for c in F.caption]
     nd = F.not_drawn
+
+    def where(x):  # the main figure names the panel of each item
+        return f"{x['panel']}: " if F.by_panel else ""
+    def why(x):  # revision 2.1 (sec. 4-2): a reason that begins with the state word is written without it
+        st, re_ = x["state_en"], x.get("reason_en")
+        if not re_:
+            return safe(st)
+        return safe(re_) if re_.startswith(st) else f"{safe(st)}: {safe(re_)}"
     if nd:
-        parts.append(f"Not drawn ({len(nd)}): " + "; ".join(
-            f"{x['item']} ({safe(x['state_en'])}" + (f": {safe(x['reason_en'])}" if x.get("reason_en") else "") + ")"
-            for x in nd) + ".")
+        n = sum(x.get("points", 1) for x in nd)
+        parts.append(f"Not drawn ({n}): " + "; ".join(
+            f"{where(x)}{x['item']}" + (f" [{n_points(x['points'])}]" if x.get("points", 1) != 1 else "")
+            + f" ({why(x)})" for x in nd) + ".")
     else:
         parts.append("Not drawn: none.")
     if F.rules:
-        parts.append("Rule result: " + "; ".join(f"{x['item']}: {safe(x['text_en'])}" for x in F.rules) + ".")
+        parts.append("Rule result: " + "; ".join(f"{where(x)}{x['item']}: {safe(x['text_en'])}" for x in F.rules)
+                     + ".")
     by = {}
     for mk in F.marks:
-        by.setdefault(mk["symbol"], []).append(mk["item"])
+        if mk["symbol"] in SYMBOLS:
+            by.setdefault(mk["symbol"], []).append(f"{where(mk)}{mk['item']}")
     for sym in ("†", "‡", "¶"):
         if sym in by:
             parts.append(f"{sym} {SYMBOL_TEXT[sym]}: " + "; ".join(by[sym]) + ".")
-    parts.append(f"Inputs: 14-8 outputs at commit {head[:12]}: "
+    if F.sections:
+        parts.append("§ null points (bound vacuous) excluded: " + "; ".join(f"{row}: {n_points(n)}"
+                                                                            for row, n in F.sections) + ".")
+    what = "14-8 and aggregate outputs" if F.q2_inputs else "14-8 outputs"
+    parts.append(f"Inputs: {what} at commit {head[:12]}: "
                  + "; ".join(f"{Path(rel).name} (SHA-256 {sha[:12]})" for rel, sha in inputs.items()) + ".")
     return " ".join(latex(p) for p in parts) + "\n"
 
@@ -1366,7 +2505,7 @@ def save_figure(F, out, suffix, head, inputs, gate_checks, extra):
                gate=dict(result="passed", checks=gate_checks), **extra, drawn=F.drawn, not_drawn=F.not_drawn,
                rule_results=F.rules, marks=F.marks, axes=F.ranges, notes=F.notes, note_lines=F.note_lines,
                caption_notes=F.caption, overlaps=overlaps, unmapped=sorted(F.unmapped),
-               caption_japanese_replaced=F.caption_japanese,
+               caption_japanese_replaced=F.caption_japanese, **({"layout": F.layout} if F.layout else {}),
                files={f"{base}.pdf": sha256(pdf), f"{base}.png": sha256(png), f"{base}_caption.tex": sha256(cap)})
     data = (json.dumps(clean(rec), indent=1, ensure_ascii=False, allow_nan=False) + "\n").encode()
     write_bytes(out / f"{base}.json", data)
@@ -1406,8 +2545,9 @@ class Table:
     """A table: CSV with every column; LaTeX without the columns of tex_omit, a cell that keeps Japanese written
     "see CSV (Japanese text)" (revision 1, 19:38 EST)."""
 
-    def __init__(self, name, cols, rows, tex_omit=()):
+    def __init__(self, name, cols, rows, tex_omit=(), tex=None, longtable=False):
         self.name, self.cols, self.rows, self.tex_omit = name, cols, rows, set(tex_omit)
+        self.tex, self.longtable = tex, longtable  # tex: (cols, rows) of the LaTeX when they are not the CSV's
         self.tex_japanese = 0
 
     def csv_bytes(self):
@@ -1418,18 +2558,23 @@ class Table:
         return buf.getvalue().encode()
 
     def tex_bytes(self):
-        keep = [i for i, c in enumerate(self.cols) if c not in self.tex_omit]
+        cols, rows = self.tex if self.tex else (self.cols, self.rows)
+        keep = [i for i, c in enumerate(cols) if c not in self.tex_omit]
         self.tex_japanese = 0
+        env = "longtable" if self.longtable else "tabular"
 
         def cell(c):
             if S.JAPANESE.search(str(c)):
                 self.tex_japanese += 1
                 return latex(SEE_CSV)
             return latex(c)
-        out = [r"\begin{tabular}{" + "l" * len(keep) + "}", r"\toprule",
-               " & ".join(cell(self.cols[i]) for i in keep) + r" \\", r"\midrule"]
-        out += [" & ".join(cell(r[i]) for i in keep) + r" \\" for r in self.rows]
-        out += [r"\bottomrule", r"\end{tabular}"]
+        out = [r"% needs \usepackage{longtable} in the preamble (sec. 15-5)"] if self.longtable else []
+        out += [rf"\begin{{{env}}}{{" + "l" * len(keep) + "}", r"\toprule",
+                " & ".join(cell(cols[i]) for i in keep) + r" \\", r"\midrule"]
+        if self.longtable:
+            out.append(r"\endhead")
+        out += [" & ".join(cell(r[i]) for i in keep) + r" \\" for r in rows]
+        out += [r"\bottomrule", rf"\end{{{env}}}"]
         return ("\n".join(out) + "\n").encode()
 
 
@@ -1620,8 +2765,183 @@ def table_T6(d, tr):
     return kv_table("t12_table_T6", e)
 
 
-def table_T8(d, tr):
-    """The values not drawn and every mark of the 14-8 inputs (the original and the English)."""
+def opt_tr(tr, text):
+    return tr(text) if text else ""
+
+
+def group_en(name):
+    return S.group_label(name) or name
+
+
+def comp_label(r):
+    return (f"comparison {r['comparison']} {NAME[r['method']]} β {BETA_TEXT[r['beta']]} {r['estimator']} "
+            f"{r['measured']} {r['aggregation']}")
+
+
+T7A_EN = ("reason", "reference", "verdict", "direction", "magnification", "reasons", "sigma_hat_direction",
+          "sigma_hat_magnification", "sigma_hat_reasons", "marks")
+T7A_TEX = ("Comparison", "Method", "β", "Estimator", "Measured", "Aggregation", "Value", "Reference", "Factor",
+           "Verdict", "Direction", "Magnification", "Robust", "σ̂ direction", "Symbols")
+
+
+def row_symbols(q, r):
+    """†, ‡, § and ¶ of a row of the comparisons (the words are in T8)."""
+    syms = symbols_of(r["marks"] + [t for t in r["marks_14_8"] if t not in r["marks"]])
+    return "".join(s for s in ("†", "‡") if s in syms) + ("§" if q.section(r) else "") + ("¶" if "¶" in syms else "")
+
+
+def table_T7a(d, q, tr):
+    """Sec. 15-5: every row of comparisons 2 and 3; the CSV has every column of aggregate's and their English, the
+    LaTeX (longtable) the columns of sec. 15-5 in English."""
+    cols = list(AGG["COMP_COLS"]) + ["group_en", "base_group_en"] + [f"{c}_en" for c in T7A_EN] + [
+        "marks_14_8_marks", "marks_14_8_en", "symbols"]
+    rows, tex = [], []
+    for r in q.comps:
+        raw = r["raw"]
+        en = dict(reason=opt_tr(tr, raw["reason"]), verdict=opt_tr(tr, raw["verdict"]),
+                  reference=tr(raw["reference"]) if r["reference"] in (AGG["NA"], AGG["OUT"]) else raw["reference"],
+                  direction=opt_tr(tr, raw["direction"]), magnification=opt_tr(tr, raw["magnification"]),
+                  reasons="; ".join(tr(x) for x in r["reasons"]),
+                  sigma_hat_direction=opt_tr(tr, raw["sigma_hat_direction"]),
+                  sigma_hat_magnification=opt_tr(tr, raw["sigma_hat_magnification"]),
+                  sigma_hat_reasons="; ".join(tr(x) for x in r["sigma_hat_reasons"]),
+                  marks="; ".join(tr(x) for x in r["marks"]))
+        sym = row_symbols(q, r)
+        rows.append([raw[c] for c in AGG["COMP_COLS"]] + [group_en(raw["group"]),
+                                                         group_en(raw["base_group"]) if raw["base_group"] else ""]
+                    + [en[c] for c in T7A_EN] + ["; ".join(r["marks_14_8"]),
+                                                 "; ".join(mark_en(tr, x) for x in r["marks_14_8"]), sym])
+        ref = r["reference"]
+        tex.append([str(r["comparison"]), NAME[r["method"]], BETA_TEXT[r["beta"]], r["estimator"], r["measured"],
+                    r["aggregation"], fmt(r["value"]), en["reference"] if isinstance(ref, str) else fmt(ref),
+                    fmt(r["factor"]), en["verdict"], en["direction"], en["magnification"], yes_no(r["robust"]),
+                    en["sigma_hat_direction"], sym])
+    return Table("t12_table_T7a", cols, rows, tex=(list(T7A_TEX), tex), longtable=True)
+
+
+T7B = ("group", "used", "reason_not_used", "form", "aggregation", "value_tokens", "n", "n_below_eta_min", "n_invalid",
+       "n_null", "reason", "max_share", "half_note")
+
+
+def table_T7b(d, q, tr):
+    """Sec. 15-5: the groups' levels (q2_levels.csv's columns of sec. 15-5, with the English)."""
+    cols = ["group", "group_en", "used", "reason_not_used", "reason_not_used_en", "form", "aggregation",
+            "value_tokens", "n", "n_below_eta_min", "n_invalid", "n_null", "reason", "reason_en", "max_share",
+            "half_note", "half_note_en"]
+    rows, tex = [], []
+    for r in q.levels:
+        raw = r["raw"]
+        rows.append([raw["group"], group_en(raw["group"]), raw["used"], raw["reason_not_used"],
+                     opt_tr(tr, raw["reason_not_used"]), raw["form"], raw["aggregation"], raw["value_tokens"],
+                     raw["n"], raw["n_below_eta_min"], raw["n_invalid"], raw["n_null"], raw["reason"],
+                     opt_tr(tr, raw["reason"]), raw["max_share"], raw["half_note"], opt_tr(tr, raw["half_note"])])
+        tex.append([group_en(raw["group"]), yes_no(r["used"]), opt_tr(tr, raw["reason_not_used"]), raw["form"],
+                    raw["aggregation"], fmt(r["value_tokens"], "tokens"), raw["n"], raw["n_below_eta_min"],
+                    raw["n_invalid"], raw["n_null"], opt_tr(tr, raw["reason"]), fmt(r["max_share"], "ratio"),
+                    opt_tr(tr, raw["half_note"])])
+    return Table("t12_table_T7b", cols, rows, tex=(["Group", "Used", "Reason not used", "Form", "Aggregation",
+                                                     "Value (tokens)", "n", "n below η_min", "n invalid", "n null",
+                                                     "Reason", "Max share", "Half note"], tex))
+
+
+def table_T7c(d, q, tr):
+    """Sec. 15-5: the main judgment and 𝔅 against S1 (item, field, value)."""
+    mj, s1 = q.doc["main_judgment"], q.doc["s1_comparison"]
+    e = [("Main judgment", "text", opt_tr(tr, mj.get("text"))),
+         ("Main judgment", "notes", "; ".join(tr(x) for x in mj.get("notes") or []))]
+    for beta, x in (mj.get("rows") or {}).items():
+        it = f"Main judgment β {beta}"
+        e += [(it, "judged", yes_no(x.get("judged"))), (it, "direction", opt_tr(tr, x.get("direction"))),
+              (it, "magnification", opt_tr(tr, x.get("magnification"))),
+              (it, "factor", fmt(num(x.get("factor"), "main_judgment"))),
+              (it, "reasons", "; ".join(tr(r) for r in x.get("reasons") or []))]
+    for key in ("direction", "magnification"):
+        counts = (mj.get("counts") or {}).get(key)
+        if counts:
+            e.append(("Main judgment", f"counts of the {key}", ", ".join(f"{tr(k)} {v}" for k, v in counts.items())))
+    e += [("𝔅 vs S1", "written", yes_no(s1.get("written"))), ("𝔅 vs S1", "text", opt_tr(tr, s1.get("text"))),
+          ("𝔅 vs S1", "reason", "; ".join(tr(r) for r in s1.get("reason") or []))]
+    for lv in s1.get("levels") or []:
+        it = f"𝔅 vs S1 β {BETA_TEXT.get(lv.get('beta'), lv.get('beta'))}"
+        for k, v in (lv.get("abs_log2") or {}).items():
+            e.append((it, f"|log2(ρ_est/ρ_meas)| {k}", fmt(num(v, "s1_comparison"))))
+        e += [(it, "smaller", lv.get("smaller") or "none"),
+              (it, "geometric mean", fmt(num(lv.get("geometric_mean"), "s1_comparison"))),
+              (it, "CI holds the geometric mean", yes_no(lv.get("interval_has_geometric_mean")))]
+        for k, v in (lv.get("direction") or {}).items():
+            e.append((it, f"direction {k}", opt_tr(tr, v)))
+    return kv_table("t12_table_T7c", e)
+
+
+def table_T7d(d, q, tr):
+    """Sec. 15-5: MuonH at beta 0.95, seeds 1-3: muonh_up's and s1_d0's values, their range and reasons."""
+    rows = []
+    for form in MAIN_FORMS:
+        x = q.doc["seeds"].get(form) or {}
+        for name, s in (x.get("seeds") or {}).items():
+            rows.append([form, group_en(name), fmt(num((s or {}).get("value_tokens"), "seeds"), "tokens"),
+                         opt_tr(tr, (s or {}).get("reason"))])
+        rng = x.get("range_tokens")
+        rows.append([form, "range of the values", "" if not rng else
+                     f"[{fmt(num(rng[0], 'seeds'), 'tokens')}, {fmt(num(rng[1], 'seeds'), 'tokens')}]", ""])
+    return Table("t12_table_T7d", ["Estimator", "Group", "Value (tokens)", "Reason"], rows)
+
+
+def t8_q2_rows(q, add):
+    """Sec. 15-5, T8's Q2 rows: the groups and measurements not used (role and reason, the measurements after the
+    deadline among them), the points not drawn (state not 値あり, no LR multiplier), the points left out of the level
+    mean (LR multiplier < 0.1; drawn), the rows of the comparisons without a value, and every mark."""
+    for g in Q.GROUPS:
+        why = q.unused_reason(g.name)
+        if why is not None:
+            add("not used", group_en(g.name), "reason_not_used", why)
+    done = set()
+    for r in q.points:
+        key = (r["group"], r["folder"])
+        it = f"{group_en(r['group'])} {r['folder']}"
+        if key not in done:
+            done.add(key)
+            if r["role"] != AGG["USED"]:
+                add("not used", it, "role", r["role"])
+                add("not used", it, "reason", r["reason"])
+            for t in r["marks"]:
+                add("mark", it, "marks", t)
+        g = Q.BY_NAME[r["group"]]
+        if r["role"] != AGG["USED"] or r["part"] != "whole" or r["form"] not in main_forms(g.method):
+            continue
+        it = f"{group_en(r['group'])} {r['form']} j{r['j']}"
+        if r["state"] != AGG["VALUE"]:
+            add("not drawn", it, "state", r["state"])
+        elif r["lr_mult"] is None:
+            add("not drawn", it, "lr_mult", AGG["NO_LR"])
+        elif r["lr_mult"] < AGG["ETA_MIN"]:
+            add("excluded from level mean", it, "lr_mult", f"{r['lr_mult']:.4g} < {AGG['ETA_MIN']:g}")
+    for r in q.levels:
+        if r["half_note"]:
+            add("mark", f"{group_en(r['group'])} {r['form']} {r['aggregation']}", "half_note", r["half_note"])
+    for r in q.comps:
+        it = comp_label(r)
+        if r["value"] is None:
+            add("no value", it, "reason", r["reason"])
+            for t in r["reasons"]:
+                add("no value", it, "reasons", t)
+        for t in r["marks"]:
+            add("mark", it, "marks", t)
+        for t in r["marks_14_8"]:
+            add("mark", it, "marks_14_8", t)
+        if r["robust"] is False:
+            add("mark", it, "robust", r["raw"]["robust"])
+        for k in ("sigma_hat_direction", "sigma_hat_magnification"):
+            add("mark", it, k, r[k])
+        for t in r["sigma_hat_reasons"]:
+            add("mark", it, "sigma_hat_reasons", t)
+    for t in q.doc["main_judgment"].get("notes") or []:
+        add("mark", "main judgment", "notes", t)
+
+
+def table_T8(d, tr, q2=None):
+    """The values not drawn and every mark of the 14-8 inputs (the original and the English); with q2 (part all, the
+    Q2 inputs) also the Q2 rows of sec. 15-5."""
     rows, seen = [], set()
 
     def add(kind, item, field, text):
@@ -1629,7 +2949,7 @@ def table_T8(d, tr):
         if text in (None, "") or key in seen:
             return
         seen.add(key)
-        rows.append([kind, item, field, str(text), tr(text)])
+        rows.append([kind, item, field, str(text), mark_en(tr, text)])
     for m in METHODS:
         for b in BETAS:
             for x in BATCHES:
@@ -1712,44 +3032,91 @@ def table_T8(d, tr):
     for row in (d.result.get("dang") or {}).get("rows") or []:
         for t in (row.get("first") or {}).get("marks") or []:
             add("mark", row.get("point"), "dang first", t)
+    if q2 is not None:
+        t8_q2_rows(q2, add)
     return Table("t12_table_T8", ["Kind", "Item", "Field", "Original", "English"], rows, tex_omit=("Original",))
 
 
 TABLES_T12S33 = (table_T1, table_T2, table_T3, table_T4, table_T5, table_T6, table_T8)
 FIGURES_T12S33 = (fig_A, fig_F1, fig_F2, fig_F3, fig_F4)
+TABLES_Q2 = (table_T7a, table_T7b, table_T7c, table_T7d)
+FIGURES_Q2 = (fig_main, fig_F5, fig_F6, fig_F7)
+
+
+def two_if_needed(draw):
+    """Sec. 4-5 (5), revision 2.1: draw(two) is drawn with no two-line note; if a note does not fit one line even
+    without its symbols, the figure is drawn again with those notes on two lines (the room below grows)."""
+    F = draw(frozenset())
+    if F.wants_two:
+        plt.close(F.fig)
+        F = draw(frozenset(F.wants_two))
+    return F
+
+
+def makers(part, d, q, tr):
+    """[(name, a function drawing the figure or None if it is not made)] and [functions making the tables] of a
+    part, in the order they are written. F7 is made only when the sigma-hat tables are not None (sec. 6)."""
+    figs = [(f.__name__.replace("fig_", "t12_fig_"), lambda f=f: two_if_needed(lambda two: f(d, tr, two=two)))
+            for f in FIGURES_T12S33]
+    tabs = [lambda t=t: t(d, tr) for t in TABLES_T12S33[:-1]]
+    if part != "all":
+        return figs, tabs + [lambda: table_T8(d, tr)]
+    for f in FIGURES_Q2:
+        name = f.__name__.replace("fig_", "t12_fig_")
+        made = f is not fig_F7 or d.result.get("sigma_hat_tables") is not None
+        figs.append((name, (lambda f=f: two_if_needed(lambda two: f(d, q, tr, two=two))) if made else None))
+    return figs, tabs + [lambda t=t: t(d, q, tr) for t in TABLES_Q2] + [lambda: table_T8(d, tr, q)]
 
 
 # ----------------------------------------------------------------------------- the whole
 
-def build(d, tr):
-    """The figures (not saved) and the tables of the part t12s33."""
+def build(d, tr, q=None):
+    """The figures (not saved) and the tables of the part t12s33, or with q of the part all."""
+    figs, tabs = makers("all" if q is not None else "t12s33", d, q, tr)
     with plt.rc_context(RC):
-        figs = [f(d, tr) for f in FIGURES_T12S33]
-    return figs, [t(d, tr) for t in TABLES_T12S33]
+        drawn = [f() for _, f in figs if f is not None]
+    return drawn, [t() for t in tabs]
+
+
+def suffix_of(part, s33_run, q2_run):
+    """The names of the second outputs (sec. 10): t12s33 _r<n>; all (revision 2.1) _s33r<n> for --s33-run <n> and
+    _q2r<m> for --q2-run <m>, both _s33r<n>_q2r<m>."""
+    if part != "all":
+        return f"_r{s33_run}" if s33_run else ""
+    return (f"_s33r{s33_run}" if s33_run else "") + (f"_q2r{q2_run}" if q2_run else "")
 
 
 def run(part, out_dir, s33_run=None, q2_run=None, repo=None, results=RESULTS):
     """(lines to print, exit code). repo and results are replaced by the tests only (repo None: this repository)."""
     out_dir, repo = Path(out_dir), Path(repo or REPO)
+    if part != "all":
+        q2_run = None  # sec. 1 (revision 1): t12s33 does not use --q2-run and records null
     head, files, data, checks = gate(part, out_dir, repo, s33_run, q2_run, results)
     d = Inputs(files, data)
+    q = Q2Inputs(files, data) if part == "all" else None
     tr = S.Translator()
-    suffix = f"_r{s33_run}" if s33_run else ""
-    inputs = {rel: d.sha[rel] for _, rel in files}
-    extra = dict(part=part, s33_run=s33_run, q2_run=None)
+    suffix = suffix_of(part, s33_run, q2_run)
+    inputs = {rel: sha256(data[rel]) for _, rel in files}
+    extra = dict(part=part, s33_run=s33_run, q2_run=q2_run, versions=VERSIONS)
     out_dir.mkdir(parents=True, exist_ok=True)
-    written, lines, code, replaced = {}, [], 0, {}
+    written, lines, code, replaced, not_made = {}, [], 0, {}, {}
+    figs, tabs = makers(part, d, q, tr)
     with plt.rc_context(RC):
-        for f in FIGURES_T12S33:
-            F = f(d, tr)
+        for name, f in figs:
+            if f is None:
+                not_made[f"{name}{suffix}"] = "not drawn: sigma_hat_tables is None"
+                lines.append(f"{name}{suffix}: not drawn (sigma_hat_tables is None)")
+                continue
+            F = f()
+            F.q2_inputs = part == "all"
             base, overlaps, files_ = save_figure(F, out_dir, suffix, head, inputs, checks, extra)
             written.update(files_)
             replaced[f"{base}_caption.tex"] = F.caption_japanese
             lines.append(f"{base}: overlaps {len(overlaps)}")
             if overlaps:
                 code = 1
-    for t in TABLES_T12S33:
-        tab = t(d, tr)
+    for t in tabs:
+        tab = t()
         for ext, data_ in (("csv", tab.csv_bytes()), ("tex", tab.tex_bytes())):
             name = f"{tab.name}{suffix}.{ext}"
             write_bytes(out_dir / name, data_)
@@ -1758,7 +3125,10 @@ def run(part, out_dir, s33_run=None, q2_run=None, repo=None, results=RESULTS):
     rec = dict(tool=TOOL, spec=SPEC, tool_sha256=TOOL_SHA256, head=head, inputs_sha256=inputs,
                gate=dict(result="passed", checks=checks), **extra,
                outputs={k: sha256(v) for k, v in sorted(written.items())}, unmapped=tr.unmapped_list(),
-               tex_japanese_replaced=dict(sorted(replaced.items())))
+               tex_japanese_replaced=dict(sorted(replaced.items())), figures_not_drawn=not_made)
+    if part == "all":
+        rec["latex_packages"] = dict(longtable="t12_table_T7a needs \\usepackage{longtable} in the paper's preamble "
+                                               "(whether it is there is not checked)")
     name = f"t12_record_{part}{suffix}.json"
     data_ = (json.dumps(clean(rec), indent=1, ensure_ascii=False, allow_nan=False) + "\n").encode()
     write_bytes(out_dir / name, data_)
