@@ -118,9 +118,11 @@ def drawn_shapes(ax, px):
         marker = line.get_marker()
         if marker not in (None, "None", "none", "", " ") and line.get_markersize() > 0:
             half = (line.get_markersize() / 2 + line.get_markeredgewidth() / 2) * px
+            thin = line.get_markeredgewidth() / 2 * px  # "_" and "|" are a bar of the edge's width, not a square
+            hx, hy = (half, thin) if marker == "_" else (thin, half) if marker == "|" else (half, half)
             for x, y in path.vertices:
                 if math.isfinite(x) and math.isfinite(y):
-                    out.append((f"marker {line.get_label()}", "box", Bbox([[x - half, y - half], [x + half, y + half]])))
+                    out.append((f"marker {line.get_label()}", "box", Bbox([[x - hx, y - hy], [x + hx, y + hy]])))
     for coll in ax.collections:
         if not coll.get_visible():
             continue
