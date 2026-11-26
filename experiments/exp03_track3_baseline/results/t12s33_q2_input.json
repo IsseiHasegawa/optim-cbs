@@ -1,0 +1,1033 @@
+{
+ "spec": "14-8 sec. 10, todo12.md revision 13 (9)",
+ "tool": "scripts/track3_cmp_t12s33_fit.py",
+ "head": "204bdf0f100db660d0ff66bf30edb6a308dfbdf9",
+ "conditions": [
+  {
+   "method": "muonw",
+   "beta": "95",
+   "cbs": {
+    "case": 2,
+    "status": "誤差の範囲で決まらない",
+    "pair": "r(2)",
+    "straddle": [
+     "r(1)"
+    ],
+    "no_interval": [],
+    "missing": [],
+    "text": "誤差の範囲で決まらない。最初に超えた組：r(2)。またいだ組：r(1)",
+    "pair_tokens": [
+     1048576,
+     2097152
+    ]
+   },
+   "marks": [],
+   "r14": {
+    "value": 0.3872469071698603,
+    "interval": [
+     0.3783175186132415,
+     0.39553596590302964
+    ],
+    "n_ok": 9960,
+    "failed": 40,
+    "failed_fraction": 0.004,
+    "failed_mark": false
+   },
+   "b_hat": {
+    "value": 4.464604015242257,
+    "tokens": 2340738.3099433323,
+    "unit_tokens": 524288,
+    "reason": null,
+    "interval": [
+     4.153365323751815,
+     4.844876117527556
+    ],
+    "n_ok": 9960,
+    "failed": 40,
+    "failed_fraction": 0.004,
+    "failed_mark": false
+   },
+   "b_c": {
+    "value": 531043.8472821488,
+    "reason": null,
+    "interval": [
+     482192.6881560773,
+     588547.676074226
+    ],
+    "n_ok": 9980,
+    "failed": 20,
+    "failed_fraction": 0.002,
+    "failed_mark": false
+   },
+   "points": {
+    "muonw_95_524288": {
+     "state": "同定",
+     "marks": []
+    },
+    "muonw_95_2097152": {
+     "state": "同定",
+     "marks": []
+    }
+   }
+  },
+  {
+   "method": "muonw",
+   "beta": "975",
+   "cbs": {
+    "case": 2,
+    "status": "誤差の範囲で決まらない",
+    "pair": "r(1)",
+    "straddle": [
+     "r(1)"
+    ],
+    "no_interval": [],
+    "missing": [],
+    "text": "誤差の範囲で決まらない。最初に超えた組：r(1)。またいだ組：r(1)",
+    "pair_tokens": [
+     524288,
+     1048576
+    ]
+   },
+   "marks": [],
+   "r14": {
+    "value": 0.38838122453241936,
+    "interval": [
+     0.3827245030332093,
+     0.39376286658894677
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_hat": {
+    "value": 4.4198104008271235,
+    "tokens": 2317253.555428851,
+    "unit_tokens": 524288,
+    "reason": null,
+    "interval": [
+     4.216924354654603,
+     4.650802850196911
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_c": {
+    "value": 507774.9602325201,
+    "reason": null,
+    "interval": [
+     468898.3417194997,
+     567709.7006727563
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "rho_meas": {
+    "value": 0.9899669457219035,
+    "interval": [
+     0.9018409398230591,
+     1.0788618269470336
+    ],
+    "n_ok": 9960,
+    "failed": 40,
+    "failed_fraction": 0.004,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "b_c_ratio": {
+    "value": 0.956182738640665,
+    "interval": [
+     0.8357719614747945,
+     1.1096578952940908
+    ],
+    "n_ok": 9980,
+    "failed": 20,
+    "failed_fraction": 0.002,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "points": {
+    "muonw_975_524288": {
+     "state": "同定",
+     "marks": []
+    },
+    "muonw_975_2097152": {
+     "state": "同定",
+     "marks": []
+    }
+   }
+  },
+  {
+   "method": "muonw",
+   "beta": "929",
+   "cbs": {
+    "case": 2,
+    "status": "誤差の範囲で決まらない",
+    "pair": "r(1)",
+    "straddle": [
+     "r(1)"
+    ],
+    "no_interval": [],
+    "missing": [],
+    "text": "誤差の範囲で決まらない。最初に超えた組：r(1)。またいだ組：r(1)",
+    "pair_tokens": [
+     524288,
+     1048576
+    ]
+   },
+   "marks": [],
+   "r14": {
+    "value": 0.39086350782341356,
+    "interval": [
+     0.3851590170697339,
+     0.39679141337903706
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_hat": {
+    "value": 4.324303019204944,
+    "tokens": 2267180.1813329216,
+    "unit_tokens": 524288,
+    "reason": null,
+    "interval": [
+     4.10929067812304,
+     4.549019342690908
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_c": {
+    "value": 493566.90834047133,
+    "reason": null,
+    "interval": [
+     450669.564195339,
+     552073.3920401039
+    ],
+    "n_ok": 9998,
+    "failed": 2,
+    "failed_fraction": 0.0002,
+    "failed_mark": false
+   },
+   "rho_meas": {
+    "value": 0.9685748174847484,
+    "interval": [
+     0.8810032132964796,
+     1.0578224279449462
+    ],
+    "n_ok": 9960,
+    "failed": 40,
+    "failed_fraction": 0.004,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "b_c_ratio": {
+    "value": 0.9294277880565188,
+    "interval": [
+     0.8052430158007956,
+     1.0769216876120162
+    ],
+    "n_ok": 9978,
+    "failed": 22,
+    "failed_fraction": 0.0022,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "points": {
+    "muonw_929_524288": {
+     "state": "同定",
+     "marks": []
+    },
+    "muonw_929_2097152": {
+     "state": "同定",
+     "marks": []
+    }
+   }
+  },
+  {
+   "method": "muon1",
+   "beta": "95",
+   "cbs": {
+    "case": 2,
+    "status": "決まる",
+    "pair": "r(1)",
+    "straddle": [],
+    "no_interval": [],
+    "missing": [],
+    "text": "r(1)",
+    "pair_tokens": [
+     524288,
+     1048576
+    ]
+   },
+   "marks": [],
+   "r14": {
+    "value": 0.3685801058392034,
+    "interval": [
+     0.3614774843186269,
+     0.3748909516339227
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_hat": {
+    "value": 5.324838341913882,
+    "tokens": 2791748.8446053453,
+    "unit_tokens": 524288,
+    "reason": null,
+    "interval": [
+     5.0052388926228115,
+     5.727815976406321
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_c": {
+    "value": 416145.8835054967,
+    "reason": null,
+    "interval": [
+     397054.6052272909,
+     441878.51595499256
+    ],
+    "n_ok": 9986,
+    "failed": 14,
+    "failed_fraction": 0.0014,
+    "failed_mark": false
+   },
+   "points": {
+    "muon1_95_524288": {
+     "state": "同定",
+     "marks": []
+    },
+    "muon1_95_2097152": {
+     "state": "同定",
+     "marks": []
+    }
+   }
+  },
+  {
+   "method": "muon1",
+   "beta": "975",
+   "cbs": {
+    "case": 2,
+    "status": "決まる",
+    "pair": "r(1)",
+    "straddle": [],
+    "no_interval": [],
+    "missing": [],
+    "text": "r(1)",
+    "pair_tokens": [
+     524288,
+     1048576
+    ]
+   },
+   "marks": [
+    "4×のLRがβから移した値"
+   ],
+   "r14": {
+    "value": 0.3722179865536813,
+    "interval": [
+     0.3658384365474202,
+     0.3784823823613074
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_hat": {
+    "value": 5.136576302298847,
+    "tokens": 2693045.316379658,
+    "unit_tokens": 524288,
+    "reason": null,
+    "interval": [
+     4.837376194207176,
+     5.474534898784808
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_c": {
+    "value": 406618.46850340127,
+    "reason": null,
+    "interval": [
+     391038.19836098375,
+     426186.53711790754
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "rho_meas": {
+    "value": 0.9646445530311877,
+    "interval": [
+     0.8786490104840443,
+     1.0538621142901705
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "b_c_ratio": {
+    "value": 0.9771055887376822,
+    "interval": [
+     0.9108714720777419,
+     1.0443421965684223
+    ],
+    "n_ok": 9986,
+    "failed": 14,
+    "failed_fraction": 0.0014,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "points": {
+    "muon1_975_524288": {
+     "state": "同定",
+     "marks": [
+      "案Cの注記（Anvilで広げた）"
+     ]
+    },
+    "muon1_975_2097152": {
+     "state": "同定",
+     "marks": [
+      "案Cの注記（Anvilで広げた）"
+     ]
+    }
+   }
+  },
+  {
+   "method": "muon1",
+   "beta": "929",
+   "cbs": {
+    "case": 2,
+    "status": "決まる",
+    "pair": "r(1)",
+    "straddle": [],
+    "no_interval": [],
+    "missing": [],
+    "text": "r(1)",
+    "pair_tokens": [
+     524288,
+     1048576
+    ]
+   },
+   "marks": [
+    "4×のLRがβから移した値"
+   ],
+   "r14": {
+    "value": 0.37706880322952374,
+    "interval": [
+     0.3701852599681459,
+     0.38507576281388156
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_hat": {
+    "value": 4.9023141867896465,
+    "tokens": 2570224.50036357,
+    "unit_tokens": 524288,
+    "reason": null,
+    "interval": [
+     4.552439493115782,
+     5.240365916940475
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_c": {
+    "value": 404300.712408803,
+    "reason": null,
+    "interval": [
+     388748.8849670723,
+     423045.46646846284
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "rho_meas": {
+    "value": 0.9206503318986451,
+    "interval": [
+     0.8305556954423552,
+     1.0086453103188993
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "b_c_ratio": {
+    "value": 0.9715360128113889,
+    "interval": [
+     0.9067794251183531,
+     1.0369354278453307
+    ],
+    "n_ok": 9986,
+    "failed": 14,
+    "failed_fraction": 0.0014,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "points": {
+    "muon1_929_524288": {
+     "state": "同定",
+     "marks": []
+    },
+    "muon1_929_2097152": {
+     "state": "同定",
+     "marks": []
+    }
+   }
+  },
+  {
+   "method": "muonh",
+   "beta": "95",
+   "cbs": {
+    "case": 2,
+    "status": "誤差の範囲で決まらない",
+    "pair": "r(2)",
+    "straddle": [
+     "r(1)"
+    ],
+    "no_interval": [],
+    "missing": [],
+    "text": "誤差の範囲で決まらない。最初に超えた組：r(2)。またいだ組：r(1)",
+    "pair_tokens": [
+     1048576,
+     2097152
+    ]
+   },
+   "marks": [],
+   "r14": {
+    "value": 0.3943405221294519,
+    "interval": [
+     0.38921826804621906,
+     0.39945409412461563
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_hat": {
+    "value": 4.196046050930604,
+    "tokens": 2199936.5919503043,
+    "unit_tokens": 524288,
+    "reason": null,
+    "interval": [
+     4.018263329603612,
+     4.387224036943723
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_c": {
+    "value": 553196.7091365304,
+    "reason": null,
+    "interval": [
+     507596.88882048376,
+     588368.7258345026
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "points": {
+    "muonh_95_524288": {
+     "state": "同定",
+     "marks": []
+    },
+    "muonh_95_2097152": {
+     "state": "同定",
+     "marks": [
+      "案Cの注記（Anvilで広げた）"
+     ]
+    }
+   }
+  },
+  {
+   "method": "muonh",
+   "beta": "975",
+   "cbs": {
+    "case": 2,
+    "status": "誤差の範囲で決まらない",
+    "pair": "r(2)",
+    "straddle": [
+     "r(1)"
+    ],
+    "no_interval": [],
+    "missing": [],
+    "text": "誤差の範囲で決まらない。最初に超えた組：r(2)。またいだ組：r(1)",
+    "pair_tokens": [
+     1048576,
+     2097152
+    ]
+   },
+   "marks": [],
+   "r14": {
+    "value": 0.394568063557439,
+    "interval": [
+     0.38835780393990366,
+     0.40138192054993577
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_hat": {
+    "value": 4.187867787286326,
+    "tokens": 2195648.826460773,
+    "unit_tokens": 524288,
+    "reason": null,
+    "interval": [
+     3.9543564864521565,
+     4.420727842734634
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_c": {
+    "value": 544055.1323381747,
+    "reason": null,
+    "interval": [
+     493865.0318829339,
+     587951.2116184552
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "rho_meas": {
+    "value": 0.9980509595116421,
+    "interval": [
+     0.9274106410491426,
+     1.0706569310063836
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "b_c_ratio": {
+    "value": 0.9834749978671701,
+    "interval": [
+     0.8746390205252612,
+     1.1029781104251808
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "points": {
+    "muonh_975_524288": {
+     "state": "同定",
+     "marks": [
+      "案Cの注記（Anvilで広げた）"
+     ]
+    },
+    "muonh_975_2097152": {
+     "state": "同定",
+     "marks": [
+      "案Cの注記（Anvilで広げた）"
+     ]
+    }
+   }
+  },
+  {
+   "method": "muonh",
+   "beta": "929",
+   "cbs": {
+    "case": 2,
+    "status": "決まる",
+    "pair": "r(2)",
+    "straddle": [],
+    "no_interval": [],
+    "missing": [],
+    "text": "r(2)",
+    "pair_tokens": [
+     1048576,
+     2097152
+    ]
+   },
+   "marks": [],
+   "r14": {
+    "value": 0.3920108945850742,
+    "interval": [
+     0.3859898322305857,
+     0.3978899862845713
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_hat": {
+    "value": 4.281284947829822,
+    "tokens": 2244626.3227278017,
+    "unit_tokens": 524288,
+    "reason": null,
+    "interval": [
+     4.0713372747143595,
+     4.515118209397848
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_c": {
+    "value": 575187.1247428545,
+    "reason": null,
+    "interval": [
+     527625.4969471339,
+     611206.2294005017
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "rho_meas": {
+    "value": 1.0203140994795121,
+    "interval": [
+     0.9544365783879063,
+     1.0910654200881431
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "b_c_ratio": {
+    "value": 1.0397515300491362,
+    "interval": [
+     0.9349063603077257,
+     1.1515633481031127
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "points": {
+    "muonh_929_524288": {
+     "state": "同定",
+     "marks": [
+      "案Cの注記（Anvilで広げた）"
+     ]
+    },
+    "muonh_929_2097152": {
+     "state": "同定",
+     "marks": []
+    }
+   }
+  },
+  {
+   "method": "muon2",
+   "beta": "95",
+   "cbs": {
+    "case": 2,
+    "status": "決まる",
+    "pair": "r(1)",
+    "straddle": [],
+    "no_interval": [],
+    "missing": [],
+    "text": "r(1)",
+    "pair_tokens": [
+     524288,
+     1048576
+    ]
+   },
+   "marks": [],
+   "r14": {
+    "value": 0.42436217181640196,
+    "interval": [
+     0.41621640943916527,
+     0.4318899227039425
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_hat": {
+    "value": 3.3013917077709216,
+    "tokens": 1730880.055683801,
+    "unit_tokens": 524288,
+    "reason": null,
+    "interval": [
+     3.123373020666902,
+     3.512189876774674
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_c": {
+    "value": 405715.02776680875,
+    "reason": null,
+    "interval": [
+     379585.3406359862,
+     443213.2017897938
+    ],
+    "n_ok": 9972,
+    "failed": 28,
+    "failed_fraction": 0.0028,
+    "failed_mark": false
+   },
+   "points": {
+    "muon2_95_524288": {
+     "state": "同定",
+     "marks": [
+      "案Cの注記（Anvilで広げた）"
+     ]
+    },
+    "muon2_95_2097152": {
+     "state": "同定",
+     "marks": []
+    }
+   }
+  },
+  {
+   "method": "muon2",
+   "beta": "975",
+   "cbs": {
+    "case": 2,
+    "status": "決まる",
+    "pair": "r(1)",
+    "straddle": [],
+    "no_interval": [],
+    "missing": [],
+    "text": "r(1)",
+    "pair_tokens": [
+     524288,
+     1048576
+    ]
+   },
+   "marks": [
+    "4×のLRがβから移した値"
+   ],
+   "r14": {
+    "value": 0.42884321881246135,
+    "interval": [
+     0.42203125932262825,
+     0.4361072198654618
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_hat": {
+    "value": 3.1936172083016765,
+    "tokens": 1674375.1789060694,
+    "unit_tokens": 524288,
+    "reason": null,
+    "interval": [
+     3.0299350057957644,
+     3.3596727883146653
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "b_c": {
+    "value": 382859.2844864686,
+    "reason": null,
+    "interval": [
+     362754.778773852,
+     406835.7460486092
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false
+   },
+   "rho_meas": {
+    "value": 0.9673548282030388,
+    "interval": [
+     0.8923102303935307,
+     1.0433930455541838
+    ],
+    "n_ok": 10000,
+    "failed": 0,
+    "failed_fraction": 0.0,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "b_c_ratio": {
+    "value": 0.9436655245280269,
+    "interval": [
+     0.852580274456222,
+     1.0325875567364915
+    ],
+    "n_ok": 9972,
+    "failed": 28,
+    "failed_fraction": 0.0028,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "points": {
+    "muon2_975_524288": {
+     "state": "同定",
+     "marks": []
+    },
+    "muon2_975_2097152": {
+     "state": "同定",
+     "marks": [
+      "案Cの注記（Anvilで広げた）"
+     ]
+    }
+   }
+  },
+  {
+   "method": "muon2",
+   "beta": "929",
+   "cbs": {
+    "case": 2,
+    "status": "決まる",
+    "pair": "r(1)",
+    "straddle": [],
+    "no_interval": [],
+    "missing": [],
+    "text": "r(1)",
+    "pair_tokens": [
+     524288,
+     1048576
+    ]
+   },
+   "marks": [
+    "4×のLRがβから移した値"
+   ],
+   "r14": {
+    "value": 0.43851884729108476,
+    "interval": [
+     0.42556256480918725,
+     0.4525461188951814
+    ],
+    "n_ok": 9904,
+    "failed": 96,
+    "failed_fraction": 0.0096,
+    "failed_mark": false
+   },
+   "b_hat": {
+    "value": 2.9783820598157678,
+    "tokens": 1561529.9733766892,
+    "unit_tokens": 524288,
+    "reason": null,
+    "interval": [
+     2.7028604171614075,
+     3.271981347159031
+    ],
+    "n_ok": 9904,
+    "failed": 96,
+    "failed_fraction": 0.0096,
+    "failed_mark": false
+   },
+   "b_c": {
+    "value": 413839.9192676728,
+    "reason": null,
+    "interval": [
+     388713.86169989716,
+     459169.1395848862
+    ],
+    "n_ok": 9904,
+    "failed": 96,
+    "failed_fraction": 0.0096,
+    "failed_mark": false
+   },
+   "rho_meas": {
+    "value": 0.9021595507146748,
+    "interval": [
+     0.8019547815854831,
+     1.0058246648077291
+    ],
+    "n_ok": 9904,
+    "failed": 96,
+    "failed_fraction": 0.0096,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "b_c_ratio": {
+    "value": 1.0200261043954575,
+    "interval": [
+     0.9136168691908741,
+     1.1544392361611078
+    ],
+    "n_ok": 9877,
+    "failed": 123,
+    "failed_fraction": 0.0123,
+    "failed_mark": false,
+    "undefined_counted_as_1": 0,
+    "includes_1": true
+   },
+   "points": {
+    "muon2_929_524288": {
+     "state": "同定",
+     "marks": [
+      "案Cの注記（Anvilで広げた）"
+     ]
+    },
+    "muon2_929_2097152": {
+     "state": "同定",
+     "marks": [
+      "案Cの注記（Anvilで広げた）"
+     ]
+    }
+   }
+  }
+ ]
+}
