@@ -1,0 +1,87 @@
+{
+ "tool": "scripts/track3_cmp_t12_figures.py",
+ "spec": "14-9 revision 2.1, implementation 2",
+ "tool_sha256": {
+  "scripts/track3_cmp_t12_figures.py": "afdffd3b5f3906f5d843f6deb7c82d80878a33b17a1746228979f102d3115f4b",
+  "scripts/track3_cmp_t12_strings.py": "3635175f47d499a7417c39818d45971b55e274d92751212ef1bafb8f7fd5410e",
+  "scripts/track3_fig_overlap.py": "026ee84753eb6e21d9badad44d03495ea01ecc4c1096d67ec6ab9a19c4b65f58"
+ },
+ "head": "68c4d103c2c46088333e6ccaa2160636f6c956d6",
+ "inputs_sha256": {
+  "experiments/exp03_track3_baseline/results/t12s33_runs.csv": "6fc9ee5396d43ee97a2fb203e5cf0d42bc0532b3741f877cb196ec9ccecda449",
+  "experiments/exp03_track3_baseline/results/t12s33_kstar.csv": "0c5ac0fd3ab052881448038f71c1f3c84c832f71ade02cae8ea2dd1aac08c64d",
+  "experiments/exp03_track3_baseline/results/t12s33_result.json": "01d997601252fbf96927eba3a6cd75a44dbe3f7812ee4c3dc37166e91bb9c925",
+  "experiments/exp03_track3_baseline/results/t12s33_q2_input.json": "b86af8ce1a71feda4f872bd90d4504398147c2e7853ba10d864b23d70cfa78dd"
+ },
+ "gate": {
+  "result": "passed",
+  "checks": [
+   "out-dir outside the working tree and empty",
+   "clean",
+   "inputs in HEAD",
+   "inputs equal HEAD",
+   "14-8 mode production"
+  ]
+ },
+ "part": "t12s33",
+ "s33_run": null,
+ "q2_run": null,
+ "versions": {
+  "python": "3.12.13",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.3",
+  "platform": "macOS-27.2.1-arm64-arm-64bit"
+ },
+ "outputs": {
+  "t12_fig_A.json": "9ce3c3a9af884f8e38b48932c4db70b4610215699aba51724fdf2d6a0497661e",
+  "t12_fig_A.pdf": "93cff88fbebd23e9fb08ff72bc552ae9f1caf2d5c94dbfb54ce036d2e8029e69",
+  "t12_fig_A.png": "15af6377116241f95f1c0b19dd6e1ce7eed2c3db70f61fb19de943d583c44506",
+  "t12_fig_A_caption.tex": "d61e9adea655cdc1140e040b735ba211e420442b7ef8fcc1733928448746447a",
+  "t12_fig_F1.json": "3ee846691d07dee2329b2a16e97d08ce9cf988fab574db91e850f5e9601366a2",
+  "t12_fig_F1.pdf": "35cfce629aa27aa61419974b8965f4f50f2b2935a338310440d4b377e81ec9dd",
+  "t12_fig_F1.png": "3d10b51fee47637d737cf75c218f90b269d1ac3778082e8653fa1cf851e0771c",
+  "t12_fig_F1_caption.tex": "1571ea9bdf3ab636614525236dac050faf6e8026929696e5e535e918008d4617",
+  "t12_fig_F2.json": "864cb069b099926575991f248703eb5ffd90e30349a9f917184fea328e12d659",
+  "t12_fig_F2.pdf": "df03d945d6b6836610a74f327080df1ebd57a8a70a1644b3092657bb8c4f6bbd",
+  "t12_fig_F2.png": "27d091402553e37f14b05af3ef8e7b496a3a4aec3512fac6f15da59d2cbdface",
+  "t12_fig_F2_caption.tex": "10f886b2e10cb596ec9ab954a0a4314f4bc60347720547a9ee44f117dff92527",
+  "t12_fig_F3.json": "f760f99b82fb707a9e6eb5cef6f2f52cf705f4f937c64b99852d1bbc81c43033",
+  "t12_fig_F3.pdf": "32e27ec91744c7c99903c9c07774ec89d9141aa82bed0950639e00319b4eee21",
+  "t12_fig_F3.png": "430b1358665954d6a565c8e2d6f10694ebb40cfc973e195dd9794e3ed9b1ae37",
+  "t12_fig_F3_caption.tex": "de2027545eb5978bf3731626047f9b0a21fbfa7bd8c72c86fda54b277ec41e1b",
+  "t12_fig_F4.json": "06b83315e6a81832ce4cef68c521cd424fc8590d62432b870c45d90389deec7f",
+  "t12_fig_F4.pdf": "83d609a01ac96cce750df50f75e0a934cdef58528d87a74b1cdff1e357e358c4",
+  "t12_fig_F4.png": "68a78d67eb8572de635738763007f88fb196fecbc4d60c4e9a78a1ffa56ac866",
+  "t12_fig_F4_caption.tex": "3dce02281e077ddddf585eea270ad855bf3f254e1a6e9fc863578c685d5c464f",
+  "t12_table_T1.csv": "67504ed92c671f9e177c490b4476560aea3473695598f160e3380d23bda4d98b",
+  "t12_table_T1.tex": "629d504517b44addd91c13b060db4accae9b640b716110f9cca49bc91f6475ed",
+  "t12_table_T2.csv": "84e99fa27c9ae86c74f8d23e32fefe8234f12d97ae4306b230100482d4ede369",
+  "t12_table_T2.tex": "b87b157968a68a2838c614afeb7793297454d3cd538f081045b60601c36c9ad6",
+  "t12_table_T3.csv": "0f6190c22d34aafd4f15ff4230a1c8283d1477cf6451c0338022684ee1ab61e7",
+  "t12_table_T3.tex": "e5629cdf5be340b1899b2b0025f4061191f02778f08c3fc3e5fa4434432b5816",
+  "t12_table_T4.csv": "2b2b474817b045f6f12a22c952a2868385c9557b4b824e33a4052ef87086c0f1",
+  "t12_table_T4.tex": "d8aaa07795cc6ec3e9864d4fa35233c12ea69d2751ae2f74201b3efa6c973149",
+  "t12_table_T5.csv": "360736756f2d4bb23f7ed90f5c9e192e07ff85b2d5a0a27a312471ac9a2220de",
+  "t12_table_T5.tex": "77bd20f6249ddbfd46cf509b990cb751afe2b0636180fbf57459d6b7821f1a38",
+  "t12_table_T6.csv": "c89f2df48ebd33f861af31760cf86b88634e08bafe79c893a3abc27aa8a0f6c3",
+  "t12_table_T6.tex": "7b74095ef0c001db756cd5c1b9e5fc5cc354e9a99aa5f3982901887e6d672b0f",
+  "t12_table_T8.csv": "68d6c2d32ee783abe6ed0b27eab619344f7f0541426eb1700795f06f01baf654",
+  "t12_table_T8.tex": "5511f165922556a10d42160fd60d995dcad1611d503d75fae872f321b0857f07"
+ },
+ "unmapped": [],
+ "tex_japanese_replaced": {
+  "t12_fig_A_caption.tex": 0,
+  "t12_fig_F1_caption.tex": 0,
+  "t12_fig_F2_caption.tex": 0,
+  "t12_fig_F3_caption.tex": 0,
+  "t12_fig_F4_caption.tex": 0,
+  "t12_table_T1.tex": 0,
+  "t12_table_T2.tex": 0,
+  "t12_table_T3.tex": 0,
+  "t12_table_T4.tex": 0,
+  "t12_table_T5.tex": 0,
+  "t12_table_T6.tex": 0,
+  "t12_table_T8.tex": 0
+ },
+ "figures_not_drawn": {}
+}
