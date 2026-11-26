@@ -1,0 +1,29 @@
+Item,Field,Value
+3-2 MuonW,n,3
+3-2 MuonW mean,value,3.27857
+3-2 MuonW,sd,0.00136
+3-2 MuonW,marks,
+3-2 Muon1,n,3
+3-2 Muon1 mean,value,3.29663
+3-2 Muon1,sd,0.00165
+3-2 Muon1,marks,
+3-2 MuonH,n,3
+3-2 MuonH mean,value,3.27859
+3-2 MuonH,sd,0.00081
+3-2 MuonH,marks,
+3-2 Muon2,n,3
+3-2 Muon2 mean,value,3.32345
+3-2 Muon2,sd,0.00117
+3-2 Muon2,marks,
+3-2 WD |difference| / sqrt(1/n1 + 1/n2),value,0.02211
+3-2 WD,difference,0.01806
+3-2 WD,verdict (limit 0.004),distinguishable
+3-2 WD,marks,
+3-2 Hyperball |difference| / sqrt(1/n1 + 1/n2),value,0.05494
+3-2 Hyperball,difference,0.04486
+3-2 Hyperball,verdict (limit 0.004),distinguishable
+3-2 Hyperball,marks,
+σ̂,value,0.001285
+σ̂,CI,"[0.0008681, 0.002462]"
+σ̂,dof,8
+σ̂,tables at σ̂ made,no
