@@ -1498,15 +1498,14 @@ def test_q_order_boundary_6_then_the_record_then_b_stars_inputs():
 def test_describe_on_the_made_up_copy_writes_q1s_files_and_values(case, capsys):
     out, files, lines = describe(case)
     assert out == case.snap / "out2b" and left2b(case.snap) == ["out2b"]
-    names = ["describe.json", "table_t4.md", "table_t4.csv", "q.csv", "time_runs.csv", "f4_0950.csv", "f4_0929.csv",
-             "f4_0975.csv"]
+    names = ["describe.json", "table_t4.md", "table_t4.csv", "q.csv", "time_runs.csv", "dn_intervals.csv", "f5.csv",
+             "f4_0950.csv", "f4_0929.csv", "f4_0975.csv"]  # Q2: dn_intervals.csv and f5.csv
     assert [n for n, _ in files] == names and sorted(p.name for p in out.iterdir()) == sorted(names)
     for n, data in files:
         assert (out / n).read_bytes() == data
     d = record(case)
-    assert d["schema"] == "track3_muonh_s3_describe describe v1" and d["scope"] == "Q1"
+    assert d["schema"] == "track3_muonh_s3_describe describe v1" and d["scope"] == "Q1+Q2"  # Q2's reading 36
     assert [(x["section"], x["reason"][:2]) for x in d["not_implemented"]] == [
-        ("8.2", "Q2"), ("8.3", "Q2"), ("8.4", "Q2"), ("9", "Q2"), ("10", "Q2"), ("11", "Q2"), ("13", "Q2"), ("5", "Q2"),
         ("12", "Q3"), ("6", "Q3"), ("8.4", "Q3"), ("8.3", "Q3")]
     assert d["judge"]["kind"] == "out/" and d["judge"]["files"] == {x: sha(case.snap / x) for x in D.JUDGE_FILES}
     assert d["snapshot"]["manifest_sha256"] == sha(case.snap / "manifest.json")
@@ -1517,7 +1516,7 @@ def test_describe_on_the_made_up_copy_writes_q1s_files_and_values(case, capsys):
     # sec. 14: q holds the rows' keys only; the sub-conclusion and what cannot be said are their own top-level keys
     assert list(d) == ["schema", "scope", "not_implemented", "describe_time_utc", "t_star", "environment", "snapshot",
                        "judge", "s2_plan_sha256", "bstar", "input2b", "constants", "q", "q_conclusion",
-                       "q_statements", "naganuma", "time", "configs_2a", "steps", "t4_notes"]
+                       "q_statements", "naganuma", "time", "configs_2a", "steps", "t4_notes"] + Q2_KEYS
     assert set(d["q"]) == {"0929_muonh_up", "0929_s1_d0", "0929_reference", "0975_muonh_up", "0975_s1_d0",
                            "0975_reference"}
     assert d["q_statements"] == list(D.Q_STATEMENTS) and set(d["q_conclusion"]) == {"text", "counts"}
@@ -1554,7 +1553,7 @@ def test_describe_on_the_made_up_copy_writes_q1s_files_and_values(case, capsys):
     f = d["time"]["fixed"]["fixed_mu0929_B524288"]
     assert close(f["T_fix_s"], _math.exp(case.res["fixed"]["fixed_mu0929_B524288"]["ln_kstar"]) * 1.096)
     # the console: q and the statements, Naganuma, T4, the inputs not used, not_implemented in one line, out2b
-    assert lines[0].startswith("describe（spec 11-4d-2b、Q1）")
+    assert lines[0].startswith("describe（spec 11-4d-2b、Q1+Q2）")
     for s in D.Q_STATEMENTS:
         assert s in lines
     assert sum(x.startswith("作っていない項目：") for x in lines) == 1
@@ -1564,7 +1563,7 @@ def test_describe_on_the_made_up_copy_writes_q1s_files_and_values(case, capsys):
     assert "  input2b/：全体を使った" in lines and "  b*のnpz：照らしに合った" in lines
     md = (out / "table_t4.md").read_text()
     assert "## 副のq（6節）" in md and all(s in md for s in D.Q_STATEMENTS) and all(x in md for x in D.T4_NOTES)
-    assert "Q2（未実装）" in md and "q.csv" not in md
+    assert "Q2（未実装）" not in md and "8枚の計算した時間（秒、幅）" in md and "q.csv" not in md
     qcsv = (out / "q.csv").read_text().splitlines()
     assert qcsv[0] == ",".join(D.Q_COLUMNS) and len(qcsv) == 7 and not any("言えない" in x for x in qcsv)
     trc = (out / "time_runs.csv").read_text().splitlines()
@@ -1657,8 +1656,8 @@ def test_an_out_that_is_not_runs_stops_with_nothing_written(case):
 
 
 @pytest.mark.parametrize("text, match", [
-    ("".join(f"{'1' * 64}  {x.replace('out/', 'out_ref/')}\n" for x in D.JUDGE_FILES), "out_ref/の道はまだない"),
-    (f"{'1' * 64}  out_ref/summary.json\n", "out_ref/の道はまだない"),
+    ("".join(f"{'1' * 64}  {x.replace('out/', 'out_ref/')}\n" for x in D.JUDGE_FILES), "is not the four files"),
+    (f"{'1' * 64}  out_ref/summary.json\n", "is not the four files"),  # Q2's reading 21: out_ref/'s three only
     ("".join(f"{'1' * 64}  {x}\n" for x in D.JUDGE_FILES[:3]), "is not the four files"),
     ("".join(f"{'1' * 64}  {x}\n" for x in D.JUDGE_FILES[:3]) + f"{'1' * 64}  out_ref/summary.json\n",
      "is not the four files"),
@@ -2212,7 +2211,7 @@ def test_the_command_line_of_describe_and_figures(case, monkeypatch, capsys):
     argv = ["describe", str(case.snap), "--judge-sha", str(case.judge_sha), "--bstar-npz", str(case.npz)]
     assert D.main(argv) == 0
     text = capsys.readouterr().out.splitlines()
-    assert text[0] == f"describe（spec 11-4d-2b、Q1）：{case.snap}" and record(case)["environment"]["head"] == "9" * 40
+    assert text[0] == f"describe（spec 11-4d-2b、Q1+Q2）：{case.snap}" and record(case)["environment"]["head"] == "9" * 40
     assert D.main(argv) == 1 and "out2b exists" in capsys.readouterr().err
     assert D.main(["figures", str(case.snap)]) == 0
     assert capsys.readouterr().out.startswith(f"figures: {case.snap}/fig2b_20261201T063000Z")
@@ -2254,15 +2253,16 @@ def test_figures_reads_out2b_only_and_writes_a_new_folder_each_time(case):
     opened = {s for e, s in seen if e == "open"}
     assert all("/out2b/" in s or "fig2b_" in s for s in opened)
     assert {Path(s).name for s in opened if "/out2b/" in s} == {"describe.json", "f4_0950.csv", "f4_0929.csv",
-                                                                "f4_0975.csv"}
+                                                                "f4_0975.csv", "f5.csv"}  # Q2: F5
     names = sorted(p.name for p in out.iterdir())
-    assert names == sorted(["figures.json"] + [f"f4_{lv}.{x}" for lv in L.LEVEL_ORDER for x in ("pdf", "png")])
+    assert names == sorted(["figures.json", "f5.pdf", "f5.png"]
+                           + [f"f4_{lv}.{x}" for lv in L.LEVEL_ORDER for x in ("pdf", "png")])
     assert (out / "f4_0929.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert (out / "f4_0929.pdf").read_bytes()[:5] == b"%PDF-"
     meta = json.loads((out / "figures.json").read_text())
     assert meta["head"] == "e" * 40 and meta["figures_time_utc"] == "2026-12-01 06:30:00 UTC"
     assert meta["read"] == {f"out2b/{n}": sha(case.snap / "out2b" / n) for n in
-                            ("describe.json", "f4_0950.csv", "f4_0929.csv", "f4_0975.csv")}
+                            ("describe.json", "f4_0950.csv", "f4_0929.csv", "f4_0975.csv", "f5.csv")}
     assert meta["matplotlib"] == matplotlib.__version__
     with pytest.raises(J.JudgeError, match="never overwritten"):
         D.figures(case.snap, now=AFTER, porcelain="", head="e" * 40)
@@ -2579,8 +2579,8 @@ def test_fixed_units_that_are_not_curve_points_at_the_quarter_and_at_the_fastest
         row, n = c.res["configs"][f"{role}_mu0975"], d["naganuma"][f"{role}_mu0975"]
         assert close(n["ln_N"], row["ln_steps_star"] - c.res["fixed"]["fixed_mu0975_B131072"]["ln_kstar"])
     md = (c.snap / "out2b" / "table_t4.md").read_text().splitlines()
-    assert "| 0929 | 131072 | - | - | 計算できない（K*が点の値で出ない） |" in md
-    assert "| 0975 | 262144 | - | - | 計算できない（K*が点の値で出ない） |" in md
+    assert "| 0929 | 131072 | - | - | 計算できない（K*が点の値で出ない） | 計算できない（K*が点の値で出ない） |" in md  # Q2: 8 cards
+    assert "| 0975 | 262144 | - | - | 計算できない（K*が点の値で出ない） | 計算できない（K*が点の値で出ない） |" in md  # Q2: 8 cards
     notes = {lv: [r["note"] for r in _csv.DictReader(open(c.snap / "out2b" / f"f4_{lv}.csv"))
                   if r["kind"] == "anvil_not_a_point"] for lv in ("0929", "0975")}
     assert len(notes["0929"]) == 1 and notes["0929"][0].startswith("K*が点の値で出ない：欠けた点（")
@@ -2611,3 +2611,1824 @@ def test_without_sigma_hat_a_level_with_one_curve_point_gets_the_0013_draws_made
     assert d["time"]["configs"]["adapt_up_mu0929"]["draws"] == "0013"
     rows = list(_csv.DictReader(open(c.snap / "out2b" / "f4_0975.csv")))
     assert [(r["marker"], r["note"]) for r in rows if r["kind"] == "P"] == [("0013", "0013_made_by_2b")] * 3
+
+
+# ##############################################################################################################
+# Q2 (the request logs/11-4/11-4d-2b_describe_q2_request.md, its corrections 1 and 2): secs. 5 (out_ref/), 8.2-8.4,
+# 9-11, 13 (F5) and --precheck, readings 21-45. Expected values from the spec's and readings' sentences by hand.
+# ##############################################################################################################
+Q2_KEYS = ["canonical", "time8", "records", "dn", "time_excess", "nocal", "d_describe", "replicates", "f5",
+           "t4_notes_q2"]
+PUBLIC_LO, PUBLIC_HI = 0.1487, 0.1508  # sec. 3: #37's 8-card public log, 148.7-150.8 ms/step
+NOT_SHOWN = "出さない（2aの正本が参照実装の出力で、judgeのrun()と合わない）"
+
+
+def t8_hand(B, t=None):
+    """Reading 26 written again: (t(B)/8 + (0.1487 - 1.096/8), t(B)/8 + (0.1508 - 1.096/8) from 1x, else 0.1508)."""
+    t = t_hand(B) if t is None else t
+    dlo, dhi = PUBLIC_LO - 1.096 / 8, PUBLIC_HI - 1.096 / 8
+    return t / 8 + dlo, (t / 8 + dhi if B >= B1 else 1.096 / 8 + dhi)
+
+
+def time8_hand(dn, T, probe=True, c_table=C_TABLE):
+    """The 8-card time of a run by hand: (lo, hi, train_lo, train_hi, probe_lo, probe_hi)."""
+    rows = dn_rows(dn)
+    ends = [t8_hand(B) for _, _, B in rows]
+    idx = probes_by_rule([r for _, r, _ in rows], T) if probe else []
+    cs = [c_hand(rows[i - 1][2], c_table) for i in idx]
+    tl, th = _math.fsum(e[0] for e in ends), _math.fsum(e[1] for e in ends)
+    pl, ph = _math.fsum(c / 8 for c in cs), _math.fsum(cs)
+    return tl + pl, th + ph, tl, th, pl, ph
+
+
+def local_time(epoch, offset_h):
+    """gpu_clock.csv's first column: nvidia-smi's local time of a node at UTC + offset_h hours, with milliseconds."""
+    t = datetime.fromtimestamp(epoch, tz=timezone(timedelta(hours=offset_h)))
+    return t.strftime("%Y/%m/%d %H:%M:%S.") + "123"
+
+
+class Q2World(DWorld):
+    """DWorld whose runs' files have a real run's form: s3_steps.jsonl's clock_s (t(B) of each step plus the probe's
+    seconds) and wall (the ledger's start + 60 s + clock), cbs_events.jsonl's probe_step lines with seconds
+    (c(B_probe) + 1.5 for the first, + 0.5 after), gpu_clock.csv every second in the run's local time (its start_time's
+    offset) with the SM clock 1980 then 1785 and the power 600 then 680 from the run's middle, one line whose time
+    cannot be read and one whose power is [N/A]; the ledger's start_epoch is its start_time's (the ledger writes both
+    at run-start), so the first line of gpu_clock.csv is 57 s after it."""
+
+    def write(self, rec):
+        if isinstance(rec.get("start_time"), str):
+            rec = dict(rec, start_epoch=datetime.fromisoformat(rec["start_time"]).timestamp())
+        return DWorld.write(self, rec)
+
+    def files(self, rid):
+        r = self.rec(rid)
+        sweep, work = Path(r["sweep_out"]), Path(r["work_dir"])
+        sweep.mkdir(parents=True, exist_ok=True)
+        work.mkdir(parents=True, exist_ok=True)
+        dn = (r["open_fields"].get("s3_summary.json") or {}).get("dn")
+        rows = self.file_rows.get(rid) or (dn_rows(dn) if dn else [])
+        start = datetime.fromisoformat(r["start_time"])
+        wall0 = start.timestamp() + 60
+        probe = r["role_name"] in L.PROBE_ROLES
+        idx = set(probes_by_rule([rd for _, rd, _ in rows], r["tokens"])) if probe else set()
+        clock, lines, ev = 0.0, [], [dict(kind="start")]
+        for i, (s, rd, B) in enumerate(rows):
+            if i in idx:
+                sec = c_hand(rows[i - 1][2]) + (1.5 if len(ev) == 1 else 0.5)
+                ev.append(dict(kind="probe_step", step=s, m=2 * len(ev), seconds=sec))
+                clock += sec
+            clock += t_hand(B)
+            lines.append(dict(step=s, read=rd, B_sched=B, B_actual=B, eta=1.0, clock_s=clock, wall=wall0 + clock))
+        (sweep / "s3_steps.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+        (sweep / "cbs_events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in ev + [dict(kind="eval")]))
+        off = start.utcoffset().total_seconds() / 3600
+        mid = wall0 + clock / 2
+        text = ["timestamp, clocks.sm [MHz], temperature.gpu, power.draw [W]"]
+        for t in range(int(wall0) - 3, int(wall0 + clock) + 4):
+            text.append(f"{local_time(t, off)}, {1980 if t < mid else 1785}, 50, {600.0 if t < mid else 680.0}")
+        text.insert(5, f"{local_time(wall0, off)}, 1980, 50, [N/A]")
+        (work / "gpu_clock.csv").write_text("\n".join(text) + "\n")
+
+
+def build_q2(tmp, mp, prepare=None, copy_open=True, bstar=None, world=Q2World):
+    """build_case over a Q2World."""
+    mp.setattr(J, "N_DRAWS", 400)
+    w = world(tmp)
+    if prepare is not None:
+        prepare(w)
+    else:
+        w.full()
+    for p in sorted(w.ledger.glob(f"{L.GROUP}_*.json")):
+        rec = json.loads(p.read_text())
+        if rec.get("stage3_copy"):
+            w.files(rec["run_id"])
+    snap = w.snapshot()
+    root, s2_sha = w.repo()
+    res = J.run(snap, root, s2_sha)
+    judge_sha = judge_out(snap, res)
+    if copy_open:
+        Sacct(tmp, mp)
+        D.copy_open(snap, now=AFTER, head="a" * 40, porcelain="", host="anvil-test")
+    js, npz, draws = make_bstar(tmp / "bstar", s2_sha, **(bstar or {}))
+    return SimpleNamespace(world=w, snap=snap, root=root, s2_sha=s2_sha, judge_sha=judge_sha, json=js, npz=npz,
+                           draws=draws, res=res, tmp=tmp)
+
+
+@pytest.fixture(scope="module")
+def base2(tmp_path_factory):
+    with pytest.MonkeyPatch.context() as mp:
+        return build_q2(tmp_path_factory.mktemp("base2"), mp)
+
+
+@pytest.fixture
+def case2(base2, tmp_path, few):
+    snap = tmp_path / base2.snap.name
+    shutil.copytree(base2.snap, snap, symlinks=True)
+    judge = tmp_path / base2.judge_sha.name
+    shutil.copyfile(base2.judge_sha, judge)
+    (tmp_path / "bstar").mkdir()
+    js, npz = tmp_path / "bstar" / base2.json.name, tmp_path / "bstar" / base2.npz.name
+    shutil.copyfile(base2.json, js)
+    shutil.copyfile(base2.npz, npz)
+    return SimpleNamespace(**dict(vars(base2), snap=snap, judge_sha=judge, json=js, npz=npz, tmp=tmp_path))
+
+
+def ledger_of(c, rid):
+    return json.loads((c.snap / "input" / "ledger" / f"{rid}.json").read_text())
+
+
+# ============================================================================= sec. 3 and 8.2: the 8-card time
+
+def test_q2_the_8_card_constants_are_sec_3s():
+    """Reading 25: delta in [0.0117, 0.0138] s and t8(1x) in [0.1487, 0.1508] s (sec. 3), from the public log's range
+    and t(1x) = 1.096 s of the time table."""
+    k = D.eight_consts()
+    assert close(k["delta_lo_s"], 0.0117) and close(k["delta_hi_s"], 0.0138)
+    assert close(k["t8_1x_lo_s"], 0.1487) and close(k["t8_1x_hi_s"], 0.1508) and k["t_1x_s"] == 1.096
+    assert D.PUBLIC_8_S == (0.1487, 0.1508)
+
+
+def test_q2_the_8_card_time_of_a_run_by_hand_with_a_large_c_table(monkeypatch):
+    """Reading 26: lower t(B)/8 + delta_lo at every step, upper t(B)/8 + delta_hi from 1x and t8(1x)'s upper below 1x
+    (the last step below 1/4x too); probes [c/8, c] at 8.1's probes (c of 10, 20, 40 s: sec. 15's large table)."""
+    monkeypatch.setattr(D, "C_TABLE", BIG_C)
+    seq = [(2, 1001), (6, 300), (8, 400), (12, 500), (32, 200)]  # 1/4x, between 1/4x and 1x, 1x, between 1x and 2x, 4x
+    dn, first = [], 0
+    for b, n in seq:
+        dn.append(dict(B=b * U, first_step=first, last_step=first + n - 1, n_steps=n))
+        first += n
+    dn.append(dict(B=U, first_step=first, last_step=first, n_steps=1))  # the last step below 1/4x
+    T = sum(d["B"] * d["n_steps"] for d in dn)
+    rows, bad = D.rows_from_dn(dn, first + 1, T)
+    assert bad == []
+    x = dict(rows=rows, problems=[], marks=[], files={}, T=T, n_probes_ledger=None)
+    k = D.eight_consts()
+    for role, probe in (("adapt_up", True), ("simple", False)):
+        t81 = D.run_time(role, x)
+        got = D.run_time8(role, x, t81, k)
+        lo, hi, tl, th, pl, ph = time8_hand(dn, T, probe=probe, c_table=BIG_C)
+        assert got["outcome"] == "出た" and got["reason"] is None
+        for key, want in (("lo_s", lo), ("hi_s", hi), ("train_lo_s", tl), ("train_hi_s", th), ("probe_lo_s", pl),
+                          ("probe_hi_s", ph)):
+            assert close(got[key], want), key
+        assert (pl > 0) == probe and close(ph, 8 * pl)
+    # the parts by hand once more, step by step: 1/2x-ish B below 1x has upper 0.1508; 1x and above t/8 + 0.0138
+    assert close(D.t8_of(6 * U, k)[1], 0.1508) and close(D.t8_of(8 * U, k)[1], 1.096 / 8 + 0.0138)
+    assert close(D.t8_of(U, k)[0], (0.297 ** 2 / 0.561) / 8 + 0.0117) and close(D.t8_of(U, k)[1], 0.1508)
+    assert close(D.t8_of(12 * U, k)[1], (1.096 + 4 / 8 * (2.159 - 1.096)) / 8 + 0.0138)
+    # a run without 8.1's time has 8.1's outcome and reason
+    t81 = D.run_time("adapt_up", dict(x, rows=None, problems=["dn_form"]))
+    got = D.run_time8("adapt_up", dict(x, rows=None), t81, k)
+    assert got["outcome"] == "計算できない（記録の不整合）" and got["reason"] == t81["reason"] and got["lo_s"] is None
+
+
+def test_q2_the_8_card_time_of_the_fixed_points_the_fastest_and_a_configuration():
+    k = D.eight_consts()
+    ctx = dict(batches=[131072, 262144, 524288, 1048576], cls={131072: "curve", 262144: "missing", 524288: "curve",
+                                                               1048576: "curve"})
+    ks = {131072: 4000.0, 524288: 3300.0, 1048576: 1840.0}  # made up so that the least lower and upper differ
+    res = dict(fixed={f"fixed_mu0929_B{b}": dict(ln_kstar=_math.log(ks[b]) if b in ks else None)
+                      for b in ctx["batches"]})
+    fixed, fast = D.fixed_time8(res, "0929", ctx, k)
+    want = {b: (ks[b] * t8_hand(b)[0], ks[b] * t8_hand(b)[1]) for b in ks}
+    for b, (lo, hi) in want.items():
+        f = fixed[f"fixed_mu0929_B{b}"]
+        assert close(f["lo_s"], lo) and close(f["hi_s"], hi) and f["outcome"] == "出た"
+    assert fixed["fixed_mu0929_B262144"]["outcome"] == "計算できない（K*が点の値で出ない）"
+    # the least lower (4,000 x (0.297/8 + 0.0117) = 195.3 at 1/4x) and the least upper (3,300 x 0.1508 = 497.6 at 1x;
+    # 1/4x's upper is t8(1x)'s, 4,000 x 0.1508 = 603.2)
+    blo = min(want, key=lambda b: want[b][0])
+    bhi = min(want, key=lambda b: want[b][1])
+    assert (fast["batch_lo"], fast["batch_hi"]) == (blo, bhi) and close(fast["lo_s"], want[blo][0])
+    assert close(fast["hi_s"], want[bhi][1]) and (blo, bhi) == (131072, 524288)
+    _, none = D.fixed_time8(dict(fixed={"fixed_mu0929_B131072": dict(ln_kstar=None)}), "0929",
+                            dict(batches=[131072], cls={131072: "data"}), k)
+    assert none["outcome"] == "計算できない（曲線の点がない）" and none["lo_s"] is None
+    # a configuration: each end's and part's ln at ln T* on 8.1's xs (T order), the runs' pts in job order
+    pts = [dict(run_id="r2", T=3_000_000_000), dict(run_id="r1", T=T1)]
+    xs = [_math.log(T1), _math.log(3e9)]
+    t8 = {"r1": dict(lo_s=100.0, hi_s=900.0, train_lo_s=80.0, train_hi_s=500.0, probe_lo_s=20.0, probe_hi_s=400.0),
+          "r2": dict(lo_s=160.0, hi_s=1300.0, train_lo_s=130.0, train_hi_s=800.0, probe_lo_s=30.0, probe_hi_s=500.0)}
+    row = dict(case="a", role="adapt_up", pts=pts, xs=xs, ln_T_star=_math.log(2.2e9))
+    ct = dict(outcome="出た", reason=None)
+    got = D.config_time8(row, ct, t8)
+    f = (_math.log(2.2e9) - xs[0]) / (xs[1] - xs[0])
+    for key in D.PARTS8:
+        want = _math.exp(_math.log(t8["r1"][key]) + f * (_math.log(t8["r2"][key]) - _math.log(t8["r1"][key])))
+        assert close(got[key], want), key
+    assert not close(got["train_lo_s"] + got["probe_lo_s"], got["lo_s"])  # the parts' sum is not the whole's
+    got = D.config_time8(dict(row, role="simple"), ct, dict(t8, r1=dict(t8["r1"], probe_lo_s=0.0, probe_hi_s=0.0),
+                                                            r2=dict(t8["r2"], probe_lo_s=0.0, probe_hi_s=0.0)))
+    assert got["probe_lo_s"] == got["probe_hi_s"] == 0.0 and got["marks"] == []
+    # reading 40: a role with a probe and a run of none: the probe part null and marked, the whole and training given
+    got = D.config_time8(row, ct, dict(t8, r1=dict(t8["r1"], probe_lo_s=0.0, probe_hi_s=0.0)))
+    assert got["probe_lo_s"] is None and got["probe_hi_s"] is None and got["marks"] == ["run_without_probe"]
+    assert got["lo_s"] is not None and got["train_hi_s"] is not None
+    got = D.config_time8(row, dict(outcome="計算できない（T_runが出ないrunがある）", reason="T_runが出ないrun：['r1']"), t8)
+    assert got["outcome"] == "計算できない（T_runが出ないrunがある）" and got["reason"] == "T_runが出ないrun：['r1']"
+    assert all(got[key] is None for key in D.PARTS8)
+
+
+# ============================================================================= 8.3 and 8.4
+
+def files_of(steps=None, events=None, clock=None, kinds=None):
+    """run_files' form: {name: (data, kind)}."""
+    kinds = kinds or {}
+    return {"s3_steps.jsonl": (steps, kinds.get("s3_steps.jsonl")), "cbs_events.jsonl": (events, kinds.get(
+        "cbs_events.jsonl")), "gpu_clock.csv": (clock, kinds.get("gpu_clock.csv"))}
+
+
+def test_q2_records_of_a_run_by_hand():
+    """Reading 28: the clock is the last line's clock_s; evaluation and start = the ledger's elapsed_s - the clock (not
+    the other way); the estimate's seconds the sum of the probe_step lines'; the ledger's fields copied; W."""
+    rows = [dict(step=s, read=s * 8 * U, B_actual=8 * U) for s in range(100)]
+    x = dict(rows=rows, problems=[], marks=[], files={}, T=800 * U, dn=[])
+    s3s = dict(probe_seconds_median=57.25, eval_seconds_total=31.5, n_evals=4, start_seconds=12.0,
+               first_step_seconds=40.0, n_probes=2, n_usable=1, n_batch_changes=0, probe_seconds_first=61.0)
+    rec = dict(elapsed_s=1000.0, open_fields={"s3_summary.json": s3s})
+    steps = [dict(step=s, clock_s=1.0 + s * 2.0) for s in range(100)]
+    events = [dict(kind="start"), dict(kind="probe_step", step=10, seconds=58.75), dict(kind="eval", seconds=99.0),
+              dict(kind="probe_step", step=20, seconds=57.5)]
+    r = D.run_record(x, rec, files_of(steps, events, "x"))
+    assert r["clock_s"] == 199.0 and r["eval_and_start_s"] == 1000.0 - 199.0 and r["steps_file"] == "出た"
+    assert r["probe_seconds_sum"] == 58.75 + 57.5 and r["n_probe_step_lines"] == 2 and r["events_file"] == "出た"
+    for key in D.LEDGER_8_3:
+        assert r[key] == s3s[key]
+    assert r["W_float"] == 8.0 * U and r["W_outcome"] == "出た" and r["elapsed_s"] == 1000.0
+    # a file that cannot be used: its fields ファイルなし（…）, the others given
+    for kind, text in D.FILE_KINDS.items():
+        r = D.run_record(x, rec, files_of(None, events, None, kinds={"s3_steps.jsonl": kind}))
+        assert r["steps_file"] == f"ファイルなし（{text}）" and r["clock_s"] is None and r["eval_and_start_s"] is None
+        assert r["probe_seconds_sum"] == 116.25 and r["n_evals"] == 4
+        r = D.run_record(x, rec, files_of(steps, None, None, kinds={"cbs_events.jsonl": kind}))
+        assert r["events_file"] == f"ファイルなし（{text}）" and r["probe_seconds_sum"] is None and r["clock_s"] == 199.0
+    # a last line without a clock and a probe line without seconds: unreadable; no elapsed_s: no sum
+    r = D.run_record(x, dict(rec, elapsed_s=None), files_of(steps[:-1] + [dict(step=99)], events[:2] + [
+        dict(kind="probe_step", step=30)]))
+    assert r["steps_file"] == "ファイルなし（読めない）" and r["events_file"] == "ファイルなし（読めない）"
+    r = D.run_record(x, dict(rec, elapsed_s=None), files_of(steps, events))
+    assert r["clock_s"] == 199.0 and r["eval_and_start_s"] is None
+    r = D.run_record(dict(x, rows=None, problems=["dn_form"]), {}, files_of(steps, events))
+    assert r["W_float"] is None and r["W_outcome"] == "計算できない（記録の不整合）" and r["n_probes"] is None
+
+
+def test_q2_the_file_state_of_each_reason():
+    x = dict(marks=[], files={"s3_steps.jsonl": Path("a")})
+    inp = dict(used=True, kind="used", missing=[("r", "cbs_events.jsonl")])
+    assert D.file_state("r", x, "s3_steps.jsonl", inp) == (Path("a"), None)
+    assert D.file_state("r", x, "cbs_events.jsonl", inp) == (None, "missing")
+    assert D.file_state("r", x, "gpu_clock.csv", inp) == (None, "not_listed")
+    assert D.file_state("r", dict(x, marks=["input2b_source_changed"]), "s3_steps.jsonl", inp)[1] == "source_changed"
+    assert D.file_state("r", dict(x, marks=["input2b_steps_differ"]), "s3_steps.jsonl", inp)[1] == "steps_differ"
+    assert D.file_state("r", x, "s3_steps.jsonl", dict(inp, used=False, kind="absent"))[1] == "input2b_absent"
+    for kind in ("unlisted_file", "steps_differ_2plus", "early"):
+        assert D.file_state("r", x, "s3_steps.jsonl", dict(inp, used=False, kind=kind))[1] == "input2b_not_used"
+
+
+def test_q2_the_interpolated_column_of_a_b_outside_the_table():
+    """Reading 29: t(B) of sec. 3 (linear between the neighbours; below 1/4x the extrapolation, marked), rel =
+    median / t - 1, flagged when |rel| > 5% with at least 50 kept (the copy's n_kept and median_s); None in the table."""
+    assert D.interp_cmp(dict(B=8 * U, median_s=2.0, n_kept=500)) is None
+    # 6 x 65,536: t = 0.8285; a median of 0.87 is +5.009% (flagged); the nearer batch's t (1/2x 0.561 or 1x 1.096)
+    # would give another flag
+    it = D.interp_cmp(dict(B=6 * U, median_s=0.87, n_kept=50))
+    assert close(it["t_s"], 0.8285) and close(it["rel_diff"], 0.87 / 0.8285 - 1) and it["flag"] is True
+    assert it["extrapolated"] is False and it["outcome"] == "出た"
+    assert D.interp_cmp(dict(B=6 * U, median_s=0.87, n_kept=49))["flag"] is False  # fewer than 50 kept
+    assert D.interp_cmp(dict(B=6 * U, median_s=0.8285 * 1.0499, n_kept=900))["flag"] is False  # 4.99%: not over
+    # 5 x 65,536 (nearer 1/2x): t = 0.561 + 1/4 (1.096 - 0.561) = 0.69475; a median of 0.70 is +0.76% (no flag),
+    # against 1/2x's 0.561 it would be +24.8%
+    it = D.interp_cmp(dict(B=5 * U, median_s=0.70, n_kept=900))
+    assert close(it["t_s"], 0.69475) and it["flag"] is False
+    it = D.interp_cmp(dict(B=U, median_s=0.2, n_kept=900))
+    assert it["extrapolated"] is True and close(it["t_s"], 0.297 ** 2 / 0.561) and it["flag"] is True
+    assert D.interp_cmp(dict(B=3 * U, median_s=None, n_kept=0))["rel_diff"] is None
+    assert D.interp_cmp(dict(B=40 * U, median_s=1.0, n_kept=900))["outcome"] == "計算できない（Bが時間の表の外）"
+
+
+def other_offset():
+    """A whole-hour offset that is not this machine's local one on 2026-11-28 (+09:00 unless that is local)."""
+    local = datetime(2026, 11, 28, 12, tzinfo=timezone.utc).astimezone().utcoffset()
+    return 9 if local != timedelta(hours=9) else 3
+
+
+def test_q2_the_clock_of_the_flagged_intervals_by_hand():
+    """Readings 30 and 44: gpu_clock.csv's time read with the ledger's start_time's offset (never the machine's), the
+    2nd and 4th of 4 or 6 columns, lines whose time cannot be read and lines whose 2nd or 4th column is not a number
+    skipped and counted apart; the samples between the walls of the interval's first and last steps (both ends in);
+    only flagged intervals (the copy's flag or the interpolated column's)."""
+    h = other_offset()
+    start = datetime(2026, 11, 28, 8, 0, 0, tzinfo=timezone(timedelta(hours=h)))
+    wall0 = start.timestamp()
+    dn = [dict(B=8 * U, first_step=0, last_step=9, n_steps=10, n_kept=60, median_s=1.2, t_table_s=1.096,
+               rel_diff=1.2 / 1.096 - 1, flag=True),  # the copy's flag
+          dict(B=6 * U, first_step=10, last_step=19, n_steps=10, n_kept=60, median_s=0.9, t_table_s=None,
+               rel_diff=None, flag=False),  # the interpolated column's flag (0.9 / 0.8285 - 1 = 8.6%)
+          dict(B=8 * U, first_step=20, last_step=29, n_steps=10, n_kept=60, median_s=1.1, t_table_s=1.096,
+               rel_diff=0.0036, flag=False)]  # no flag: Q3
+    rows = dn_rows(dn)
+    steps = [dict(step=s, wall=wall0 + 10 * s, clock_s=float(s)) for s, _, _ in rows]
+    lines = []
+    for i, t in enumerate(range(int(wall0) - 2, int(wall0) + 300)):
+        sm, pw = 1000 + i, 500.0 + 2 * i
+        lines.append(f"{local_time(t, h)}, {sm}, 40, {pw}" + (", 700.0, 0x0000000000000004" if i % 2 else ""))
+    lines += ["timestamp, clocks.sm, temperature.gpu, power.draw", "2026/11/28 08:00:61.000, 1, 1, 1",
+              f"{local_time(wall0 + 5, h)}, [N/A], 40, 1.0", f"{local_time(wall0 + 6, h)}, 1500, 40",
+              f"{local_time(wall0 + 7, h)}, 1500, 40, inf", ""]
+    rec = dict(start_time=start.isoformat(), open_fields={"s3_summary.json": dict(dn=dn, dn_flag="yes")})
+    x = dict(rows=[dict(step=s, read=r, B_actual=b) for s, r, b in rows], dn=dn, problems=[])
+    got = D.run_dn(x, rec, files_of(steps, None, "\n".join(lines)))
+    assert got["outcome"] == "出た" and got["dn_flag"] == "yes" and got["offset"] == f"+{h:02d}:00"
+    assert (got["n_skipped_time"], got["n_skipped_not_number"]) == (2, 3) and got["n_clock_samples"] == 302
+    a, b, c = got["intervals"]
+    assert a["marked"] is True and a["interp"] is None and b["marked"] is True and b["interp"]["flag"] is True
+    assert c["marked"] is False and c["clock"] is None
+    # interval a: walls wall0 .. wall0 + 90: the samples of t = wall0 .. wall0 + 90 (i = 2 .. 92)
+    i_lo, i_hi = 2, 92
+    assert a["clock"]["n_samples"] == i_hi - i_lo + 1 and a["clock"]["outcome"] == "出た"
+    assert a["clock"]["sm_clock_median"] == statistics_median([1000 + i for i in range(i_lo, i_hi + 1)])
+    assert a["clock"]["power_median"] == statistics_median([500.0 + 2 * i for i in range(i_lo, i_hi + 1)])
+    assert b["clock"]["n_samples"] == 91 and b["clock"]["sm_clock_median"] == 1000 + 2 + 145
+    # without an offset in start_time, with no sample between the walls, and without the files
+    got = D.run_dn(x, dict(rec, start_time="2026-11-28T08:00:00"), files_of(steps, None, "\n".join(lines)))
+    assert got["intervals"][0]["clock"]["outcome"] == "計算できない（ledgerのstart_timeにUTCのoffsetがない）"
+    far = [dict(y, wall=y["wall"] + 1e6) for y in steps]
+    got = D.run_dn(x, rec, files_of(far, None, "\n".join(lines)))
+    assert got["intervals"][0]["clock"]["outcome"] == "計算できない（標本が0）"
+    got = D.run_dn(x, rec, files_of(None, None, "\n".join(lines), kinds={"s3_steps.jsonl": "missing"}))
+    assert got["intervals"][0]["clock"]["outcome"] == "ファイルなし（copy-openのmissing[]に載っている）"
+    got = D.run_dn(x, rec, files_of(steps, None, None, kinds={"gpu_clock.csv": "source_changed"}))
+    assert got["intervals"][1]["clock"]["outcome"].startswith("ファイルなし（copy-openの間に元のファイルが変わった")
+    assert got["clock_file"].startswith("ファイルなし") and got["intervals"][0]["interp"] is None
+    # a run whose dn does not add up: the copy's intervals as they are, nothing computed
+    got = D.run_dn(dict(x, rows=None, problems=["dn_tokens_not_T"]), rec, files_of(steps, None, None))
+    assert got["outcome"] == "計算できない（記録の不整合）" and len(got["intervals"]) == 3
+    assert all(iv["interp"] is None and iv["clock"] is None for iv in got["intervals"])
+    got = D.run_dn(dict(x, rows=None, dn=None), dict(rec, open_fields={}), files_of())
+    assert got["outcome"] == "計算できない（ledgerにdnがない）" and got["intervals"] == []
+
+
+def test_q2_the_two_premises_of_gpu_clock_by_hand():
+    """Fix 1, G2 (reading 46): for a run whose gpu_clock.csv is usable, the most lines read_clock uses at one read
+    second (two lines of one second whose milliseconds differ count 2; the lines skipped by readings 30 and 44 do not
+    count) and the earliest used line's time (read with start_time's offset) - start_epoch, marked at 2 or more and
+    beyond 60 s either way (exactly 60 is not beyond); null and no mark without the file, the offset or a used line,
+    the second also without start_epoch."""
+    h = other_offset()
+    start = datetime(2026, 11, 28, 8, 0, 0, tzinfo=timezone(timedelta(hours=h)))
+    t0 = int(start.timestamp()) + 5
+    s0 = start.timestamp() + 0.25  # start_epoch with a fraction (time.time())
+    rec = dict(start_time=start.isoformat(), start_epoch=s0)
+
+    def lines(hours=h, extra=()):
+        out = ["timestamp, clocks.sm [MHz], temperature.gpu, power.draw [W]"]  # its time cannot be read: skipped
+        out += [f"{local_time(t, hours)}, 1980, 50, 600.0" for t in range(t0, t0 + 30)]
+        out.insert(4, f"{local_time(t0 + 2, hours)}, 1980, 50, [N/A]")  # skipped: one used line in that second
+        return "\n".join(out + list(extra)) + "\n"
+
+    def check(text, r=rec, kind=None):
+        got = D.clock_check(r, files_of(None, None, text, kinds={"gpu_clock.csv": kind}))
+        return got["clock_rows_per_second_max"], got["clock_first_sample_offset_s"], got["clock_marks"]
+    def same(hours=h):  # a second line in the second t0 + 10, 500 ms after the first (the strings differ)
+        return f"{local_time(t0 + 10, hours)[:-3]}623, 1785, 50, 680.0"
+    assert check(lines()) == (1, t0 - s0, []) and close(t0 - s0, 4.75)
+    assert check(lines(extra=[same()])) == (2, t0 - s0, ["clock_rows_same_second"])
+    # the time zone taken one hour wrong either way: the node's clock read with start_time's offset
+    assert check(lines(hours=h + 1)) == (1, t0 + 3600 - s0, ["clock_first_sample_far"])
+    assert check(lines(hours=h - 1)) == (1, t0 - 3600 - s0, ["clock_first_sample_far"])
+    assert check(lines(hours=h - 1, extra=[same(h - 1)]))[2] == ["clock_rows_same_second", "clock_first_sample_far"]
+    # 60 s off is not beyond 60 (either way); 60.5 s is
+    for start_epoch, marks in ((t0 - 60.0, []), (t0 - 60.5, ["clock_first_sample_far"]), (t0 + 60.0, []),
+                               (t0 + 60.5, ["clock_first_sample_far"])):
+        assert check(lines(), dict(rec, start_epoch=start_epoch)) == (1, t0 - start_epoch, marks)
+    # without the file (each kind), without start_time's offset, without a used line; without start_epoch
+    for kind in D.FILE_KINDS:
+        assert check(None, kind=kind) == (None, None, [])
+    assert check(lines(), dict(rec, start_time="2026-11-28T08:00:00")) == (None, None, [])
+    assert check("timestamp, clocks.sm\n\n" + f"{local_time(t0, h)}, [N/A], 50, 1.0\n") == (None, None, [])
+    assert check(lines(extra=[same()]), dict(rec, start_epoch=None)) == (2, None, ["clock_rows_same_second"])
+    assert check(lines(), dict(start_time=rec["start_time"])) == (1, None, [])
+    # run_record carries them (records.runs), the 8.3 fields unchanged
+    x = dict(rows=[dict(step=0, read=0, B_actual=8 * U)], problems=[], marks=[], files={}, T=8 * U, dn=[])
+    r = D.run_record(x, dict(rec, elapsed_s=10.0), files_of([dict(step=0, clock_s=1.0)], [], lines(extra=[same()])))
+    assert (r["clock_rows_per_second_max"], r["clock_marks"]) == (2, ["clock_rows_same_second"]) and r["clock_s"] == 1.0
+
+
+def shift_clock(text, hours=0, twice=False):
+    """gpu_clock.csv's lines with the first column moved by hours, or each line once more 500 ms later in its second;
+    lines whose time cannot be read are kept as they are."""
+    out = []
+    for line in text.splitlines():
+        f = line.split(",", 1)
+        try:
+            t = datetime.strptime(f[0].split(".")[0], "%Y/%m/%d %H:%M:%S")
+        except ValueError:
+            out.append(line)
+            continue
+        moved = (t + timedelta(hours=hours)).strftime("%Y/%m/%d %H:%M:%S") + ".123," + f[1]
+        out += [moved] + ([moved.replace(".123,", ".623,", 1)] if twice else [])
+    return "\n".join(out) + "\n"
+
+
+def put_clock(c, rid, change):
+    """Changes a run's gpu_clock.csv of input2b/ and its SHA-256 in manifest2b.json."""
+    p = c.snap / "input2b" / "runs" / rid / "gpu_clock.csv"
+    p.write_text(change(p.read_text()))
+    edit_manifest2b(c.snap, lambda m: [f.update(sha256=sha(p)) for f in m["files"]
+                                       if f["run_id"] == rid and f["name"] == "gpu_clock.csv"])
+
+
+def test_q2_the_premises_of_gpu_clock_on_a_whole_copy(case2):
+    """Fix 1, G2: describe.json's records, time_runs.csv, table_t4.md's lines of the flagged intervals and --precheck's
+    marks, on a copy where one run's gpu_clock.csv has two lines in each second, another's times are an hour late and
+    the others are as made (one line a second, the first 57 s after start_epoch: Q2World); not in Q1's marks."""
+    a, b = copy_ids(case2, "adapt_up")[:2]
+    put_clock(case2, a, lambda t: shift_clock(t, twice=True))
+    put_clock(case2, b, lambda t: shift_clock(t, hours=1))
+    _, _, pre = describe(case2, precheck=True)
+    describe(case2)
+    d = record(case2)
+    want = {rid: (1, 57.0, []) for rid in d["records"]["runs"]}
+    want.update({a: (2, 57.0, ["clock_rows_same_second"]), b: (1, 3657.0, ["clock_first_sample_far"])})
+    for rid, r in d["records"]["runs"].items():
+        assert (r["clock_rows_per_second_max"], r["clock_first_sample_offset_s"], r["clock_marks"]) == want[rid], rid
+        assert d["time"]["runs"][rid]["marks"] == [] and not any("clock" in m for m in d["steps"][rid]["marks"])
+    rows = {r["run_id"]: r for r in _csv.DictReader(open(case2.snap / "out2b" / "time_runs.csv"))}
+    assert (rows[a]["clock_rows_per_second_max"], rows[a]["clock_first_sample_offset_s"], rows[a]["clock_marks"]) == (
+        "2", "57.0", "clock_rows_same_second")
+    assert (rows[b]["clock_first_sample_offset_s"], rows[b]["clock_marks"]) == ("3657.0", "clock_first_sample_far")
+    md = (case2.snap / "out2b" / "table_t4.md").read_text().splitlines()
+    head = md.index("### 印のついた区間（写しの印か内挿の欄の印）のSMクロックと電力の中央値")
+    flagged = [x for x in md[head + 2:] if x.startswith("- ")][:sum(
+        iv["marked"] for x in d["dn"]["runs"].values() for iv in x["intervals"])]
+    for x in flagged:
+        rid = x[2:].split(" ")[0]
+        tail = {a: "（印 clock_rows_same_second）", b: "（印 clock_first_sample_far）"}.get(rid)
+        assert (x.endswith(tail) if tail else "（印 clock" not in x), x
+    assert {x[2:].split(" ")[0] for x in flagged} >= {a, b}
+    marks = next(x for x in pre if x.startswith("印（runと構成")).split("：", 1)[1].split("、")
+    assert "clock_first_sample_far 1" in marks and "clock_rows_same_second 1" in marks
+
+
+def statistics_median(v):
+    v = sorted(v)
+    n = len(v)
+    return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
+
+
+def test_q2_the_first_probes_excess_by_hand(monkeypatch):
+    """Reading 31 and 39: the seconds of cbs_events.jsonl's first probe_step line - c(B_probe1) (8.1's first probe's
+    B, c of a large table), not the ledger's probe_seconds_first (listed beside it); null without a probe."""
+    monkeypatch.setattr(D, "C_TABLE", BIG_C)
+    seq = [(8, 250), (16, 1), (2, 993), (32, 40)]
+    dn, first = [], 0
+    for b, n in seq:
+        dn.append(dict(B=b * U, first_step=first, last_step=first + n - 1, n_steps=n))
+        first += n
+    T = sum(b * n for b, n in seq) * U
+    rows, _ = D.rows_from_dn(dn, first, T)
+    x = dict(rows=rows, problems=[], marks=[], files={}, T=T, n_probes_ledger=None)
+    rec = dict(open_fields={"s3_summary.json": dict(probe_seconds_first=99.0)})
+    ev = [dict(kind="start"), dict(kind="eval", seconds=1.0), dict(kind="probe_step", step=250, seconds=23.5),
+          dict(kind="probe_step", step=1300, seconds=11.0)]
+    t81 = D.run_time("adapt_up", x)
+    e = D.run_excess("adapt_up", x, t81, rec, files_of(None, ev, None))
+    # the first probe at step 250, B_probe1 = 8 x 65,536 (the step before): c = 10 + 6/6 (20 - 10) = 20.0
+    assert e["B_probe1"] == 8 * U and close(e["c_s"], 20.0) and close(e["excess_s"], 3.5)
+    assert e["probe_seconds_first"] == 99.0 and e["first_probe_seconds"] == 23.5 and e["outcome"] == "出た"
+    for kind in ("missing", "unreadable", "input2b_absent"):
+        e = D.run_excess("adapt_up", x, t81, rec, files_of(None, None, None, kinds={"cbs_events.jsonl": kind}))
+        assert e["outcome"] == f"ファイルなし（{D.FILE_KINDS[kind]}）" and e["excess_s"] is None
+        assert e["probe_seconds_first"] == 99.0
+    e = D.run_excess("adapt_up", x, t81, rec, files_of(None, ev[:2], None))
+    assert e["outcome"] == "計算できない（cbs_events.jsonlにprobe_stepの行がない）"
+    e = D.run_excess("adapt_up", x, t81, rec, files_of(None, [dict(kind="probe_step", step=250)], None))
+    assert e["outcome"] == "計算できない（最初のprobe_stepの行のsecondsが数でない）"
+    e = D.run_excess("simple", x, D.run_time("simple", x), rec, files_of(None, ev, None))
+    assert e["outcome"] == "計算できない（probeがない）" and e["excess_s"] is None and e["probe_seconds_first"] == 99.0
+    short = dict(x, rows=rows[:10], T=10 * 8 * U)
+    e = D.run_excess("adapt_up", short, D.run_time("adapt_up", short), rec, files_of(None, ev, None))
+    assert e["outcome"] == "計算できない（probeがない）" and e["reason"] == "probeが1回もない"
+    bad = D.run_time("adapt_up", dict(x, rows=None, problems=["no_dn"]))
+    e = D.run_excess("adapt_up", dict(x, rows=None), bad, rec, files_of(None, ev, None))
+    assert e["outcome"] == "計算できない（記録の不整合）" and e["excess_s"] is None
+
+
+def test_q2_the_excess_of_a_configuration_by_hand():
+    pts = [dict(run_id="r2", T=3_000_000_000), dict(run_id="r1", T=T1)]
+    xs = [_math.log(T1), _math.log(3e9)]
+    row = dict(case="a", role="adapt_up", pts=pts, xs=xs, ln_T_star=_math.log(2.2e9))
+    times = {"r1": dict(T_run_s=5000.0), "r2": dict(T_run_s=8000.0)}
+    ex = {"r1": dict(excess_s=3.0, outcome="出た"), "r2": dict(excess_s=-1.0, outcome="出た")}
+    got = D.config_excess(row, dict(outcome="出た", reason=None), times, ex)
+    f = (_math.log(2.2e9) - xs[0]) / (xs[1] - xs[0])
+    want = _math.log(5003.0) + f * (_math.log(7999.0) - _math.log(5003.0))
+    assert close(got["ln_T_time"], want) and close(got["T_time_s"], _math.exp(want)) and got["runs"] == ["r1", "r2"]
+    got = D.config_excess(row, dict(outcome="出た", reason=None), times,
+                          dict(ex, r2=dict(excess_s=None, outcome="ファイルなし（読めない）")))
+    assert got["outcome"] == "計算できない（超過が出ないrunがある）" and "r2：ファイルなし（読めない）" in got["reason"]
+    got = D.config_excess(row, dict(outcome="計算できない（2aで場合(b)）", reason="場合b"), times, ex)
+    assert got["outcome"] == "計算できない（2aで場合(b)）" and got["T_time_s"] is None
+
+
+# ============================================================================= sec. 10: the descriptions of D
+
+LN_B0, H_GRID = _math.log(131072), _math.log(2) / 100_000  # 2a's grid, written again
+
+
+def lnb_hand(i):
+    return LN_B0 + i * H_GRID
+
+
+def nodes_of(points):
+    """(grid number, batch, ln K) of {batch: K}, batches powers of 2 from 1/4x."""
+    return [(int(round(_math.log2(b / 131072))) * 100_000, b, _math.log(k)) for b, k in sorted(points.items())]
+
+
+def d_scan(lnk_of, i0, i1, lnT, lnS):
+    """3.1's D by hand on every grid number from i0 to i1: max of min(ln T* - t, ln S* - k) (outside) else -max of
+    min(t - ln T*, k - ln S*) (inside); None if neither is above 0."""
+    best_in = best_out = -_math.inf
+    for i in range(i0, i1 + 1, 1):
+        k = lnk_of(i)
+        t = lnb_hand(i) + k
+        best_out = max(best_out, min(lnT - t, lnS - k))
+        best_in = max(best_in, min(t - lnT, k - lnS))
+    return best_out if best_out > 0 else (-best_in if best_in > 0 else None)
+
+
+def test_q2_the_candidates_of_the_grid_give_the_whole_grids_d():
+    """Sec. 15 (reading 33): Curve.d over the candidates (the points and the grid numbers around b-bar) is the whole
+    grid's (full=True), on made-up curves of A + C/b, of the line (sec. 10 (a)) and with losing points (sec. 10 (d))."""
+    rng = np.random.default_rng(21)
+    n_cases = 0
+    for _ in range(12):
+        bs = [131072 * 2 ** j for j in range(5)]
+        ks = sorted(rng.uniform(1000, 14000, size=5), reverse=True)
+        ks[2] *= rng.uniform(0.9, 1.6)  # sometimes a losing point
+        pts = dict(zip(bs, ks))
+        nodes = nodes_of(pts)
+        curves = [J.Curve(J.undominated(nodes), [], set()), D.LineCurve(J.undominated(nodes), [], set()),
+                  J.Curve(nodes, [], set())]
+        for c in curves:
+            if len(c.nodes) < 2:
+                continue
+            for _ in range(3):
+                b = float(np.exp(rng.uniform(np.log(131072), np.log(2097152))))
+                k = float(_math.exp(c.ln_k(int((_math.log(b) - LN_B0) / H_GRID))) * np.exp(rng.normal(0, 0.15)))
+                lnT, lnS = _math.log(b * k) + rng.normal(0, 0.05), _math.log(k)
+                assert c.d(lnT, lnS) == c.d(lnT, lnS, full=True)
+                n_cases += 1
+    assert n_cases > 80
+
+
+def test_q2_the_line_d_by_hand_and_not_a_plus_c_over_b():
+    """Sec. 10 (a): the points joined by the line in (ln tokens, ln steps) (2a's branch where A <= 0): D by hand on the
+    whole grid; the A + C/b curve gives another D."""
+    pts = {131072: 12400.0, 524288: 3300.0, 2097152: 1180.0}
+    nodes = nodes_of(pts)
+    line = D.LineCurve(nodes, [], set())
+    ac = J.Curve(nodes, [], set())
+    for b in (131072, 524288):
+        assert line.ln_k(J.grid_index(b)) == _math.log(pts[b])
+    k1, k2 = _math.log(12400.0), _math.log(3300.0)
+
+    def k_line(i):
+        if i <= 200_000:
+            return k1 + i / 200_000 * (k2 - k1)
+        return k2 + (i - 200_000) / 200_000 * (_math.log(1180.0) - k2)
+    for lnT, lnS in ((_math.log(0.6 * B1 * 3700), _math.log(3700)), (_math.log(0.3 * B1 * 9000), _math.log(9000))):
+        want = d_scan(k_line, 0, 400_000, lnT, lnS)
+        got, _, _, kind, _ = J.judge_draw(line, lnT, lnS)
+        assert kind is None and close(got, want, 1e-12)
+        a, _, _, _, _ = J.judge_draw(ac, lnT, lnS)
+        assert abs(a - got) > 1e-4  # A + C/b bows inward: a different D
+
+
+def test_q2_delta_s_and_delta_t_by_hand():
+    """Sec. 10 (b): Δ_S = ln steps* - ln K_C(ln T*), Δ_T = ln T* - ln T_C(ln steps*) on 2a's curve (A + C/b solved on
+    the segment, the line where A <= 0); undefined outside the points' tokens or steps; undetermined without a curve,
+    with P nan, or on a segment around a point without K*."""
+    pts = {131072: 12400.0, 524288: 3300.0, 1048576: 1840.0}
+    c = J.Curve(nodes_of(pts), [], set())
+    x1, x2, kk1, kk2 = 0.25, 1.0, 12400.0, 3300.0
+    A, C = (x2 * kk2 - x1 * kk1) / (x2 - x1), x1 * x2 * (kk1 - kk2) / (x2 - x1)
+    T = 1.68e9  # tokens between 1/4x's 1,625,292,800 and 1x's 1,730,150,400
+    x = (T / B1 - C) / A
+    S = 5000.0
+    ds, dt = D.delta_s_t(c, _math.log(T), _math.log(S))
+    assert close(ds, _math.log(S) - _math.log(A + C / x), 1e-12)
+    xs = C / (S - A)
+    assert close(dt, _math.log(T) - _math.log(B1 * (A * xs + C)), 1e-12)
+    # on a point exactly: its K and its tokens
+    ds, dt = D.delta_s_t(c, _math.log(524288 * 3300.0), _math.log(3300.0))
+    assert close(ds, 0.0, 1e-12) and close(dt, 0.0, 1e-12)
+    # outside: T below the smallest tokens, S above the largest steps
+    ds, dt = D.delta_s_t(c, _math.log(1e9), _math.log(20000.0))
+    assert (ds, dt) == (D.UNDEF, D.UNDEF)
+    assert D.delta_s_t("kstar", 1.0, 1.0) == (D.UNDET, D.UNDET)
+    assert D.delta_s_t(c, _math.nan, 1.0) == (D.UNDET, D.UNDET)
+    # a point without K* (gap) between 1/4x and 1x: the segment's solution is undetermined, the other segment's not
+    g = J.Curve(nodes_of(pts), [262144], set())
+    assert D.delta_s_t(g, _math.log(T), _math.log(S)) == (D.UNDET, D.UNDET)
+    ds, dt = D.delta_s_t(g, _math.log(1.8e9), _math.log(2500.0))  # between 1x and 2x
+    assert ds not in (D.UNDEF, D.UNDET) and dt not in (D.UNDEF, D.UNDET)
+    # after 3.2's 4 every segment is A + C/b with A > 0 (A <= 0: the larger batch beats the smaller and is removed)
+    rng = np.random.default_rng(8)
+    for _ in range(200):
+        und = J.undominated(nodes_of(dict(zip([131072 * 2 ** j for j in range(5)], rng.uniform(800, 15000, 5)))))
+        assert all(J.segment(a, b)[0] > 0 for a, b in zip(und, und[1:]))
+    # the summary: undefined draws out of the 2.5% rule; the rest's share; marked under 97.5%
+    vals = [0.01 * i for i in range(380)] + [D.UNDEF] * 15 + [D.UNDET] * 5
+    sm = D.delta_summary(0.5, vals, "x")
+    assert (sm["n_undefined"], sm["n_undetermined"], sm["n_rest"]) == (15, 5, 380) and close(sm["share_rest"], 0.95)
+    arr = np.array([0.01 * i for i in range(380)] + [np.nan] * 5)
+    lo, hi, und = interval_by_hand(arr)
+    assert close(sm["lo"], lo) and close(sm["hi"], hi) and sm["marks"] == ["conditional_quantiles"]
+    sm = D.delta_summary(D.UNDEF, [0.1] * 390 + [D.UNDEF] * 10, "ln T*が節のtokenの範囲の外")
+    assert sm["point"] is None and sm["point_outcome"] == "定義できない（ln T*が節のtokenの範囲の外）" and sm["marks"] == []
+    sm = D.delta_summary(D.UNDET, [D.UNDEF] * 4, "x")
+    assert sm["lo"] is None and sm["point_outcome"] == "未定" and sm["share_rest"] == 0
+
+
+def test_q2_dominance_by_hand():
+    """Sec. 10 (c): P wins both (T* < tokens and steps* < K*), loses both, or neither, by point; the statement 'no loss
+    in both and one or more wins in both' at the point values and its share of the draws (nan: undetermined)."""
+    batches = [131072, 262144, 524288]
+    ctx = dict(batches=batches, cls={131072: "curve", 262144: "curve", 524288: "curve"},
+               idx={b: J.grid_index(b) for b in batches}, point=[_math.log(12000.0), _math.log(6200.0),
+                                                                    _math.log(3300.0)])
+    T, S = 262144 * 6000.0, 6000.0  # beats 1/2x in both; against 1/4x: fewer tokens, more... neither; 1x: neither
+    row = dict(ln_T_star=_math.log(T), ln_steps_star=_math.log(S))
+    lnk = np.log(np.array([[12000.0, 6200.0, 3300.0], [12000.0, 5900.0, 3300.0], [12000.0, np.nan, 3300.0],
+                           [5000.0, 6200.0, 3300.0]]))
+    lnT, lnS = np.full(4, _math.log(T)), np.full(4, _math.log(S))
+    got = D.dominance(ctx, row, lnk, lnT, lnS)
+    assert got["points"] == {"131072": "どちらでもない", "262144": "両方で勝つ", "524288": "どちらでもない"}
+    assert got["holds_point"] is True
+    # draw 0 holds; draw 1: 1/2x 5,900 < 6,000 and fewer tokens: no win, no loss: not; draw 2 undetermined; draw 3:
+    # 1/4x 5,000 x 131,072 < T and 5,000 < 6,000: P loses both: not
+    assert (got["n_holds"], got["n_not"], got["n_undetermined"]) == (1, 2, 1) and got["share_holds"] == 0.25
+
+
+def lnk_all_points_hand(batches, lnks, i):
+    """Sec. 10 (d) written again on the grid numbers i (numpy): ln K through every point, the points' own values on
+    them; between two neighbours ln(A + C/x) (x = b / 1x, A = (x2 K2 - x1 K1) / (x2 - x1), C = x1 x2 (K1 - K2) /
+    (x2 - x1)) where A > 0, else ln K linear in the grid number (2a's sec. 8: the line where A <= 0)."""
+    gi = [int(round(_math.log2(b / 131072))) * 100_000 for b in batches]
+    out = np.full(len(i), np.nan)
+    for j in range(len(batches) - 1):
+        x1, x2, k1, k2 = batches[j] / B1, batches[j + 1] / B1, _math.exp(lnks[j]), _math.exp(lnks[j + 1])
+        A, C = (x2 * k2 - x1 * k1) / (x2 - x1), x1 * x2 * (k1 - k2) / (x2 - x1)
+        m = (i > gi[j]) & (i < gi[j + 1])
+        if A > 0:
+            out[m] = np.log(A + C / np.exp(LN_B0 + i[m] * H_GRID - _math.log(B1)))
+        else:
+            out[m] = lnks[j] + (i[m] - gi[j]) / (gi[j + 1] - gi[j]) * (lnks[j + 1] - lnks[j])
+    for g, k in zip(gi, lnks):
+        out[i == g] = k
+    return out
+
+
+def d_grid_hand(lnk, i, lnT, lnS):
+    """3.1's D by hand over every grid number i (as d_scan, numpy): (D, its grid number), nan if neither side is
+    above 0."""
+    t = LN_B0 + i * H_GRID + lnk
+    v_out, v_in = np.minimum(lnT - t, lnS - lnk), np.minimum(t - lnT, lnk - lnS)
+    if v_out.max() > 0:
+        return float(v_out.max()), int(i[np.argmax(v_out)])
+    return (-float(v_in.max()), int(i[np.argmax(v_in)])) if v_in.max() > 0 else (_math.nan, None)
+
+
+def test_q2_the_d_without_removing_the_losing_points():
+    """Sec. 10 (d): every curve point through 2a's Curve, its A <= 0 segment the line; D of the point values and of
+    each draw by hand on the whole grid (as test_q2_the_line_d_by_hand_and_not_a_plus_c_over_b) and the interval of the
+    draws (2a's sec. 9) by hand; with a losing point it is not 2a's curve (which drops it)."""
+    batches = [131072, 262144, 524288, 1048576]
+    ks = [12400.0, 7000.0, 3300.0, 1840.0]  # 1/2x: 262,144 x 7,000 > 524,288 x 3,300 and more steps: loses to 1x
+    ctx = dict(batches=batches, cls={b: "curve" for b in batches}, idx={b: J.grid_index(b) for b in batches},
+               gaps=[], missing=set(), point=[_math.log(k) for k in ks])
+    allp = D.all_points_curve_of(ctx, ctx["point"])
+    assert [n[1] for n in allp.nodes] == batches
+    assert [n[1] for n in J.curve_of(ctx, ctx["point"]).nodes] == [131072, 524288, 1048576]
+    lnT, lnS = _math.log(0.5 * B1 * 6000.0), _math.log(6000.0)
+    a = J.judge_draw(allp, lnT, lnS)[0]
+    b = J.judge_draw(J.curve_of(ctx, ctx["point"]), lnT, lnS)[0]
+    assert a != b
+    # the segment 1/2x-1x has A = (1 x 3,300 - 0.5 x 7,000) / 0.5 = -400 <= 0 (the line); the others A > 0
+    assert (1.0 * 3300 - 0.5 * 7000) / 0.5 == -400 and (0.5 * 7000 - 0.25 * 12400) > 0 and 2 * 1840 - 3300 > 0
+    grid = np.arange(0, 300_001)
+    lk = lnk_all_points_hand(batches, ctx["point"], grid)
+    k_line_07 = _math.log(7000.0) + _math.log2(1.4) * (_math.log(3300.0) - _math.log(7000.0))  # 0.7x on the line
+    assert close(float(lk[J.grid_index(262144) + round(_math.log2(1.4) * 100_000)]), k_line_07, 1e-6)
+    lnT7, lnS7 = k_line_07 + 0.04 + _math.log(0.7 * B1), k_line_07 + 0.04  # b-bar 0.7x, on the line's segment
+    for t, s in ((lnT, lnS), (lnT7, lnS7)):
+        want, _ = d_grid_hand(lk, grid, t, s)
+        got, _, _, kind, _ = J.judge_draw(allp, t, s)
+        assert kind is None and close(got, want, 1e-12)
+    # the draws: ln K* of each point with noise (the 1/2x-1x segment keeps A <= 0 in most), P around b-bar 0.7x
+    rng = np.random.default_rng(31)
+    n = 60
+    lnk = np.log(np.array(ks)) + rng.normal(0.0, 0.02, size=(n, 4))
+    lnT_d, lnS_d = lnT7 + rng.normal(0.0, 0.03, n), lnS7 + rng.normal(0.0, 0.03, n)
+    lnT_d[7] = np.nan  # an undetermined P
+    hand = np.array([np.nan if np.isnan(lnT_d[k]) else d_grid_hand(lnk_all_points_hand(batches, lnk[k], grid), grid,
+                                                                   lnT_d[k], lnS_d[k])[0] for k in range(n)])
+    n_line = sum(_math.exp(lnk[k, 2]) - 0.5 * _math.exp(lnk[k, 1]) <= 0 for k in range(n))
+    assert n_line > n // 2
+    got = D.d_record(allp, [D.all_points_curve_of(ctx, lnk[k]) for k in range(n)],
+                     dict(ln_T_star=lnT7, ln_steps_star=lnS7), lnT_d, lnS_d)
+    lo, hi, und = interval_by_hand(hand)
+    assert close(got["D_point"], d_grid_hand(lk, grid, lnT7, lnS7)[0], 1e-12) and got["point_kind"] is None
+    assert close(got["lo"], lo, 1e-12) and close(got["hi"], hi, 1e-12) and got["n_undetermined"] == und >= 1
+    assert D.all_points_curve_of(ctx, [_math.log(12400.0), _math.nan, 0.0, 0.0]) == "kstar"
+    assert D.all_points_curve_of(dict(ctx, cls={131072: "curve", 262144: "data", 524288: "data", 1048576: "data"}),
+                                 ctx["point"]) == "F2"
+
+
+def test_q2_the_interval_of_the_points_only_by_hand():
+    """Sec. 10 (e), H5: two neighbouring Bridges-2 points around b-bar (decided once, not per draw); outside, the end on
+    b-bar's side and the Anvil fixed batch just beyond it, else the point just inside; cannot without Anvil's point."""
+    assert D.interval_pair(300000.0, [131072, 262144, 524288, 1048576], [131072, 262144, 524288])[0] == (
+        (262144, 524288), "inside")
+    assert D.interval_pair(262144.0, [131072, 262144, 524288], [])[0] == ((262144, 524288), "inside")
+    assert D.interval_pair(524288.0, [131072, 262144, 524288], [])[0] == ((262144, 524288), "inside")
+    # above the largest point 1x: Anvil's 2x is just beyond; with no Anvil batch beyond, 1/2x (just inside)
+    assert D.interval_pair(700000.0, [262144, 524288], [131072, 262144, 524288, 1048576, 2097152])[0] == (
+        (524288, 1048576), "outside_next")
+    assert D.interval_pair(700000.0, [262144, 524288], [131072, 262144, 524288])[0] == ((262144, 524288),
+                                                                                        "outside_inner")
+    assert D.interval_pair(100000.0, [262144, 524288], [131072, 262144])[0] == ((131072, 262144), "outside_next")
+    assert D.interval_pair(100000.0, [262144], [])[1].startswith("計算できない")
+    assert D.interval_pair(100000.0, [], [131072])[1] == "計算できない（Bridges-2の曲線の点がない）"
+    assert D.interval_pair(262144.0, [262144], [])[1] == "計算できない（Bridges-2の曲線の点が1つ）"
+
+
+# ============================================================================= Q2 on a whole made-up copy
+
+def file_clock_hand(dn, T, role):
+    """Q2World's s3_steps.jsonl clock by hand: t(B) of each step plus each probe's seconds (c + 1.5, then c + 0.5)."""
+    rows = dn_rows(dn)
+    idx = probes_by_rule([r for _, r, _ in rows], T) if role in L.PROBE_ROLES else []
+    secs = [c_hand(rows[i - 1][2]) + (1.5 if j == 0 else 0.5) for j, i in enumerate(idx)]
+    clocks, clock, probe_at = [], 0.0, dict(zip(idx, secs))
+    for i, (_, _, B) in enumerate(rows):
+        clock += probe_at.get(i, 0.0) + t_hand(B)
+        clocks.append(clock)
+    return clocks, secs
+
+
+def b_diff_hand(dn_a, dn_b, T):
+    """Reading 34 by hand: the B of each run as a function of x (the tokens before each step's update), |ln B_a - ln
+    B_b| integrated between every two neighbouring breakpoints of both, over T."""
+    def steps(dn):
+        out, x = [], 0
+        for v in dn:
+            out.append((x, x + v["B"] * v["n_steps"], v["B"]))
+            x += v["B"] * v["n_steps"]
+        return out
+    sa, sb = steps(dn_a), steps(dn_b)
+    cuts = sorted({0, T} | {e for _, e, _ in sa + sb if e < T})
+    total = 0.0
+    for lo, hi in zip(cuts, cuts[1:]):
+        Ba = next(B for s, e, B in sa if s <= lo < e)
+        Bb = next(B for s, e, B in sb if s <= lo < e)
+        total += (hi - lo) * abs(_math.log(Ba) - _math.log(Bb))
+    return total / T
+
+
+def test_q2_describe_on_the_made_up_copy_by_hand(case2, capsys):
+    out, files, lines = describe(case2)
+    d = record(case2)
+    assert list(d)[-len(Q2_KEYS):] == Q2_KEYS and d["scope"] == "Q1+Q2"
+    assert d["canonical"]["kind"] == "out/" and d["canonical"]["path"] == "main" and d["canonical"]["compare"] is None
+    runs = runs_by_hand(case2, d)
+    k = d["time8"]["constants"]
+    assert close(k["delta_lo_s"], 0.0117) and close(k["t8_1x_hi_s"], 0.1508)
+    assert sorted(d["time_excess"]["runs"]) == sorted(d["records"]["runs"]) == sorted(d["dn"]["runs"]) == runs
+    assert sorted(d["time8"]["runs"]) == runs
+    for rid in runs:
+        rec = ledger_of(case2, rid)
+        dn, T, role = rec["open_fields"]["s3_summary.json"]["dn"], rec["tokens"], rec["role_name"]
+        lo, hi, tl, th, pl, ph = time8_hand(dn, T, probe=role in L.PROBE_ROLES)
+        t8 = d["time8"]["runs"][rid]
+        assert close(t8["lo_s"], lo) and close(t8["hi_s"], hi) and close(t8["probe_hi_s"], ph), rid
+        # 8.3: the clock of the file, the elapsed - the clock, the probes' seconds
+        clocks, secs = file_clock_hand(dn, T, role)
+        r = d["records"]["runs"][rid]
+        assert close(r["clock_s"], clocks[-1]) and close(r["eval_and_start_s"], MARK_ELAPSED - clocks[-1])
+        assert close(r["probe_seconds_sum"], _math.fsum(secs)) and r["n_probe_step_lines"] == len(secs)
+        assert r["n_probes"] == len(secs) and r["probe_seconds_median"] == 57.0
+        # 8.4: the first probe's excess is 1.5 s (Q2World) with the ledger's probe_seconds_first beside it
+        e = d["time_excess"]["runs"][rid]
+        if role in L.PROBE_ROLES:
+            assert close(e["excess_s"], 1.5) and e["probe_seconds_first"] == 60.0 and e["outcome"] == "出た"
+        else:
+            assert e["outcome"] == "計算できない（probeがない）" and e["excess_s"] is None
+        # 8.4: the copy's dn as it is, the interpolated column flagged (its median 0.5 s is far from t(B)) and the
+        # clock between the walls of the flagged intervals
+        x = d["dn"]["runs"][rid]
+        assert [{kk: iv[kk] for kk in ("B", "first_step", "last_step", "n_kept", "median_s", "flag")}
+                for iv in x["intervals"]] == [{kk: v[kk] for kk in ("B", "first_step", "last_step", "n_kept",
+                                                                     "median_s", "flag")} for v in dn]
+        assert (x["n_skipped_time"], x["n_skipped_not_number"]) == (1, 1) and x["offset"] == "-05:00"
+        wall0 = datetime.fromisoformat(rec["start_time"]).timestamp() + 60
+        mid = wall0 + clocks[-1] / 2
+        for iv, v in zip(x["intervals"], dn):
+            it = D.interp_cmp(v)
+            if v["B"] in T_TABLE:
+                assert iv["interp"] is None and not iv["marked"]
+                continue
+            t = t_hand(v["B"])
+            assert close(iv["interp"]["t_s"], t) and close(iv["interp"]["rel_diff"], 0.5 / t - 1)
+            want_flag = v["n_kept"] >= 50 and abs(0.5 / t - 1) > 0.05
+            assert iv["interp"]["flag"] is want_flag and it["flag"] is want_flag and iv["marked"] is want_flag
+            if not want_flag:
+                continue
+            lo_w, hi_w = wall0 + clocks[v["first_step"]], wall0 + clocks[v["last_step"]]
+            ts = [s for s in range(int(wall0) - 3, int(wall0 + clocks[-1]) + 4) if lo_w <= s <= hi_w]
+            assert iv["clock"]["n_samples"] == len(ts) and iv["clock"]["outcome"] == "出た"
+            assert iv["clock"]["sm_clock_median"] == statistics_median([1980 if s < mid else 1785 for s in ts])
+            assert iv["clock"]["power_median"] == statistics_median([600.0 if s < mid else 680.0 for s in ts])
+    # the configurations: 8-card ends at ln T*, the excess's time
+    c2a = case2.res["configs"]["adapt_up_mu0929"]
+    by_t = sorted(c2a["pts"], key=lambda r: r["T"])
+    xs = [_math.log(r["T"]) for r in by_t]
+    for key in D.PARTS8:
+        ys = [_math.log(d["time8"]["runs"][r["run_id"]][key]) for r in by_t]
+        want = ys[0] + (c2a["ln_T_star"] - xs[0]) * (ys[1] - ys[0]) / (xs[1] - xs[0])
+        assert close(d["time8"]["configs"]["adapt_up_mu0929"][key], _math.exp(want)), key
+    ys = [_math.log(d["time"]["runs"][r["run_id"]]["T_run_s"] + 1.5) for r in by_t]
+    want = ys[0] + (c2a["ln_T_star"] - xs[0]) * (ys[1] - ys[0]) / (xs[1] - xs[0])
+    assert close(d["time_excess"]["configs"]["adapt_up_mu0929"]["ln_T_time"], want)
+    assert sorted(d["time_excess"]["configs"]) == sorted(f"{r}_mu{lv}" for r in ("adapt_up", "adapt_s1")
+                                                         for lv in L.LEVEL_ORDER)
+    assert d["time8"]["configs"]["simple_mu0950"]["probe_lo_s"] == 0.0
+    # the fixed runs' two fields, the probes and updates by unit in T order
+    fixed = [r["run_id"] for r in case2.res["runs"] if r["counted"] and r["fixed"]]
+    assert sorted(d["records"]["fixed"]) == sorted(fixed)
+    by_unit = d["records"]["by_unit"]["adapt_up_mu0929"]
+    assert [x["T"] for x in by_unit] == sorted(x["T"] for x in by_unit) and len(by_unit) == 2
+    # 11: the three pairs, sigma-hat_time by hand (the denominator 2 x 3)
+    rp = d["replicates"]
+    assert rp["n_pairs"] == 3
+    dl = []
+    for p in rp["pairs"]:
+        tr, ta = d["time"]["runs"][p["rep_run_id"]]["T_run_s"], d["time"]["runs"][p["adapt_run_id"]]["T_run_s"]
+        assert close(p["dln_T_run"], _math.log(tr) - _math.log(ta))
+        dl.append(_math.log(tr) - _math.log(ta))
+    assert close(rp["sigma_hat_time"]["value"], _math.sqrt(sum(v * v for v in dl) / 6))
+    dw = []
+    for p in rp["pairs"]:  # W by hand: the window's tokens / steps of each run's dn
+        ws = []
+        for rid in (p["rep_run_id"], p["adapt_run_id"]):
+            rows = dn_rows(ledger_of(case2, rid)["open_fields"]["s3_summary.json"]["dn"])
+            win = [B for _, rd, B in rows if 20 * rd > 3 * T1 and 10 * (T1 - rd) >= T1]
+            ws.append(Fraction(sum(win), len(win)))
+        assert p["W_rep"] == float(ws[0]) and p["W_1"] == float(ws[1])
+        dw.append(_math.log(ws[0]) - _math.log(ws[1]))
+        dns = [ledger_of(case2, rid)["open_fields"]["s3_summary.json"]["dn"] for rid in (p["rep_run_id"],
+                                                                                         p["adapt_run_id"])]
+        assert close(p["B_diff_integral"], b_diff_hand(*dns, T1))
+    assert close(rp["sigma_hat_lnW"]["value"], _math.sqrt(sum(v * v for v in dw) / 6)) and any(v != 0 for v in dw)
+    assert close(rp["time_over_steps"]["value"], rp["sigma_hat_time"]["value"] / case2.res["sigma"]["sigma_hat_steps"])
+    assert rp["residual_sigma"] == {u: c["residual_sigma"] for u, c in case2.res["configs"].items()}
+    # 10: every configuration of case (a) with two or more curve points
+    assert all(e["outcome"] == "出た" and e["draws"] == "main" for e in d["d_describe"].values())
+    # 13: F5's rows are the first-budget runs' constant-B segments
+    f5 = list(_csv.DictReader(open(case2.snap / "out2b" / "f5.csv")))
+    first = sorted(r["run_id"] for r in case2.res["runs"] if r["counted"] and r["T"] == T1
+                   and r["role"] in P.CONFIG_ROLES)
+    assert sorted({r["run_id"] for r in f5}) == first and sorted(d["f5"]["runs"]) == first
+    for rid in first:
+        dn = ledger_of(case2, rid)["open_fields"]["s3_summary.json"]["dn"]
+        mine = [r for r in f5 if r["run_id"] == rid]
+        reads = [0]
+        for v in dn:
+            reads.append(reads[-1] + v["B"] * v["n_steps"])
+        assert [(int(r["B"]), int(r["first_step"]), int(r["last_step"]), int(r["read_start"]), int(r["read_end"]))
+                for r in mine] == [(v["B"], v["first_step"], v["last_step"], reads[i], reads[i + 1])
+                                   for i, v in enumerate(dn)]
+    assert d["f5"]["after_t_star"] is None and d["f5"]["missing"] == []
+    # the console: Q2's counts and the inputs not used; the files
+    assert any(x.startswith("Q2（8.2〜8.4・9〜11・13節）") for x in lines)
+    assert "Q2で使わなかった入力（runのファイル、名:種類 本数）：なし" in lines
+    dnc = list(_csv.DictReader(open(case2.snap / "out2b" / "dn_intervals.csv")))
+    assert len(dnc) == sum(len(x["intervals"]) for x in d["dn"]["runs"].values())
+    trc = list(_csv.DictReader(open(case2.snap / "out2b" / "time_runs.csv")))
+    assert [r["run_id"] for r in trc] == list(d["time"]["runs"])
+    assert all(close(float(r["eight_lo_s"]), d["time8"]["runs"][r["run_id"]]["lo_s"]) for r in trc)
+    md = (case2.snap / "out2b" / "table_t4.md").read_text()
+    for head in ("## 付録の時間の内訳（8.3・8.4節）", "## 較正しないθ（9節、語なし）", "## Dの記述（10節、語なし）",
+                 "## 繰り返しの組（11節、記述）", "## 図F5（13節）", "## Q2の注"):
+        assert head in md
+    assert all(x in md for x in D.T4_NOTES_Q2) and d["t4_notes_q2"] == list(D.T4_NOTES_Q2)
+
+
+@pytest.mark.parametrize("scene", ["no_input2b", "missing", "source_changed", "steps_differ", "unreadable", "whole"])
+def test_q2_a_run_file_that_cannot_be_used_leaves_only_its_fields(case2, scene):
+    """Readings 28-31: input2b/ missing or not used as a whole, a file in missing[], source_changed, a run whose
+    s3_steps.jsonl differs from its dn, a file that cannot be read: only the fields from that file are ファイルなし
+    (null), the others are given; Q1's values are there."""
+    rids = copy_ids(case2, "adapt_up")
+    a, b = rids[0], rids[1]
+    i2 = case2.snap / "input2b"
+    if scene == "no_input2b":
+        shutil.rmtree(i2)
+    elif scene == "missing":
+        (i2 / "runs" / a / "cbs_events.jsonl").unlink()
+        edit_manifest2b(case2.snap, lambda m: (m.update(files=[f for f in m["files"] if not (
+            f["run_id"] == a and f["name"] == "cbs_events.jsonl")]), m["missing"].append(dict(
+                run_id=a, name="cbs_events.jsonl", orig="x"))))
+    elif scene == "source_changed":
+        edit_manifest2b(case2.snap, lambda m: [f.update(source_changed=True) for f in m["files"]
+                                               if f["run_id"] == a and f["name"] == "gpu_clock.csv"])
+    elif scene in ("steps_differ", "whole"):
+        for rid in (a, b) if scene == "whole" else (a,):
+            p = i2 / "runs" / rid / "s3_steps.jsonl"
+            xs = [json.loads(y) for y in p.read_text().splitlines()]
+            xs[3]["read"] += 1
+            p.write_text("".join(json.dumps(y) + "\n" for y in xs))
+            edit_manifest2b(case2.snap, lambda m, rid=rid, p=p: [f.update(sha256=sha(p)) for f in m["files"]
+                                                                if f["run_id"] == rid and f["name"] == "s3_steps.jsonl"])
+    else:
+        p = i2 / "runs" / a / "cbs_events.jsonl"
+        p.write_text("{not json\n")
+        edit_manifest2b(case2.snap, lambda m: [f.update(sha256=sha(p)) for f in m["files"]
+                                               if f["run_id"] == a and f["name"] == "cbs_events.jsonl"])
+    describe(case2)
+    d = record(case2)
+    r, e, x = d["records"]["runs"][a], d["time_excess"]["runs"][a], d["dn"]["runs"][a]
+    kind = {"no_input2b": "input2b/がない", "missing": "copy-openのmissing[]に載っている",
+            "source_changed": "copy-openの間に元のファイルが変わった（source_changed）",
+            "steps_differ": "このrunのs3_steps.jsonlがdnの列と違う", "unreadable": "読めない",
+            "whole": "input2b/全体を使わない"}[scene]
+    none = f"ファイルなし（{kind}）"
+    clock3 = (r["clock_rows_per_second_max"], r["clock_first_sample_offset_s"], r["clock_marks"])  # fix 1, G2
+    if scene in ("missing", "unreadable"):  # cbs_events.jsonl only
+        assert r["events_file"] == none and r["probe_seconds_sum"] is None and r["steps_file"] == "出た"
+        assert e["outcome"] == none and e["excess_s"] is None and e["probe_seconds_first"] == 60.0
+        assert x["clock_file"] == "出た" and clock3 == (1, 57.0, [])
+    else:  # all three files of the run
+        assert r["steps_file"] == r["events_file"] == none and r["clock_s"] is None
+        assert e["outcome"] == none and e["probe_seconds_first"] == 60.0
+        assert x["clock_file"] == none and clock3 == (None, None, [])
+        assert all(iv["clock"]["outcome"] == none for iv in x["intervals"] if iv["marked"])
+    # the others: the ledger's fields, W, 8.2, the dn table and its interpolated column
+    assert r["n_probes"] is not None and r["W_float"] is not None and d["time8"]["runs"][a]["outcome"] == "出た"
+    assert any(iv["marked"] for iv in x["intervals"]) and d["q"]["0929_muonh_up"]["outcome"] == "出た"
+    other = d["records"]["runs"][copy_ids(case2, "simple")[0]]
+    assert (other["steps_file"] == "出た") == (scene not in ("no_input2b", "whole"))
+    if scene in ("missing", "steps_differ", "unreadable", "source_changed"):
+        assert d["records"]["runs"][b]["steps_file"] == "出た"
+
+
+def nocal_world(w):
+    prepare_nocal_and_extrapolated(w)
+
+
+def test_q2_theta_not_calibrated_by_hand(tmp_path, few):
+    """Sec. 9 (reading 32): W of the counted nocal runs (the window value) over b*(0950)'s point value and its draws'
+    interval (BS.interval and the guard), and the calibrated run's of the same estimator (W(0950, e))."""
+    with pytest.MonkeyPatch.context() as mp:
+        c = build_q2(tmp_path, mp, prepare=nocal_world)
+    describe(c)
+    d = record(c)
+    nc = d["nocal"]
+    assert nc["bstar_0950_tokens"] == 524288.0 and nc["note"].startswith("1本ずつなので")
+    assert nc["sigma_hat_lnW_reference"]["outcome"] == d["replicates"]["sigma_hat_lnW"]["outcome"]
+    for role, cal in (("nocal_up", "adapt_up"), ("nocal_s1", "adapt_s1")):
+        e = nc["roles"][role]
+        assert e["estimator"] == L.ESTIMATOR_OF[role]
+        for key, rl in (("run", role), ("calibrated", cal)):
+            x = e[key]
+            rid = next(r["run_id"] for r in c.res["runs"] if r["counted"] and r["label"] == f"{rl}_mu0950_T{T1}")
+            dn = ledger_of(c, rid)["open_fields"]["s3_summary.json"]["dn"]
+            rows = dn_rows(dn)
+            win = [B for _, rd, B in rows if 20 * rd > 3 * T1 and 10 * (T1 - rd) >= T1]  # sec. 3's window
+            W = Fraction(sum(win), len(win))
+            assert x["run_id"] == rid and x["W_float"] == float(W) and x["outcome"] == "出た"
+            w = x["w_over_bstar_0950"]
+            assert w["point"] == float(W) / 524288.0 and w["point_outcome"] == "出た"
+            v = float(W) / c.draws["0950"]
+            assert w["interval"]["lo"] == float(np.percentile(v, 2.5)) and w["interval_outcome"] == "出た"
+            assert w["interval"]["hi"] == float(np.percentile(v, 97.5))
+
+
+def test_q2_theta_not_calibrated_without_runs_and_with_b_star_bound_or_failing(tmp_path, few):
+    """Sec. 9: b*(0950) at a bound: the point cannot, the interval given; the JSON failing: both cannot; the npz alone:
+    the interval cannot. A nocal run 2a did not count gives 2a's why; one without a ledger the unledgered why (41)."""
+    def prepare(w):
+        prepare_nocal_and_extrapolated(w)
+        rid = next(p.stem for p in w.ledger.glob("*nocal_s1*"))
+        rec = w.rec(rid)
+        TJ.World.write(w, dict(rec, status="failed", diverged=True, final_val_loss=None))
+        (w.ledger / f"{next(p.stem for p in w.ledger.glob('*nocal_up*'))}.json").unlink()
+        w.submit(77, [f"nocal_up_mu0950_T{T1}"])
+    with pytest.MonkeyPatch.context() as mp:
+        c = build_q2(tmp_path, mp, prepare=prepare, copy_open=False, bstar=dict(status={"0950": "below_range"}))
+    describe(c)
+    d = record(c)
+    up, s1 = d["nocal"]["roles"]["nocal_up"]["run"], d["nocal"]["roles"]["nocal_s1"]["run"]
+    assert up["outcome"] == "計算できない（2aが数えたrunがない）" and up["reason"].startswith("job 77：t*に待っていた")
+    assert s1["outcome"] == "計算できない（2aが数えたrunがない）" and s1["reason"].endswith("：発散")
+    cal = d["nocal"]["roles"]["nocal_up"]["calibrated"]["w_over_bstar_0950"]
+    assert cal["point"] is None and cal["point_outcome"] == "計算できない（b*が界か未定）"
+    assert cal["interval"]["lo"] is not None and d["nocal"]["bstar_0950_tokens"] is None
+    shutil.rmtree(c.snap / "out2b")
+    describe(c, bstar_json_sha256="0" * 64)
+    cal = record(c)["nocal"]["roles"]["nocal_up"]["calibrated"]["w_over_bstar_0950"]
+    assert cal["point_outcome"] == cal["interval_outcome"] == "計算できない（b*の入力の照らしに外れた）"
+    shutil.rmtree(c.snap / "out2b")
+    describe(c, bstar_npz_sha256="0" * 64)
+    cal = record(c)["nocal"]["roles"]["nocal_s1"]["calibrated"]["w_over_bstar_0950"]
+    assert cal["interval"] is None and cal["interval_outcome"] == "計算できない（b*の入力の照らしに外れた）"
+    assert cal["point_outcome"] == "計算できない（b*が界か未定）"
+
+
+def test_q2_the_repeats_by_hand():
+    """Sec. 11 (reading 34): the integral over x (consumed tokens) of |ln B_rep - ln B_1| / T (B constant on each
+    step), not over steps; the B changes; sigma-hat over 2 x 3; two pairs only: cannot, with the pairs' as a record."""
+    T = 64 * U
+    a = [dict(step=s, read=s * 4 * U, B_actual=4 * U) for s in range(8)] + [
+        dict(step=8 + s, read=32 * U + s * 8 * U, B_actual=8 * U) for s in range(4)]
+    b = [dict(step=s, read=s * 2 * U, B_actual=2 * U) for s in range(16)] + [
+        dict(step=16 + s, read=32 * U + s * 16 * U, B_actual=16 * U) for s in range(2)]
+    # 0..32U: |ln 4 - ln 2| = ln 2 over 32U; 32U..64U: |ln 8 - ln 16| = ln 2 over 32U: the mean ln 2
+    assert close(D.b_diff_integral(a, b, T), _math.log(2))
+    c = [dict(step=s, read=s * 2 * U, B_actual=2 * U) for s in range(8)] + [
+        dict(step=8 + s, read=16 * U + s * 16 * U, B_actual=16 * U) for s in range(3)]
+    # against a: 0..16U ln 2, 16..32U |ln 4 - ln 16| = 2 ln 2, 32..64U |ln 8 - ln 16| = ln 2: (16 + 32 + 32) ln2 / 64
+    assert close(D.b_diff_integral(a, c, T), 80 / 64 * _math.log(2))
+    assert D.b_changes(a) == [[32 * U, 8 * U]] and D.b_changes(c) == [[16 * U, 16 * U]]
+    assert D.b_segments(a) == [(0, 32 * U, 4 * U, 0, 7), (32 * U, 64 * U, 8 * U, 8, 11)]
+    st = D.sigma_of([0.01, -0.02, 0.03], 3, "x")
+    assert close(st["value"], _math.sqrt((0.0001 + 0.0004 + 0.0009) / 6)) and st["outcome"] == "出た"
+    st = D.sigma_of([0.01, -0.02], 3, "3組がそろわない")
+    assert st["value"] is None and st["outcome"] == "計算できない（3組がそろわない）"
+    assert close(st["partial"]["value"], _math.sqrt(0.0005 / 4)) and st["partial"]["n"] == 2
+    assert D.sigma_of([0.01, None, 0.0], 3, "T_runが出ないrunがある")["outcome"] == "計算できない（T_runが出ないrunがある）"
+
+
+def test_q2_the_repeats_with_two_pairs_and_sigma_hat_steps_0(tmp_path, few):
+    def prepare(w):
+        w.full()
+        (w.ledger / f"{next(p.stem for p in w.ledger.glob('*rep_up_mu0975*'))}.json").unlink()
+    with pytest.MonkeyPatch.context() as mp:
+        c = build_q2(tmp_path, mp, prepare=prepare, copy_open=False)
+    describe(c)
+    rp = record(c)["replicates"]
+    assert rp["n_pairs"] == 2 and rp["sigma_hat_time"]["outcome"] == "計算できない（3組がそろわない）"
+    assert rp["sigma_hat_lnW"]["outcome"] == "計算できない（3組がそろわない）"
+    assert rp["sigma_hat_time"]["partial"]["n"] == 2 and rp["time_over_steps"]["outcome"].startswith("計算できない")
+    for p in rp["pairs"]:
+        assert close(p["steps_ratio"], p["steps_rep"] / p["steps_1"]) and close(p["W_ratio"], p["W_rep"] / p["W_1"])
+        assert close(p["dlnW"], _math.log(p["W_rep"]) - _math.log(p["W_1"]))
+    # three pairs (one twice) and sigma-hat_steps 0: sigma-hat_time / sigma-hat_steps is not defined
+    pairs = c.res["sigma"]["pairs"] + c.res["sigma"]["pairs"][:1]
+    times = {r["run_id"]: dict(T_run_s=1000.0 + i) for i, r in enumerate(c.res["runs"])}
+    got = D.replicates_part(dict(c.res, sigma=dict(c.res["sigma"], pairs=pairs, sigma_hat_steps=0.0)), {}, times)
+    assert got["sigma_hat_time"]["outcome"] == "出た" and got["time_over_steps"]["outcome"] == "定義できない（σ̂_stepsが0か、ない）"
+
+
+def test_q2_the_interval_of_the_points_only_is_decided_once_from_the_point_values():
+    """Sec. 10 (e): the pair from the point values' b-bar (2^18.5 tokens: between 1/2x and 1x) is used for every draw,
+    also for the draws whose own b-bar is between 1x and 2x; D of each draw is 2a's on the curve of that pair."""
+    batches = [131072, 262144, 524288, 1048576, 2097152]
+    ks = [12400.0, 6250.0, 3300.0, 1840.0, 1180.0]
+    ctx = dict(level="0929", batches=batches, cls={b: "curve" for b in batches},
+               idx={b: J.grid_index(b) for b in batches}, point=[_math.log(k) for k in ks], gaps=[], missing=set(),
+               n_curve=5)
+    bstar = dict(json_ok=True, levels={"0929": dict(batches=[(b, "value", k) for b, k in zip(batches, ks)]
+                                                    + [(4194304, "lower", 900.0)])})
+    bbar = 2 ** 18.5
+    S = 4200.0
+    row = dict(ln_T_star=_math.log(bbar * S), ln_steps_star=_math.log(S))
+    lnT = np.log(np.array([bbar * S, bbar * 4300, 700000.0 * 2600, 800000.0 * 2500, 750000.0 * 2700, bbar * 4100]))
+    lnS = np.log(np.array([S, 4300, 2600, 2500, 2700, 4100]))
+    lnk = np.tile(np.log(ks), (6, 1))
+    lnk[5, 2] = np.nan
+    got = D.interval_points(row, ctx, "0929", bstar, lnk, lnT, lnS)
+    assert got["outcome"] == "出た" and got["pair"] == [262144, 524288] and got["how"] == "inside"
+    assert close(got["bbar_tokens"], bbar) and got["bridges2_points"] == batches
+    # the point value's D by hand: the A + C/b curve of the two points on the grid between them
+    kk = {262144: 6250.0, 524288: 3300.0}
+    want = d_scan(lambda i: _math.log(TJ.curve_k(kk, min(1.0, max(0.5, 2.0 ** (i / 100_000 - 2))))), 100_000, 200_000,
+                  row["ln_T_star"], row["ln_steps_star"])
+    assert close(got["D_point"], want, 1e-9)
+    curve = J.Curve([(100_000, 262144, _math.log(6250.0)), (200_000, 524288, _math.log(3300.0))], [], set())
+    Ds = [J.judge_draw(curve, float(lnT[k]), float(lnS[k])) for k in range(5)]
+    kinds = {"kstar": 1}
+    for x in Ds:
+        if x[3] is not None:
+            kinds[x[3]] = kinds.get(x[3], 0) + 1
+    assert got["kinds"] == kinds and kinds.get("edge", 0) >= 1  # draws whose own b-bar is beyond 1x: not re-paired
+    lo, hi, und = interval_by_hand(np.array([x[0] for x in Ds] + [np.nan]))
+    assert got["n_undetermined"] == und and (got["lo"] is None) == (lo is None)
+    # cannot: b* JSON failing, Anvil without the point (the base level's 4x), one of the two losing
+    assert D.interval_points(row, ctx, "0929", dict(json_ok=False, json_reason="x"), lnk, lnT, lnS)[
+        "outcome"] == "計算できない（b*の入力の照らしに外れた）"
+    ctx4 = dict(ctx, batches=batches[:4], cls={b: "curve" for b in batches[:4]})
+    far = dict(row, ln_T_star=_math.log(3e6 * 1300), ln_steps_star=_math.log(1300.0))  # b-bar 3e6: above 4x
+    bs4 = dict(json_ok=True, levels={"0929": dict(batches=[(b, "value", k) for b, k in zip(batches, ks)])})
+    e = D.interval_points(far, ctx4, "0929", bs4, lnk[:, :4], lnT, lnS)
+    assert e["pair"] == [1048576, 2097152] and e["how"] == "outside_inner" and e["outcome"].startswith(
+        "計算できない（2097152はAnvilの曲線の点でない")
+    bad = dict(ctx, point=[_math.log(12400.0), _math.log(8000.0), _math.log(3300.0), _math.log(1840.0),
+                           _math.log(1180.0)])  # 1/2x of 2,097,152,000 tokens loses to 1x
+    assert D.interval_points(row, bad, "0929", bstar, lnk, lnT, lnS)["outcome"] == (
+        "計算できない（2点の一方が負ける。R2の1の作り方なら、もう1点を足す場面）")
+    odd = dict(json_ok=True, levels={"0929": dict(batches=[(393216, "value", 4000.0)])})
+    assert D.interval_points(row, ctx, "0929", odd, lnk, lnT, lnS)["outcome"].startswith("計算できない（Bridges-2の曲線：")
+
+
+def test_q2_the_descriptions_of_d_on_a_whole_copy(case2):
+    """Sec. 10 on the made-up copy: (a) and (d) on 2a's draws by hand (2a's judge_draw on the line curve and on every
+    curve point), (b) of the point values, (e) of the pair of the point values' b-bar, no word."""
+    describe(case2)
+    d = record(case2)
+    for unit in ("adapt_up_mu0929", "simple_mu0950"):
+        e, row = d["d_describe"][unit], case2.res["configs"][unit]
+        level = row["level"]
+        ctx = J.level_context(level, case2.res["fixed"], case2.res["runs"])
+        lnk = case2.res["_draws"][f"fixed_lnk_{level}"]
+        lnT, lnS = case2.res["_draws"][f"lnT_{unit}"], case2.res["_draws"][f"lnS_{unit}"]
+        assert e["outcome"] == "出た" and "word" not in e
+        for item, make in (("a", D.line_curve_of), ("d", D.all_points_curve_of)):
+            vals = np.array([J.judge_draw(make(ctx, lnk[k]), float(lnT[k]), float(lnS[k]))[0]
+                             for k in range(len(lnT))])
+            lo, hi, und = interval_by_hand(vals)
+            assert e[item]["n_undetermined"] == und and close(e[item]["lo"], lo) and close(e[item]["hi"], hi), item
+        bbar = _math.exp(row["ln_T_star"] - row["ln_steps_star"])
+        assert close(e["e"]["bbar_tokens"], bbar)
+        p = e["e"]["pair"]
+        if e["e"]["how"] == "inside":
+            assert p[0] <= bbar < p[1] or (bbar == p[1])
+        ps, pt = D.delta_s_t(J.curve_of(ctx, ctx["point"]), row["ln_T_star"], row["ln_steps_star"])
+        assert e["b"]["delta_S"]["point"] == (None if isinstance(ps, str) else ps)
+        assert e["b"]["delta_S"]["n_draws"] == len(lnT)
+
+
+def test_q2_made_by_2b_draws_get_no_description_of_d(tmp_path, few):
+    """Reading 33 (correction 1): sec. 10 is for case (a) with two or more curve points (2a's draws main or 0013); the
+    configurations whose draws 2b made (fewer than two curve points) cannot."""
+    with pytest.MonkeyPatch.context() as mp:
+        c = build_q2(tmp_path, mp, prepare=prepare_one_curve_point, copy_open=False)
+    describe(c)
+    d = record(c)
+    for role in P.CONFIG_ROLES:
+        e = d["d_describe"][f"{role}_mu0975"]
+        assert e["draws"] == "main_made_by_2b" and e["outcome"] == "計算できない（曲線の点が2つ未満）"
+        assert all(e[x] is None for x in ("a", "b", "c", "d", "e"))
+        assert d["d_describe"][f"{role}_mu0929"]["outcome"] == "出た"
+    case_b = [u for u, c2 in d["configs_2a"].items() if c2["case"] != "a"]
+    for u in case_b:
+        assert d["d_describe"][u]["outcome"].startswith("計算できない（2aで場合(")
+
+
+# ============================================================================= 2a's canonical copy out_ref/ (21-24, 45)
+
+def write_ref(c, change=None):
+    """out_ref/ as the reference implementation writes it (summary.json, ref_detail.json, ref_meta.json); its summary
+    is run()'s (sec. 15: made by 2a's run()), changed by change; --judge-sha of the three files."""
+    ref = c.snap / "out_ref"
+    ref.mkdir()
+    summ = json.loads(json.dumps(c.res["summary"], allow_nan=False))
+    if change is not None:
+        change(summ)
+    (ref / "summary.json").write_text(json.dumps(summ, indent=1, ensure_ascii=False) + "\n")
+    (ref / "ref_detail.json").write_text("{}\n")
+    (ref / "ref_meta.json").write_text(json.dumps(dict(python="3.x")) + "\n")
+    c.judge_sha.write_text("".join(f"{sha(c.snap / x)}  {x}\n" for x in D.REF_FILES))
+
+
+def q1_part(d):
+    return {k: d[k] for k in ("q", "q_conclusion", "q_statements", "naganuma", "time", "configs_2a", "steps",
+                              "input2b", "constants", "t4_notes")}
+
+
+@pytest.mark.parametrize("text, match", [
+    ("".join(f"{'1' * 64}  {x}\n" for x in D.REF_FILES[:2]), "is not the four files"),
+    ("".join(f"{'1' * 64}  {x}\n" for x in D.REF_FILES) + f"{'1' * 64}  out/judge.json\n", "is not the four files"),
+    ("".join(f"{'1' * 64}  {x}\n" for x in D.REF_FILES[:2] + ("out_ref/summary.json",)), "names a path twice"),
+    ("".join(f"{'1' * 64}  {x}\n" for x in D.REF_FILES[:2] + ("out_ref/other.json",)), "is not the four files"),
+    ("".join(f"{'1' * 64}  {x}\n" for x in D.REF_FILES), "out_ref/summary.json is missing or its SHA-256"),
+])
+def test_q2_judge_sha_of_out_ref_is_its_three_files(case2, text, match):
+    """Reading 21: exactly the three lines of out_ref/summary.json, ref_detail.json and ref_meta.json give out_ref/;
+    every other form, or a SHA-256 not the file's, stops with nothing written."""
+    write_ref(case2)
+    case2.judge_sha.write_text(text)
+    with pytest.raises(J.JudgeError, match=re.escape(match)):
+        describe(case2)
+    assert left2b(case2.snap) == []
+
+
+def test_q2_out_ref_that_agrees_gives_what_out_gives(case2):
+    """Readings 22 and 23: run()'s summary agrees with out_ref/summary.json by A.3's compare: Q1 and Q2 are those of
+    the canonical out/ (out/ not read: removed here); canonical records the file and its SHA-256."""
+    describe(case2)
+    want = record(case2)
+    shutil.rmtree(case2.snap / "out2b")
+    write_ref(case2)
+    shutil.rmtree(case2.snap / "out")
+    _, _, lines = describe(case2)
+    d = record(case2)
+    assert q1_part(d) == q1_part(want)
+    for key in Q2_KEYS[1:]:
+        assert d[key] == want[key], key
+    c = d["canonical"]
+    assert c["kind"] == "out_ref/" and c["path"] == "main" and c["files"] == {x: sha(case2.snap / x) for x in D.REF_FILES}
+    assert c["compare"] == dict(file=D.COMPARE_FILE, sha256=sha(REPO / D.COMPARE_FILE), agree=True, n_differences=0,
+                                fields=[], run_error=None)  # fix 1, G1: no field error
+    assert d["judge"] == dict(kind="out_ref/", files=c["files"])
+    assert any("付録A.3の照らし（checks/11-4d-2a_ref/compare_summaries.py）：合う" in x for x in lines)
+
+
+def disagree_world(w):
+    """The other way's runs: a run that ended after t* (complete), a calibration run (ledger's calibration_run), a run
+    marked invalid, a first-budget run of each configuration."""
+    w.full()
+    w.copy_run("adapt_up", "0975", 2 * T1, 3.25, 9000, end="2026-12-01T03:00:00-05:00")
+    # a failed recheck of s1_d0 (version 2) makes 2a take every adapt_s1 run (plan version 1) for a calibration run;
+    # the ledger's calibration_run is on one of them only (the mark of the other way comes from the ledger, 45 (d))
+    w.recheck("s1_d0", False, version=2)
+    rid = next(p.stem for p in w.ledger.glob(f"*adapt_s1_mu0929_T{T1}*"))
+    TJ.World.write(w, dict(w.rec(rid), calibration_run=dict(path="/x/recheck_open.json", sha256="0" * 64)))
+    w.copy_run("simple", "0950", T1, 3.4, 4100, invalid=True)
+    w.fixed_run("0929", 131072, 13000, 3.29, invalid=True)
+
+
+def test_q2_out_ref_that_does_not_agree_gives_only_what_does_not_depend_on_2a(tmp_path, few, capsys):
+    """Readings 24 and 45: the differences' number and fields only (no value); the runs of the ledgers complete by t*
+    (not 2a's count), the invalid and calibration runs marked; the runs ended after t* only their number and end time;
+    Q1's fields of the same keys with 出さない and null values; no f4_<level>.csv."""
+    with pytest.MonkeyPatch.context() as mp:
+        c = build_q2(tmp_path, mp, prepare=disagree_world)
+    describe(c)
+    want = record(c)
+    shutil.rmtree(c.snap / "out2b")
+    write_ref(c, lambda s: (s.update(sigma_hat=s["sigma_hat"] + 0.5),
+                            s["configs"]["adapt_up_mu0929"].update(word="x9y8z7")))
+    _, files, lines = describe(c)
+    d = record(c)
+    cmp = d["canonical"]["compare"]
+    assert d["canonical"]["path"] == "alternative" and cmp["agree"] is False and cmp["n_differences"] == 2
+    assert cmp["fields"] == ["sigma_hat", "adapt_up_mu0929.word"]
+    texts = [data.decode() for _, data in files] + ["\n".join(lines)]
+    for t in texts:  # the difference's values are nowhere
+        assert "x9y8z7" not in t and repr(c.res["summary"]["sigma_hat"] + 0.5) not in t
+    # the key lists as Q1's (reading 45 (c)), each 出さない with null values
+    for key in ("q", "naganuma", "configs_2a"):
+        assert list(d[key]) == list(want[key]) and all(v["outcome"] == NOT_SHOWN for v in d[key].values())
+    for key in ("fixed", "fastest", "configs"):
+        assert list(d["time"][key]) == list(want["time"][key])
+        assert all(v["outcome"] == NOT_SHOWN for v in d["time"][key].values())
+        assert list(d["time8"][key]) == list(want["time8"][key])
+    assert all(v["class"] is None for v in d["time"]["fixed"].values())  # 45 (b)
+    assert all(v["case"] is None and v["T_time_s"] is None for v in d["time"]["configs"].values())
+    assert all(set(d["q"][k]) == set(want["q"][k]) for k in d["q"])
+    assert all(v["N"] is None for v in d["naganuma"].values()) and d["q"]["0929_muonh_up"]["R_point"] is None
+    assert list(d["time_excess"]["configs"]) == list(want["time_excess"]["configs"])
+    assert d["q_conclusion"] == dict(text=None, counts=None)
+    assert not [n for n, _ in files if n.startswith("f4_")]
+    # the runs: complete by t* in the ledgers, the invalid and calibration ones in and marked, the late one out
+    recs = {r["run_id"]: r for r in L.load_runs(c.snap / "input" / "ledger")}
+    late = [rid for rid, r in recs.items() if r["end_time"] == "2026-12-01T03:00:00-05:00"]
+    chosen = sorted(rid for rid, r in recs.items() if r["role_name"] in L.COPY_ROLES and r["status"] == "complete"
+                    and rid not in late)
+    assert sorted(d["time"]["runs"]) == chosen and len(late) == 1
+    for key in ("time8", "time_excess", "records", "dn"):
+        assert sorted(d[key]["runs"]) == chosen and late[0] not in d[key]["runs"], key
+    assert late[0] not in d["steps"] and late[0] not in {r["run_id"] for r in
+                                                         _csv.DictReader(open(c.snap / "out2b" / "f5.csv"))}
+    a = d["canonical"]["alternative"]
+    assert a["after_t_star"] == {"adapt_up_mu0975": dict(n=1, end_times=["2026-12-01T03:00:00-05:00"])}
+    assert a["n_after_t_star"] == 1 and d["f5"]["after_t_star"] == a["after_t_star"]
+    cal = [rid for rid, r in recs.items() if r.get("calibration_run")]
+    inv = [rid for rid, r in recs.items() if r.get("invalid")]
+    assert len(cal) == 1 and len(inv) == 2 and a["n_invalid"] == 2 and a["n_calibration"] == 1
+    assert d["records"]["runs"][cal[0]]["calibration"] is True and d["f5"]["runs"][cal[0]]["line"] == "dotted"
+    simple_inv = next(r for r in inv if "simple" in r)
+    assert d["records"]["runs"][simple_inv]["invalid"] is True and d["f5"]["runs"][simple_inv]["line"] == "dashed"
+    fixed_inv = next(r for r in inv if "fixed" in r)
+    assert d["records"]["fixed"][fixed_inv]["invalid"] is True
+    notes = d["f5"]["notes"]
+    assert notes[0] == "2aの数え方に依らない（ledgerでcompleteの1本目の予算のrun）。"
+    # fix 1, G4: F5's counts are of its first-budget runs (the fixed invalid run is in n_invalid, not in F5)
+    assert "図F5に描く1本目の予算のrunのうち、無効の印のあるrun 1本（破線）、較正のrun 1本（点線）。" in notes
+    assert "較正のrunの印はledgerのcalibration_runによる（2aの、計画の版による決めとは出どころが別）。" in notes
+    assert any("adapt_up_mu0975 1本（2026-12-01T03:00:00-05:00）" in x for x in notes)
+    # the per-run values are those of the same runs on the main way (they do not depend on 2a)
+    for rid in want["time"]["runs"]:
+        assert d["time"]["runs"][rid] == want["time"]["runs"][rid] and d["time8"]["runs"][rid] == want["time8"]["runs"][rid]
+        assert d["dn"]["runs"][rid] == want["dn"]["runs"][rid]
+    assert d["records"]["runs"][cal[0]]["W_float"] is not None
+    for x in ("nocal", "d_describe", "replicates"):
+        assert NOT_SHOWN in json.dumps(d[x], ensure_ascii=False)
+    out = D.figures(c.snap, now=AFTER, porcelain="", head="e" * 40)
+    meta = json.loads((out / "figures.json").read_text())
+    assert meta["drawn"] == ["f5.pdf", "f5.png"] and meta["not_drawn"][0]["item"] == "図F4"
+
+
+def test_q2_out_ref_when_run_stops_takes_the_other_way(tmp_path, few, monkeypatch):
+    """Reading 24 (correction 1) and 45 (c): with out_ref/, run() stopping on any exception (not only JudgeError) is
+    the other way, its class's name only; the keys are those of a run() that ran (14 fixed units, 3 levels, 9
+    configurations, 6 units of the excess); with out/ the same stop stops describe."""
+    with pytest.MonkeyPatch.context() as mp:
+        c = build_q2(tmp_path, mp)
+    describe(c)
+    want = record(c)
+    shutil.rmtree(c.snap / "out2b")
+    real = J.run
+
+    def broken(*a):
+        raise ZeroDivisionError("a made-up error of judge with a value 0.123456")
+    monkeypatch.setattr(J, "run", broken)
+    with pytest.raises(ZeroDivisionError):
+        describe(c)
+    assert left2b(c.snap) == []
+    write_ref(c)
+    _, _, pre = describe(c, precheck=True)  # fix 1, G4: run()'s stop, not "違い None"
+    assert "A.3の照らし：合わない（run()の止まり ZeroDivisionError）" in pre and "違い None" not in "\n".join(pre)
+    _, files, lines = describe(c)
+    d = record(c)
+    assert d["canonical"]["compare"]["run_error"] == "ZeroDivisionError" and d["canonical"]["path"] == "alternative"
+    assert "error" not in d["canonical"]["compare"]  # fix 1, G1
+    assert "0.123456" not in "\n".join(lines) + "".join(x.decode() for _, x in files)
+    assert len(d["time"]["fixed"]) == 14 and list(d["time"]["fixed"]) == list(want["time"]["fixed"])
+    assert list(d["time8"]["fixed"]) == list(want["time8"]["fixed"]) and len(d["time"]["fastest"]) == 3
+    assert list(d["naganuma"]) == list(want["naganuma"]) and len(d["time8"]["configs"]) == 9
+    assert list(d["time_excess"]["configs"]) == list(want["time_excess"]["configs"])
+    assert list(d["q"]) == list(want["q"]) and sorted(d["time"]["runs"]) == sorted(want["time"]["runs"])
+    for rid, t in want["time8"]["runs"].items():
+        assert d["time8"]["runs"][rid] == t
+    monkeypatch.setattr(J, "run", real)
+    shutil.rmtree(c.snap / "out2b")
+    monkeypatch.setattr(J, "read_base_batches", lambda repo: (_ for _ in ()).throw(J.JudgeError("x")))
+    monkeypatch.setattr(J, "run", broken)
+    describe(c)
+    assert len(record(c)["time"]["fixed"]) == 10  # without the four batches' JSON: the main levels' only
+
+
+G1_STOP = "A.3の比べが例外で止まった（{}）。out_ref/summary.jsonとcompareの形を確かめる。何も書いていない"
+G1_VALUE = "1234.5678"  # in the made-up compare's exception only (no made-up value is this number)
+
+
+def main_env(c, monkeypatch):
+    """describe's command line on the made-up copy (as test_q2_precheck_stops_as_describe_and_counts_the_other_way):
+    the clock after t*, a clean tree, a copy of the fake repository with b*'s JSON, the made-up b* files' SHA-256."""
+    monkeypatch.setattr(D, "datetime", Clock)
+    monkeypatch.setattr(Clock, "when", AFTER)
+    monkeypatch.setattr(J, "git", lambda *x: "" if x[0] == "status" else "9" * 40 + "\n")
+    monkeypatch.setattr(D, "BSTAR_JSON_SHA256", sha(c.json))
+    monkeypatch.setattr(D, "BSTAR_NPZ_SHA256", sha(c.npz))
+    root = c.tmp / "repo"
+    shutil.copytree(c.root, root)
+    monkeypatch.setattr(J, "REPO", root)
+    monkeypatch.setattr(P, "S2_PLAN_SHA256", c.s2_sha)
+    shutil.copyfile(c.json, root / D.BSTAR_JSON_FILE)
+    return ["describe", str(c.snap), "--judge-sha", str(c.judge_sha), "--bstar-npz", str(c.npz)]
+
+
+def listing(root):
+    """The copy folder's paths and each file's SHA-256 (None for a folder)."""
+    return {p: (None if b is None else hashlib.sha256(b).hexdigest()) for p, b in tree(root).items()}
+
+
+@pytest.mark.parametrize("scene", ["form", "raises"])
+def test_q2_out_ref_compare_that_raises_stops_describe_and_precheck(case2, monkeypatch, capsys, scene):
+    """Fix 1, G1: an exception while comparing (the JSON of run()'s summary, reading out_ref/summary.json, compare)
+    is no disagreement: describe and --precheck stop with exit code 1 and nothing written, the message the fixed words
+    and the class's name only (raise ... from None). Scenes: an out_ref/summary.json of another form, and a compare
+    whose exception's text holds a value (1234.5678, no made-up value), which is in neither stdout nor stderr."""
+    if scene == "form":
+        write_ref(case2, lambda s: s.pop("configs"))
+        name = "KeyError"
+    else:
+        write_ref(case2)  # the summary agrees: only compare's exception stops
+        fake = case2.tmp / "tools"
+        (fake / D.COMPARE_FILE).parent.mkdir(parents=True)
+        (fake / D.COMPARE_FILE).write_text(
+            f"def compare(j, r):\n    raise ValueError('a made-up difference: judge {G1_VALUE}, ref 1')\n")
+        monkeypatch.setattr(D, "TOOL_REPO", fake)
+        name = "ValueError"
+    before = listing(case2.snap)
+    for precheck in (False, True):
+        with pytest.raises(J.JudgeError) as e:
+            describe(case2, precheck=precheck)
+        assert str(e.value) == G1_STOP.format(name) and e.value.__cause__ is None and e.value.__suppress_context__
+    assert listing(case2.snap) == before and left2b(case2.snap) == []
+    argv = main_env(case2, monkeypatch)
+    for extra in ([], ["--precheck"]):
+        capsys.readouterr()
+        assert D.main(argv + extra) == 1
+        got = capsys.readouterr()
+        assert got.out == "" and got.err == f"ERROR: JudgeError: {G1_STOP.format(name)}\n"
+        assert G1_VALUE not in got.out + got.err
+        assert listing(case2.snap) == before
+
+
+# ============================================================================= --precheck (reading 37, 42)
+
+def test_q2_precheck_writes_nothing_and_prints_words_and_counts_only(case2):
+    """Reading 37: describe's checks and computation in memory, nothing written in the copy (no out2b/, no temporary
+    folder); lines of fixed words and counts: no value, run_id, path or marker."""
+    before = tree(case2.snap)
+    out, files, lines = describe(case2, precheck=True)
+    assert out is None and tree(case2.snap) == before and left2b(case2.snap) == []
+    describe(case2)
+    d = record(case2)
+    text = "\n".join(lines)
+    assert lines[0] == "describe --precheck（spec 11-4d-2b）：何も書いていない" and "正本：out/" in lines
+    assert "input2b/：使う" in lines and f"使うrun：{len(d['time']['runs'])}" in lines
+    assert f"stepの列の出どころ：dn {len(d['time']['runs'])}、s3_steps.jsonl 0、なし 0" in lines
+    assert "b*：json_ok True、npz_ok True、外れの種類 json ok、npz ok" in lines and "2bが作った引きの構成：0" in lines
+    for rid in d["time"]["runs"]:
+        assert rid not in text and rid.split("_j")[-1] not in text.split("：")[-1]
+    for mark in (str(case2.snap), "exp03-step5", MARK_T0_Q, str(MARK_TARGET), MARK_RATIO, str(MARK_ELAPSED)):
+        assert mark not in text
+    bare = text.replace("8.3・8.4", "").replace("A.3", "").replace("11-4d-2b", "")  # the sections' names
+    nums = [float(x) for x in re.findall(r"[0-9]+(?:\.[0-9]+)?", bare)]
+    assert all(x == int(x) for x in nums)  # counts only: no fraction anywhere
+    values = {repr(v) for t in d["time"]["runs"].values() for v in (t["T_run_s"],)}
+    assert not any(v in text for v in values)
+
+
+def test_q2_precheck_stops_as_describe_and_counts_the_other_way(case2, monkeypatch, capsys):
+    (case2.snap / "out2b").mkdir()
+    with pytest.raises(J.JudgeError, match="out2b exists"):
+        describe(case2, precheck=True)
+    (case2.snap / "out2b").rmdir()
+    with pytest.raises(J.JudgeError, match="not after t"):
+        describe(case2, precheck=True, now=AT_T_STAR)
+    write_ref(case2, lambda s: s.update(sigma_hat=1.0))
+    shutil.rmtree(case2.snap / "input2b" / "runs" / copy_ids(case2)[0])
+    before = tree(case2.snap)
+    _, _, lines = describe(case2, precheck=True)
+    assert tree(case2.snap) == before
+    assert "正本：out_ref/" in lines and "A.3の照らし：合わない（違い 1）" in lines and "道：alternative" in lines
+    assert any(x.startswith("input2b/：使わない（種類 listed_file）") for x in lines)
+    assert ("代わりの道：t*の後に終わったrun 0（ledgerでcompleteの写しのrunと固定batchのrun）、無効の印のrun 0（t*までに"
+            "終わった写しのrunと固定batchのrun）、較正のrun 0（t*までに終わった写しのrun）、end_timeが読めないrun 0（ledgerで"
+            "completeの写しのrunと固定batchのrun）") in lines  # fix 1, G4: each count's range
+    none = next(x for x in lines if x.startswith("ファイルなし（8.3・8.4"))
+    n = len(copy_ids(case2))
+    assert f"s3_steps.jsonl:input2b_not_used {n}" in none and f"gpu_clock.csv:input2b_not_used {n}" in none
+    # the command line: --precheck prints the lines, writes nothing, exits 0
+    monkeypatch.setattr(D, "datetime", Clock)
+    monkeypatch.setattr(Clock, "when", AFTER)
+    monkeypatch.setattr(J, "git", lambda *x: "" if x[0] == "status" else "9" * 40 + "\n")
+    monkeypatch.setattr(D, "BSTAR_JSON_SHA256", sha(case2.json))
+    monkeypatch.setattr(D, "BSTAR_NPZ_SHA256", sha(case2.npz))
+    root = case2.tmp / "repo"
+    shutil.copytree(case2.root, root)
+    monkeypatch.setattr(J, "REPO", root)
+    monkeypatch.setattr(P, "S2_PLAN_SHA256", case2.s2_sha)
+    shutil.copyfile(case2.json, root / D.BSTAR_JSON_FILE)
+    capsys.readouterr()
+    assert D.main(["describe", str(case2.snap), "--judge-sha", str(case2.judge_sha), "--bstar-npz", str(case2.npz),
+                   "--precheck"]) == 0
+    assert capsys.readouterr().out.splitlines() == lines and tree(case2.snap) == before
+    with pytest.raises(SystemExit):
+        D.main(["describe", "--help"])
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "--precheck" in help_text and "never before the push of 2 (iv)" in help_text
+
+
+# ============================================================================= F5, markers and the console
+
+def test_q2_figures_draws_f5(case2):
+    describe(case2)
+    out = D.figures(case2.snap, now=AFTER, porcelain="", head="e" * 40)
+    assert (out / "f5.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" and (out / "f5.pdf").read_bytes()[:5] == b"%PDF-"
+    meta = json.loads((out / "figures.json").read_text())
+    assert meta["drawn"][-2:] == ["f5.pdf", "f5.png"] and meta["not_drawn"] == []
+    assert meta["read"]["out2b/f5.csv"] == sha(case2.snap / "out2b" / "f5.csv")
+    (case2.snap / "out2b" / "f5.csv").unlink()
+    later = D.figures(case2.snap, now=AFTER + timedelta(seconds=1), porcelain="", head="e" * 40)
+    meta = json.loads((later / "figures.json").read_text())
+    assert "f5.png" not in meta["drawn"] and meta["not_drawn"] == [dict(item="図F5", section="13",
+                                                                        reason="out2b/にf5.csvがない")]
+
+
+def test_q2_f5s_y_axis_names_1x_in_tokens(case2):
+    """Fix 1, G4: F5's y is the batch in tokens on a log axis (sec. 13) with its ticks in units of 1x: the axis names
+    1x's tokens, the number taken from F5_TICKS (not written in the text)."""
+    from matplotlib.figure import Figure
+    assert D.F5_YLABEL == "batch (tokens, log; 1× = 524,288)"
+    assert D.F5_TICKS[D.F5_TICK_TEXT.index("1×")] == B1 and D.F5_TICK_TEXT[3] == "1×"
+    describe(case2)
+    seen = []
+
+    class Seen(Figure):
+        def savefig(self, path, **kw):
+            seen.append(sorted({ax.get_ylabel() for ax in self.axes} - {""}))
+            super().savefig(path, **kw)
+    rows = list(_csv.DictReader(open(case2.snap / "out2b" / "f5.csv")))
+    import matplotlib
+    font = D.cjk_font(matplotlib)  # as figures draws it (the notes are Japanese)
+    with matplotlib.rc_context({"font.family": [font, "DejaVu Sans"]} if font else {}):
+        D.draw_f5(Seen, rows, record(case2)["f5"], case2.tmp / "f5.pdf", case2.tmp / "f5.png")
+    assert seen == [["batch (tokens, log; 1× = 524,288)"]] * 2
+
+
+def d_entry(holds=True, b_point=None):
+    """One configuration's sec. 10 record of d_part's form: (a) without D's point value (F1), (d) with one, (b) Δ_S
+    without its point value (undefined) and marked, Δ_T with one, (e) without D's point value (edge)."""
+    none_d = dict(D_point=None, Q=None, side=None, point_kind="F1", lo=None, hi=None, n_undetermined=400, kinds={})
+    some_d = dict(D_point=0.0123, Q=1, side="out", point_kind=None, lo=0.01, hi=0.02, n_undetermined=3, kinds={})
+    ds = dict(point=b_point, point_outcome="出た" if b_point is not None else "定義できない（ln T*が節のtokenの範囲の外）",
+              n_draws=400, n_undefined=320, n_undetermined=5, n_rest=75, share_rest=0.1875, lo=-0.05, hi=0.04,
+              marks=["conditional_quantiles"])
+    dt = dict(point=-0.031, point_outcome="出た", n_draws=400, n_undefined=0, n_undetermined=2, n_rest=398,
+              share_rest=0.995, lo=-0.04, hi=-0.02, marks=[])
+    e = dict(outcome="出た", reason=None, bbar_tokens=1.0, bridges2_points=[], pair=[262144, 524288], how="inside",
+             **dict(none_d, point_kind="edge", lo=0.0, hi=0.5, n_undetermined=7))
+    return dict(outcome="出た", reason=None, draws="main", marks=[], a=none_d, b=dict(delta_S=ds, delta_T=dt),
+                c=dict(points={}, holds_point=holds, n_holds=200, n_not=199, n_undetermined=1, share_holds=0.5),
+                d=some_d, e=e)
+
+
+def test_q2_the_line_of_sec_10_in_table_t4_md_in_words():
+    """Fix 1, G4: table_t4.md's line of sec. 10 (describe.json and the CSV unchanged): Δ's outcome when it has no
+    point value, the draws' numbers (all, undefined, undetermined) and marks beside each interval; (a), (d), (e) the
+    kind when D has no point value; (c) in words, with what holds."""
+    def line(**kw):
+        d = dict(q2=dict(nocal=dict(roles={}, note="n"), d_describe={"adapt_up_mu0929": d_entry(**kw)},
+                         replicates=dict(pairs=[]), f5=dict(notes=[])))
+        return next(x for x in D.q2_md(d) if x.startswith("- adapt_up_mu0929"))
+    assert line() == (
+        "- adapt_up_mu0929（引き main）：(a) 直線のD 点の値なし（F1） 区間なし（未定 400）；(d) 負ける点を除かないD 0.0123 "
+        "[0.01, 0.02]（未定 3）；(b) Δ_S 定義できない（ln T*が節のtokenの範囲の外）〔[-0.05, 0.04]、引き 400、定義できない 320、"
+        "未定 5、残り 0.1875、印 conditional_quantiles〕、Δ_T -0.031〔[-0.04, -0.02]、引き 400、定義できない 0、未定 2、"
+        "残り 0.995、印 -〕；(c) 支配（どの点にも両方で負けず、1点以上に両方で勝つ）：点の値で成り立つ（引きの割合 0.5、"
+        "未定 1）；(e) [262144, 524288]（inside）のD 点の値なし（edge） [0, 0.5]（未定 7）")
+    assert "：点の値で成り立たない（" in line(holds=False) and "：点の値で未定（" in line(holds=None)
+    assert "(b) Δ_S 0.012〔[-0.05, 0.04]、引き 400" in line(b_point=0.012)
+    assert "True" not in line() + line(holds=False) and "None" not in line(holds=None)
+
+
+def test_q2_the_appendix_writes_null_counts_as_a_dash(case2):
+    """Fix 1, G4: the appendix's table writes a null count or word (n_evals, n_probes, n_usable, n_batch_changes,
+    dn_flag) as '-' as its other columns, never None; the line of sec. 10 of a whole copy in words."""
+    describe(case2)
+    md = (case2.snap / "out2b" / "table_t4.md").read_text()
+    table = md.split("## 付録の時間の内訳（8.3・8.4節）")[1].split("\n### ")[0]
+    rows = [x for x in table.splitlines() if x.startswith(f"| {L.GROUP}")]
+    assert rows and all("None" not in x for x in rows)
+    assert all(x.split("|")[8].strip() == "-・-" for x in rows)  # n_evals and eval_seconds_total are in no made-up ledger
+    rec = record(case2)
+    rid = next(iter(rec["time"]["runs"]))
+    for k in ("n_evals", "n_probes", "n_usable", "n_batch_changes"):
+        rec["records"]["runs"][rid][k] = None
+    rec["dn"]["runs"][rid]["dn_flag"] = None
+    d = dict(times=rec["time"]["runs"], q2={k: rec[k] for k in ("records", "time8", "time_excess", "dn")})
+    cells = [x.strip() for x in next(x for x in D.appendix_md(d) if x.startswith(f"| {rid} |")).split("|")]
+    assert (cells[8], cells[10], cells[11]) == ("-・-", "-・-・-", "-") and "None" not in "".join(cells)
+    lines = [x for x in md.splitlines() if x.startswith("- ") and "（引き main）：(a)" in x]
+    assert len(lines) == 9 and all("(c) 支配（どの点にも両方で負けず、1点以上に両方で勝つ）：点の値で" in x
+                                   and "、引き 400、定義できない " in x for x in lines)
+
+
+# ============================================================================= fix 2 (reading 48): no Python words in table_t4.md
+
+PY_WORD = re.compile(r"(?<![A-Za-z0-9_])(None|True|False)(?![A-Za-z0-9_])")  # a lone token, not inside a name
+
+
+def python_words(md):
+    """The lines of table_t4.md with a lone None, True or False."""
+    return [x for x in md.splitlines() if PY_WORD.search(x)]
+
+
+def test_q2_the_flagged_intervals_and_the_counts_by_unit_in_words(case2):
+    """Fix 2, H1 and H2 (reading 48): the copy's flag in words (あり, なし, 記録なし for null); the interpolated column:
+    none for a B of the time table, its outcome when not computed, else its flag in words with the relative difference;
+    the probes, usable points and batch changes by unit '-' when the ledger has none."""
+    assert [D.flag_text(v) for v in (True, False, None, "yes")] == ["あり", "なし", "記録なし", "yes"]
+    assert D.interp_text(None) == "内挿の欄なし（時間の表にあるB）"
+    assert D.interp_text(dict(t_s=None, extrapolated=None, rel_diff=None, flag=None,
+                              outcome="計算できない（Bが時間の表の外）")) == "内挿の欄 計算できない（Bが時間の表の外）"
+    for flag, word in ((True, "あり"), (False, "なし")):
+        assert D.interp_text(dict(t_s=0.8285, extrapolated=False, rel_diff=0.0863, flag=flag, outcome="出た")) == (
+            f"内挿の欄の印 {word}（相対差 0.0863）")
+    describe(case2)
+    rec = record(case2)
+    rid = next(iter(rec["dn"]["runs"]))
+    ivs = rec["dn"]["runs"][rid]["intervals"]
+    base = dict(B=524288, first_step=0, last_step=9, n_steps=10, n_kept=60, median_s=1.2, t_table_s=1.096,
+                rel_diff=0.095, marked=True, clock=dict(outcome="計算できない（標本が0）", n_samples=None,
+                                                         sm_clock_median=None, power_median=None))
+    ivs[:] = [dict(base, flag=True, interp=None), dict(base, flag=None, interp=None),
+              dict(base, B=6 * U, flag=False, t_table_s=None, rel_diff=None,
+                   interp=dict(t_s=0.8285, extrapolated=False, rel_diff=0.9 / 0.8285 - 1, flag=True, outcome="出た")),
+              dict(base, B=40 * U, flag=True, t_table_s=None, interp=dict(
+                  t_s=None, extrapolated=None, rel_diff=None, flag=None, outcome="計算できない（Bが時間の表の外）"))]
+    unit = next(iter(rec["records"]["by_unit"]))
+    for k in ("n_probes", "n_usable", "n_batch_changes"):
+        rec["records"]["by_unit"][unit][0][k] = None
+    d = dict(times=rec["time"]["runs"], q2={k: rec[k] for k in ("records", "time8", "time_excess", "dn")})
+    md = D.appendix_md(d)
+    mine = [x for x in md if x.startswith(f"- {rid} B ")]
+    head = f"- {rid} B 524288 step 0〜9：写しの印 "
+    assert mine == [head + "あり、内挿の欄なし（時間の表にあるB）：計算できない（標本が0）",
+                    head + "記録なし、内挿の欄なし（時間の表にあるB）：計算できない（標本が0）",
+                    f"- {rid} B 393216 step 0〜9：写しの印 なし、内挿の欄の印 あり（相対差 {D.num_text(0.9 / 0.8285 - 1)}）："
+                    "計算できない（標本が0）",
+                    f"- {rid} B 2621440 step 0〜9：写しの印 あり、内挿の欄 計算できない（Bが時間の表の外）：計算できない（標本が0）"]
+    line = next(x for x in md if x.startswith(f"- {unit}："))
+    assert line.split("；")[0].endswith("：probe -、使える点 -、更新 -") and python_words("\n".join(md)) == []
+
+
+@pytest.mark.parametrize("scene", ["main", "alternative", "no_input2b", "file_missing"])
+def test_q2_table_t4_md_has_no_none_true_or_false(case2, scene):
+    """Fix 2, H3: table_t4.md of the made-up copy has no lone None, True or False on the main way, the other way,
+    without input2b/ and with files of a run missing (listed in missing[])."""
+    if scene == "alternative":
+        write_ref(case2, lambda s: s.update(sigma_hat=s["sigma_hat"] + 0.5))
+    elif scene == "no_input2b":
+        shutil.rmtree(case2.snap / "input2b")
+    elif scene == "file_missing":
+        rid = copy_ids(case2, "adapt_up")[0]
+        for name in ("gpu_clock.csv", "s3_steps.jsonl"):
+            (case2.snap / "input2b" / "runs" / rid / name).unlink()
+            edit_manifest2b(case2.snap, lambda m, name=name: (m.update(files=[f for f in m["files"] if not (
+                f["run_id"] == rid and f["name"] == name)]), m["missing"].append(dict(run_id=rid, name=name, orig="x"))))
+    describe(case2)
+    d = record(case2)
+    assert d["canonical"]["path"] == ("alternative" if scene == "alternative" else "main")
+    md = (case2.snap / "out2b" / "table_t4.md").read_text()
+    assert any("：写しの印 " in x for x in md.splitlines()) and python_words(md) == []
+
+
+def flagged_kinds_dn(steps):
+    """A dn of T1 in `steps` steps with a flagged interval of each kind: a B of the time table flagged by the copy (1x,
+    median 1.2 s), a B outside the table flagged by the interpolated column (6 x 65,536, 0.9 s against 0.8285), a B
+    beyond the table (40 x 65,536 > 4x) flagged by the copy (made up: the copy compares the table's B only); the rest
+    of two multiples of 65,536 around the mean."""
+    seq = [(8 * U, 900, 1.2, True), (6 * U, 1000, 0.9, False), (40 * U, 10, 5.0, True)]
+    rest_steps = steps - sum(n for _, n, _, _ in seq)
+    rest_u = T1 // U - sum(b // U * n for b, n, _, _ in seq)
+    lo = rest_u // rest_steps
+    n_hi = rest_u - lo * rest_steps  # lo a + (lo + 1) b = rest_u with a + b = rest_steps
+    seq += [(lo * U, rest_steps - n_hi, 0.6, False), ((lo + 1) * U, n_hi, 0.8, False)]
+    dn, first = [], 0
+    for b, n, med, flag in seq:
+        t = T_TABLE.get(b)
+        dn.append(dict(B=b, first_step=first, last_step=first + n - 1, n_steps=n, n_kept=n - 4, median_s=med,
+                       t_table_s=t, rel_diff=None if t is None else med / t - 1, flag=flag))
+        first += n
+    assert sum(v["B"] * v["n_steps"] for v in dn) == T1 and first == steps and 0 < n_hi < rest_steps
+    return dn
+
+
+def test_q2_table_t4_md_has_no_none_true_or_false_on_a_world_of_odd_runs(tmp_path, few):
+    """Fix 2, H3: a world with a run without dn (its steps from input2b/), a run whose dn has a flagged interval of
+    each kind (a B of the time table, a B outside it, a B beyond it), a run whose ledger lacks n_probes, n_usable,
+    n_batch_changes and dn_flag, and the nocal runs: no lone None, True or False in table_t4.md, on the main way and
+    on the other way; the three kinds of flagged intervals and the counts by unit in words."""
+    def prepare(w):
+        prepare_nocal_and_extrapolated(w)
+        label = f"adapt_up_mu0975_T{T1}"
+        w.dn_of[label] = flagged_kinds_dn(w.steps[label])
+        rid = next(p.stem for p in w.ledger.glob(f"*{label}*"))
+        w.write(w.rec(rid))  # DWorld.write makes s3_summary.json of dn_of
+        rid = next(p.stem for p in w.ledger.glob(f"*simple_mu0975_T{T1}*"))
+        rec = w.rec(rid)
+        w.file_rows[rid] = dn_rows(rec["open_fields"]["s3_summary.json"].pop("dn"))
+        TJ.World.write(w, rec)
+        rid = next(p.stem for p in w.ledger.glob(f"*adapt_s1_mu0950_T{T1}*"))
+        rec = w.rec(rid)
+        for k in ("n_probes", "n_usable", "n_batch_changes", "dn_flag"):
+            rec["open_fields"]["s3_summary.json"].pop(k)
+        TJ.World.write(w, rec)
+    with pytest.MonkeyPatch.context() as mp:
+        # Q2World's files take each step's seconds from t_hand, which has no t beyond 4x: a made-up one for the clock
+        mp.setattr(sys.modules[__name__], "t_hand", lambda B, f=t_hand: f(B) if B <= 2097152 else 4.274 * B / 2097152)
+        c = build_q2(tmp_path, mp, prepare=prepare)
+    for way in ("main", "alternative"):
+        if way == "alternative":
+            shutil.rmtree(c.snap / "out2b")
+            write_ref(c, lambda s: s.update(sigma_hat=s["sigma_hat"] + 0.5))
+        describe(c)
+        d = record(c)
+        md = (c.snap / "out2b" / "table_t4.md").read_text()
+        assert d["canonical"]["path"] == way and python_words(md) == [], way
+        rid = next(r for r in d["dn"]["runs"] if f"adapt_up_mu0975_T{T1}" in r)
+        lines = [x for x in md.splitlines() if x.startswith(f"- {rid} B ")]
+        assert any(x.startswith(f"- {rid} B 524288 step ") and "：写しの印 あり、内挿の欄なし（時間の表にあるB）：" in x
+                   for x in lines)
+        assert any(x.startswith(f"- {rid} B 393216 step ") and "：写しの印 なし、内挿の欄の印 あり（相対差 " in x for x in lines)
+        assert any(x.startswith(f"- {rid} B 2621440 step ") and "：写しの印 あり、内挿の欄 計算できない（Bが時間の表の外）："
+                   in x for x in lines)
+        no_dn = next(r for r in d["steps"] if f"simple_mu0975_T{T1}" in r)
+        assert d["steps"][no_dn]["source"] == "s3_steps.jsonl" and d["dn"]["runs"][no_dn]["outcome"] == (
+            "計算できない（ledgerにdnがない）")
+        assert "：probe -、使える点 -、更新 -" in md and d["nocal"]["roles"]["nocal_up"]
+
+
+def test_q2_t0_and_calib_open_never_reach_q2s_outputs(case2, capsys):
+    """Sec. 15: the markers of t0 and calib_open.json's target are not in dn_intervals.csv, f5.csv, describe.json's
+    new fields, fig2b_*/, the console or --precheck's lines."""
+    _, _, pre = describe(case2, precheck=True)
+    _, files, lines = describe(case2)
+    out = D.figures(case2.snap, now=AFTER, porcelain="", head="e" * 40)
+    d = record(case2)
+    texts = [data.decode() for _, data in files] + ["\n".join(lines), "\n".join(pre)]
+    texts += [json.dumps(d[k], ensure_ascii=False) for k in Q2_KEYS]
+    texts += [p.read_bytes().decode("latin-1") for p in out.iterdir()]
+    for mark in (MARK_T0_Q, str(MARK_TARGET), MARK_RATIO, "8642097531", "97531086420"):
+        for t in texts:
+            assert mark not in t
+
+
+# ============================================================================= the remaining branches (step 10)
+
+def test_q2_the_branches_of_the_files_the_clock_and_the_excess(tmp_path):
+    """An unreadable gpu_clock.csv (not UTF-8), a start_time that cannot be read, a blank line of gpu_clock.csv, a run
+    without a flagged interval, a flagged interval whose steps have no wall, T_run + the excess not above 0."""
+    p = tmp_path / "gpu_clock.csv"
+    p.write_bytes(b"\xff\xfe not text\n")
+    x = dict(marks=[], files={"gpu_clock.csv": p, "s3_steps.jsonl": tmp_path / "none.jsonl"}, rows=None)
+    got = D.run_files("r", x, dict(used=True, kind="used", missing=[]))
+    assert got["gpu_clock.csv"] == (None, "unreadable") and got["s3_steps.jsonl"] == (None, "unreadable")
+    assert D.start_offset(dict(start_time=None)) is None and D.start_offset(dict(start_time="28 Nov")) is None
+    samples, bad_time, bad_num = D.read_clock("\n   \n2026/11/28 08:00:00.5, 1980, 50, 600\n\n", timedelta(0))
+    assert len(samples) == 1 and (bad_time, bad_num) == (0, 0)
+    dn = [dict(B=8 * U, first_step=0, last_step=9, n_steps=10, n_kept=60, median_s=1.1, t_table_s=1.096,
+               rel_diff=0.0036, flag=False)]
+    rows = [dict(step=s, read=s * 8 * U, B_actual=8 * U) for s in range(10)]
+    rec = dict(start_time="2026-11-28T08:00:00-05:00", open_fields={"s3_summary.json": dict(dn=dn, dn_flag="no")})
+    got = D.run_dn(dict(rows=rows, dn=dn, problems=[]), rec, files_of([], None, ""))
+    assert got["outcome"] == "出た" and got["clock_file"] is None and got["intervals"][0]["clock"] is None
+    flagged = [dict(dn[0], flag=True)]
+    steps = [dict(step=s, wall=1.0e9 + s) for s in range(1, 10)]  # step 0 has no wall
+    got = D.run_dn(dict(rows=rows, dn=flagged, problems=[]), dict(rec, open_fields={"s3_summary.json": dict(
+        dn=flagged)}), files_of(steps, None, "2026/11/28 08:00:00, 1, 1, 1\n"))
+    assert got["intervals"][0]["clock"]["outcome"] == "計算できない（区間の最初か最後のstepのwallがs3_steps.jsonlにない）"
+    row = dict(case="a", role="adapt_up", pts=[dict(run_id="r1", T=T1), dict(run_id="r2", T=3_000_000_000)],
+               xs=[_math.log(T1), _math.log(3e9)], ln_T_star=_math.log(2e9))
+    got = D.config_excess(row, dict(outcome="出た", reason=None), {"r1": dict(T_run_s=50.0), "r2": dict(T_run_s=90.0)},
+                          {"r1": dict(excess_s=-50.0, outcome="出た"), "r2": dict(excess_s=1.0, outcome="出た")})
+    assert got["outcome"] == "計算できない（T_run＋超過が0以下のrunがある）"
+
+
+def test_q2_delta_at_the_first_point_and_e_without_bridges_2_points():
+    pts = {131072: 12400.0, 524288: 3300.0, 1048576: 1840.0}
+    c = J.Curve(nodes_of(pts), [], set())
+    ds, dt = D.delta_s_t(c, J.lnb(0) + _math.log(12400.0), _math.log(12400.0))  # exactly the first point
+    assert ds == 0.0 and dt == 0.0
+    batches = [131072, 262144]
+    ctx = dict(batches=batches, cls={b: "curve" for b in batches}, idx={b: J.grid_index(b) for b in batches},
+               point=[_math.log(12400.0), _math.log(6250.0)])
+    row = dict(ln_T_star=_math.log(2 ** 17.5 * 9000), ln_steps_star=_math.log(9000.0))
+    none = dict(json_ok=True, levels={"0929": dict(batches=[(131072, "lower", 1.0)])})
+    got = D.interval_points(row, ctx, "0929", none, np.zeros((2, 2)), np.zeros(2), np.zeros(2))
+    assert got["outcome"] == "計算できない（Bridges-2の曲線の点がない）" and got["bridges2_points"] == []
+
+
+def test_q2_alt_runs_reads_the_ledgers_as_2a_counts_and_lists_unreadable_end_times():
+    """Reading 24: complete runs with an end_time by t* only (read with its offset as 2a's count); not complete, no
+    run_id of the stage-3 runs, an end_time that cannot be read (listed), after t* (its unit and end time)."""
+    def rec(label, job, **kw):
+        return dict(dict(run_id=L.run_id_of(label, job), status="complete", end_time=TJ.END, invalid=False,
+                         calibration_run=None), **kw)
+    recs = [rec(f"adapt_up_mu0929_T{T1}", 5), rec(f"adapt_up_mu0929_T{T1}", 6, status="failed"),
+            dict(run_id="other", status="complete"), rec(f"simple_mu0950_T{T1}", 7, end_time="2026-11-28T10:00:00"),
+            rec(f"simple_mu0950_T{T1}", 8, end_time="2026-12-01T00:00:00-05:00"),  # t* is 2026-11-30 23:59:59 EST
+            rec("fixed_mu0929_B131072_K13000", 9, invalid=True)]
+    copy, fixed, after, unread = D.alt_runs(recs)
+    assert [r["run_id"] for r in copy] == [recs[0]["run_id"]] and copy[0]["unit"] == "adapt_up_mu0929"
+    assert [r["run_id"] for r in fixed] == [recs[5]["run_id"]] and fixed[0]["invalid"] is True
+    assert after == {"simple_mu0950": ["2026-12-01T00:00:00-05:00"]} and unread == [recs[3]["run_id"]]
+
+
+def test_q2_the_other_way_with_input2b_not_used_as_a_whole_and_the_precheck_marks(tmp_path, few):
+    """Sec. 5's other way with two runs' s3_steps.jsonl different from their dn (input2b/ not used as a whole, its
+    reason's kind), and --precheck counting the runs' and configurations' marks by name."""
+    def prepare(w):
+        w.full()
+        rid = next(p.stem for p in w.ledger.glob("*adapt_s1_mu0929*"))
+        TJ.World.write(w, dict(w.rec(rid), open_fields=dict(w.rec(rid)["open_fields"], **{"s3_summary.json": dict(
+            w.rec(rid)["open_fields"]["s3_summary.json"], n_probes=99)})))
+        (w.ledger / f"{next(p.stem for p in w.ledger.glob('*rep_up_mu0975*'))}.json").unlink()  # no sigma-hat
+    with pytest.MonkeyPatch.context() as mp:
+        c = build_q2(tmp_path, mp, prepare=prepare)
+    for rid in copy_ids(c, "adapt_up")[:2]:
+        p = c.snap / "input2b" / "runs" / rid / "s3_steps.jsonl"
+        xs = [json.loads(y) for y in p.read_text().splitlines()]
+        xs[3]["read"] += 1
+        p.write_text("".join(json.dumps(y) + "\n" for y in xs))
+        edit_manifest2b(c.snap, lambda m, rid=rid, p=p: [f.update(sha256=sha(p)) for f in m["files"]
+                                                        if f["run_id"] == rid and f["name"] == "s3_steps.jsonl"])
+    _, _, pre = describe(c, precheck=True)
+    assert "input2b/：使わない（種類 steps_differ_2plus）" in pre
+    marks = next(x for x in pre if x.startswith("印（runと構成"))
+    assert "n_probes_differ 1" in marks and "0.0013だけ（σ̂なし） 9" in marks  # a run's and the configurations'
+    write_ref(c, lambda s: s.update(sigma_hat=1.0))
+    describe(c)
+    d = record(c)
+    assert d["canonical"]["path"] == "alternative" and d["input2b"]["used"] is False
+    assert d["input2b"]["reason"].startswith("s3_steps.jsonlが2つ以上のrunでdnの列と違う")
+    r = d["records"]["runs"][copy_ids(c, "simple")[0]]
+    assert r["steps_file"] == "ファイルなし（input2b/全体を使わない）"
