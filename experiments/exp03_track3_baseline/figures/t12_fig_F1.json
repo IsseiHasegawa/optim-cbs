@@ -1,0 +1,364 @@
+{
+ "figure": "t12_fig_F1",
+ "tool": "scripts/track3_cmp_t12_figures.py",
+ "spec": "14-9 revision 2.1, implementation 2",
+ "tool_sha256": {
+  "scripts/track3_cmp_t12_figures.py": "afdffd3b5f3906f5d843f6deb7c82d80878a33b17a1746228979f102d3115f4b",
+  "scripts/track3_cmp_t12_strings.py": "3635175f47d499a7417c39818d45971b55e274d92751212ef1bafb8f7fd5410e",
+  "scripts/track3_fig_overlap.py": "026ee84753eb6e21d9badad44d03495ea01ecc4c1096d67ec6ab9a19c4b65f58"
+ },
+ "head": "68c4d103c2c46088333e6ccaa2160636f6c956d6",
+ "inputs_sha256": {
+  "experiments/exp03_track3_baseline/results/t12s33_runs.csv": "6fc9ee5396d43ee97a2fb203e5cf0d42bc0532b3741f877cb196ec9ccecda449",
+  "experiments/exp03_track3_baseline/results/t12s33_kstar.csv": "0c5ac0fd3ab052881448038f71c1f3c84c832f71ade02cae8ea2dd1aac08c64d",
+  "experiments/exp03_track3_baseline/results/t12s33_result.json": "01d997601252fbf96927eba3a6cd75a44dbe3f7812ee4c3dc37166e91bb9c925",
+  "experiments/exp03_track3_baseline/results/t12s33_q2_input.json": "b86af8ce1a71feda4f872bd90d4504398147c2e7853ba10d864b23d70cfa78dd"
+ },
+ "gate": {
+  "result": "passed",
+  "checks": [
+   "out-dir outside the working tree and empty",
+   "clean",
+   "inputs in HEAD",
+   "inputs equal HEAD",
+   "14-8 mode production"
+  ]
+ },
+ "part": "t12s33",
+ "s33_run": null,
+ "q2_run": null,
+ "versions": {
+  "python": "3.12.13",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.3",
+  "platform": "macOS-27.2.1-arm64-arm-64bit"
+ },
+ "drawn": [
+  {
+   "panel": "F1 WD ratio",
+   "item": "WD K* ratio ¼×",
+   "what": "point",
+   "x": 131072,
+   "y": 1.12103791497379,
+   "low": 1.0870341960365149,
+   "high": 1.1501352886719012,
+   "how": "tested",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F1 WD ratio",
+   "item": "WD K* ratio ½×",
+   "what": "point",
+   "x": 262144,
+   "y": 1.1374839596991317,
+   "low": 1.1097236096621352,
+   "high": 1.1870080137740324,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 WD ratio",
+   "item": "WD K* ratio 1×",
+   "what": "point",
+   "x": 524288,
+   "y": 1.1292308914008613,
+   "low": 1.1116500648070775,
+   "high": 1.1500352951175952,
+   "how": "tested",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F1 WD ratio",
+   "item": "WD K* ratio 2×",
+   "what": "point",
+   "x": 1048576,
+   "y": 1.1952498320744978,
+   "low": 1.1718758262515678,
+   "high": 1.2192666248358768,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 WD ratio",
+   "item": "WD K* ratio 4×",
+   "what": "point",
+   "x": 2097152,
+   "y": 1.0747975871808886,
+   "low": 1.0530177723074108,
+   "high": 1.1003862307676444,
+   "how": "tested",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F1 Hyperball ratio",
+   "item": "Hyperball K* ratio ¼×",
+   "what": "point",
+   "x": 131072,
+   "y": 1.25543888510693,
+   "low": 1.2335687150581092,
+   "high": 1.3054907157771973,
+   "how": "tested",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F1 Hyperball ratio",
+   "item": "Hyperball K* ratio ½×",
+   "what": "point",
+   "x": 262144,
+   "y": 1.2865812310603904,
+   "low": 1.2562375367550205,
+   "high": 1.3322123106016759,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 Hyperball ratio",
+   "item": "Hyperball K* ratio 1×",
+   "what": "point",
+   "x": 524288,
+   "y": 1.3423858018385428,
+   "low": 1.3195932983508956,
+   "high": 1.3675609519526364,
+   "how": "tested",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F1 Hyperball ratio",
+   "item": "Hyperball K* ratio 2×",
+   "what": "point",
+   "x": 1048576,
+   "y": 1.404244525997103,
+   "low": 1.3821424765972599,
+   "high": 1.426158626540568,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 Hyperball ratio",
+   "item": "Hyperball K* ratio 4×",
+   "what": "point",
+   "x": 2097152,
+   "y": 1.4445833545270352,
+   "low": 1.424167792275625,
+   "high": 1.4647453752771857,
+   "how": "tested",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F1 WD diff",
+   "item": "WD r(b) difference ¼×→½×",
+   "what": "point",
+   "x": 185363.80004736633,
+   "y": 0.007452177174930075,
+   "low": -0.010538975740958186,
+   "high": 0.03477535523259579,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 WD diff",
+   "item": "WD r(b) difference ½×→1×",
+   "what": "point",
+   "x": 370727.60009473265,
+   "y": -0.00388575563047866,
+   "low": -0.029201741987963836,
+   "high": 0.012282107580513778,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 WD diff",
+   "item": "WD r(b) difference 1×→2×",
+   "what": "point",
+   "x": 741455.2001894653,
+   "y": 0.035027182903715204,
+   "low": 0.018565352394389743,
+   "high": 0.05063710910002385,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 WD diff",
+   "item": "WD r(b) difference 2×→4×",
+   "what": "point",
+   "x": 1482910.4003789306,
+   "y": -0.06513655057673173,
+   "low": -0.08295596150148668,
+   "high": -0.0459318990347701,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 Hyperball diff",
+   "item": "Hyperball r(b) difference ¼×→½×",
+   "what": "point",
+   "x": 185363.80004736633,
+   "y": 0.012454622583952246,
+   "low": -0.010079751433760331,
+   "high": 0.03170364682131882,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 Hyperball diff",
+   "item": "Hyperball r(b) difference ½×→1×",
+   "what": "point",
+   "x": 370727.60009473265,
+   "y": 0.023376987280089967,
+   "low": 0.0019791154327891917,
+   "high": 0.03988590465163929,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 Hyperball diff",
+   "item": "Hyperball r(b) difference 1×→2×",
+   "what": "point",
+   "x": 741455.2001894653,
+   "y": 0.02740471227578367,
+   "low": 0.012590990138685688,
+   "high": 0.04150946739850234,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 Hyperball diff",
+   "item": "Hyperball r(b) difference 2×→4×",
+   "what": "point",
+   "x": 1482910.4003789306,
+   "y": 0.01904804072659949,
+   "low": 0.00480057865893544,
+   "high": 0.03344583769561815,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  }
+ ],
+ "not_drawn": [],
+ "rule_results": [],
+ "marks": [],
+ "axes": {
+  "F1 WD ratio": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    0.8275,
+    1.7576944503326228
+   ],
+   "xscale": "log2",
+   "yscale": "log2",
+   "ylabel": "K*(Muon1) / K*(MuonW)",
+   "yticks": [
+    0.9,
+    1.0,
+    1.1,
+    1.25,
+    1.5
+   ]
+  },
+  "F1 Hyperball ratio": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    0.8275,
+    1.7576944503326228
+   ],
+   "xscale": "log2",
+   "yscale": "log2",
+   "ylabel": "K*(Muon2) / K*(MuonH)",
+   "yticks": [
+    0.9,
+    1.0,
+    1.1,
+    1.25,
+    1.5
+   ]
+  },
+  "F1 WD diff": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    -0.10299492209171326,
+    0.07067606969025043
+   ],
+   "xscale": "log2",
+   "yscale": "linear",
+   "ylabel": "r(Muon1) − r(MuonW)",
+   "yticks": null
+  },
+  "F1 Hyperball diff": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    -0.10299492209171326,
+    0.07067606969025043
+   ],
+   "xscale": "log2",
+   "yscale": "linear",
+   "ylabel": "r(Muon2) − r(MuonH)",
+   "yticks": null
+  }
+ },
+ "notes": [],
+ "note_lines": [
+  {
+   "panel": null,
+   "text": "Not drawn: none",
+   "lines": 1
+  }
+ ],
+ "caption_notes": [
+  "Effective LR not matched; band is an assumption, not a measurement. No multiple-comparison correction."
+ ],
+ "overlaps": [],
+ "unmapped": [],
+ "caption_japanese_replaced": 0,
+ "files": {
+  "t12_fig_F1.pdf": "35cfce629aa27aa61419974b8965f4f50f2b2935a338310440d4b377e81ec9dd",
+  "t12_fig_F1.png": "3d10b51fee47637d737cf75c218f90b269d1ac3778082e8653fa1cf851e0771c",
+  "t12_fig_F1_caption.tex": "1571ea9bdf3ab636614525236dac050faf6e8026929696e5e535e918008d4617"
+ }
+}

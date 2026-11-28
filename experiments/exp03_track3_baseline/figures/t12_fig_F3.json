@@ -1,0 +1,1952 @@
+{
+ "figure": "t12_fig_F3",
+ "tool": "scripts/track3_cmp_t12_figures.py",
+ "spec": "14-9 revision 2.1, implementation 2",
+ "tool_sha256": {
+  "scripts/track3_cmp_t12_figures.py": "afdffd3b5f3906f5d843f6deb7c82d80878a33b17a1746228979f102d3115f4b",
+  "scripts/track3_cmp_t12_strings.py": "3635175f47d499a7417c39818d45971b55e274d92751212ef1bafb8f7fd5410e",
+  "scripts/track3_fig_overlap.py": "026ee84753eb6e21d9badad44d03495ea01ecc4c1096d67ec6ab9a19c4b65f58"
+ },
+ "head": "68c4d103c2c46088333e6ccaa2160636f6c956d6",
+ "inputs_sha256": {
+  "experiments/exp03_track3_baseline/results/t12s33_runs.csv": "6fc9ee5396d43ee97a2fb203e5cf0d42bc0532b3741f877cb196ec9ccecda449",
+  "experiments/exp03_track3_baseline/results/t12s33_kstar.csv": "0c5ac0fd3ab052881448038f71c1f3c84c832f71ade02cae8ea2dd1aac08c64d",
+  "experiments/exp03_track3_baseline/results/t12s33_result.json": "01d997601252fbf96927eba3a6cd75a44dbe3f7812ee4c3dc37166e91bb9c925",
+  "experiments/exp03_track3_baseline/results/t12s33_q2_input.json": "b86af8ce1a71feda4f872bd90d4504398147c2e7853ba10d864b23d70cfa78dd"
+ },
+ "gate": {
+  "result": "passed",
+  "checks": [
+   "out-dir outside the working tree and empty",
+   "clean",
+   "inputs in HEAD",
+   "inputs equal HEAD",
+   "14-8 mode production"
+  ]
+ },
+ "part": "t12s33",
+ "s33_run": null,
+ "q2_run": null,
+ "versions": {
+  "python": "3.12.13",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.3",
+  "platform": "macOS-27.2.1-arm64-arm-64bit"
+ },
+ "drawn": [
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.95 ¼×",
+   "what": "point",
+   "x": 131072.0,
+   "y": 11840.488682193307,
+   "low": 11679.593050323283,
+   "high": 11983.274011281572,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.95 ½×",
+   "what": "point",
+   "x": 262144.0,
+   "y": 6014.667625442936,
+   "low": 5761.540828141659,
+   "high": 6140.769573481668,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.95 1×",
+   "what": "point",
+   "x": 524288.0,
+   "y": 3221.1945818391496,
+   "low": 3194.916181459194,
+   "high": 3251.0338918986117,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.95 2×",
+   "what": "point",
+   "x": 1048576.0,
+   "y": 1929.9069445624782,
+   "low": 1906.4332133851199,
+   "high": 1956.183428794508,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.95 4×",
+   "what": "point",
+   "x": 2097152.0,
+   "y": 1247.3976392095221,
+   "low": 1218.880731185393,
+   "high": 1271.3506721013587,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.975 ¼×",
+   "what": "point",
+   "x": 135004.16,
+   "y": 11944.697265963729,
+   "low": 11712.552224394125,
+   "high": 12122.196532799095,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.975 ½×",
+   "what": "point",
+   "x": 270008.32,
+   "y": 6162.883680875447,
+   "low": 6053.716560987405,
+   "high": 6250.485337049333,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.975 1×",
+   "what": "point",
+   "x": 540016.64,
+   "y": 3277.40592733328,
+   "low": 3243.9586710010453,
+   "high": 3314.4323274729663,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.975 2×",
+   "what": "point",
+   "x": 1080033.28,
+   "y": 1977.2634333688666,
+   "low": 1953.1903473683992,
+   "high": 2004.023911487849,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.975 4×",
+   "what": "point",
+   "x": 2160066.56,
+   "y": 1272.8829273475087,
+   "low": 1260.8431566853308,
+   "high": 1284.9046589778065,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.929 ¼×",
+   "what": "point",
+   "x": 127139.84,
+   "y": 11919.185149442506,
+   "low": 11664.944207688904,
+   "high": 12105.66661804453,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.929 ½×",
+   "what": "point",
+   "x": 254279.68,
+   "y": 6107.083990079883,
+   "low": 5851.334939736335,
+   "high": 6230.41568091684,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.929 1×",
+   "what": "point",
+   "x": 508559.36,
+   "y": 3248.3025231617275,
+   "low": 3210.526286625942,
+   "high": 3286.655971589039,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.929 2×",
+   "what": "point",
+   "x": 1017118.72,
+   "y": 1970.093646136119,
+   "low": 1944.34582905111,
+   "high": 1999.2324708539618,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.929 4×",
+   "what": "point",
+   "x": 2034237.44,
+   "y": 1269.642918674638,
+   "low": 1258.1304673515704,
+   "high": 1281.875293685249,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "measured CBS band",
+   "what": "band",
+   "tokens": [
+    524288,
+    1048576
+   ],
+   "drawn_span": [
+    524288,
+    1048576
+   ],
+   "members": [
+    "β 0.95",
+    "β 0.975",
+    "β 0.929"
+   ],
+   "color": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.95 ¼×",
+   "what": "point",
+   "x": 131072.0,
+   "y": 13273.636744556743,
+   "low": 12900.809720546791,
+   "high": 13560.44331525369,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.95 ½×",
+   "what": "point",
+   "x": 262144.0,
+   "y": 6841.587946863005,
+   "low": 6762.963302933088,
+   "high": 6930.917016184466,
+   "how": "interpolated",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.95 1×",
+   "what": "point",
+   "x": 524288.0,
+   "y": 3637.4724290258473,
+   "low": 3590.846477867984,
+   "high": 3697.3497875371127,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.95 2×",
+   "what": "point",
+   "x": 1048576.0,
+   "y": 2306.720951407709,
+   "low": 2273.8452122657636,
+   "high": 2342.6702800941416,
+   "how": "interpolated",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.95 4×",
+   "what": "point",
+   "x": 2097152.0,
+   "y": 1340.699972877531,
+   "low": 1326.4197604302492,
+   "high": 1354.6186436630937,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.975 ¼×",
+   "what": "point",
+   "x": 135004.16,
+   "y": 13561.687686131456,
+   "low": 13395.417222513133,
+   "high": 13747.277498767706,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.975 ½×",
+   "what": "point",
+   "x": 270008.32,
+   "y": 7009.7724168595305,
+   "low": 6922.914154183463,
+   "high": 7115.948884967653,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.975 1×",
+   "what": "point",
+   "x": 540016.64,
+   "y": 3720.201552226218,
+   "low": 3678.6219123540372,
+   "high": 3770.9733933610055,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.975 2×",
+   "what": "point",
+   "x": 1080033.28,
+   "y": 2381.3548959196005,
+   "low": 2349.7077493338597,
+   "high": 2415.4143756225353,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.975 4×",
+   "what": "point",
+   "x": 2160066.56,
+   "y": 1384.725931343523,
+   "low": 1369.971354416411,
+   "high": 1401.0776701528496,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.929 ¼×",
+   "what": "point",
+   "x": 127139.84,
+   "y": 13379.320616162362,
+   "low": 13214.794677789298,
+   "high": 13534.768696623192,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.929 ½×",
+   "what": "point",
+   "x": 254279.68,
+   "y": 6888.976871894117,
+   "low": 6814.082102121059,
+   "high": 6972.794819906317,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.929 1×",
+   "what": "point",
+   "x": 508559.36,
+   "y": 3635.509244180839,
+   "low": 3594.2327822786538,
+   "high": 3680.242210936773,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.929 2×",
+   "what": "point",
+   "x": 1017118.72,
+   "y": 2338.905275497646,
+   "low": 2304.671050212287,
+   "high": 2376.374342202678,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.929 4×",
+   "what": "point",
+   "x": 2034237.44,
+   "y": 1370.8371198331392,
+   "low": 1352.3746998560337,
+   "high": 1395.6740666276025,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "measured CBS band",
+   "what": "band",
+   "tokens": [
+    1048576,
+    2097152
+   ],
+   "drawn_span": [
+    1048576,
+    2097152
+   ],
+   "members": [
+    "β 0.929"
+   ],
+   "color": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.95 ¼×",
+   "what": "point",
+   "x": 131072.0,
+   "y": 11898.216824281142,
+   "low": 11758.787373489866,
+   "high": 12045.771494660963,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.95 ½×",
+   "what": "point",
+   "x": 262144.0,
+   "y": 5973.882849316034,
+   "low": 5798.045155902479,
+   "high": 6084.181974544016,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.95 1×",
+   "what": "point",
+   "x": 524288.0,
+   "y": 3219.6797904630403,
+   "low": 3188.8175155826243,
+   "high": 3251.770733191455,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.95 2×",
+   "what": "point",
+   "x": 1048576.0,
+   "y": 1914.759883800294,
+   "low": 1896.4776593505123,
+   "high": 1934.1561460983517,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.95 4×",
+   "what": "point",
+   "x": 2097152.0,
+   "y": 1269.6502096608397,
+   "low": 1258.6308020492868,
+   "high": 1280.629329680014,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.975 ¼×",
+   "what": "point",
+   "x": 135004.16,
+   "y": 11765.28379954542,
+   "low": 11545.753980392401,
+   "high": 11938.7157686888,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.975 ½×",
+   "what": "point",
+   "x": 270008.32,
+   "y": 6073.557977067916,
+   "low": 5967.229491398861,
+   "high": 6157.17203912951,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.975 1×",
+   "what": "point",
+   "x": 540016.64,
+   "y": 3301.7108826052277,
+   "low": 3265.113307797523,
+   "high": 3342.460788790197,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.975 2×",
+   "what": "point",
+   "x": 1080033.28,
+   "y": 1969.5856106793387,
+   "low": 1950.253829980239,
+   "high": 1990.060196134915,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.975 4×",
+   "what": "point",
+   "x": 2160066.56,
+   "y": 1302.7496693760675,
+   "low": 1289.3180662062132,
+   "high": 1320.9608926692026,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.929 ¼×",
+   "what": "point",
+   "x": 127139.84,
+   "y": 12042.10091608,
+   "low": 11815.877417819855,
+   "high": 12216.013618475234,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.929 ½×",
+   "what": "point",
+   "x": 254279.68,
+   "y": 6011.093106421536,
+   "low": 5810.309119810316,
+   "high": 6125.798450775771,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.929 1×",
+   "what": "point",
+   "x": 508559.36,
+   "y": 3253.991626431125,
+   "low": 3218.137226012998,
+   "high": 3293.0748663573995,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.929 2×",
+   "what": "point",
+   "x": 1017118.72,
+   "y": 1920.0888960540303,
+   "low": 1899.873220958531,
+   "high": 1941.990564360838,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.929 4×",
+   "what": "point",
+   "x": 2034237.44,
+   "y": 1275.600168449606,
+   "low": 1263.2514704836235,
+   "high": 1288.2689039980967,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "measured CBS band",
+   "what": "band",
+   "tokens": [
+    524288,
+    1048576
+   ],
+   "drawn_span": [
+    524288,
+    1048576
+   ],
+   "members": [
+    "β 0.95",
+    "β 0.975",
+    "β 0.929"
+   ],
+   "color": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.95 ¼×",
+   "what": "point",
+   "x": 131072.0,
+   "y": 14937.484064636035,
+   "low": 14759.91964925903,
+   "high": 15549.495217334908,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.95 ½×",
+   "what": "point",
+   "x": 262144.0,
+   "y": 7685.885550483575,
+   "low": 7574.791956135697,
+   "high": 7817.965815969157,
+   "how": "interpolated",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.95 1×",
+   "what": "point",
+   "x": 524288.0,
+   "y": 4322.05243718408,
+   "low": 4260.968129203823,
+   "high": 4390.5928391471925,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.95 2×",
+   "what": "point",
+   "x": 1048576.0,
+   "y": 2688.791085425412,
+   "low": 2657.4677794906474,
+   "high": 2721.5990128052367,
+   "how": "interpolated",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.95 4×",
+   "what": "point",
+   "x": 2097152.0,
+   "y": 1834.1155589478094,
+   "low": 1812.8689691230927,
+   "high": 1853.6280027969055,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.975 ¼×",
+   "what": "point",
+   "x": 135004.16,
+   "y": 15274.955117459565,
+   "low": 15063.492468610642,
+   "high": 15523.791928147446,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.975 ½×",
+   "what": "point",
+   "x": 270008.32,
+   "y": 7953.907235125799,
+   "low": 7841.533239287337,
+   "high": 8083.121364138141,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.975 1×",
+   "what": "point",
+   "x": 540016.64,
+   "y": 4466.903409656803,
+   "low": 4408.25878011928,
+   "high": 4521.976174114979,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.975 2×",
+   "what": "point",
+   "x": 1080033.28,
+   "y": 2822.512460100117,
+   "low": 2790.6316177698272,
+   "high": 2855.7179927009224,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.975 4×",
+   "what": "point",
+   "x": 2160066.56,
+   "y": 1915.601236321582,
+   "low": 1895.7966928523035,
+   "high": 1936.2392523735025,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.929 ¼×",
+   "what": "point",
+   "x": 127139.84,
+   "y": 15259.599198971884,
+   "low": 15007.586253623607,
+   "high": 15577.750204965512,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.929 ½×",
+   "what": "point",
+   "x": 254279.68,
+   "y": 7827.226834030375,
+   "low": 7705.9136803428355,
+   "high": 7972.342716549849,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.929 1×",
+   "what": "point",
+   "x": 508559.36,
+   "y": 4271.325517389104,
+   "low": 4124.973409846543,
+   "high": 4412.173887559734,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.929 2×",
+   "what": "point",
+   "x": 1017118.72,
+   "y": 2682.9601598260624,
+   "low": 2651.0105785664996,
+   "high": 2716.4882831503032,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.929 4×",
+   "what": "point",
+   "x": 2034237.44,
+   "y": 1873.056742290466,
+   "low": 1850.6648422562284,
+   "high": 1896.8032502134274,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonW ratio",
+   "item": "MuonW β 0.975 ÷ β 0.95 ¼×",
+   "what": "point",
+   "x": 135004.16,
+   "y": 1.0088010374037297,
+   "low": 0.9858790686525142,
+   "high": 1.0292700210080992,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW ratio",
+   "item": "MuonW β 0.975 ÷ β 0.95 ½×",
+   "what": "point",
+   "x": 270008.32,
+   "y": 1.0246424349045549,
+   "low": 0.997012560613141,
+   "high": 1.0706703526300831,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW ratio",
+   "item": "MuonW β 0.975 ÷ β 0.95 1×",
+   "what": "point",
+   "x": 540016.64,
+   "y": 1.0174504656784926,
+   "low": 1.0038409324872677,
+   "high": 1.031495142920784,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW ratio",
+   "item": "MuonW β 0.975 ÷ β 0.95 2×",
+   "what": "point",
+   "x": 1080033.28,
+   "y": 1.0245382239489917,
+   "low": 1.0060719743014297,
+   "high": 1.0434569607335364,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 MuonW ratio",
+   "item": "MuonW β 0.975 ÷ β 0.95 4×",
+   "what": "point",
+   "x": 2160066.56,
+   "y": 1.0204307650879767,
+   "low": 0.9999268086113886,
+   "high": 1.0449804379855236,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW ratio",
+   "item": "MuonW β 0.929 ÷ β 0.95 ¼×",
+   "what": "point",
+   "x": 127139.84,
+   "y": 1.0066463867633733,
+   "low": 0.9826177546270872,
+   "high": 1.0278345502077273,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW ratio",
+   "item": "MuonW β 0.929 ÷ β 0.95 ½×",
+   "what": "point",
+   "x": 254279.68,
+   "y": 1.015365165690289,
+   "low": 0.9701520108423021,
+   "high": 1.062825691977589,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW ratio",
+   "item": "MuonW β 0.929 ÷ β 0.95 1×",
+   "what": "point",
+   "x": 508559.36,
+   "y": 1.0084154932693015,
+   "low": 0.9933843294510843,
+   "high": 1.0230740198102395,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonW ratio",
+   "item": "MuonW β 0.929 ÷ β 0.95 2×",
+   "what": "point",
+   "x": 1017118.72,
+   "y": 1.020823129160122,
+   "low": 1.0012725737228312,
+   "high": 1.0406592069281015,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 MuonW ratio",
+   "item": "MuonW β 0.929 ÷ β 0.95 4×",
+   "what": "point",
+   "x": 2034237.44,
+   "y": 1.0178333506220298,
+   "low": 0.9968173112038393,
+   "high": 1.0421480740609184,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 ratio",
+   "item": "Muon1 β 0.975 ÷ β 0.95 ¼×",
+   "what": "point",
+   "x": 135004.16,
+   "y": 1.0217009812094517,
+   "low": 0.9976720049650445,
+   "high": 1.0541863006801424,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 ratio",
+   "item": "Muon1 β 0.975 ÷ β 0.95 ½×",
+   "what": "point",
+   "x": 270008.32,
+   "y": 1.0245826657937858,
+   "low": 1.0065487117757819,
+   "high": 1.04470388830394,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 ratio",
+   "item": "Muon1 β 0.975 ÷ β 0.95 1×",
+   "what": "point",
+   "x": 540016.64,
+   "y": 1.0227435739554256,
+   "low": 1.003240472469455,
+   "high": 1.0422998711889178,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 ratio",
+   "item": "Muon1 β 0.975 ÷ β 0.95 2×",
+   "what": "point",
+   "x": 1080033.28,
+   "y": 1.0323549948537751,
+   "low": 1.0114242243118254,
+   "high": 1.0531888226343078,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 ratio",
+   "item": "Muon1 β 0.975 ÷ β 0.95 4×",
+   "what": "point",
+   "x": 2160066.56,
+   "y": 1.0328380393500713,
+   "low": 1.0174397512293982,
+   "high": 1.049383260899943,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 ratio",
+   "item": "Muon1 β 0.929 ÷ β 0.95 ¼×",
+   "what": "point",
+   "x": 127139.84,
+   "y": 1.0079619379104192,
+   "low": 0.98441477993744,
+   "high": 1.0383338664717567,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 ratio",
+   "item": "Muon1 β 0.929 ÷ β 0.95 ½×",
+   "what": "point",
+   "x": 254279.68,
+   "y": 1.006926597362947,
+   "low": 0.9896722734719464,
+   "high": 1.0236508432526747,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 ratio",
+   "item": "Muon1 β 0.929 ÷ β 0.95 1×",
+   "what": "point",
+   "x": 508559.36,
+   "y": 0.9994602887352924,
+   "low": 0.9801577210770941,
+   "high": 1.0173225624433064,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 ratio",
+   "item": "Muon1 β 0.929 ÷ β 0.95 2×",
+   "what": "point",
+   "x": 1017118.72,
+   "y": 1.0139524133035234,
+   "low": 0.9925351560968333,
+   "high": 1.036103004250595,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 Muon1 ratio",
+   "item": "Muon1 β 0.929 ÷ β 0.95 4×",
+   "what": "point",
+   "x": 2034237.44,
+   "y": 1.0224786660440703,
+   "low": 1.0054271515029287,
+   "high": 1.044047634334453,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F3 MuonH ratio",
+   "item": "MuonH β 0.975 ÷ β 0.95 ¼×",
+   "what": "point",
+   "x": 135004.16,
+   "y": 0.9888274834205038,
+   "low": 0.9665921439210684,
+   "high": 1.0077428792823329,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH ratio",
+   "item": "MuonH β 0.975 ÷ β 0.95 ½×",
+   "what": "point",
+   "x": 270008.32,
+   "y": 1.0166851493854276,
+   "low": 0.9913040923823984,
+   "high": 1.0505452811165128,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH ratio",
+   "item": "MuonH β 0.975 ÷ β 0.95 1×",
+   "what": "point",
+   "x": 540016.64,
+   "y": 1.0254780280899891,
+   "low": 1.0102186085215,
+   "high": 1.0416922404539195,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH ratio",
+   "item": "MuonH β 0.975 ÷ β 0.95 2×",
+   "what": "point",
+   "x": 1080033.28,
+   "y": 1.0286332126251936,
+   "low": 1.0140525563195981,
+   "high": 1.0431561865722954,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 MuonH ratio",
+   "item": "MuonH β 0.975 ÷ β 0.95 4×",
+   "what": "point",
+   "x": 2160066.56,
+   "y": 1.0260697469770588,
+   "low": 1.0120653352476237,
+   "high": 1.0428560416919894,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH ratio",
+   "item": "MuonH β 0.929 ÷ β 0.95 ¼×",
+   "what": "point",
+   "x": 127139.84,
+   "y": 1.0120929122341449,
+   "low": 0.9889705672790571,
+   "high": 1.0313366901192547,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH ratio",
+   "item": "MuonH β 0.929 ÷ β 0.95 ½×",
+   "what": "point",
+   "x": 254279.68,
+   "y": 1.0062288227010951,
+   "low": 0.969524750512306,
+   "high": 1.0417484065311917,
+   "how": "from_beta",
+   "marker": "o",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH ratio",
+   "item": "MuonH β 0.929 ÷ β 0.95 1×",
+   "what": "point",
+   "x": 508559.36,
+   "y": 1.0106569094447588,
+   "low": 0.9957545990833265,
+   "high": 1.0263945129369367,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 MuonH ratio",
+   "item": "MuonH β 0.929 ÷ β 0.95 2×",
+   "what": "point",
+   "x": 1017118.72,
+   "y": 1.002783122990419,
+   "low": 0.9881802690141428,
+   "high": 1.0177280320173534,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F3 MuonH ratio",
+   "item": "MuonH β 0.929 ÷ β 0.95 4×",
+   "what": "point",
+   "x": 2034237.44,
+   "y": 1.0046862976459916,
+   "low": 0.9917351159322685,
+   "high": 1.0180115168560677,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 ratio",
+   "item": "Muon2 β 0.975 ÷ β 0.95 ¼×",
+   "what": "point",
+   "x": 135004.16,
+   "y": 1.0225922284745717,
+   "low": 0.980241782985396,
+   "high": 1.0436789696592796,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 ratio",
+   "item": "Muon2 β 0.975 ÷ β 0.95 ½×",
+   "what": "point",
+   "x": 270008.32,
+   "y": 1.0348719328282687,
+   "low": 1.0124560519727526,
+   "high": 1.0579380214175411,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 ratio",
+   "item": "Muon2 β 0.975 ÷ β 0.95 1×",
+   "what": "point",
+   "x": 540016.64,
+   "y": 1.0335143949727497,
+   "low": 1.0123757642128624,
+   "high": 1.0526669991777797,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 ratio",
+   "item": "Muon2 β 0.975 ÷ β 0.95 2×",
+   "what": "point",
+   "x": 1080033.28,
+   "y": 1.0497328986991743,
+   "low": 1.032606187591107,
+   "high": 1.067075396219542,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 ratio",
+   "item": "Muon2 β 0.975 ÷ β 0.95 4×",
+   "what": "point",
+   "x": 2160066.56,
+   "y": 1.0444277771791648,
+   "low": 1.0291937553571282,
+   "high": 1.0611712567883136,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 ratio",
+   "item": "Muon2 β 0.929 ÷ β 0.95 ¼×",
+   "what": "point",
+   "x": 127139.84,
+   "y": 1.0215642160983753,
+   "low": 0.9771353029008211,
+   "high": 1.046262261333371,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 ratio",
+   "item": "Muon2 β 0.929 ÷ β 0.95 ½×",
+   "what": "point",
+   "x": 254279.68,
+   "y": 1.018389720041812,
+   "low": 0.9953505570809011,
+   "high": 1.0424202252258101,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 ratio",
+   "item": "Muon2 β 0.929 ÷ β 0.95 1×",
+   "what": "point",
+   "x": 508559.36,
+   "y": 0.9882632336066645,
+   "low": 0.9553663592117556,
+   "high": 1.0200914674739376,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 ratio",
+   "item": "Muon2 β 0.929 ÷ β 0.95 2×",
+   "what": "point",
+   "x": 1017118.72,
+   "y": 0.9978313950715785,
+   "low": 0.9814751319372166,
+   "high": 1.015365335431858,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "F3 Muon2 ratio",
+   "item": "Muon2 β 0.929 ÷ β 0.95 4×",
+   "what": "point",
+   "x": 2034237.44,
+   "y": 1.0212315866100588,
+   "low": 1.0048347453856088,
+   "high": 1.038860762793748,
+   "how": "from_beta",
+   "marker": "s",
+   "fillstyle": "left",
+   "facecolor": "#2a78d6"
+  }
+ ],
+ "not_drawn": [
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.95 measured CBS band",
+   "what": "band",
+   "state": "誤差の範囲で決まらない",
+   "state_en": "undetermined within error (a CI crosses 0.6)",
+   "reason": null,
+   "reason_en": null
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.975 measured CBS band",
+   "what": "band",
+   "state": "誤差の範囲で決まらない",
+   "state_en": "undetermined within error (a CI crosses 0.6)",
+   "reason": null,
+   "reason_en": null
+  },
+  {
+   "panel": "F3 MuonW K*",
+   "item": "MuonW β 0.929 measured CBS band",
+   "what": "band",
+   "state": "誤差の範囲で決まらない",
+   "state_en": "undetermined within error (a CI crosses 0.6)",
+   "reason": null,
+   "reason_en": null
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.95 measured CBS band",
+   "what": "band",
+   "state": "誤差の範囲で決まらない",
+   "state_en": "undetermined within error (a CI crosses 0.6)",
+   "reason": null,
+   "reason_en": null
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.975 measured CBS band",
+   "what": "band",
+   "state": "誤差の範囲で決まらない",
+   "state_en": "undetermined within error (a CI crosses 0.6)",
+   "reason": null,
+   "reason_en": null
+  }
+ ],
+ "rule_results": [],
+ "marks": [
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.975 ¼×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.975 ½×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.975 1×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.975 2×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.975 4×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.975 4×",
+   "symbol": "‡",
+   "texts": [
+    "4×のLRがβから移した値"
+   ],
+   "texts_en": [
+    "4× LR taken from another β"
+   ]
+  },
+  {
+   "panel": "F3 Muon1 K*",
+   "item": "Muon1 β 0.929 4×",
+   "symbol": "‡",
+   "texts": [
+    "4×のLRがβから移した値"
+   ],
+   "texts_en": [
+    "4× LR taken from another β"
+   ]
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.95 2×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.975 2×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.929 2×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.95 4×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.975 4×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.975 ¼×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.975 ½×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.975 1×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.929 ¼×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.929 ½×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 MuonH K*",
+   "item": "MuonH β 0.929 1×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.95 ¼×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.975 ¼×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.929 ¼×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.95 ½×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.929 ½×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.95 1×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.929 1×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.95 2×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.929 2×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.975 ½×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.975 2×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.975 4×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.975 4×",
+   "symbol": "‡",
+   "texts": [
+    "4×のLRがβから移した値"
+   ],
+   "texts_en": [
+    "4× LR taken from another β"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.929 4×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "F3 Muon2 K*",
+   "item": "Muon2 β 0.929 4×",
+   "symbol": "‡",
+   "texts": [
+    "4×のLRがβから移した値"
+   ],
+   "texts_en": [
+    "4× LR taken from another β"
+   ]
+  }
+ ],
+ "axes": {
+  "F3 MuonW K*": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    812.5871541235953,
+    23366.625307448267
+   ],
+   "yscale": "log",
+   "xscale": "log2"
+  },
+  "F3 Muon1 K*": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    812.5871541235953,
+    23366.625307448267
+   ],
+   "yscale": "log",
+   "xscale": "log2"
+  },
+  "F3 MuonH K*": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    812.5871541235953,
+    23366.625307448267
+   ],
+   "yscale": "log",
+   "xscale": "log2"
+  },
+  "F3 Muon2 K*": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    812.5871541235953,
+    23366.625307448267
+   ],
+   "yscale": "log",
+   "xscale": "log2"
+  },
+  "F3 MuonW ratio": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    0.796138632676463,
+    1.2848044231560998
+   ],
+   "yscale": "log2",
+   "xscale": "log2",
+   "yticks": [
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.25
+   ]
+  },
+  "F3 Muon1 ratio": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    0.796138632676463,
+    1.2848044231560998
+   ],
+   "yscale": "log2",
+   "xscale": "log2",
+   "yticks": [
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.25
+   ]
+  },
+  "F3 MuonH ratio": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    0.796138632676463,
+    1.2848044231560998
+   ],
+   "yscale": "log2",
+   "xscale": "log2",
+   "yticks": [
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.25
+   ]
+  },
+  "F3 Muon2 ratio": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    0.796138632676463,
+    1.2848044231560998
+   ],
+   "yscale": "log2",
+   "xscale": "log2",
+   "yticks": [
+    0.8,
+    0.9,
+    1.0,
+    1.1,
+    1.25
+   ]
+  }
+ },
+ "notes": [],
+ "note_lines": [
+  {
+   "panel": null,
+   "text": "Not drawn: 5 (caption) · † extended on Anvil (case C) (29) · ‡ 4× LR taken from another β (4)",
+   "lines": 1
+  }
+ ],
+ "caption_notes": [
+  "Effects of β include the LR chosen for each β (same LR as β 0.95 only: MuonW, Muon1/2 β 0.929).",
+  "Band: first pair (b, 2b) with K*(2b)/K*(b) > 0.6; band color is the pair color, gray when the pairs are mixed."
+ ],
+ "overlaps": [],
+ "unmapped": [],
+ "caption_japanese_replaced": 0,
+ "files": {
+  "t12_fig_F3.pdf": "32e27ec91744c7c99903c9c07774ec89d9141aa82bed0950639e00319b4eee21",
+  "t12_fig_F3.png": "430b1358665954d6a565c8e2d6f10694ebb40cfc973e195dd9794e3ed9b1ae37",
+  "t12_fig_F3_caption.tex": "de2027545eb5978bf3731626047f9b0a21fbfa7bd8c72c86fda54b277ec41e1b"
+ }
+}
