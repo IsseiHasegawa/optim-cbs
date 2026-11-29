@@ -1,0 +1,24 @@
+aggregate: input t12s33_q2_input.json b86af8ce1a71feda4f872bd90d4504398147c2e7853ba10d864b23d70cfa78dd
+aggregate: input t12s33_result.json 01d997601252fbf96927eba3a6cd75a44dbe3f7812ee4c3dc37166e91bb9c925
+aggregate: input Anvil _final.json 3aecbb9a70f3c9275796645580a2949a6d5ff53344a657eb3a5d5a3c3b6e5594
+aggregate: input submit_log.jsonl 73a43bab018830bf18200019331803aed4f071604c180c76eb9d3483ae109480
+aggregate: the submit record is settled; the sigma-hat table none
+aggregate: comparison 3: muonw β0.975 s1_d0 ρ_est 1.221 ρ_meas 0.99 実測の向きが決まらない、2倍以内で合う marks no
+aggregate: comparison 3: muonw β0.975 kappa ρ_est 0.4566 ρ_meas 0.99 実測の向きが決まらない、2倍を超えてずれる marks no
+aggregate: comparison 3: muonw β0.929 s1_d0 ρ_est 0.8816 ρ_meas 0.9686 実測の向きが決まらない、2倍以内で合う marks no
+aggregate: comparison 3: muonw β0.929 kappa ρ_est 1.519 ρ_meas 0.9686 実測の向きが決まらない、2倍以内で合う marks no
+aggregate: comparison 3: muon1 β0.975 s1_d0 ρ_est 1.132 ρ_meas 0.9646 実測の向きが決まらない、2倍以内で合う marks no
+aggregate: comparison 3: muon1 β0.975 kappa ρ_est 0.4566 ρ_meas 0.9646 実測の向きが決まらない、2倍を超えてずれる marks no
+aggregate: comparison 3: muon1 β0.929 s1_d0 ρ_est 0.9388 ρ_meas 0.9207 実測の向きが決まらない、2倍以内で合う marks no
+aggregate: comparison 3: muon1 β0.929 kappa ρ_est 1.519 ρ_meas 0.9207 実測の向きが決まらない、2倍以内で合う marks no
+aggregate: comparison 3: muonh β0.975 muonh_up ρ_est 0.5257 ρ_meas 0.9981 実測の向きが決まらない、2倍以内で合う marks yes
+aggregate: comparison 3: muonh β0.975 s1_d0 ρ_est 1.213 ρ_meas 0.9981 実測の向きが決まらない、2倍以内で合う marks no
+aggregate: comparison 3: muonh β0.975 kappa ρ_est 0.4566 ρ_meas 0.9981 実測の向きが決まらない、2倍を超えてずれる marks no
+aggregate: comparison 3: muonh β0.929 muonh_up ρ_est 1.539 ρ_meas 1.02 実測の向きが決まらない、2倍以内で合う marks no
+aggregate: comparison 3: muonh β0.929 s1_d0 ρ_est 1.016 ρ_meas 1.02 実測の向きが決まらない、2倍以内で合う marks no
+aggregate: comparison 3: muonh β0.929 kappa ρ_est 1.519 ρ_meas 1.02 実測の向きが決まらない、2倍以内で合う marks no
+aggregate: comparison 3: muon2 β0.975 s1_d0 ρ_est 1.243 ρ_meas 0.9674 実測の向きが決まらない、2倍以内で合う marks no
+aggregate: comparison 3: muon2 β0.975 kappa ρ_est 0.4566 ρ_meas 0.9674 実測の向きが決まらない、2倍を超えてずれる marks no
+aggregate: comparison 3: muon2 β0.929 s1_d0 ρ_est 1.053 ρ_meas 0.9022 実測の向きが決まらない、2倍以内で合う marks no
+aggregate: comparison 3: muon2 β0.929 kappa ρ_est 1.519 ρ_meas 0.9022 実測の向きが決まらない、2倍以内で合う marks no
+aggregate: main judgment: 向き：β0.975 実測の向きが決まらない、β0.929 実測の向きが決まらない（実測の向きが決まらない 2）。倍率：β0.975 2倍以内で合う、β0.929 2倍以内で合う（2倍以内で合う 2）（集め方によって判定が変わる（頑健でない））

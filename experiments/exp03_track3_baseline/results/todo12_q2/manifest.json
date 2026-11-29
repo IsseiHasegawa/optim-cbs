@@ -1,0 +1,894 @@
+{
+ "tool": "scripts/track3_cmp_q2_aggregate.py",
+ "spec": "14-7 part 1 addition (aggregate, upload), revision 2",
+ "head": "c0542401530e54f396b57ab562e72fbfaccc5ffc",
+ "inputs": [
+  {
+   "what": "14-8 t12s33_q2_input.json",
+   "path": "experiments/exp03_track3_baseline/results/t12s33_q2_input.json",
+   "sha256": "b86af8ce1a71feda4f872bd90d4504398147c2e7853ba10d864b23d70cfa78dd"
+  },
+  {
+   "what": "14-8 t12s33_result.json",
+   "path": "experiments/exp03_track3_baseline/results/t12s33_result.json",
+   "sha256": "01d997601252fbf96927eba3a6cd75a44dbe3f7812ee4c3dc37166e91bb9c925"
+  },
+  {
+   "what": "Anvil _final.json",
+   "path": "/anvil/projects/x-cis261753/q2/select/_final.json",
+   "sha256": "3aecbb9a70f3c9275796645580a2949a6d5ff53344a657eb3a5d5a3c3b6e5594"
+  },
+  {
+   "what": "measured _final.json",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/_final.json",
+   "sha256": "3aecbb9a70f3c9275796645580a2949a6d5ff53344a657eb3a5d5a3c3b6e5594"
+  },
+  {
+   "what": "submit_log.jsonl",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/submit_log.jsonl",
+   "sha256": "73a43bab018830bf18200019331803aed4f071604c180c76eb9d3483ae109480"
+  },
+  {
+   "what": "HEAD's driver",
+   "path": "HEAD:scripts/track3_cmp_q2_probe.py",
+   "sha256": "be8966e9b361bcfdcb881d9b844f5f14e5b6afdc405c0b2eaefa0d5ad592042b"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muonh_95_s1.json",
+   "sha256": "0fba9e595d64d12d146350882b2a4fbe23de3036c9c6dff6effc58c65e63ec6a"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muonh_95_s1.json",
+   "sha256": "16bd9b8da61079eef43f7f2d309b4ac9d8f7c4a6abb4dbed3a62331c1b934b54"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muonh_95_s1_j3680992.json",
+   "sha256": "b5e1fbd99758b7f2e18e7c22e9f0bffe8be9da729fccbf10688daf8012fd8833"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s1/j1.json",
+   "sha256": "0f68d45a388b60d7a9c6b7f00a416dc994b2309b33367b2f8911bfc2e756b228"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s1/j2.json",
+   "sha256": "f9d75153d582b491962a78574371fc61890de6b61463f684fcdac7137fd94f38"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s1/j3.json",
+   "sha256": "c1302c73e17d3ff4ce208b91c854e162a4a3262afcfb7b7606fb863ee88bdcc2"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s1/j4.json",
+   "sha256": "d2f6b4940567ebe8ecbd0eafb9518a94869fee7c80f614886a4c5bfdad07cfcb"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s1/j5.json",
+   "sha256": "cc12edbb75936101a518873c76309b7df7e7e3101160e64ad9c1e91c37e68466"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s1/j6.json",
+   "sha256": "c21cda8207711146b9104c40afa9cd3cfb409edac1f651ad434de7a292b444bb"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s1/j7.json",
+   "sha256": "f383f00dcb804a8895e36e003dad0a0e391587942317b3072f874fb7bad1f658"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s1/j8.json",
+   "sha256": "13ffcc4525d1859950ad5c22673e1cad6d45354b186f140757a5ab004e9f5282"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muonh_975_s1.json",
+   "sha256": "1288effd13ae9db72c572e126641a78165efc75a1173a84e51c0b15391edc615"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muonh_975_s1.json",
+   "sha256": "ecafbabb73b8c869043711f5f1d12876abf45eefc545fbd003dca235982840c6"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muonh_975_s1_j3680993.json",
+   "sha256": "cbe87d996433abf8c97c02e8b91a7afe13a026ca9a27896b0f377b8364db4ad6"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_975_s1/j1.json",
+   "sha256": "49d9811f87e4a95ec495cebd22333e52e32131cd98744a40120e0a0797a9d4ce"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_975_s1/j2.json",
+   "sha256": "5f3030404bbb0c4e26e72c2e355a64486fcf3afe5abf09daeebbf109274d7b00"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_975_s1/j3.json",
+   "sha256": "94d5a218ce70be9a12eb74c85b394f14ed78396c27cc312274cc877179f07ce3"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_975_s1/j4.json",
+   "sha256": "17d57f51006b2bda604ddc293849e41939016ec01eb447ac4f4431eb24695885"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_975_s1/j5.json",
+   "sha256": "f0865303e26df1e0049290f2ea8ed56e5cfb42af0284ad755f7b1ba08a683e75"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_975_s1/j6.json",
+   "sha256": "dcdbb65dc14a281bdaba89484a9541a0cc39bade34ba0b6e7da9ddc50d60b9d5"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_975_s1/j7.json",
+   "sha256": "1f3f38f5818de5a0d33b77b597deb757db6395270df3753f96936d28c9ce8399"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_975_s1/j8.json",
+   "sha256": "206957f2a18bad80d3edbb2b1b1c5cc277e01d61663f110042865bc8d11bca51"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muonh_929_s1.json",
+   "sha256": "5065d09ea096f3c813ead5dc92ef451336c177ba85fd6b91f5ad1995402cc2dd"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muonh_929_s1.json",
+   "sha256": "a4543c2379fd0f4ea1dbf0d9078df768ef414915656328b2efc5637de4a1582f"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muonh_929_s1_j3680994.json",
+   "sha256": "0e83516d10cb6bd4fdbf6cc40c785230dee432d44d147d7c52fb5068b577ec41"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_929_s1/j1.json",
+   "sha256": "e7d7aaaf7dc4ec69c8d881737e7a59101880a933a828ed07c718f231d08acbf6"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_929_s1/j2.json",
+   "sha256": "8cb6571c5707655aaebfd9be16181b1b6fe860307770401853db3151f0fbfa74"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_929_s1/j3.json",
+   "sha256": "62d3436de480f9a42829140ed6f9b067809843e60aa2e732bb70cc24bf48728d"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_929_s1/j4.json",
+   "sha256": "e61e20705c9c708244bd1621a706e4141e484734ffb1f62e615eb32358099d17"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_929_s1/j5.json",
+   "sha256": "8ea3b51a1fd99393f5c24408ed1ddab0c7dbd66ed4b3505a0d58ce4f6178f919"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_929_s1/j6.json",
+   "sha256": "f3e1189d98d1d0bb2200986ea16394608bc5aa24f7965b89e533748e6b261a1b"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_929_s1/j7.json",
+   "sha256": "f772a0b8a6b0e2918c5deac09d750315c46fee5c341b16dbe2984d0dea610fb6"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_929_s1/j8.json",
+   "sha256": "b46bbfc9aaae3ecde86c11e83dee99dfbd65b6eb6927455bc263b93ed9a5dd7f"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muonh_95_s2.json",
+   "sha256": "2c4ad05f085d1c8e90818366833eaf80c5d90efe7d102cb2ef8ba1871798275e"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muonh_95_s2.json",
+   "sha256": "8c52bb6c44ab2735bef2fddf295e3505890182f25878a4835bd7c15aabc805c3"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muonh_95_s2_j3680995.json",
+   "sha256": "2e0ddfc72ab017bd60ee8b6ad42d97fdd51251cc203e3e1348f6cbeae3e330c4"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s2/j1.json",
+   "sha256": "dd05d8d8df262600ad0036f799c3d4cf6791905a4333fe0aa2dcccb20528c791"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s2/j2.json",
+   "sha256": "78ed342843513843d5c971c2cc120c8d4a041a393fa53d16f0618a89c5340cf9"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s2/j3.json",
+   "sha256": "75509894d10e4e01898321ba4eea4421143947de61f640ed597a1ba6b1eb4f3c"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s2/j4.json",
+   "sha256": "7cb5324a17769969735c139a3c8f4e68b36ee17f8e17362b89c5c98f3a0ac617"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s2/j5.json",
+   "sha256": "888e67b8b763aa254186d9dc957529421ff3a70c1f924482b75ecb3c09dce11b"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s2/j6.json",
+   "sha256": "1bf44913b48df0ae370bed1943929cbe8c90a35fd0c930d9a8fa3d566b9d9544"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s2/j7.json",
+   "sha256": "278bde34291f4706c45d7f2c2ffec90e4fdbcbc6f0edc07acc644ff1701b8976"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s2/j8.json",
+   "sha256": "ba0eaa2525bb85c163a341c016feee095ff9077b0fd5e4ec50b1448e6a4eafbc"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muonh_95_s3.json",
+   "sha256": "1d15915d4692813d3e1cecf680f09619998c7bdf0788b94576c97fd8f8799399"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muonh_95_s3.json",
+   "sha256": "41ccfb45b6a54bdf559908e5f49c4b5a494762306d6483477aba9f4453087ff0"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muonh_95_s3_j3680996.json",
+   "sha256": "92677704415daaf321a80976c8ed918977e4c1603eed79d90f5902755f63fa68"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s3/j1.json",
+   "sha256": "2f2b1b63a827a2ba14d005d6dff0522a87b497d0e8f5daa94bf1603caeaba027"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s3/j2.json",
+   "sha256": "b9bdf383e12534eba99ab87f1362858303f70a5a96778679b661be1af974ec25"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s3/j3.json",
+   "sha256": "f07eeed95cf9cbd054d7464fac4c9201fb1a1f4940d9ac62787f79ae0e81c29e"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s3/j4.json",
+   "sha256": "dcd44292b207982e67fa679052e7042699ea739915b12442968aa3ccd0a733d9"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s3/j5.json",
+   "sha256": "ad08e3058c1154cb463f027522d534d7180c2c716ef332c877d8b85014e8c2ef"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s3/j6.json",
+   "sha256": "2c4da30180ea3df11b40641e138f694f8ec164b0c2a07600c63263ca6eb32adc"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s3/j7.json",
+   "sha256": "3d43a812dd6ba15381c15449ba89e2027e651f1a38705041904da91c2ed98e8f"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonh_95_s3/j8.json",
+   "sha256": "b35d84afe4e689ffac1b01173756f3c1b3fa921403063732cd8b1704e77023f7"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muonw_95_s1.json",
+   "sha256": "4526c281bf09c6f8df438924e985bdf155eb033e3efb9dcf3d16696c7446ba43"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muonw_95_s1.json",
+   "sha256": "fa5d1d264e3244007e9ce78f9960b298e5ee20174a8f329aedbfc6e80cf47f0a"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muonw_95_s1_j3680997.json",
+   "sha256": "ef72f7093cda5cc7c110d13c7ca7835d01238ebe4828db7112b9f485dc850f65"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_95_s1/j1.json",
+   "sha256": "0aa91664e2c6a7094c964f846bb525d1decab1f2287e76029e0185d8927ded95"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_95_s1/j2.json",
+   "sha256": "7050c73b7998319534b42c6178ca40def499961fa8672b3ccc220642978a5865"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_95_s1/j3.json",
+   "sha256": "38ccfe1b144d02293b7f12c0e7d4eca9d01d41cebddbbe67704e0f7feba9eed2"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_95_s1/j4.json",
+   "sha256": "53848b29dcd395fb29f83f59711cb1784a3a50c46c397c10804bf9b36471e600"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_95_s1/j5.json",
+   "sha256": "06634424d6df108a9dc49dadce8ba5522d18e81e2d46254f150d2ba92b087f79"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_95_s1/j6.json",
+   "sha256": "266a6f197be0cab699b87e6406d54c752a4868d175a1a8359cc4d0a18c108382"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_95_s1/j7.json",
+   "sha256": "8842ac5d70237f0dc57eaed48fd481def6e212a21d5c8b26c9c3bc41c29ad394"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_95_s1/j8.json",
+   "sha256": "416f7389054b917ed9dcb3c8808513d343c631fbd07771f13d41bbef3e210a4c"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muonw_975_s1.json",
+   "sha256": "cdaefbe9ade689e60064020e0f848dfd619981eefd633505c0ee191724137f94"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muonw_975_s1.json",
+   "sha256": "7baf8378e04cdd963e81b0ebd9df4fbb5f04233b0770520b8b2bbf8b33f01eee"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muonw_975_s1_j3680998.json",
+   "sha256": "3933429f70bba405fa07c8475694552dea9116e0876baa6a3c743b65bbc46fc7"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_975_s1/j1.json",
+   "sha256": "28616615b25ceb6ff77a03ee2a6f3d41073975a28084e1f7873dc17c9e1a59ec"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_975_s1/j2.json",
+   "sha256": "925d0aeb7d5b5abfe17cec5a9daa9f565ddcdd9f8ee54b400ee6e8e3289b8f2b"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_975_s1/j3.json",
+   "sha256": "1c1b5830b09bbcc919756000508712f0de8ed753aa7eeac58e3415460982e862"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_975_s1/j4.json",
+   "sha256": "8703809013e8e88af52d9d1680c97831942842f99db1c40bd88ec96c52d4e3ba"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_975_s1/j5.json",
+   "sha256": "bcc29efe8f242d06e5b650eb6daa0ef40eed9db1a5d77f2f3eb1a3b201f8e81f"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_975_s1/j6.json",
+   "sha256": "da746b0c38b9400f8c61e01ae4534fb1442b460712558fdc0e9ba92444edb47a"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_975_s1/j7.json",
+   "sha256": "a831e90e402139a7a66ad79c423437a483b969279e3b32ba155ffc339ffa3df7"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_975_s1/j8.json",
+   "sha256": "411ca804341ff399ff6ef19f3f4cff00405b8f9fd78d63960c25487d9480d1b1"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muonw_929_s1.json",
+   "sha256": "784b89a0659098109303b5f6eaa95ecb1f75453a0eba7b42f99c420e79cc54ae"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muonw_929_s1.json",
+   "sha256": "f052157cf43e112b781e64b627dfb667f819c2e89fe4b07397811899c1e228cf"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muonw_929_s1_j3680999.json",
+   "sha256": "7c4eedb42304a9627307f4e84e02d15fb6393c8a37a83c31df250a142fd68647"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_929_s1/j1.json",
+   "sha256": "7b3181bb6b69f78a81e74d7c4481ef6b8eb060043a6333c3c37b3545da629d9d"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_929_s1/j2.json",
+   "sha256": "fe549cfcb3d757dacf07748994012e6d2105968ce6123f21c919f301aef53bcf"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_929_s1/j3.json",
+   "sha256": "91ce41ec8ba7138c613a300894032e415772d9ad0740435b1487253d0d8f186e"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_929_s1/j4.json",
+   "sha256": "11709f7863fbfe9468283107c7105212fea4d2cbf0775ffb323b11f176a44c8b"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_929_s1/j5.json",
+   "sha256": "faff7d9cef209a37e06b66ee18cb07a2eab3790c4312d5963ba3d785e1d82356"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_929_s1/j6.json",
+   "sha256": "0dafe558eab3f1196f6b05de4429ce4f38e7a6dac29d53b3b0d98c4992f33222"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_929_s1/j7.json",
+   "sha256": "8180ebbcce30fea0073a36a6ec0df7acef5bc0aa2003933eb9cffe6faeb1f3e7"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muonw_929_s1/j8.json",
+   "sha256": "797e06d529675263b64643c8c4eb6137e7d1910077904b846adde0c994d4d649"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muon1_95_s1.json",
+   "sha256": "627a6d57a8f5a253b9e57932f5b0518ed30d56d741431713bda4ff2e43a6e602"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muon1_95_s1.json",
+   "sha256": "536915be3044c3cc7b9b5a50b91a25f5dc34dac24fe0a09d843dcafe7e56879f"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muon1_95_s1_j3681000.json",
+   "sha256": "214b66b1865abea9f744540589185c40fe4a05d0e70d8d0b48ae50a54c098a0b"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_95_s1/j1.json",
+   "sha256": "5738f86eddd409b88cafd06e024a019da6986d9f9d2d4047a6ed0173c6faf5a0"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_95_s1/j2.json",
+   "sha256": "9ea78424d720a29b20567dd5ca892ac8948545ba2661e79461870d654197add8"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_95_s1/j3.json",
+   "sha256": "65eb20946f7b3804f5ceaf385f93d7483642b8e527e01a3e5abd285c7256ed4c"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_95_s1/j4.json",
+   "sha256": "83dead90344b6e56e2171a9c017885ff58339709f6c75ef4f58d99820ac94918"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_95_s1/j5.json",
+   "sha256": "fdaec67af52653fa9f77c63966365bd67ecafe1a697001e94d23cdb0597a6814"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_95_s1/j6.json",
+   "sha256": "efe32445f811ecf08f05bba4d063079daf5caa0e51c9be8b8cc81d8c17d2ebb0"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_95_s1/j7.json",
+   "sha256": "98822f4e84c0878d74dc5f14e0f031068ac98f9df43393dbc31812f83fd3e161"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_95_s1/j8.json",
+   "sha256": "454d5ce0c0fd534aa3e7bc118c21a6e18f2b43fd2da38c8d3a31525ff5d87f3d"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muon1_975_s1.json",
+   "sha256": "217452c985728c1fc5ac5fbb607960eb7b43f29fe8a9adcf65dfbd9e77f1ec73"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muon1_975_s1.json",
+   "sha256": "182ae28b1a1eb64570975686f585090f40091aa404bded6688cb496818814a0e"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muon1_975_s1_j3681001.json",
+   "sha256": "bfd85754309849c8582430d3f9a10fecb3c9142a7366433061dd6952d9545c5a"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_975_s1/j1.json",
+   "sha256": "57d50e82f35899d973aa25de01bbbb31c5205dc62e84c945171ae59a4e6eea06"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_975_s1/j2.json",
+   "sha256": "c2a71f961016351f28a5e666484f53fbccfc28091bb3e492e60b0e5ecc9a303b"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_975_s1/j3.json",
+   "sha256": "c55a680c8490bd50fa2ad67d1a673279cc10dfe19b8244c82412ccc746fc0df0"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_975_s1/j4.json",
+   "sha256": "cd4bd28866447da007aaa4175ca253b1afc892adfe26bcf9c6fad5dbdfebfd03"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_975_s1/j5.json",
+   "sha256": "f250a935e9bc6231d62c6ff91b46746d696653a634d178d46f4a0511e80306d4"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_975_s1/j6.json",
+   "sha256": "5740467c730e422db7ba6884518a2939bf7e6fa4197245df35856f2fced6d749"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_975_s1/j7.json",
+   "sha256": "17703235ca18199d8d70d8100180b8fbd76f1f3ec0d4e966c1b4a51d809200da"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_975_s1/j8.json",
+   "sha256": "85558ac8306ed252f218c17a0419245e49ddfc85c095763533c22fc6d6e9883e"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muon1_929_s1.json",
+   "sha256": "97f32fca408cef71ec6287780259f241c1ed713d10dfd8db1205b14a202d983a"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muon1_929_s1.json",
+   "sha256": "ddb2067ee5d9d101ff82f247c0e90db6febda7f079742b4096eb8b30535ce606"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muon1_929_s1_j3681002.json",
+   "sha256": "2883fdcc5c63ad53c43f6ce0efee1c2bfd95dba7643b0799a76bf37033555435"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_929_s1/j1.json",
+   "sha256": "b58b267d9dd4658403bd2e56500c9e4ab627e65f4f2f3693ef8ff1cfe24d0296"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_929_s1/j2.json",
+   "sha256": "6a246545f438d955922f505e166e66b10ac605c3c6dff697691ab1fd29781ca3"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_929_s1/j3.json",
+   "sha256": "f3bb60242e7e0f2380c0fe06cb268046fc8e3f4ed67dc4c1244fe66997b5563f"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_929_s1/j4.json",
+   "sha256": "d08c4c6d91d54db7e762b73dbffb4f13801ccdf341712c5fa98b9437040b06ae"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_929_s1/j5.json",
+   "sha256": "a2ff29bf5e82833bcdbcd3fca731eeb4a5a29c6adb70aa4fe19c3387ad501b3b"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_929_s1/j6.json",
+   "sha256": "7c2e03f4056820c0697c2d7f439e687d215d2314ee39e5a4b49ce591841574a2"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_929_s1/j7.json",
+   "sha256": "ae04de4f042c62b3b1da85e1faa0189ac85dbfdedf18a19a2d2b1f85de43f2bb"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon1_929_s1/j8.json",
+   "sha256": "56309b8fa5e053ab1442e82c215fe8759c00e29425d52713f7dd2ffdced3ddf2"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muon2_95_s1.json",
+   "sha256": "bd1c496392dcb7913ef1e93b0553283d0ed2915a9983baadeb3b0ce8d841952e"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muon2_95_s1.json",
+   "sha256": "c5a47768102bc96a996b3c5f2633cac9a20cbc70a84cdb7abd8beadd1868fb89"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muon2_95_s1_j3681003.json",
+   "sha256": "080f211b4f03cf000ff4cf86eade27376f934bca8ced07fc71dc20276ede7dbd"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_95_s1/j1.json",
+   "sha256": "7277ea80853a44403ff36b44d2e4e37d123ab917003074304fbb305a4ffbe7af"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_95_s1/j2.json",
+   "sha256": "5137664ee8bcdcd76549b5299a81fe3de0ee081a312d0b3c203555f8b314b63d"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_95_s1/j3.json",
+   "sha256": "e9ddfee60cae9d5c1ce4e9f6c41b6be4693fb509e9b40c6c677f416e9e96612b"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_95_s1/j4.json",
+   "sha256": "186fad59a54c12749b7edbd34f27527a564678e79f88d0c975cd3298c0ee7a92"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_95_s1/j5.json",
+   "sha256": "5c6e7d1774d96e90ab8787f76d19477e243c138c40c478e3caa4d85c94385764"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_95_s1/j6.json",
+   "sha256": "77d85d49d3d467212ee3c163f5f94d3b1a9bb605dc2b5378fd2b3c42f457c041"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_95_s1/j7.json",
+   "sha256": "72686153959402d2237c75ef2f700c5bc7a5f8c4551071917658d6354fb12ae3"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_95_s1/j8.json",
+   "sha256": "3d65a45d6310595062bf7913a42f071f2db63ece59556303164f6797d5a7532d"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muon2_975_s1.json",
+   "sha256": "b9013106db9f8bb88ff539e5486d8dba1d1c7693a218758be17af485f24844a2"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muon2_975_s1.json",
+   "sha256": "8cc8f36e907ee987a0b9119cefb17a5d14f225851c11f31cbe743b71aa655d73"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muon2_975_s1_j3681004.json",
+   "sha256": "a779a05c8fee0f59a273ebea370ed8b06f1c80d5f2a6aef89949501a24d3950a"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_975_s1/j1.json",
+   "sha256": "b1a144adf949200acd13468913ac32eb48ed1a33057d6086ad891b9a35afcd6b"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_975_s1/j2.json",
+   "sha256": "ede9eac89fb13e70b590cbdfaad89344d0795d2442d0f9d492a2ed3cb28583c9"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_975_s1/j3.json",
+   "sha256": "8caba43362106fcc96278f91b317f08f5c723860ffbaa6108b964c3fba657f1f"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_975_s1/j4.json",
+   "sha256": "728a1fca2c7c465e6f04e0bf1e56e1c0996dc745db187db62746c35baa5e32b2"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_975_s1/j5.json",
+   "sha256": "36aa27bd3cad2edb098815655c377a4da808353a2d16f112dece08c1959b2c94"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_975_s1/j6.json",
+   "sha256": "be91f54c190979aadbbc1c738ff072642c42e47e513fdee13db02d7946d3e3a9"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_975_s1/j7.json",
+   "sha256": "d603a8fe3f477277b72ed2ddfd320d1b7ffd29fb5839b12d92b13c94e4b65d49"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_975_s1/j8.json",
+   "sha256": "2601939df310ff7b31113d9ba2cc5087ec9e5fd6df681be8a19b19ad0a332042"
+  },
+  {
+   "what": "Anvil content",
+   "path": "/anvil/projects/x-cis261753/q2/select/q2_muon2_929_s1.json",
+   "sha256": "1e8de28000fdceda5d83f7d4fb75d10d8fb6815ee44667bc15bf30e98c7b079b"
+  },
+  {
+   "what": "measured content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2_muon2_929_s1.json",
+   "sha256": "ba45d440640b30d3e144ed97945fa8e85ee1024cc7d9f8caff990a289f7186b5"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2_muon2_929_s1_j3681005.json",
+   "sha256": "46bff7c451d05260c0d5e1f8ecfb108743d7c7ac76d3cde616e620cb279441f9"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_929_s1/j1.json",
+   "sha256": "72b5fd77a8233981ac035760714a3c71b4ba0ea361fa906a94cc077af3443bb3"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_929_s1/j2.json",
+   "sha256": "b6778a7203148af47c260def742b594c798589459aff74d0964a31c97557c8d4"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_929_s1/j3.json",
+   "sha256": "cc922f3f0d398e91bdfd18ffed0c861d8b1f00121f498eddb5effdc92a23a92f"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_929_s1/j4.json",
+   "sha256": "159e0a38ae5a2e059657efe7f2a4a1ca40133752078ea07ba5baee77b28b9ed7"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_929_s1/j5.json",
+   "sha256": "b2fb97be0e90fe84a34f4352e0a9312eee817bec88692ac87afadc71b226c476"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_929_s1/j6.json",
+   "sha256": "215b836d6f1876eadb929d4bdede8655e8830d79a39c7d82caaad7b0294ad836"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_929_s1/j7.json",
+   "sha256": "26dbcf57f3da01893d666fc41c4a459fec727be32f1637903d458296a7d598e1"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2_muon2_929_s1/j8.json",
+   "sha256": "557e46bf593cb082ad28f6aea43a121421a70c35acaf4f7faecd929fca4487e8"
+  },
+  {
+   "what": "check content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2chk_muonw.json",
+   "sha256": "eda95a420b2043e48396393f730ba0799ad2465c0861780200dc193f73811fec"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2chk_muonw_j3631023.json",
+   "sha256": "b64a45143b59c12bd6a66326af2c5a663b48d425625902495672b6e3a69a7fee"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2chk_muonw/j1.json",
+   "sha256": "a354009b141a10dc75c670129f35e75c7efbd33cab669e23ae78796e6a03cd5d"
+  },
+  {
+   "what": "check content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2chk_muon1.json",
+   "sha256": "b3b0dd99febd026e56933d8cce61616597b23cc595d36f00ac85aab4d8b9bf3a"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2chk_muon1_j3631023.json",
+   "sha256": "1e5d5125c43b2d39001d3c5b5f628027a7d78eebf1273b4cd4195e50e2c84d01"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2chk_muon1/j1.json",
+   "sha256": "2376ff987204e92cfd2971aa145b41f7d9be404f30424348863d4dc51384b206"
+  },
+  {
+   "what": "check content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2chk_muonh.json",
+   "sha256": "cf6cf4a150af8e39791863dcb7fab4401410cdcf5ad8aa38cd8658ac28d16df4"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2chk_muonh_j3631023.json",
+   "sha256": "af85f6c2a2a8bde4070d20b1f1b80bb42892f345f47b6c0a8c090d4bffb31551"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2chk_muonh_j3631026.json",
+   "sha256": "f5278f9c1cba276bc4243182a934d5962b0492cc6088f66d35776337a5896d09"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2chk_muonh_j3662103.json",
+   "sha256": "f9d8aafb4ee6f0cd0df96cf353f3b90103d46bf0df705950201e13fd4f2a0647"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2chk_muonh/j1.json",
+   "sha256": "2b6c78060753f2865e17bcf1d51898f24b451f47c65f64487d7b40d131dc9482"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2chk_muonh_r1/j1.json",
+   "sha256": "4b0895351b15a0fd2a21a485c1c3a7ffc84c6c5bdfb8660314e7ed39c33e62fb"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2chk_muonh_r2/j1.json",
+   "sha256": "06cf44c80c068c25ee2fd61d6f14b49b82ce8ef57dddddb320526f0a1143bedb"
+  },
+  {
+   "what": "check content",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/select/q2chk_muon2.json",
+   "sha256": "0d47e42a81752d81ed46cc0bb2f7df0fcc41b2a02176affc0ed9189ea04c706a"
+  },
+  {
+   "what": "measurement ledger",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/ledger/runs_q2/q2chk_muon2_j3631023.json",
+   "sha256": "9a8f28a87f440e10eb24a9dfa90083fff2e4d4f599e399b6e3f14dc1999d455c"
+  },
+  {
+   "what": "point record",
+   "path": "/anvil/projects/x-cis261753/q2_deltaai/q2/points/q2chk_muon2/j1.json",
+   "sha256": "9eb54c34c05a5de13d8e52399b7a770bcd1ba861365429910d1820f6d7d2999e"
+  }
+ ],
+ "outputs": {
+  "q2_aggregate.json": "0c7c1b9e84babe79e851e1906146559af7d9e36d2f2753f20d8f84c36b8bd642",
+  "q2_points.csv": "c49ccabc119c6ecfd6379273fbf774de623b9045e8fa1e254cccd61b668bc987",
+  "q2_levels.csv": "1879c8a890b301bef45db2c924f07352836ace3c7c7f5b5bda0e94ea00f826ff",
+  "q2_comparisons.csv": "3f556b048ec2bde594d5481c325d145dfa8dd3e5141520964f8dceb548c96620",
+  "q2_summary.txt": "aa1719ced24424900e4d2a4a690274f717de366ee0668e8b7df6b64b3a2cb5df"
+ }
+}
