@@ -565,6 +565,136 @@
 - 選ぶ順：(1) 範囲に入る10ᵏ。(2) 範囲に入る3×10ᵏ。(3) ここまでで字のある目盛りが2つ未満なら、2×10ᵏと5×10ᵏ。(4) それでも2つ未満なら、範囲の両端の値を有効数字2桁に丸め、丸めた値の位置に置く（字と位置をずらさない。丸めた値が範囲の外なら内側に丸める）。字が重なれば、後に足したものから外す（1の基準はないので、10ᵏを最も残す）。
 - 補助目盛り：字のない小さな目盛りを、1×10ᵏ〜9×10ᵏに置く（matplotlibのlogの既定）。
 
+## 16. 改訂3の細部（図の言葉を平易にする。2026-11-30 18:09 ESTユーザー承認。3-2・3-3・Q2の値を見た後。メンターの指示による言葉だけの改訂）
+
+- 理由：メンターの指示（2026-11-30）「図は、軸や凡例を見れば何を比較しているか分かるように、略語を減らして、必要な用語だけキャプションで一言説明してもらえると助かります。」
+- 8節の例外：8節（値を見た後に直してよいのは置き方だけ、訳は変えない）と5節Aの点線の決め（改訂1「図の中には書かない」）の例外として、ユーザーが承認した（2026-11-30 18:09 EST）。言葉は値に左右されない（同じ言葉を、値を見る前の模した図にも当てられる）。
+- 例外の範囲：図の面の文字と説明の文（`_caption.tex`）と、その言葉を入れるための置き方（凡例の行の数、図の高さ、改行）だけ。訳の表（`track3_cmp_t12_strings.py`の訳）、表（T1〜T8のCSVとLaTeX）、記録のJSONのkeyと訳した文、データ、点、線、帯、色、形、印のある・なし、軸の範囲と尺度、ずらし幅、面の分け方は変えない。
+- 決めの記録：`spec14-9_rev3_wording_draft2_2026-11-30.md`（図のチャット。独立レビュー1回、条件付き賛成。must-fix 9・should-fix 12・nits 6をすべて入れた）。
+
+### 1. 仕組み
+
+- 訳の表の後ろに、図の面と説明の文にだけ当てる「図の言葉の表」（`FIG_WORDS`：旧の英語→新の英語）を、`track3_cmp_t12_strings.py`の中の別の表として置く。訳の表そのものは変えない。表（T1〜T8）と記録の訳した文は、今の訳のまま。
+- 図の面の文字（パネルの題・問い・軸の名前・凡例・図の中の注記の行・図の題）と説明の文を組み立てるときに、`FIG_WORDS`を当てる。当てた旧→新の対応を、各図の記録のJSONの`figure_words`（新しいkey）に一覧で書く。
+- 図の面に、次の語が残ったら誤りとする（テスト31）：`WD`、`LR`（「learning rate」の略として）、`val loss`、`CI`、`CBS`、`GNS`、`muonh_up`、`s1_d0`、`case C`、`Anvil`、`slots`、`level mean`、`LR mult`、`todo12.md`、`G0`、`3-1`、`3-2`。説明の文では、`muonh_up`・`s1_d0`は用語の一言の「code name」の中だけ、`Anvil`は†の一言の中だけ、`3-1`は「stage 3-1」の形だけ、を許す。
+
+### 2. 原則
+
+- P1 図の面には略語を置かない。残すのは、単位と数の略（tokens、K、M）、β、×、4つのoptimizerの名前（MuonW・Muon1・MuonH・Muon2）、凡例か説明の文で定義する記号（K*、r(b)、B̂、𝔅_MuonH、κ）。
+- P2 内部の名前は図の面から外す（1の一覧）。記録（JSON・CSV）には残す。
+- P3 軸の名前は「量（単位）」を平易な語で書く。記号は、ほかの図の式とつなぐときだけ後ろに括弧で置く。
+- P4 4つのoptimizerは、凡例で何であるかを一言で書き、2つの組が凡例だけで分かるようにする。
+- P5 説明の文は3つの部分：(i) 図が何を比べるかの1文、(ii) 「Terms:」と、その図に出る用語だけの一言の定義（4）、(iii) 開示（5の一覧の各文を、意味を変えずに残す）。入力は「Inputs: outputs at commit <head>; file hashes in the figure's record (JSON).」の1文にし、ファイルごとのSHA-256は記録のJSONの`inputs_sha256`に任せる（`<head>`は記録のhead、先頭7桁）。
+- P6 凡例と注記は8 pt以上。本文の図の一番上の凡例は3行まで。入らないときは3の「短い形」を使う。
+
+### 3. 図の言葉（旧→新）
+
+#### 3.1 どの図にも出るもの
+
+| 旧 | 新 | 短い形（入らないとき） |
+|---|---|---|
+| MuonW | MuonW (with weight decay) | なし |
+| Muon1 | Muon1 (MuonW without matrix weight decay) | Muon1 (no matrix weight decay) |
+| MuonH | MuonH (with Hyperball) | なし |
+| Muon2 | Muon2 (MuonH without Hyperball) | Muon2 (no Hyperball) |
+| LR tested / LR interpolated / LR from β | 凡例の見出し「Learning rate:」の後に「searched at this batch size」「interpolated between searched batch sizes」「carried over from β = 0.95」 | 「searched」「interpolated」「from β = 0.95」 |
+| Compared: WD pair (orange) and Hyperball pair (blue) only. | Pairs compared: weight decay (orange: Muon1 vs MuonW) and Hyperball (blue: Muon2 vs MuonH) only. | なし |
+| Steps to val loss 3.28, K* | Steps to reach validation loss 3.28 (K*) | なし |
+| † extended on Anvil (case C) | † learning-rate search widened on a second cluster | なし |
+| ‡ 4× LR taken from another β | ‡ learning rate at 4× carried over from β = 0.95 | なし |
+| Not drawn: n (caption) | Not drawn: n (see caption) | なし |
+
+- 横軸「Batch size (tokens)」と2行目の¼×〜4×は変えない。説明の文に「1× = 2^19 = 524,288 tokens, the batch size of the record」。
+- 凡例は「with Hyperball」だけを書き、MuonHのweight decayの有無を読ませない（確かめていない）。
+
+#### 3.2 本文の図
+
+- A：帯の凡例「first pair (b, 2b) with K*(2b)/K*(b) > 0.6」→「Measured critical batch size: first doubling (b → 2b) needing more than 20% more steps than perfect scaling」。点線に凡例を足す「perfect scaling (steps halve when the batch doubles)」（5節Aの改訂1を覆す）。問い・題は変えない。
+- B：横軸「Training progress (fraction of K)」→「Training progress (fraction of total steps)」。「𝔅MuonH as implemented (muonh_up)」→「𝔅_MuonH as implemented」。「S1 GNS (baseline; no κ)」→「spectral noise scale (baseline; no momentum factor κ)」。「excluded from level mean (LR mult < 0.1)」→「excluded from the average (learning rate below 10% of its peak)」。
+- C：題「C. Estimated vs. Measured Critical Batch Size」→「C. Estimated Noise Scale vs. Two-Point Conversion」（ユーザー承認。todo12.md 810行の読み方に合わせ、Aの帯と同じ名前の量が2つになるのを避ける）。問いは変えない。縦軸→「Estimated noise scale, average over checkpoints (tokens)」。横軸→「B̂: two-point conversion from steps at 1× and 4× (tokens; not a direct measurement)」。「y = x」→「estimate = B̂」。「×1/10 and ×10」→「10 times larger or smaller」。「MuonH seeds 1–3 range (n = 3)」→「MuonH: range over seeds 1–3 (n = 3)」（nは値のあるseedの数のまま）。横棒の凡例を足す「horizontal bar: 95% interval of B̂」。
+- D：問いの「the CBS」→「the critical batch size」（ほかは変えない）。横軸「1 − β ← larger β」→「1 − β (larger momentum β to the left)」。「Draft formula: κ ratio (other factors fixed)」→「draft formula: ratio of the momentum factor κ (other factors fixed)」。「1 (no change)」→「no change (ratio 1)」。「Measured (95% CI)」→「measured: ratio of B̂ (95% confidence interval)」。「Within 2× of MuonH measured」→「within a factor of 2 of MuonH's measured ratio」。「Bold: main test (MuonH).」→「Bold: MuonH, the pre-registered main test.」。推定の点の凡例はBと同じ。
+
+#### 3.3 付録の図
+
+- F1：題→「Weight decay and Hyperball comparisons (β = 0.95)」。パネルの題「WD: K* ratio」→「Weight decay: steps ratio Muon1 ÷ MuonW」、「WD: r(b) difference」→「Weight decay: difference in batch-doubling ratio r(b)」（Hyperballは「steps ratio Muon2 ÷ MuonH」と同じ形）。判定の行の「K* ratio ¼×」→「Steps ratio at ¼×」、「r(b) difference ¼×→½×」→「r(b) difference at ¼×→½×」、「within LR-grid band」→「within the learning-rate-grid band」、「Effect: WD effect (above band)」→「Rule result: weight-decay effect (above band)」（Hyperballも同じ形）。格子の偏りの帯に凡例を足す「band: difference expected from the coarse learning-rate grid (assumed)」。「(todo12.md 799)」を外し、説明の文に「pre-registered estimate」と書く。
+- F2：題→「Run-to-run spread: final validation loss after 3,250 steps (β = 0.95, 1× batch, three repeated runs)」（「seeds 1–3」とは書かない。走らせ直しがあると誤りになるため）。縦軸→「Final validation loss after 3,250 steps」。「WD: distinguishable」→「Weight decay: distinguishable」。下の行→「All runs see the same tokens (3,250 steps); this asks a different question from F1.」。
+- F3：題→「Momentum: steps to reach validation loss 3.28 (K*) at β = 0.95, 0.975 and 0.929」。上の段の縦軸はAと同じ。下の段「Ratio to β = 0.95」→「Steps ratio to β = 0.95」。
+- F4：題→「Batch-doubling ratio r(b) = K*(2b) ÷ K*(b), for each optimizer and β」。凡例「0.6」→「0.6 (more than 20% above perfect scaling)」、「0.5」→「0.5 (perfect scaling)」。パネルの下「Main: decided (X)」→「Measured critical batch size: X」、「Main: undetermined within error (a CI crosses 0.6)」→「Measured critical batch size: not determined (an interval crosses 0.6)」。説明の文に「main analysis (σ = 0.0013)」。
+- F5：パネルの題「<optimizer> s1_d0」→「<optimizer>: spectral noise scale」、「MuonH muonh_up」→「MuonH: 𝔅_MuonH as implemented」。凡例と横軸はBと同じ。
+- F6：題→「Estimated noise scale vs. two-point conversion B̂, every optimizer and β (seed 1)」。縦軸・横軸・横棒の凡例はCと同じ。
+- F7：Dと同じ言葉。
+- 表にない文字列の「other (see record)」と、Not drawnの理由の文は、訳の表のまま（変えない）。
+
+### 4. 説明の文の用語の一言（「Terms:」。その図に出る用語だけ）
+
+| 用語 | 一言 |
+|---|---|
+| MuonW, MuonH | Track 3 record optimizers: MuonW uses weight decay (record #36); MuonH uses Hyperball normalization (record #37). |
+| Muon1, Muon2 | Muon1 is MuonW without the matrix weight decay. Muon2 is MuonH without the Hyperball step, with its own learning rate. |
+| Steps to reach validation loss 3.28 (K*) | The run length at which the final validation loss, fitted across runs of different lengths (L = α + β ln K), equals 3.28; 95% Fieller interval. |
+| Batch-doubling ratio r(b) | K*(2b) ÷ K*(b): 0.5 means doubling the batch halves the steps (perfect scaling); 1 means no benefit. |
+| Measured critical batch size | The first doubling b → 2b with r(b) > 0.6, i.e. more than 20% more steps than perfect scaling (a pairwise version of Zhang et al.'s definition). |
+| Learning rate searched / interpolated / carried over | Searched: chosen by a learning-rate search at that batch size. Interpolated: between searched batch sizes. Carried over: the β = 0.95 learning rate at that batch size, rescaled by the ratio of the two β's learning rates at 1×. |
+| † | The learning-rate search of this setting, or of a setting its learning rate was interpolated or carried over from, was widened with extra runs on a second cluster (Anvil), because the first choice was at the edge of the grid. |
+| ‡ | The learning rate at 4× was carried over from β = 0.95. |
+| Noise scale | A batch size estimated from gradient statistics at a checkpoint; it is plotted as estimated, not converted to the bound-based critical batch size 𝔅/(1−√τ)². |
+| 𝔅_MuonH as implemented | The draft's noise-scale quantity for MuonH, in the form implemented in our code (code name `muonh_up`); it includes the momentum factor κ. Differences from the draft's theorem are listed in the methods. |
+| Spectral noise scale (baseline) | The noise scale in the spectral (nuclear) norm, 𝔅_S1, computed without optimizer state, so it has no momentum factor κ (code name `s1_d0`). It is not McCandlish et al.'s B_simple. |
+| κ | The momentum factor in the draft formula; it depends on β. |
+| Average over checkpoints | Arithmetic mean of the checkpoint estimates, leaving out checkpoints where the learning rate is below 10% of its peak, invalid points and points without a value. |
+| B̂ | Two-point conversion: McCandlish et al.'s relation K*(b) = S_min(1 + B/b) applied to the steps at 1× and 4×. It is read as a conversion, not as a measurement of B_noise. Bar: 95% bootstrap interval. |
+| Ratio to β = 0.95 (D, F7) | For the same optimizer: measured = B̂(β) ÷ B̂(0.95); estimates = average(β) ÷ average(0.95) of each estimator; line = κ(β) ÷ κ(0.95). |
+
+- 用語の一言はLaTeXの説明の文に入るので、`_`・`#`・`%`は今の説明の文と同じ規則で逃がす。日本語は入れない（改訂1の規則のまま）。
+
+### 5. 残す開示（今の説明の文と図の中の文。意味を変えずに残す）
+
+| 開示 | 図 | 改訂3の言い方（言い換えるものだけ） |
+|---|---|---|
+| Across-pair differences are not tested | A | 変えない |
+| Across-optimizer differences are not tested | B、F5 | 変えない |
+| Per-checkpoint estimates ≠ whole-run steps | B、F5 | 変えない |
+| Order-of-magnitude check only; chosen after 3-1 values were seen (todo12) | C、F6 | 「Order-of-magnitude check only; this comparison was chosen after the values of the learning-rate search (stage 3-1) were seen.」（いつ決めたかは今の文と同じにし、ほかの時点は足さない） |
+| B̂ is not a measurement of B_noise | C、F6 | 変えない（B_noiseは下付きの文字） |
+| S1 GNS has no κ factor | C、F6 | 「The spectral noise scale has no κ factor.」 |
+| Effects of β include the LR chosen for each β (same LR as β 0.95 only: …) | D、F3、F5、F6、F7 | LRをlearning rateにするだけ |
+| One seed per estimate (MuonH β 0.95: seeds 1–3) | D | 変えない |
+| 𝔅 vs S1: …（4節の11のD） | D | 「𝔅_MuonH vs spectral noise scale: …」（後ろの文は変えない） |
+| 主の判定の注記（例：verdict depends on aggregation (not robust)） | D | 注記の訳は変えず、Termsに「average over checkpoints」を置く |
+| Draft: smaller CBS at larger β | D | CBSを「critical batch size」にする |
+| Adaptive batch size (Q3): reported separately | C | 変えない |
+| 有効LRをそろえていない・帯は仮定・多重比較の補正なし | F1 | LRを書き下す |
+| Not drawn の一覧（理由つき） | 各図 | 訳は変えない |
+| †‡¶§ の一覧と数 | 各図 | 記号の一言（4）を前に置き、一覧は今のまま |
+| Inputs | 各図 | P5の1文 |
+
+### 6. 15節の1の6（本番の前の全体のテスト）の足し
+
+- 既知の失敗に、時刻に依る失敗を足す：`tests/test_t12s33_jobs.py`のJ4の試験のうち、本物の時計を読み、3-3の提出の締め切り（2026-11-25 23:59 EST）より前を見込むもの（2026-11-29の全体のテストで14件）。条件：(a) 落ちる文が締め切りの拒否の文（`it is after 2026-11-25 23:59 EST`）であること、(b) 名前を列挙し、どれも`tests/test_t12_figures.py`・`tests/test_t12_figures_all.py`にないこと。この2つを満たさない失敗が1つでもあれば描かない。
+- 確かめの記録（2026-11-29）：時計を締め切りの1日前に戻すと、14件のうち13件が通り、残る1件は自分の偽のdateで本物の時計を読む試験で、見込みどおり落ちた（J3が落ちたのは確かめのための補助のファイルによる）。
+
+### 7. 直す前と後の図（8節の「直す前と後の図を残す」）
+
+- 直す前：2026-11-29 01:36 ESTの出力（`b50623a`、part all、55ファイル）を、`experiments/archive_2026-11/t12_figures_before_rev3_2026-11-29/`にcommitする。
+- 直した後：改訂3の道具で、同じ入力（14-8の4つとaggregateの6つ）からpart allで描き直す。記録のJSON（`t12_record_all.json`）に`before_rev3`として、直す前の出力のフォルダと、55ファイルのSHA-256を書く（記録の外から渡す：道具の引数`--before-dir <dir>`。与えなければ書かない）。
+- mainにあるpart t12s33の版のうち、描き直しで置き換わるものは`experiments/archive_2026-11/t12_figures_t12s33_c054240/`に移す（CLAUDE.md 3節）。表T1〜T8は、訳を変えないので中身が同じ見込み。バイトが違えば、それも移す。
+
+### 8. テスト（11節に足す。CPUだけ）
+
+31. 図の面の文字（matplotlibのすべてのText。凡例・軸・題・注記）に、1の一覧の語が残らない。説明の文では、1の許しの形のほかに残らない。
+32. 訳の表は改訂2.1と同じ：`track3_cmp_t12_strings.py`の訳の表のハッシュ（または中身）が、改訂2.1の時点と同じ。表T1〜T8のCSVとLaTeXが、同じ模した入力について改訂2.1の道具の出力とバイトで同じ。
+33. 描くものは同じ：同じ模した入力について、各図の記録の`drawn`の点・線・帯の座標と形・色・印が、改訂2.1の道具の出力と同じ（ラベルの文字だけ違ってよい）。
+34. 図の言葉の表：`figure_words`が記録に出る。3の表の旧の文字列が図の面に1つも残らない。短い形を使ったときは、記録の`figure_words`に「short」と書く。
+35. 説明の文：3つの部分（比べるものの1文、「Terms:」、開示）がある。5の一覧の各開示が、その図の説明の文に出る（決めた文字列で確かめる）。「Terms:」の用語は、その図に出るものだけ。日本語の文字がない。
+36. 置き方：本文の図の一番上の凡例が3行以内。凡例と注記の文字が8 pt以上。重なりの検査が0件（今の検査のまま）。
+37. `--before-dir`：与えたときに記録の`before_rev3`が書かれ、与えないときに書かれない。
+
+### 9. 順番
+
+1. この節と、todo12.mdの改定19（図の面での𝔅_MuonHの呼び方）と、7の直す前の図を、mainにcommitする。
+2. 実装（branch `feat/14-9-rev3-figure-words`）。模した図で描き、テスト31〜37と既存のテストを走らせる。図のチャットが模した図を開いて確かめる。
+3. mainにmergeした後、同じcommitで全体のテスト（6の扱い）を走らせ、part allで本物の図を描き直す（`--before-dir`つき）。
+4. 図のチャットとユーザーが開いて確かめた後に、図と表をcommitする（7の移し替えを含む）。
 
 ## 経緯：下書き4・5の変更（独立レビュー3の指摘。2026-11-24 16:49 ESTユーザー承認）
 1. 出し直しの規則（10節、1節の`--s33-run`・`--q2-run`）。
@@ -624,3 +754,9 @@
 7. 実装2が仮に決めたことのうち、次を採る（実装のコードを正とする）：F7に判定の語を書かない、「主の注記に(§)」は説明の文の`main_judgment.notes`、Dの縦の目盛り（2のべき乗、1/8〜8は小数、その外は2^k）、Dの横の2行目のβは最初の目盛りにだけ、Bの横軸の範囲1/16〜17/16、本文の図の面の高さと折り返し、F5〜F7の凡例は図の下、seedの幅の棒はMuonHの`muonh_up`のx、2倍の帯の幅は×/1.025、K*でない点は塗りつぶし、`progress`のない点の理由「no progress」、門の細部（manifestが読めなければ`inputs disagree`、照らす定数の一覧、`head`のソースがastで読めなければ`aggregate constants unknown`）、T7aの`longtable`の注釈、T8の区分（not used、excluded from level mean、no value）、重なりの確かめで`_`・`|`の印を線として扱うこと。
 8. 11節：テスト26〜30を足した。
 
+## 改訂3の変更（2026-11-30 18:09 ESTユーザー承認。3-2・3-3・Q2の値を見た後。メンターの指示による言葉だけの改訂）
+
+1. 16節を足した：図の面の文字と説明の文の言葉を平易にする（8節と5節Aの点線の決めの例外。範囲は16節の冒頭）。
+2. 15節の1の6に、時刻に依る失敗の扱いを足した（16節の6）。
+3. 8節の「直す前と後の図を残す」の置き場所を決めた（16節の7）。
+4. 11節にテスト31〜37を足した（16節の8）。

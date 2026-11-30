@@ -1,0 +1,2059 @@
+{
+ "figure": "t12_fig_main",
+ "tool": "scripts/track3_cmp_t12_figures.py",
+ "spec": "14-9 revision 2.1, implementation 2",
+ "tool_sha256": {
+  "scripts/track3_cmp_t12_figures.py": "afdffd3b5f3906f5d843f6deb7c82d80878a33b17a1746228979f102d3115f4b",
+  "scripts/track3_cmp_t12_strings.py": "3635175f47d499a7417c39818d45971b55e274d92751212ef1bafb8f7fd5410e",
+  "scripts/track3_fig_overlap.py": "026ee84753eb6e21d9badad44d03495ea01ecc4c1096d67ec6ab9a19c4b65f58"
+ },
+ "head": "b50623ac4071b3613d2f77188f3fb2b9b5967fee",
+ "inputs_sha256": {
+  "experiments/exp03_track3_baseline/results/t12s33_runs.csv": "6fc9ee5396d43ee97a2fb203e5cf0d42bc0532b3741f877cb196ec9ccecda449",
+  "experiments/exp03_track3_baseline/results/t12s33_kstar.csv": "0c5ac0fd3ab052881448038f71c1f3c84c832f71ade02cae8ea2dd1aac08c64d",
+  "experiments/exp03_track3_baseline/results/t12s33_result.json": "01d997601252fbf96927eba3a6cd75a44dbe3f7812ee4c3dc37166e91bb9c925",
+  "experiments/exp03_track3_baseline/results/t12s33_q2_input.json": "b86af8ce1a71feda4f872bd90d4504398147c2e7853ba10d864b23d70cfa78dd",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_aggregate.json": "0c7c1b9e84babe79e851e1906146559af7d9e36d2f2753f20d8f84c36b8bd642",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_points.csv": "c49ccabc119c6ecfd6379273fbf774de623b9045e8fa1e254cccd61b668bc987",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_levels.csv": "1879c8a890b301bef45db2c924f07352836ace3c7c7f5b5bda0e94ea00f826ff",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_comparisons.csv": "3f556b048ec2bde594d5481c325d145dfa8dd3e5141520964f8dceb548c96620",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_summary.txt": "aa1719ced24424900e4d2a4a690274f717de366ee0668e8b7df6b64b3a2cb5df",
+  "experiments/exp03_track3_baseline/results/todo12_q2/manifest.json": "b3fa05d2a1b2aae35c7645ef2d1a88b3dd2d39a641d8f5025cbbcf2be8664982"
+ },
+ "gate": {
+  "result": "passed",
+  "checks": [
+   "out-dir outside the working tree and empty",
+   "clean",
+   "inputs in HEAD",
+   "inputs equal HEAD",
+   "14-8 mode production",
+   "aggregate's manifest names these inputs",
+   "aggregate constants at the manifest's head"
+  ]
+ },
+ "part": "all",
+ "s33_run": null,
+ "q2_run": null,
+ "versions": {
+  "python": "3.12.13",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.3",
+  "platform": "macOS-27.2.1-arm64-arm-64bit"
+ },
+ "drawn": [
+  {
+   "panel": "A",
+   "item": "MuonW perfect scaling",
+   "what": "line",
+   "through": 3221.1945818391496,
+   "at_x": 500695.04
+  },
+  {
+   "panel": "A",
+   "item": "Muon1 perfect scaling",
+   "what": "line",
+   "through": 3637.4724290258473,
+   "at_x": 516423.68
+  },
+  {
+   "panel": "A",
+   "item": "MuonH perfect scaling",
+   "what": "line",
+   "through": 3219.6797904630403,
+   "at_x": 532152.32
+  },
+  {
+   "panel": "A",
+   "item": "Muon2 perfect scaling",
+   "what": "line",
+   "through": 4322.05243718408,
+   "at_x": 547880.96
+  },
+  {
+   "panel": "A",
+   "item": "MuonW joining line",
+   "what": "line",
+   "points": [
+    "MuonW β 0.95 ¼×",
+    "MuonW β 0.95 ½×",
+    "MuonW β 0.95 1×",
+    "MuonW β 0.95 2×",
+    "MuonW β 0.95 4×"
+   ]
+  },
+  {
+   "panel": "A",
+   "item": "Muon1 joining line",
+   "what": "line",
+   "points": [
+    "Muon1 β 0.95 ¼×",
+    "Muon1 β 0.95 ½×",
+    "Muon1 β 0.95 1×",
+    "Muon1 β 0.95 2×",
+    "Muon1 β 0.95 4×"
+   ]
+  },
+  {
+   "panel": "A",
+   "item": "MuonH joining line",
+   "what": "line",
+   "points": [
+    "MuonH β 0.95 ¼×",
+    "MuonH β 0.95 ½×",
+    "MuonH β 0.95 1×",
+    "MuonH β 0.95 2×",
+    "MuonH β 0.95 4×"
+   ]
+  },
+  {
+   "panel": "A",
+   "item": "Muon2 joining line",
+   "what": "line",
+   "points": [
+    "Muon2 β 0.95 ¼×",
+    "Muon2 β 0.95 ½×",
+    "Muon2 β 0.95 1×",
+    "Muon2 β 0.95 2×",
+    "Muon2 β 0.95 4×"
+   ]
+  },
+  {
+   "panel": "A",
+   "item": "measured CBS band",
+   "what": "band",
+   "tokens": [
+    524288,
+    1048576
+   ],
+   "members": [
+    "Muon1",
+    "Muon2"
+   ],
+   "color": "#9a9a9a"
+  },
+  {
+   "panel": "A",
+   "item": "MuonW β 0.95 ¼×",
+   "what": "point",
+   "x": 125173.76,
+   "y": 11840.488682193307,
+   "low": 11679.593050323283,
+   "high": 11983.274011281572,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "A",
+   "item": "MuonW β 0.95 ½×",
+   "what": "point",
+   "x": 250347.52,
+   "y": 6014.667625442936,
+   "low": 5761.540828141659,
+   "high": 6140.769573481668,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "A",
+   "item": "MuonW β 0.95 1×",
+   "what": "point",
+   "x": 500695.04,
+   "y": 3221.1945818391496,
+   "low": 3194.916181459194,
+   "high": 3251.0338918986117,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "A",
+   "item": "MuonW β 0.95 2×",
+   "what": "point",
+   "x": 1001390.08,
+   "y": 1929.9069445624782,
+   "low": 1906.4332133851199,
+   "high": 1956.183428794508,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "A",
+   "item": "MuonW β 0.95 4×",
+   "what": "point",
+   "x": 2002780.16,
+   "y": 1247.3976392095221,
+   "low": 1218.880731185393,
+   "high": 1271.3506721013587,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "A",
+   "item": "Muon1 β 0.95 ¼×",
+   "what": "point",
+   "x": 129105.92,
+   "y": 13273.636744556743,
+   "low": 12900.809720546791,
+   "high": 13560.44331525369,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "A",
+   "item": "Muon1 β 0.95 ½×",
+   "what": "point",
+   "x": 258211.84,
+   "y": 6841.587946863005,
+   "low": 6762.963302933088,
+   "high": 6930.917016184466,
+   "how": "interpolated",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "A",
+   "item": "Muon1 β 0.95 1×",
+   "what": "point",
+   "x": 516423.68,
+   "y": 3637.4724290258473,
+   "low": 3590.846477867984,
+   "high": 3697.3497875371127,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "A",
+   "item": "Muon1 β 0.95 2×",
+   "what": "point",
+   "x": 1032847.36,
+   "y": 2306.720951407709,
+   "low": 2273.8452122657636,
+   "high": 2342.6702800941416,
+   "how": "interpolated",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "A",
+   "item": "Muon1 β 0.95 4×",
+   "what": "point",
+   "x": 2065694.72,
+   "y": 1340.699972877531,
+   "low": 1326.4197604302492,
+   "high": 1354.6186436630937,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "A",
+   "item": "MuonH β 0.95 ¼×",
+   "what": "point",
+   "x": 133038.08,
+   "y": 11898.216824281142,
+   "low": 11758.787373489866,
+   "high": 12045.771494660963,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "A",
+   "item": "MuonH β 0.95 ½×",
+   "what": "point",
+   "x": 266076.16,
+   "y": 5973.882849316034,
+   "low": 5798.045155902479,
+   "high": 6084.181974544016,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "A",
+   "item": "MuonH β 0.95 1×",
+   "what": "point",
+   "x": 532152.32,
+   "y": 3219.6797904630403,
+   "low": 3188.8175155826243,
+   "high": 3251.770733191455,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "A",
+   "item": "MuonH β 0.95 2×",
+   "what": "point",
+   "x": 1064304.64,
+   "y": 1914.759883800294,
+   "low": 1896.4776593505123,
+   "high": 1934.1561460983517,
+   "how": "interpolated",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "A",
+   "item": "MuonH β 0.95 4×",
+   "what": "point",
+   "x": 2128609.28,
+   "y": 1269.6502096608397,
+   "low": 1258.6308020492868,
+   "high": 1280.629329680014,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "A",
+   "item": "Muon2 β 0.95 ¼×",
+   "what": "point",
+   "x": 136970.24,
+   "y": 14937.484064636035,
+   "low": 14759.91964925903,
+   "high": 15549.495217334908,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "A",
+   "item": "Muon2 β 0.95 ½×",
+   "what": "point",
+   "x": 273940.48,
+   "y": 7685.885550483575,
+   "low": 7574.791956135697,
+   "high": 7817.965815969157,
+   "how": "interpolated",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "A",
+   "item": "Muon2 β 0.95 1×",
+   "what": "point",
+   "x": 547880.96,
+   "y": 4322.05243718408,
+   "low": 4260.968129203823,
+   "high": 4390.5928391471925,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "A",
+   "item": "Muon2 β 0.95 2×",
+   "what": "point",
+   "x": 1095761.92,
+   "y": 2688.791085425412,
+   "low": 2657.4677794906474,
+   "high": 2721.5990128052367,
+   "how": "interpolated",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "A",
+   "item": "Muon2 β 0.95 4×",
+   "what": "point",
+   "x": 2191523.84,
+   "y": 1834.1155589478094,
+   "low": 1812.8689691230927,
+   "high": 1853.6280027969055,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6"
+  },
+  {
+   "panel": "B",
+   "item": "MuonW β 0.95 seed 1 s1_d0 line",
+   "what": "line",
+   "style": "-",
+   "x": [
+    0.12523076923076923,
+    0.25015384615384617,
+    0.3750769230769231,
+    0.5,
+    0.6252307692307693,
+    0.7501538461538462,
+    0.8750769230769231
+   ],
+   "y": [
+    2162885.7588807177,
+    2726347.539953954,
+    4349307.281039996,
+    5047499.534518507,
+    5568732.944736968,
+    9924282.64987017,
+    17146673.12240575
+   ]
+  },
+  {
+   "panel": "B",
+   "item": "MuonW β 0.95 seed 1 s1_d0 line",
+   "what": "line",
+   "style": ":",
+   "x": [
+    0.8750769230769231,
+    1.0
+   ],
+   "y": [
+    17146673.12240575,
+    68540108.32685494
+   ]
+  },
+  {
+   "panel": "B",
+   "item": "Muon1 β 0.95 seed 1 s1_d0 line",
+   "what": "line",
+   "style": "--",
+   "x": [
+    0.12523076923076923,
+    0.25015384615384617,
+    0.3750769230769231,
+    0.5,
+    0.6252307692307693,
+    0.7501538461538462,
+    0.8750769230769231
+   ],
+   "y": [
+    2722192.096460253,
+    3949336.7093792683,
+    6263697.748370492,
+    8143937.682859427,
+    12292223.34663936,
+    18689180.740395248,
+    29570277.00264478
+   ]
+  },
+  {
+   "panel": "B",
+   "item": "Muon1 β 0.95 seed 1 s1_d0 line",
+   "what": "line",
+   "style": ":",
+   "x": [
+    0.8750769230769231,
+    1.0
+   ],
+   "y": [
+    29570277.00264478,
+    83155273.59152465
+   ]
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 muonh_up line",
+   "what": "line",
+   "style": "-",
+   "x": [
+    0.12523076923076923,
+    0.25015384615384617,
+    0.3750769230769231,
+    0.5,
+    0.6252307692307693,
+    0.7501538461538462,
+    0.8750769230769231
+   ],
+   "y": [
+    38481.5343524359,
+    63312.302381939655,
+    105529.73976378766,
+    105816.16282370228,
+    126448.3337164874,
+    212669.17599203336,
+    353870.7574636674
+   ]
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 muonh_up line",
+   "what": "line",
+   "style": ":",
+   "x": [
+    0.8750769230769231,
+    1.0
+   ],
+   "y": [
+    353870.7574636674,
+    1558766.2559784001
+   ]
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 s1_d0 line",
+   "what": "line",
+   "style": "-",
+   "x": [
+    0.12523076923076923,
+    0.25015384615384617,
+    0.3750769230769231,
+    0.5,
+    0.6252307692307693,
+    0.7501538461538462,
+    0.8750769230769231
+   ],
+   "y": [
+    1622869.9617841612,
+    2669878.307327915,
+    4359657.206190014,
+    4416195.239670603,
+    4991223.092259233,
+    8802601.14721858,
+    14247715.350426672
+   ]
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 s1_d0 line",
+   "what": "line",
+   "style": ":",
+   "x": [
+    0.8750769230769231,
+    1.0
+   ],
+   "y": [
+    14247715.350426672,
+    64229199.2379665
+   ]
+  },
+  {
+   "panel": "B",
+   "item": "Muon2 β 0.95 seed 1 s1_d0 line",
+   "what": "line",
+   "style": "--",
+   "x": [
+    0.12523076923076923,
+    0.25015384615384617,
+    0.3750769230769231,
+    0.5,
+    0.6252307692307693,
+    0.7501538461538462,
+    0.8750769230769231
+   ],
+   "y": [
+    2494014.7856235,
+    4474453.093575193,
+    6590459.513053879,
+    7939997.795809532,
+    10130197.312819207,
+    14868423.179533288,
+    25344772.080755476
+   ]
+  },
+  {
+   "panel": "B",
+   "item": "Muon2 β 0.95 seed 1 s1_d0 line",
+   "what": "line",
+   "style": ":",
+   "x": [
+    0.8750769230769231,
+    1.0
+   ],
+   "y": [
+    25344772.080755476,
+    76640000.87307128
+   ]
+  },
+  {
+   "panel": "B",
+   "item": "MuonW β 0.95 seed 1 s1_d0 j1",
+   "what": "point",
+   "x": 0.12523076923076923,
+   "y": 2162885.7588807177,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muonw_95_s1",
+   "form": "s1_d0",
+   "j": 1,
+   "lr_mult": 1.0,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonW β 0.95 seed 1 s1_d0 j2",
+   "what": "point",
+   "x": 0.25015384615384617,
+   "y": 2726347.539953954,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muonw_95_s1",
+   "form": "s1_d0",
+   "j": 2,
+   "lr_mult": 1.0,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonW β 0.95 seed 1 s1_d0 j3",
+   "what": "point",
+   "x": 0.3750769230769231,
+   "y": 4349307.281039996,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muonw_95_s1",
+   "form": "s1_d0",
+   "j": 3,
+   "lr_mult": 0.8927472527472528,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonW β 0.95 seed 1 s1_d0 j4",
+   "what": "point",
+   "x": 0.5,
+   "y": 5047499.534518507,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muonw_95_s1",
+   "form": "s1_d0",
+   "j": 4,
+   "lr_mult": 0.7142857142857143,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonW β 0.95 seed 1 s1_d0 j5",
+   "what": "point",
+   "x": 0.6252307692307693,
+   "y": 5568732.944736968,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muonw_95_s1",
+   "form": "s1_d0",
+   "j": 5,
+   "lr_mult": 0.5353846153846153,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonW β 0.95 seed 1 s1_d0 j6",
+   "what": "point",
+   "x": 0.7501538461538462,
+   "y": 9924282.64987017,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muonw_95_s1",
+   "form": "s1_d0",
+   "j": 6,
+   "lr_mult": 0.3569230769230769,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonW β 0.95 seed 1 s1_d0 j7",
+   "what": "point",
+   "x": 0.8750769230769231,
+   "y": 17146673.12240575,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muonw_95_s1",
+   "form": "s1_d0",
+   "j": 7,
+   "lr_mult": 0.17846153846153845,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonW β 0.95 seed 1 s1_d0 j8",
+   "what": "point",
+   "x": 1.0,
+   "y": 68540108.32685494,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "+",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muonw_95_s1",
+   "form": "s1_d0",
+   "j": 8,
+   "lr_mult": 0.0,
+   "excluded_from_level_mean": true
+  },
+  {
+   "panel": "B",
+   "item": "Muon1 β 0.95 seed 1 s1_d0 j1",
+   "what": "point",
+   "x": 0.12523076923076923,
+   "y": 2722192.096460253,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muon1_95_s1",
+   "form": "s1_d0",
+   "j": 1,
+   "lr_mult": 1.0,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon1 β 0.95 seed 1 s1_d0 j2",
+   "what": "point",
+   "x": 0.25015384615384617,
+   "y": 3949336.7093792683,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muon1_95_s1",
+   "form": "s1_d0",
+   "j": 2,
+   "lr_mult": 1.0,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon1 β 0.95 seed 1 s1_d0 j3",
+   "what": "point",
+   "x": 0.3750769230769231,
+   "y": 6263697.748370492,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muon1_95_s1",
+   "form": "s1_d0",
+   "j": 3,
+   "lr_mult": 0.8927472527472528,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon1 β 0.95 seed 1 s1_d0 j4",
+   "what": "point",
+   "x": 0.5,
+   "y": 8143937.682859427,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muon1_95_s1",
+   "form": "s1_d0",
+   "j": 4,
+   "lr_mult": 0.7142857142857143,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon1 β 0.95 seed 1 s1_d0 j5",
+   "what": "point",
+   "x": 0.6252307692307693,
+   "y": 12292223.34663936,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muon1_95_s1",
+   "form": "s1_d0",
+   "j": 5,
+   "lr_mult": 0.5353846153846153,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon1 β 0.95 seed 1 s1_d0 j6",
+   "what": "point",
+   "x": 0.7501538461538462,
+   "y": 18689180.740395248,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muon1_95_s1",
+   "form": "s1_d0",
+   "j": 6,
+   "lr_mult": 0.3569230769230769,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon1 β 0.95 seed 1 s1_d0 j7",
+   "what": "point",
+   "x": 0.8750769230769231,
+   "y": 29570277.00264478,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muon1_95_s1",
+   "form": "s1_d0",
+   "j": 7,
+   "lr_mult": 0.17846153846153845,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon1 β 0.95 seed 1 s1_d0 j8",
+   "what": "point",
+   "x": 1.0,
+   "y": 83155273.59152465,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "+",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "group": "q2_muon1_95_s1",
+   "form": "s1_d0",
+   "j": 8,
+   "lr_mult": 0.0,
+   "excluded_from_level_mean": true
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 muonh_up j1",
+   "what": "point",
+   "x": 0.12523076923076923,
+   "y": 38481.5343524359,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "^",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "muonh_up",
+   "j": 1,
+   "lr_mult": 0.8747692307692307,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 muonh_up j2",
+   "what": "point",
+   "x": 0.25015384615384617,
+   "y": 63312.302381939655,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "^",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "muonh_up",
+   "j": 2,
+   "lr_mult": 0.7498461538461538,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 muonh_up j3",
+   "what": "point",
+   "x": 0.3750769230769231,
+   "y": 105529.73976378766,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "^",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "muonh_up",
+   "j": 3,
+   "lr_mult": 0.6249230769230769,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 muonh_up j4",
+   "what": "point",
+   "x": 0.5,
+   "y": 105816.16282370228,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "^",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "muonh_up",
+   "j": 4,
+   "lr_mult": 0.5,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 muonh_up j5",
+   "what": "point",
+   "x": 0.6252307692307693,
+   "y": 126448.3337164874,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "^",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "muonh_up",
+   "j": 5,
+   "lr_mult": 0.37476923076923074,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 muonh_up j6",
+   "what": "point",
+   "x": 0.7501538461538462,
+   "y": 212669.17599203336,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "^",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "muonh_up",
+   "j": 6,
+   "lr_mult": 0.24984615384615383,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 muonh_up j7",
+   "what": "point",
+   "x": 0.8750769230769231,
+   "y": 353870.7574636674,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "^",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "muonh_up",
+   "j": 7,
+   "lr_mult": 0.12492307692307691,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 muonh_up j8",
+   "what": "point",
+   "x": 1.0,
+   "y": 1558766.2559784001,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "+",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "muonh_up",
+   "j": 8,
+   "lr_mult": 0.0,
+   "excluded_from_level_mean": true
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 s1_d0 j1",
+   "what": "point",
+   "x": 0.12523076923076923,
+   "y": 1622869.9617841612,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "s1_d0",
+   "j": 1,
+   "lr_mult": 0.8747692307692307,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 s1_d0 j2",
+   "what": "point",
+   "x": 0.25015384615384617,
+   "y": 2669878.307327915,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "s1_d0",
+   "j": 2,
+   "lr_mult": 0.7498461538461538,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 s1_d0 j3",
+   "what": "point",
+   "x": 0.3750769230769231,
+   "y": 4359657.206190014,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "s1_d0",
+   "j": 3,
+   "lr_mult": 0.6249230769230769,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 s1_d0 j4",
+   "what": "point",
+   "x": 0.5,
+   "y": 4416195.239670603,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "s1_d0",
+   "j": 4,
+   "lr_mult": 0.5,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 s1_d0 j5",
+   "what": "point",
+   "x": 0.6252307692307693,
+   "y": 4991223.092259233,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "s1_d0",
+   "j": 5,
+   "lr_mult": 0.37476923076923074,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 s1_d0 j6",
+   "what": "point",
+   "x": 0.7501538461538462,
+   "y": 8802601.14721858,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "s1_d0",
+   "j": 6,
+   "lr_mult": 0.24984615384615383,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 s1_d0 j7",
+   "what": "point",
+   "x": 0.8750769230769231,
+   "y": 14247715.350426672,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "s1_d0",
+   "j": 7,
+   "lr_mult": 0.12492307692307691,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "MuonH β 0.95 seed 1 s1_d0 j8",
+   "what": "point",
+   "x": 1.0,
+   "y": 64229199.2379665,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "+",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muonh_95_s1",
+   "form": "s1_d0",
+   "j": 8,
+   "lr_mult": 0.0,
+   "excluded_from_level_mean": true
+  },
+  {
+   "panel": "B",
+   "item": "Muon2 β 0.95 seed 1 s1_d0 j1",
+   "what": "point",
+   "x": 0.12523076923076923,
+   "y": 2494014.7856235,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muon2_95_s1",
+   "form": "s1_d0",
+   "j": 1,
+   "lr_mult": 0.8747692307692307,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon2 β 0.95 seed 1 s1_d0 j2",
+   "what": "point",
+   "x": 0.25015384615384617,
+   "y": 4474453.093575193,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muon2_95_s1",
+   "form": "s1_d0",
+   "j": 2,
+   "lr_mult": 0.7498461538461538,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon2 β 0.95 seed 1 s1_d0 j3",
+   "what": "point",
+   "x": 0.3750769230769231,
+   "y": 6590459.513053879,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muon2_95_s1",
+   "form": "s1_d0",
+   "j": 3,
+   "lr_mult": 0.6249230769230769,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon2 β 0.95 seed 1 s1_d0 j4",
+   "what": "point",
+   "x": 0.5,
+   "y": 7939997.795809532,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muon2_95_s1",
+   "form": "s1_d0",
+   "j": 4,
+   "lr_mult": 0.5,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon2 β 0.95 seed 1 s1_d0 j5",
+   "what": "point",
+   "x": 0.6252307692307693,
+   "y": 10130197.312819207,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muon2_95_s1",
+   "form": "s1_d0",
+   "j": 5,
+   "lr_mult": 0.37476923076923074,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon2 β 0.95 seed 1 s1_d0 j6",
+   "what": "point",
+   "x": 0.7501538461538462,
+   "y": 14868423.179533288,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muon2_95_s1",
+   "form": "s1_d0",
+   "j": 6,
+   "lr_mult": 0.24984615384615383,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon2 β 0.95 seed 1 s1_d0 j7",
+   "what": "point",
+   "x": 0.8750769230769231,
+   "y": 25344772.080755476,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muon2_95_s1",
+   "form": "s1_d0",
+   "j": 7,
+   "lr_mult": 0.12492307692307691,
+   "excluded_from_level_mean": false
+  },
+  {
+   "panel": "B",
+   "item": "Muon2 β 0.95 seed 1 s1_d0 j8",
+   "what": "point",
+   "x": 1.0,
+   "y": 76640000.87307128,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "+",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "group": "q2_muon2_95_s1",
+   "form": "s1_d0",
+   "j": 8,
+   "lr_mult": 0.0,
+   "excluded_from_level_mean": true
+  },
+  {
+   "panel": "C",
+   "item": "y = x, ×1/10 and ×10",
+   "what": "line"
+  },
+  {
+   "panel": "C",
+   "item": "MuonH seeds 1–3 range",
+   "what": "bar",
+   "x": 2199936.5919503043,
+   "low": 137291.2545588297,
+   "high": 147832.93538738592,
+   "n": 3
+  },
+  {
+   "panel": "C",
+   "item": "MuonW β 0.95 s1_d0",
+   "what": "point",
+   "x": 2340738.3099433323,
+   "y": 6703675.5473437235,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "x_low": 2177559.5988591914,
+   "x_high": 2540110.409906287,
+   "group": "q2_muonw_95_s1",
+   "form": "s1_d0",
+   "b_hat_tokens": 2340738.3099433323
+  },
+  {
+   "panel": "C",
+   "item": "Muon1 β 0.95 s1_d0",
+   "what": "point",
+   "x": 2791748.8446053453,
+   "y": 11661549.33239269,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "x_low": 2624186.6885354286,
+   "x_high": 3003025.182638117,
+   "group": "q2_muon1_95_s1",
+   "form": "s1_d0",
+   "b_hat_tokens": 2791748.8446053453
+  },
+  {
+   "panel": "C",
+   "item": "MuonH β 0.95 muonh_up",
+   "what": "point",
+   "x": 2199936.5919503043,
+   "y": 143732.57235629339,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "^",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "x_low": 2106727.2445512186,
+   "x_high": 2300168.915881151,
+   "group": "q2_muonh_95_s1",
+   "form": "muonh_up",
+   "b_hat_tokens": 2199936.5919503043
+  },
+  {
+   "panel": "C",
+   "item": "MuonH β 0.95 s1_d0",
+   "what": "point",
+   "x": 2199936.5919503043,
+   "y": 5872877.186411025,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "x_low": 2106727.2445512186,
+   "x_high": 2300168.915881151,
+   "group": "q2_muonh_95_s1",
+   "form": "s1_d0",
+   "b_hat_tokens": 2199936.5919503043
+  },
+  {
+   "panel": "C",
+   "item": "Muon2 β 0.95 s1_d0",
+   "what": "point",
+   "x": 1730880.055683801,
+   "y": 10263188.251595724,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "x_low": 1637546.9942594087,
+   "x_high": 1841399.0061144403,
+   "group": "q2_muon2_95_s1",
+   "form": "s1_d0",
+   "b_hat_tokens": 1730880.055683801
+  },
+  {
+   "panel": "D",
+   "item": "Draft formula: κ ratio",
+   "what": "line",
+   "at": {
+    "0.975": 0.45661433121784395,
+    "0.929": 1.5192910600601004
+   }
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.975 within 2×",
+   "what": "band",
+   "low": 0.49902547975582107,
+   "high": 1.9961019190232843
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.929 within 2×",
+   "what": "band",
+   "low": 0.5101570497397561,
+   "high": 2.0406281989590243
+  },
+  {
+   "panel": "D",
+   "item": "MuonW β 0.975 measured",
+   "what": "point",
+   "x": 0.02250000000000002,
+   "y": 0.9899669457219035,
+   "low": 0.9018409398230591,
+   "high": 1.0788618269470336,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "MuonW β 0.975 s1_d0",
+   "what": "point",
+   "x": 0.02250000000000002,
+   "y": 1.2213366746106245,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "MuonW β 0.929 measured",
+   "what": "point",
+   "x": 0.06389999999999996,
+   "y": 0.9685748174847484,
+   "low": 0.8810032132964796,
+   "high": 1.0578224279449462,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "MuonW β 0.929 s1_d0",
+   "what": "point",
+   "x": 0.06389999999999996,
+   "y": 0.8815928152018395,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.975 measured",
+   "what": "point",
+   "x": 0.02375000000000002,
+   "y": 0.9646445530311877,
+   "low": 0.8786490104840443,
+   "high": 1.0538621142901705,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.975 s1_d0",
+   "what": "point",
+   "x": 0.02375000000000002,
+   "y": 1.1323577668700477,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.929 measured",
+   "what": "point",
+   "x": 0.06744999999999995,
+   "y": 0.9206503318986451,
+   "low": 0.8305556954423552,
+   "high": 1.0086453103188993,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.929 s1_d0",
+   "what": "point",
+   "x": 0.06744999999999995,
+   "y": 0.9388339052110524,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.975 measured",
+   "what": "point",
+   "x": 0.026250000000000023,
+   "y": 0.9980509595116421,
+   "low": 0.9274106410491426,
+   "high": 1.0706569310063836,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.975 muonh_up",
+   "what": "point",
+   "x": 0.026250000000000023,
+   "y": 0.5257381657994845,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "^",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "estimate",
+   "estimator": "muonh_up"
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.975 s1_d0",
+   "what": "point",
+   "x": 0.026250000000000023,
+   "y": 1.2129898677821886,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.929 measured",
+   "what": "point",
+   "x": 0.07454999999999995,
+   "y": 1.0203140994795121,
+   "low": 0.9544365783879063,
+   "high": 1.0910654200881431,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.929 muonh_up",
+   "what": "point",
+   "x": 0.07454999999999995,
+   "y": 1.5392340706522327,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "^",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "estimate",
+   "estimator": "muonh_up"
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.929 s1_d0",
+   "what": "point",
+   "x": 0.07454999999999995,
+   "y": 1.0156155593260918,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.975 measured",
+   "what": "point",
+   "x": 0.027500000000000028,
+   "y": 0.9673548282030388,
+   "low": 0.8923102303935307,
+   "high": 1.0433930455541838,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.975 s1_d0",
+   "what": "point",
+   "x": 0.027500000000000028,
+   "y": 1.2432201138600418,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.929 measured",
+   "what": "point",
+   "x": 0.07809999999999995,
+   "y": 0.9021595507146748,
+   "low": 0.8019547815854831,
+   "high": 1.0058246648077291,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.929 s1_d0",
+   "what": "point",
+   "x": 0.07809999999999995,
+   "y": 1.053191154851476,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  }
+ ],
+ "not_drawn": [
+  {
+   "panel": "A",
+   "item": "MuonW measured CBS band",
+   "what": "band",
+   "state": "誤差の範囲で決まらない",
+   "state_en": "undetermined within error (a CI crosses 0.6)",
+   "reason": null,
+   "reason_en": null
+  },
+  {
+   "panel": "A",
+   "item": "MuonH measured CBS band",
+   "what": "band",
+   "state": "誤差の範囲で決まらない",
+   "state_en": "undetermined within error (a CI crosses 0.6)",
+   "reason": null,
+   "reason_en": null
+  }
+ ],
+ "rule_results": [],
+ "marks": [
+  {
+   "panel": "A",
+   "item": "MuonH β 0.95 2×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "A",
+   "item": "MuonH β 0.95 4×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "A",
+   "item": "Muon2 β 0.95 ¼×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "A",
+   "item": "Muon2 β 0.95 ½×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "A",
+   "item": "Muon2 β 0.95 1×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "A",
+   "item": "Muon2 β 0.95 2×",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "C",
+   "item": "MuonH β 0.95 muonh_up",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "C",
+   "item": "MuonH β 0.95 s1_d0",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "C",
+   "item": "Muon2 β 0.95 s1_d0",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.975 measured",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.975 measured",
+   "symbol": "‡",
+   "texts": [
+    "4×のLRがβから移した値"
+   ],
+   "texts_en": [
+    "4× LR taken from another β"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.929 measured",
+   "symbol": "‡",
+   "texts": [
+    "4×のLRがβから移した値"
+   ],
+   "texts_en": [
+    "4× LR taken from another β"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.975 measured",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.975 measured",
+   "symbol": "‡",
+   "texts": [
+    "4×のLRがβから移した値"
+   ],
+   "texts_en": [
+    "4× LR taken from another β"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.929 measured",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.929 measured",
+   "symbol": "‡",
+   "texts": [
+    "4×のLRがβから移した値"
+   ],
+   "texts_en": [
+    "4× LR taken from another β"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.975 measured",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.975 muonh_up",
+   "symbol": "¶",
+   "texts": [
+    "集め方によって判定が変わる（頑健でない）"
+   ],
+   "texts_en": [
+    "verdict depends on aggregation (not robust)"
+   ]
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.929 measured",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  }
+ ],
+ "axes": {
+  "A": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    812.5871541235953,
+    23324.242826002363
+   ],
+   "yscale": "log",
+   "xscale": "log2"
+  },
+  "B": {
+   "x": [
+    0.0625,
+    1.0625
+   ],
+   "y": [
+    25654.356234957264,
+    124732910.38728696
+   ],
+   "yscale": "log",
+   "xscale": "linear",
+   "yticks": [
+    30000.0,
+    100000.0,
+    300000.0,
+    1000000.0,
+    3000000.0,
+    10000000.0,
+    30000000.0,
+    100000000.0
+   ]
+  },
+  "C": {
+   "x": [
+    818773.4971297043,
+    6006050.365276234
+   ],
+   "y": [
+    68645.62727941485,
+    23323098.66478538
+   ],
+   "xscale": "log",
+   "yscale": "log",
+   "xticks": [
+    1000000.0,
+    3000000.0
+   ],
+   "yticks": [
+    100000.0,
+    300000.0,
+    1000000.0,
+    3000000.0,
+    10000000.0
+   ]
+  },
+  "D": {
+   "x": [
+    0.0125,
+    0.1
+   ],
+   "y": [
+    0.25,
+    4.0
+   ],
+   "xscale": "log2",
+   "yscale": "log2",
+   "yticks": [
+    0.25,
+    0.5,
+    1.0,
+    2.0,
+    4.0
+   ]
+  }
+ },
+ "notes": [],
+ "note_lines": [
+  {
+   "panel": "A",
+   "text": "Not drawn: 2 (caption) · † (6), see caption",
+   "lines": 1
+  },
+  {
+   "panel": "B",
+   "text": "Not drawn: none",
+   "lines": 1
+  },
+  {
+   "panel": "C",
+   "text": "Not drawn: none · † extended on Anvil (case C) (3)",
+   "lines": 1
+  },
+  {
+   "panel": "D",
+   "text": "Bold: main test (MuonH). Not drawn: none · †¶ see caption",
+   "lines": 1
+  }
+ ],
+ "caption_notes": [
+  "A: Across-pair differences are not tested; WD/Hyperball states: Fig. F1. Dotted lines: perfect scaling through each optimizer's 1× K*. Band: first pair (b, 2b) with K*(2b)/K*(b) > 0.6; band color is the pair color, gray when the pairs are mixed. K*: fitted steps to reach val loss 3.28, with 95% Fieller CI.",
+  "B: Across-optimizer differences are not tested. Per-checkpoint estimates ≠ whole-run steps.",
+  "C: β = 0.975 / 0.929: Fig. F6. Adaptive batch size (Q3): reported separately. Order-of-magnitude check only; chosen after 3-1 values were seen (todo12). B̂ is not a measurement of B_noise. S1 GNS has no κ factor.",
+  "D: Effects of β include the LR chosen for each β (same LR as β 0.95 only: MuonW, Muon1/2 β 0.929). One seed per estimate (MuonH β 0.95: seeds 1–3). 𝔅 vs S1: compared, no statement (rule not met). Main-test notes: verdict depends on aggregation (not robust). Draft: smaller CBS at larger β."
+ ],
+ "overlaps": [],
+ "unmapped": [],
+ "caption_japanese_replaced": 0,
+ "layout": {
+  "axes_height": 103.44999999999999,
+  "legend_rows": {
+   "A": 1,
+   "B": 3,
+   "C": 2,
+   "D": 5
+  },
+  "two_line_notes": []
+ },
+ "files": {
+  "t12_fig_main.pdf": "5c60c1996cff0e91d20ff02cdb8c160566f3d8858b7eb5961194e583f5452619",
+  "t12_fig_main.png": "8aabee2220259073d31a09d5b117f999d495c34f9e2d01f1faea53f5089e4d37",
+  "t12_fig_main_caption.tex": "b478c2a55e56b5437a6620a66627e9ac59f6bb1f9976ac2adec0b2a2d0326ed7"
+ }
+}

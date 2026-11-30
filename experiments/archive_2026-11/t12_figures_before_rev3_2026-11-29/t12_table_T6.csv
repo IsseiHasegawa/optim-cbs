@@ -1,0 +1,208 @@
+Item,Field,Value
+Dang et al. (todo12 801) MuonW β 0.95 ¼×,dang_steps,1.3e+04
+Dang et al. (todo12 801) MuonW β 0.95 ¼×,dang_val_loss,3.266
+Dang et al. (todo12 801) MuonW β 0.95 ¼×,line_at_dang_steps,3.266
+Dang et al. (todo12 801) MuonW β 0.95 ½×,dang_steps,6500
+Dang et al. (todo12 801) MuonW β 0.95 ½×,dang_val_loss,3.268
+Dang et al. (todo12 801) MuonW β 0.95 ½×,line_at_dang_steps,3.273
+Dang et al. (todo12 801) MuonW β 0.95 1×,dang_steps,3250
+Dang et al. (todo12 801) MuonW β 0.95 1×,dang_val_loss,3.277
+Dang et al. (todo12 801) MuonW β 0.95 1×,line_at_dang_steps,3.279
+Dang et al. (todo12 801) MuonW β 0.95 1×,s32_mean,3.279
+Dang et al. (todo12 801) MuonW β 0.95 1×,s32_n,3
+Dang et al. (todo12 801) MuonW β 0.95 1×,s32_mean_difference,0.00117
+Dang et al. (todo12 801) MuonW β 0.95 1×,first.handle,"(job 22336256, serial 001)"
+Dang et al. (todo12 801) MuonW β 0.95 1×,first.L_text,3.27773
+Dang et al. (todo12 801) MuonW β 0.95 1×,first.seed,1
+Dang et al. (todo12 801) MuonW β 0.95 1×,first.marks,
+Dang et al. (todo12 801) MuonW β 0.95 1×,first.difference,0.00033
+Dang et al. (todo12 801) MuonW β 0.95 1×,first.abs_over_sqrt2,0.0002333
+Dang et al. (todo12 801) MuonW β 0.95 1×,first.below_0_004,True
+Dang et al. (todo12 801) MuonW β 0.95 2×,dang_steps,1625
+Dang et al. (todo12 801) MuonW β 0.95 2×,dang_val_loss,3.311
+Dang et al. (todo12 801) MuonW β 0.95 2×,line_at_dang_steps,3.308
+Dang et al. (todo12 801) MuonW β 0.95 4×,dang_steps,813
+Dang et al. (todo12 801) MuonW β 0.95 4×,dang_val_loss,3.366
+Dang et al. (todo12 801) MuonW β 0.95 4×,line_at_dang_steps,3.333
+Dang et al. (todo12 801) MuonH β 0.95 ¼×,dang_steps,1.3e+04
+Dang et al. (todo12 801) MuonH β 0.95 ¼×,dang_val_loss,3.263
+Dang et al. (todo12 801) MuonH β 0.95 ¼×,line_at_dang_steps,3.266
+Dang et al. (todo12 801) MuonH β 0.95 ½×,dang_steps,6500
+Dang et al. (todo12 801) MuonH β 0.95 ½×,dang_val_loss,not in the table
+Dang et al. (todo12 801) MuonH β 0.95 ½×,line_at_dang_steps,3.271
+Dang et al. (todo12 801) MuonH β 0.95 ½×,note,"ref_steps at this batch is the planned value, not Dang et al.'s"
+Dang et al. (todo12 801) MuonH β 0.95 1×,dang_steps,3250
+Dang et al. (todo12 801) MuonH β 0.95 1×,dang_val_loss,3.277
+Dang et al. (todo12 801) MuonH β 0.95 1×,line_at_dang_steps,3.279
+Dang et al. (todo12 801) MuonH β 0.95 1×,s32_mean,3.279
+Dang et al. (todo12 801) MuonH β 0.95 1×,s32_n,3
+Dang et al. (todo12 801) MuonH β 0.95 1×,s32_mean_difference,0.00139
+Dang et al. (todo12 801) MuonH β 0.95 1×,first.handle,"(job 22336257, serial 001)"
+Dang et al. (todo12 801) MuonH β 0.95 1×,first.L_text,3.27952
+Dang et al. (todo12 801) MuonH β 0.95 1×,first.seed,1
+Dang et al. (todo12 801) MuonH β 0.95 1×,first.marks,
+Dang et al. (todo12 801) MuonH β 0.95 1×,first.difference,0.00232
+Dang et al. (todo12 801) MuonH β 0.95 1×,first.abs_over_sqrt2,0.00164
+Dang et al. (todo12 801) MuonH β 0.95 1×,first.below_0_004,True
+Dang et al. (todo12 801) MuonH β 0.95 2×,dang_steps,1625
+Dang et al. (todo12 801) MuonH β 0.95 2×,dang_val_loss,3.307
+Dang et al. (todo12 801) MuonH β 0.95 2×,line_at_dang_steps,3.312
+Dang et al. (todo12 801) MuonH β 0.95 4×,dang_steps,813
+Dang et al. (todo12 801) MuonH β 0.95 4×,dang_val_loss,3.372
+Dang et al. (todo12 801) MuonH β 0.95 4×,line_at_dang_steps,3.374
+K̂*/K (todo12 786) muonw_B524288_b95,K,3250
+K̂*/K (todo12 786) muonw_B524288_b95,L,3.27743
+K̂*/K (todo12 786) muonw_B524288_b95,value,0.9832
+K̂*/K (todo12 786) muonw_B524288_b95,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muonh_B524288_b95,K,3250
+K̂*/K (todo12 786) muonh_B524288_b95,L,3.27735
+K̂*/K (todo12 786) muonh_B524288_b95,value,0.9826
+K̂*/K (todo12 786) muonh_B524288_b95,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muon1_B524288_b95,K,3250
+K̂*/K (todo12 786) muon1_B524288_b95,L,3.29585
+K̂*/K (todo12 786) muon1_B524288_b95,value,1.11
+K̂*/K (todo12 786) muon1_B524288_b95,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muon2_B524288_b95,K,3250
+K̂*/K (todo12 786) muon2_B524288_b95,L,3.32165
+K̂*/K (todo12 786) muon2_B524288_b95,value,1.317
+K̂*/K (todo12 786) muon2_B524288_b95,"outside [0.77, 1.3]",yes
+K̂*/K (todo12 786) muonw_B131072_b95,K,13000
+K̂*/K (todo12 786) muonw_B131072_b95,L,3.26697
+K̂*/K (todo12 786) muonw_B131072_b95,value,0.9175
+K̂*/K (todo12 786) muonw_B131072_b95,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muonw_B2097152_b95,K,1275
+K̂*/K (todo12 786) muonw_B2097152_b95,L,3.27858
+K̂*/K (todo12 786) muonw_B2097152_b95,value,0.9907
+K̂*/K (todo12 786) muonw_B2097152_b95,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muonh_B131072_b95,K,13000
+K̂*/K (todo12 786) muonh_B131072_b95,L,3.26544
+K̂*/K (todo12 786) muonh_B131072_b95,value,0.9083
+K̂*/K (todo12 786) muonh_B131072_b95,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muonh_B2097152_b95,K,1275
+K̂*/K (todo12 786) muonh_B2097152_b95,L,3.27610
+K̂*/K (todo12 786) muonh_B2097152_b95,value,0.9746
+K̂*/K (todo12 786) muonh_B2097152_b95,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muonw_B524288_b975,K,3250
+K̂*/K (todo12 786) muonw_B524288_b975,L,3.28099
+K̂*/K (todo12 786) muonw_B524288_b975,value,1.007
+K̂*/K (todo12 786) muonw_B524288_b975,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muonw_B524288_b929,K,3250
+K̂*/K (todo12 786) muonw_B524288_b929,L,3.27846
+K̂*/K (todo12 786) muonw_B524288_b929,value,0.9899
+K̂*/K (todo12 786) muonw_B524288_b929,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muonh_B524288_b975,K,3250
+K̂*/K (todo12 786) muonh_B524288_b975,L,3.28233
+K̂*/K (todo12 786) muonh_B524288_b975,value,1.016
+K̂*/K (todo12 786) muonh_B524288_b975,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muonh_B524288_b929,K,3250
+K̂*/K (todo12 786) muonh_B524288_b929,L,3.27813
+K̂*/K (todo12 786) muonh_B524288_b929,value,0.9877
+K̂*/K (todo12 786) muonh_B524288_b929,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muonw_B2097152_b975,K,1275
+K̂*/K (todo12 786) muonw_B2097152_b975,L,3.28118
+K̂*/K (todo12 786) muonw_B2097152_b975,value,1.008
+K̂*/K (todo12 786) muonw_B2097152_b975,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muonw_B2097152_b929,K,1275
+K̂*/K (todo12 786) muonw_B2097152_b929,L,3.28203
+K̂*/K (todo12 786) muonw_B2097152_b929,value,1.014
+K̂*/K (todo12 786) muonw_B2097152_b929,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muonh_B2097152_b975,K,1275
+K̂*/K (todo12 786) muonh_B2097152_b975,L,3.28207
+K̂*/K (todo12 786) muonh_B2097152_b975,value,1.014
+K̂*/K (todo12 786) muonh_B2097152_b975,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muonh_B2097152_b929,K,1275
+K̂*/K (todo12 786) muonh_B2097152_b929,L,3.27817
+K̂*/K (todo12 786) muonh_B2097152_b929,value,0.988
+K̂*/K (todo12 786) muonh_B2097152_b929,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muon1_B131072_b95,K,13000
+K̂*/K (todo12 786) muon1_B131072_b95,L,3.28289
+K̂*/K (todo12 786) muon1_B131072_b95,value,1.019
+K̂*/K (todo12 786) muon1_B131072_b95,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muon1_B2097152_b95,K,1275
+K̂*/K (todo12 786) muon1_B2097152_b95,L,3.29152
+K̂*/K (todo12 786) muon1_B2097152_b95,value,1.079
+K̂*/K (todo12 786) muon1_B2097152_b95,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muon1_B524288_b975,K,3250
+K̂*/K (todo12 786) muon1_B524288_b975,L,3.29901
+K̂*/K (todo12 786) muon1_B524288_b975,value,1.134
+K̂*/K (todo12 786) muon1_B524288_b975,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muon1_B524288_b929,K,3250
+K̂*/K (todo12 786) muon1_B524288_b929,L,3.29645
+K̂*/K (todo12 786) muon1_B524288_b929,value,1.115
+K̂*/K (todo12 786) muon1_B524288_b929,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muon2_B131072_b95,K,13000
+K̂*/K (todo12 786) muon2_B131072_b95,L,3.29612
+K̂*/K (todo12 786) muon2_B131072_b95,value,1.112
+K̂*/K (todo12 786) muon2_B131072_b95,"outside [0.77, 1.3]",no
+K̂*/K (todo12 786) muon2_B2097152_b95,K,1275
+K̂*/K (todo12 786) muon2_B2097152_b95,L,3.34541
+K̂*/K (todo12 786) muon2_B2097152_b95,value,1.541
+K̂*/K (todo12 786) muon2_B2097152_b95,"outside [0.77, 1.3]",yes
+K̂*/K (todo12 786) muon2_B524288_b975,K,3250
+K̂*/K (todo12 786) muon2_B524288_b975,L,3.32950
+K̂*/K (todo12 786) muon2_B524288_b975,value,1.387
+K̂*/K (todo12 786) muon2_B524288_b975,"outside [0.77, 1.3]",yes
+K̂*/K (todo12 786) muon2_B524288_b929,K,3250
+K̂*/K (todo12 786) muon2_B524288_b929,L,3.32010
+K̂*/K (todo12 786) muon2_B524288_b929,value,1.303
+K̂*/K (todo12 786) muon2_B524288_b929,"outside [0.77, 1.3]",yes
+Bcrit and B* MuonW β 0.95,bcrit_tokens,2.639e+06
+Bcrit and B* MuonW β 0.95,bstar_tokens,6.852e+05
+Bcrit and B* MuonW β 0.95,bcrit_interval,"[2.449e+06, 2.962e+06]"
+Bcrit and B* MuonW β 0.95,bstar_interval,"[6.471e+05, 7.496e+05]"
+Bcrit and B* MuonW β 0.95,failed_fraction,0.0029
+Bcrit and B* MuonW β 0.975,bcrit_tokens,2.515e+06
+Bcrit and B* MuonW β 0.975,bstar_tokens,6.603e+05
+Bcrit and B* MuonW β 0.975,bcrit_interval,"[2.403e+06, 2.644e+06]"
+Bcrit and B* MuonW β 0.975,bstar_interval,"[6.379e+05, 6.86e+05]"
+Bcrit and B* MuonW β 0.975,failed_fraction,0
+Bcrit and B* MuonW β 0.929,bcrit_tokens,2.477e+06
+Bcrit and B* MuonW β 0.929,bstar_tokens,6.526e+05
+Bcrit and B* MuonW β 0.929,bcrit_interval,"[2.345e+06, 2.628e+06]"
+Bcrit and B* MuonW β 0.929,bstar_interval,"[6.263e+05, 6.829e+05]"
+Bcrit and B* MuonW β 0.929,failed_fraction,0
+Bcrit and B* Muon1 β 0.95,bcrit_tokens,2.906e+06
+Bcrit and B* Muon1 β 0.95,bstar_tokens,7.385e+05
+Bcrit and B* Muon1 β 0.95,bcrit_interval,"[2.77e+06, 3.039e+06]"
+Bcrit and B* Muon1 β 0.95,bstar_interval,"[7.113e+05, 7.651e+05]"
+Bcrit and B* Muon1 β 0.95,failed_fraction,0.0013
+Bcrit and B* Muon1 β 0.975,bcrit_tokens,2.789e+06
+Bcrit and B* Muon1 β 0.975,bstar_tokens,7.151e+05
+Bcrit and B* Muon1 β 0.975,bcrit_interval,"[2.642e+06, 2.929e+06]"
+Bcrit and B* Muon1 β 0.975,bstar_interval,"[6.856e+05, 7.43e+05]"
+Bcrit and B* Muon1 β 0.975,failed_fraction,0
+Bcrit and B* Muon1 β 0.929,bcrit_tokens,2.705e+06
+Bcrit and B* Muon1 β 0.929,bstar_tokens,6.983e+05
+Bcrit and B* Muon1 β 0.929,bcrit_interval,"[2.494e+06, 2.869e+06]"
+Bcrit and B* Muon1 β 0.929,bstar_interval,"[6.56e+05, 7.311e+05]"
+Bcrit and B* Muon1 β 0.929,failed_fraction,0
+Bcrit and B* MuonH β 0.95,bcrit_tokens,2.488e+06
+Bcrit and B* MuonH β 0.95,bstar_tokens,6.548e+05
+Bcrit and B* MuonH β 0.95,bcrit_interval,"[2.363e+06, 2.618e+06]"
+Bcrit and B* MuonH β 0.95,bstar_interval,"[6.299e+05, 6.809e+05]"
+Bcrit and B* MuonH β 0.95,failed_fraction,0.0001
+Bcrit and B* MuonH β 0.975,bcrit_tokens,2.337e+06
+Bcrit and B* MuonH β 0.975,bstar_tokens,6.247e+05
+Bcrit and B* MuonH β 0.975,bcrit_interval,"[2.246e+06, 2.45e+06]"
+Bcrit and B* MuonH β 0.975,bstar_interval,"[6.065e+05, 6.473e+05]"
+Bcrit and B* MuonH β 0.975,failed_fraction,0
+Bcrit and B* MuonH β 0.929,bcrit_tokens,2.494e+06
+Bcrit and B* MuonH β 0.929,bstar_tokens,6.56e+05
+Bcrit and B* MuonH β 0.929,bcrit_interval,"[2.342e+06, 2.669e+06]"
+Bcrit and B* MuonH β 0.929,bstar_interval,"[6.257e+05, 6.91e+05]"
+Bcrit and B* MuonH β 0.929,failed_fraction,0
+Bcrit and B* Muon2 β 0.95,bcrit_tokens,1.826e+06
+Bcrit and B* Muon2 β 0.95,bstar_tokens,5.225e+05
+Bcrit and B* Muon2 β 0.95,bcrit_interval,"[1.723e+06, 1.894e+06]"
+Bcrit and B* Muon2 β 0.95,bstar_interval,"[5.02e+05, 5.361e+05]"
+Bcrit and B* Muon2 β 0.95,failed_fraction,0.0019
+Bcrit and B* Muon2 β 0.975,bcrit_tokens,1.752e+06
+Bcrit and B* Muon2 β 0.975,bstar_tokens,5.077e+05
+Bcrit and B* Muon2 β 0.975,bcrit_interval,"[1.699e+06, 1.806e+06]"
+Bcrit and B* Muon2 β 0.975,bstar_interval,"[4.971e+05, 5.185e+05]"
+Bcrit and B* Muon2 β 0.975,failed_fraction,0
+Bcrit and B* Muon2 β 0.929,bcrit_tokens,1.816e+06
+Bcrit and B* Muon2 β 0.929,bstar_tokens,5.205e+05
+Bcrit and B* Muon2 β 0.929,bcrit_interval,"[1.745e+06, 1.886e+06]"
+Bcrit and B* Muon2 β 0.929,bstar_interval,"[5.062e+05, 5.345e+05]"
+Bcrit and B* Muon2 β 0.929,failed_fraction,0.0084
