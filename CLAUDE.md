@@ -2,6 +2,7 @@
 
 Code, specs and records for the SOAP / KL-SOAP batch-response experiments.
 Paper target: CPAL 2027, Proceedings Track: one submission deadline, 2026-12-05 23:59 AoE, abstract and full paper together on OpenReview; no separate abstract registration (organizers' reply, 2026-11-08).
+Update (decided 2026-11-24 and 2026-11-29): the CPAL 2027 submission was dropped on 2026-11-24. Overall targets: experiments finished by 2026-12-15; first draft complete by 2026-12-31. These are targets, not gates (sec. 4.6).
 
 Reply to the user in Japanese. Accuracy before speed.
 
@@ -88,6 +89,14 @@ Every setting, number and claim carries one label:
 Every experiment record has a "what the results show and do not show" section. Protocol sec. 15
 maps completed evidence to what may be written; that section is how it gets filled. Do not report
 a correlation as a cause.
+
+### 4.6 Gates are events, not dates
+Applies to every study, stream and chat in this research (decided 2026-11-29).
+- Do not use a date or a time as a gate in a research design. A gate is a rule such as "do not open the values until <time>", "stop the runs at <time>" or "do not move to the next stage until <time>".
+- Define every gate by an event, e.g. "all planned runs have finished" or "the previous stage's output is committed". When the previous stage is done, move to the next one at once.
+- 2026-12-15 (experiments finished) and 2026-12-31 (first draft complete) are overall targets only. Never use them as a wait inside the work.
+- Define the stopping rule (the rule that keeps us from stopping when the results look good) as "all planned runs have been run", not as a time.
+- A date gate already written in a pre-registration is replaced only by a revision entry that is written and approved before anyone sees the values it governs (protocol sec. 6, 7.2).
 
 ## 5. Naming
 
