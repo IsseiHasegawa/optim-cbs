@@ -1,18 +1,24 @@
 {
  "figure": "t12_fig_F3",
  "tool": "scripts/track3_cmp_t12_figures.py",
- "spec": "14-9 revision 2.1, implementation 2",
+ "spec": "14-9 revision 3.1, implementation 3",
  "tool_sha256": {
-  "scripts/track3_cmp_t12_figures.py": "afdffd3b5f3906f5d843f6deb7c82d80878a33b17a1746228979f102d3115f4b",
-  "scripts/track3_cmp_t12_strings.py": "3635175f47d499a7417c39818d45971b55e274d92751212ef1bafb8f7fd5410e",
+  "scripts/track3_cmp_t12_figures.py": "97885b9aab3295c493bb1ea870839e915ca9adda2fdb2c2c75583a1d2386b905",
+  "scripts/track3_cmp_t12_strings.py": "6865d3fad5cebe55e3ca68e49f24d19c3579b78826eb12d2f7613a114d2a3aa3",
   "scripts/track3_fig_overlap.py": "026ee84753eb6e21d9badad44d03495ea01ecc4c1096d67ec6ab9a19c4b65f58"
  },
- "head": "68c4d103c2c46088333e6ccaa2160636f6c956d6",
+ "head": "cab7ccfb106b957b63a69195ce60b3b8b8a091ab",
  "inputs_sha256": {
   "experiments/exp03_track3_baseline/results/t12s33_runs.csv": "6fc9ee5396d43ee97a2fb203e5cf0d42bc0532b3741f877cb196ec9ccecda449",
   "experiments/exp03_track3_baseline/results/t12s33_kstar.csv": "0c5ac0fd3ab052881448038f71c1f3c84c832f71ade02cae8ea2dd1aac08c64d",
   "experiments/exp03_track3_baseline/results/t12s33_result.json": "01d997601252fbf96927eba3a6cd75a44dbe3f7812ee4c3dc37166e91bb9c925",
-  "experiments/exp03_track3_baseline/results/t12s33_q2_input.json": "b86af8ce1a71feda4f872bd90d4504398147c2e7853ba10d864b23d70cfa78dd"
+  "experiments/exp03_track3_baseline/results/t12s33_q2_input.json": "b86af8ce1a71feda4f872bd90d4504398147c2e7853ba10d864b23d70cfa78dd",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_aggregate.json": "0c7c1b9e84babe79e851e1906146559af7d9e36d2f2753f20d8f84c36b8bd642",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_points.csv": "c49ccabc119c6ecfd6379273fbf774de623b9045e8fa1e254cccd61b668bc987",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_levels.csv": "1879c8a890b301bef45db2c924f07352836ace3c7c7f5b5bda0e94ea00f826ff",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_comparisons.csv": "3f556b048ec2bde594d5481c325d145dfa8dd3e5141520964f8dceb548c96620",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_summary.txt": "aa1719ced24424900e4d2a4a690274f717de366ee0668e8b7df6b64b3a2cb5df",
+  "experiments/exp03_track3_baseline/results/todo12_q2/manifest.json": "b3fa05d2a1b2aae35c7645ef2d1a88b3dd2d39a641d8f5025cbbcf2be8664982"
  },
  "gate": {
   "result": "passed",
@@ -21,10 +27,12 @@
    "clean",
    "inputs in HEAD",
    "inputs equal HEAD",
-   "14-8 mode production"
+   "14-8 mode production",
+   "aggregate's manifest names these inputs",
+   "aggregate constants at the manifest's head"
   ]
  },
- "part": "t12s33",
+ "part": "all",
  "s33_run": null,
  "q2_run": null,
  "versions": {
@@ -1933,20 +1941,103 @@
  "note_lines": [
   {
    "panel": null,
-   "text": "Not drawn: 5 (caption) · † extended on Anvil (case C) (29) · ‡ 4× LR taken from another β (4)",
+   "text": "Not drawn: 5 (see caption) · † learning-rate search widened on a second cluster (29) · ‡ learning rate at 4× carried over from β = 0.95 (4)",
    "lines": 1
   }
  ],
  "caption_notes": [
-  "Effects of β include the LR chosen for each β (same LR as β 0.95 only: MuonW, Muon1/2 β 0.929).",
-  "Band: first pair (b, 2b) with K*(2b)/K*(b) > 0.6; band color is the pair color, gray when the pairs are mixed."
+  "Effects of β include the learning rate chosen for each β (same learning rate as β 0.95 only: MuonW, Muon1/2 β 0.929).",
+  "Band color is the pair color, gray when the pairs are mixed."
  ],
+ "figure_words": {
+  "table": [
+   {
+    "old": "LR tested / LR interpolated / LR from β",
+    "new": "Learning rate:",
+    "form": "full"
+   },
+   {
+    "old": "LR tested",
+    "new": "searched at this batch size",
+    "form": "full"
+   },
+   {
+    "old": "LR interpolated",
+    "new": "interpolated between searched batch sizes",
+    "form": "full"
+   },
+   {
+    "old": "LR from β",
+    "new": "carried over from β = 0.95",
+    "form": "full"
+   },
+   {
+    "old": "Momentum: K* at β = 0.95, 0.975 and 0.929",
+    "new": "Momentum: steps to reach validation loss 3.28 (K*) at β = 0.95, 0.975 and 0.929",
+    "form": "full"
+   },
+   {
+    "old": "Steps to val loss 3.28, K*",
+    "new": "Steps to reach validation loss 3.28 (K*)",
+    "form": "full"
+   },
+   {
+    "old": "Ratio to β = 0.95",
+    "new": "Steps ratio to β = 0.95",
+    "form": "full"
+   },
+   {
+    "old": "Not drawn: {n} (caption)",
+    "new": "Not drawn: {n} (see caption)",
+    "form": "full"
+   },
+   {
+    "old": "† extended on Anvil (case C)",
+    "new": "† learning-rate search widened on a second cluster",
+    "form": "full"
+   },
+   {
+    "old": "‡ 4× LR taken from another β",
+    "new": "‡ learning rate at 4× carried over from β = 0.95",
+    "form": "full"
+   },
+   {
+    "old": "Band: first pair (b, 2b) with K*(2b)/K*(b) > 0.6; band color is the pair color, gray when the pairs are mixed.",
+    "new": "Band color is the pair color, gray when the pairs are mixed.",
+    "form": "full"
+   },
+   {
+    "old": "Inputs: …",
+    "new": "Inputs: outputs at commit {head}; file hashes in the figure's record (JSON).",
+    "form": "full"
+   }
+  ],
+  "word_steps": [
+   {
+    "rule": 4,
+    "old": "LR",
+    "new": "learning rate",
+    "count": 2
+   }
+  ],
+  "compare": "Steps to reach validation loss 3.28 against batch size at β = 0.95, 0.975 and 0.929 for each optimizer, and the steps ratio to β = 0.95.",
+  "terms": [
+   "K*"
+  ]
+ },
+ "page_fit": {
+  "figure_height_in": 5.5139,
+  "caption_chars": 721,
+  "caption_height_in": 1.3333,
+  "total_in": 7.1472,
+  "fits": true
+ },
  "overlaps": [],
  "unmapped": [],
  "caption_japanese_replaced": 0,
  "files": {
-  "t12_fig_F3.pdf": "32e27ec91744c7c99903c9c07774ec89d9141aa82bed0950639e00319b4eee21",
-  "t12_fig_F3.png": "430b1358665954d6a565c8e2d6f10694ebb40cfc973e195dd9794e3ed9b1ae37",
-  "t12_fig_F3_caption.tex": "de2027545eb5978bf3731626047f9b0a21fbfa7bd8c72c86fda54b277ec41e1b"
+  "t12_fig_F3.pdf": "8a1cbcfbf1017c2d06a2940628aa94ab2a9400248413cb55e0cdd47e331a2668",
+  "t12_fig_F3.png": "7c44de87410820d8fc5da34958e7c27aa5196b240a822a280ce9d013131b9ef3",
+  "t12_fig_F3_caption.tex": "07f6105ce0ff8e2085c19efd44a3899f9f771e020e0d68444b583ad3d407e283"
  }
 }

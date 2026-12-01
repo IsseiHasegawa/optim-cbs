@@ -1,0 +1,9 @@
+Estimator,Group,Value (tokens),Reason
+muonh_up,MuonH β 0.95 seed 1,1.437e+05,
+muonh_up,MuonH β 0.95 seed 2,1.478e+05,
+muonh_up,MuonH β 0.95 seed 3,1.373e+05,
+muonh_up,range of the values,"[1.373e+05, 1.478e+05]",
+s1_d0,MuonH β 0.95 seed 1,5.873e+06,
+s1_d0,MuonH β 0.95 seed 2,6.027e+06,
+s1_d0,MuonH β 0.95 seed 3,5.632e+06,
+s1_d0,range of the values,"[5.632e+06, 6.027e+06]",
