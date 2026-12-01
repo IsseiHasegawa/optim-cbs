@@ -731,6 +731,71 @@
 3. mainにmergeした後、同じcommitで全体のテスト（6の扱い）を走らせ、part allで本物の図を描き直す（`--before-dir`つき）。
 4. 図のチャットとユーザーが開いて確かめた後に、図と表をcommitする（7の移し替えを含む）。
 
+### 11. 改訂3.2の細部（本文の図を4枚に分け、TMLRの幅にする。2026-11-30 22:23 ESTユーザー承認。3-2・3-3・Q2の値を見た後。置き方と言葉だけ）
+
+- 理由：改訂3・3.1の模した図で、本文の図（`t12_fig_main`、幅5.5 in）の高さが9.79 inになり、説明の文は約4,100字（6.5 inの幅で約5〜6.5 inの高さの見込み）になった。投稿先のTMLRのテンプレートは、本文を幅6.5 in・高さ9 inの枠に収めると決めている。1枚の4面の図と説明の文は1ページに入らない。ユーザーは、A〜Dを1枚にしなくてよいとし、4枚に分ける案を承認した。
+- 範囲：図の分け方、図の幅と高さ、説明の文の組み立て（図ごと）、語の段の直し。データ、点、線、帯、色、形、印のある・なし、印を付ける点の規則（D・F7は主の判定の点だけ）、軸の範囲と尺度は変えない。Cは本文の図のまま残す（値を見る前に本文の図と決めた。値を見た後に付録に回すと、結果を後ろに下げたように見えるため）。
+
+1. 図の分け方：`t12_fig_main`を作らない。代わりに、`t12_fig_A`（今の1枚のAと同じ）・`t12_fig_B`・`t12_fig_C`・`t12_fig_D`を、それぞれ1枚の図として作る。B・C・Dの中身は、改訂2.1の`t12_fig_main`のB・C・Dの面と同じ（データ、点、線、帯、色、形、印、軸）。各図の題の帯と問いの行は、今の面の題（「B. Evolution of Estimated Critical Batch Size」など。Cは改訂3の題）と問いのまま。
+   - 各図の一番上に、4つのoptimizerの凡例と「Pairs compared」の行を置く。「Learning rate:」の行は、LRの元の印（塗り・白抜き・左半分）を使う図（A、F1、F3、F4）にだけ置く。
+   - part `t12s33`は今のまま（A、F1〜F4、T1〜T6・T8）。part `all`は、A・B・C・D・F1〜F7と表を作る。出し直しの名前の規則（`_s33r<n>`・`_q2r<m>`）は、B・C・Dにも同じに当てる。
+2. 幅：すべての図（A〜D、F1〜F7）の幅を6.5 inにする（4節の5の「論文の本文の幅で作る」を、TMLRの本文の幅に当てる）。高さは、置き方の結果として道具が決める。文字の大きさ（8 pt以上、見出し9 pt）は変えない。
+3. 説明の文：図ごとに、(i) 何を比べるかの1文、Terms（その図に出る用語だけ。9の8の機械的な選び方。DとCには「Average over checkpoints」を必ず入れる）、その図の開示（16節の5のうち、その面の分）、印と描かなかったものの一覧（9の2・5のとおり）、Inputsの1文。(i)の文：
+   - A：9の1のAの文のまま。
+   - B：「Noise-scale estimates at each checkpoint during training at β = 0.95: 𝔅_MuonH as implemented for MuonH, and the spectral noise scale for each of the four Muon variants.」
+   - C：「Estimated noise scale, averaged over checkpoints, against the two-point conversion B̂ of the measured steps at β = 0.95: the spectral noise scale for each Muon variant and 𝔅_MuonH as implemented for MuonH.」
+   - D：「How the estimates and the measured two-point conversion change with momentum β, as a ratio to β = 0.95, together with the draft formula's ratio of the momentum factor κ.」
+4. ページに入るかの確かめ：各図について、道具が記録の`page_fit`に次を書く：図の高さ（in）、説明の文の字数（LaTeXの命令と`$`・`{}`を除いた字数）、説明の文の高さの見積もり（字数÷95字を1行とし、1行12 pt）、合計＝図の高さ＋見積もり＋0.3 in、`fits`（合計が9.0 in以下）。見積もりは粗い（10 ptの本文の字で、幅6.5 inに約95字とした）。本物の値で描いたときに`fits`が偽の図があれば、commitせずに図のチャットに報告する。
+5. 語の段の直し（9の2に足す。この順に当てる）：
+   - 規則4の前に：「an LR multiplier」→「a learning-rate multiplier」、ほかの「an LR」→「a learning rate」。
+   - 規則9の前に：「j<a>–j<b>」→「checkpoints <a>–<b>」。
+   - 規則12（新）：「undetermined within error」→「not determined」（どの理由の文でも。F4の行と説明の文の両方）。
+   - 規則13（新）：「3-2 runs」→「repeated runs」、「3-2 verdict」→「repeated-run verdict」。ほかの「3-2」が残れば、テスト31で止める。
+6. テスト：
+   - 本文の図を確かめていたテストは、B・C・Dの図を確かめるように直す。確かめる中身は弱めない。
+   - テスト33（描くものは同じ）：A・B・C・Dの記録の`drawn`を合わせた多重集合（基準と同じ欄を除く）が、改訂2.1の`t12_fig_main`の`drawn`の多重集合と同じ。Aだけの図の`drawn`は、改訂2.1の`t12_fig_A`と同じ。この前提（改訂2.1でmainのAの面と`t12_fig_A`の`drawn`が同じ）が成り立たなければ、実装せずに報告する。
+   - テスト38（新）：すべての図の幅が6.5 in。記録に`page_fit`があり、模した4つの組のすべての図で`fits`が真。
+   - テスト39（新）：part `all`の出力に`t12_fig_main`がなく、`t12_fig_B`・`t12_fig_C`・`t12_fig_D`がある。
+
+### 12. 改訂3.3の細部（説明の文を短くし、付録の図の並べ方を変える。2026-11-30 ユーザー承認。3-2・3-3・Q2の値を見た後。言葉と置き方だけ）
+
+- 理由：改訂3.2の模した図で、テスト38（図と説明の文が9 inに入る）が、D（欠けの多い組）、F1、F3、F4、F6、F7で満たせなかった。原因は、(1) 説明の文のTermsが用語ごとに複数の文で長い（メンターの指示は「必要な用語だけ」「一言」）、(2) 印の一覧とNot drawnの一覧が長い、(3) F4の6段×2列の並べ方で、図だけで9 inを超える、の3つ。
+- 範囲：説明の文の組み立て、新しい表T9（用語の表）、付録の図の面の並べ方と枠の高さ。データ、点、線、帯、色、形、印のある・なし、軸の範囲と尺度、表T1〜T8は変えない。用語の長い一言（16節の4。独立レビュー済み）は、そのままT9に移す。
+
+1. 説明の文のTerms：16節の4の長い一言をやめ、次の短い句を使う。選び方は9の8のとおり機械的（その図の面か説明の文に、名前か記号が出る図にだけ入れる。CとDには「Average over checkpoints」を必ず入れる）。4つのoptimizerの名前とLearning rateの3語は、凡例が言葉で示すので、説明の文のTermsに入れない（T9にある）。Termsの最後に「Full definitions: Table T9.」と書く。
+   | 用語（名前か記号） | 短い句 |
+   |---|---|
+   | K* | K*: steps at which the final validation loss, fitted across run lengths, reaches 3.28 (95% Fieller interval). |
+   | r(b) | r(b) = K*(2b) ÷ K*(b); 0.5 is perfect scaling. |
+   | Measured critical batch size（F3・F4だけ。Aは凡例が示す） | Measured critical batch size: the first doubling with r(b) > 0.6. |
+   | Noise scale | Noise scale: a batch size estimated from gradient statistics at a checkpoint, plotted as estimated (not converted to the bound-based critical batch size). |
+   | 𝔅_MuonH as implemented | 𝔅_MuonH as implemented: the draft's noise-scale quantity for MuonH as coded (code name muonh_up); includes κ. |
+   | Spectral noise scale | Spectral noise scale: the noise scale in the spectral norm without optimizer state, so no κ (code name s1_d0); not McCandlish et al.'s B_simple. |
+   | κ | κ: the draft formula's momentum factor; depends on β. |
+   | Average over checkpoints | Average over checkpoints: mean of the checkpoint estimates with learning rate at least 10% of its peak. |
+   | B̂ | B̂: two-point conversion of the steps at 1× and 4× via K*(b) = S_min(1 + B/b), not a measurement of B_noise; bar: 95% bootstrap interval. |
+   | Ratio to β = 0.95 | Ratio to β = 0.95: for the same optimizer, the measured B̂, each estimator's average and κ, each divided by its value at β = 0.95. |
+2. 新しい表T9（`t12_table_T9.csv`・`.tex`。part `t12s33`と`all`の両方）：16節の4の長い一言をそのまま（表の行：用語、一言）。code nameの対応（`muonh_up`、`s1_d0`）と、表T8の項目名の語（`j<n>`＝checkpoint n）を、T9の最後の行に書く。日本語は入れない。
+3. 印の一覧：説明の文では、記号ごとに「† learning-rate search widened on a second cluster (n; list in Table T8).」の形にする（‡は「learning rate at 4× carried over from β = 0.95」、¶・§は今の訳の頭）。項目の一覧は書かない（表T8にある。spec 11節のテスト6）。D・F7で主の判定の点だけに記号を付ける規則は変えない。
+4. Not drawnの一覧：項目が3つ以下なら、今のとおり説明の文に一覧を書く（語の段を当てる）。4つ以上なら「Not drawn: n (list with reasons in Table T8).」とする（8節が許す「Not drawnを表T8に回す」）。
+5. 付録の図の並べ方：
+   - F4：12の面を、行＝optimizer（MuonW、Muon1、MuonH、Muon2）、列＝β（0.95、0.975、0.929）の4段×3列にする。
+   - どの図も、`fits`を満たすために、面の枠の高さを100 ptまで下げてよい（本文の図の最小と同じ）。下げた図と高さを記録の`layout`に書く。
+6. テスト38：模した4つの組のすべての図で`fits`が真。1〜5を入れても満たせない図があれば、実装を止めて、図と合計の高さを報告する。
+7. テストの足し：40（新）説明の文に16節の4の長い一言が出ない、Termsの各項目が1の短い句と同じ、「Full definitions: Table T9.」がある。41（新）表T9があり、16節の4の15の一言と同じ文字列を持つ。42（新）印の一覧の形（3）と、Not drawnの3つ以下・4つ以上の分かれ（4）。
+- 開示（16節の5）は1つも外さない（テスト35のまま）。
+
+### 13. 改訂3.4の細部（F1を2枚に分け、ページの確かめの範囲を決める。2026-11-30 ユーザー承認。3-2・3-3・Q2の値を見た後。置き方だけ）
+
+- 理由：改訂3.3の1〜4とF4の並べ替えの後も、F1（4つの組すべて。合計9.61〜10.11 in）と、欠けの多い組のF4（9.57 in）が9 inを超えた。F1の枠はもとから100 ptで、F4の枠は48 ptなので、12の5（枠を100 ptまで下げてよい）は効かない。F1の下の判定の行（13行）は、事前登録の判定そのもので、図から外すと図の意味がなくなる。
+- 範囲：F1の分け方、テスト38の範囲、説明の文の1つの文。データ、点、線、帯、色、形、印、判定の行の中身、軸は変えない。
+
+1. F1を2枚に分ける：`t12_fig_F1a`（weight decay：Muon1 vs MuonW）と`t12_fig_F1b`（Hyperball：Muon2 vs MuonH）。各図は、今のF1のその組の2つの面（steps ratio と r(b) の差）を横に並べ、その組の判定の行と多重比較の文を下に置く。凡例は、その組の分と「Learning rate:」の行。`t12_fig_F1`は作らない。題は「F1a. Weight decay comparison (β = 0.95)」「F1b. Hyperball comparison (β = 0.95)」。説明の文は図ごと（F1の開示は両方に書く）。出し直しの名前の規則（`_s33r<n>`・`_q2r<m>`）も同じに当てる。Aの説明の文の「Weight decay and Hyperball comparisons: Fig. F1.」は「Weight decay and Hyperball comparisons: Figs. F1a and F1b.」にする。
+2. テスト38の範囲：`fits`が真であることを求めるのは、模した組のうち普通・極端・`_r1`の3つの、すべての図とする。欠けの多い組は、欠けたときに描けるかを確かめるための組なので、`page_fit`を計算して記録に書くことだけを確かめる（`fits`は求めない）。本物の値で描いたときに`fits`が偽の図があれば、commitせずに図のチャットに報告する（11の4のまま）。
+3. 12の5の2つ目（枠の高さを100 ptまで下げてよい）は、効く図がないので実装しない。本物の値で`fits`が偽になったときに、改めて決める。
+4. Termsに当たる用語が1つもない図の説明の文は、「Terms:」を書かず、「Full definitions of terms: Table T9.」とだけ書く。
+5. テスト33：F1aとF1bの記録の`drawn`を合わせた多重集合が、改訂2.1の`t12_fig_F1`の`drawn`の多重集合と同じ。テスト39：part `all`と`t12s33`の出力に`t12_fig_F1`がなく、`t12_fig_F1a`・`t12_fig_F1b`がある。
+
 ## 経緯：下書き4・5の変更（独立レビュー3の指摘。2026-11-24 16:49 ESTユーザー承認）
 1. 出し直しの規則（10節、1節の`--s33-run`・`--q2-run`）。
 2. commitの順と分担と日程（12節）。todo12.mdの版は改定16の後。
@@ -799,3 +864,16 @@
 ## 改訂3.1の変更（2026-11-30 ユーザー承認。3-2・3-3・Q2の値を見た後。言葉だけ）
 
 1. 16節に9（改訂3.1の細部）を足した：説明の文の(i)の文、語の段の置き換え、残す文と外す文、図の面の残りの語、†‡の一言の置き場所、(i)とTermsの単位、凡例の行の数え方と題の番号、Termsの選び方。
+
+## 改訂3.2の変更（2026-11-30 22:23 ESTユーザー承認。3-2・3-3・Q2の値を見た後。置き方と言葉だけ）
+
+1. 16節に11（改訂3.2の細部）を足した：本文の図を4枚（A〜D）に分ける、すべての図の幅を6.5 in（TMLRの本文の幅）にする、説明の文を図ごとにする、ページに入るかの記録、語の段の直し、テスト38・39。
+2. 4節の5の図の大きさ（本文の図5.5×8.2 in、`t12_fig_A` 5.5×3.75 in、付録の図の幅5.5 in）は、16節の11の2に置き換わる。
+
+## 改訂3.3の変更（2026-11-30 ユーザー承認。3-2・3-3・Q2の値を見た後。言葉と置き方だけ）
+
+1. 16節に12（改訂3.3の細部）を足した：Termsを短い句にし、長い一言を新しい表T9に移す。印の一覧を数と表T8への指しにする。Not drawnは4つ以上で表T8に回す。F4を4段×3列にする。枠の高さを100 ptまで下げてよい。テスト40〜42。
+
+## 改訂3.4の変更（2026-11-30 ユーザー承認。3-2・3-3・Q2の値を見た後。置き方だけ）
+
+1. 16節に13（改訂3.4の細部）を足した：F1をF1a（weight decay）とF1b（Hyperball）の2枚に分ける。テスト38の`fits`は、模した組の普通・極端・`_r1`に求め、欠けの多い組には求めない。12の5の枠を下げる仕組みは実装しない。Termsのない図の文。

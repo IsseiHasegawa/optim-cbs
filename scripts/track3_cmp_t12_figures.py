@@ -7,8 +7,9 @@ outputs of 14-8 (and, in the part all, of aggregate) only.
 Implementation 1 (spec 14-9 sec. 12, step 2): the gate (sec. 1), the part t12s33 (t12_fig_A, F1-F4, T1-T6 and the
 14-8 rows of T8), the strings (sec. 3, track3_cmp_t12_strings) and the overlap check (sec. 8, track3_fig_overlap).
 Implementation 2 (revision 2, sec. 15): the part all, which also reads aggregate's six outputs (results/todo12_q2/,
-again results/todo12_q2_r<n>/) and draws t12_fig_main (A-D), F5-F7 and T7a-T7d with the Q2 rows of T8. aggregate is
-never imported (it needs torch): the constants it shares are kept here and compared with its source read by ast.
+again results/todo12_q2_r<n>/) and draws B, C and D (revision 3.2: four figures, no main figure), F5-F7 and
+T7a-T7d with the Q2 rows of T8. aggregate is never imported (it needs torch): the constants it shares are kept here
+and compared with its source read by ast.
 
 The gate refuses with the one line "t12 figures: refused: <reason>" and exit 2 before the contents of an input are
 used: the working tree is not clean, an input is not in HEAD, an input differs from HEAD, or the 14-8 output is a
@@ -27,6 +28,11 @@ come from track3_cmp_t12_strings.FIG_WORDS and its word steps, never from the tr
 T1-T8 and the records' translated strings keep. A caption is the sentence of what the figure compares, the Terms on
 it, and the disclosures. --before-dir <dir> writes the folder and the SHA-256 of the files drawn before revision 3
 into the part's record (before_rev3).
+
+Revisions 3.2 to 3.4 (sec. 16-11 to 16-13): every figure is 6.5 in wide (TMLR's text width) and its record has
+page_fit; A, B, C and D are figures of their own; F1 is F1a (weight decay) and F1b (Hyperball); F4 has four rows by
+three columns; the Terms are short phrases, their full definitions in the table T9 that both parts write; the
+captions give the marks' counts and, from four items, the not-drawn count with a pointer to T8.
 """
 import argparse
 import ast
@@ -181,13 +187,13 @@ SEE_CSV, SEE_RECORD = "see CSV (Japanese text)", "see record (Japanese text)"  #
 # Revision 3.1 (sec. 16-9 (1)): the sentence of what a figure compares, first in its caption (F7's is its sensitivity
 # sentence, CAPTION_NOTE["F7"])
 COMPARE = {
-    "main": "Four Muon variants on Track 3: steps to reach validation loss 3.28 across batch sizes at β = 0.95 (A), "
-            "noise-scale estimates during training (B), the estimates against a two-point conversion of the measured "
-            "steps at β = 0.95 (C), and the change of both with momentum β as a ratio to β = 0.95 (D).",
     "A": "Steps to reach validation loss 3.28 against batch size for four Muon variants at β = 0.95, with each "
          "optimizer's measured critical batch size where it is determined.",
-    "F1": "Weight decay (Muon1 vs MuonW) and Hyperball (Muon2 vs MuonH) comparisons at β = 0.95: the steps ratio at "
-          "each batch size and the difference in the batch-doubling ratio r(b).",
+    # revision 3.4 (sec. 16-13 (1)): revision 3.1's F1 sentence, one comparison each
+    "F1a": "Weight decay (Muon1 vs MuonW) comparison at β = 0.95: the steps ratio at each batch size and the difference "
+           "in the batch-doubling ratio r(b).",
+    "F1b": "Hyperball (Muon2 vs MuonH) comparison at β = 0.95: the steps ratio at each batch size and the difference in "
+           "the batch-doubling ratio r(b).",
     "F2": "Final validation loss of three repeated runs per optimizer at one setting (β = 0.95, 1× batch, 3,250 "
           "steps).",
     "F3": "Steps to reach validation loss 3.28 against batch size at β = 0.95, 0.975 and 0.929 for each optimizer, and "
@@ -196,6 +202,13 @@ COMPARE = {
           "critical batch size.",
     "F5": "Noise-scale estimates at each checkpoint for each optimizer and β.",
     "F6": "Estimated noise scale against the two-point conversion B̂ for every optimizer and β (seed 1).",
+    # revision 3.2 (sec. 16-11 (3)): B, C and D as figures of their own
+    "B": "Noise-scale estimates at each checkpoint during training at β = 0.95: 𝔅_MuonH as implemented for MuonH, and "
+         "the spectral noise scale for each of the four Muon variants.",
+    "C": "Estimated noise scale, averaged over checkpoints, against the two-point conversion B̂ of the measured steps at "
+         "β = 0.95: the spectral noise scale for each Muon variant and 𝔅_MuonH as implemented for MuonH.",
+    "D": "How the estimates and the measured two-point conversion change with momentum β, as a ratio to β = 0.95, "
+         "together with the draft formula's ratio of the momentum factor κ.",
 }
 
 
@@ -242,6 +255,7 @@ XLABEL_BATCH = "Batch size (tokens)"
 GRAY_TEXT = "#6b6b6b"  # the name of a gray band only; the band's fill stays GRAY
 LW_JOIN, LW_PERFECT = 1.0, 0.6
 
+W_IN = 6.5  # revision 3.2 (sec. 16-11 (2)): every figure is TMLR's text width; the height follows the placement
 # Sec. 4-5: 8 pt text, 9.5 pt headings, STIX; sizes in pt
 FS, FS_HEAD, MS, DPI = 8, 9.5, 4.0, 300
 LH, HB, TICK1, TICK2, XL = 10.5, 14.0, 16.0, 33.0, 13.0
@@ -873,7 +887,7 @@ class Figure:
         self.name, self.tr = name, tr
         self.wd = wd or Words()  # revision 3: the figure's words (figure_words)
         self.compare = None  # revision 3.1: the caption's first sentence (sec. 16-9 (1))
-        self.terms_always = ()  # Terms put in whatever the figure shows (the main figure's average, 16-9 (8))
+        self.terms_always = ()  # Terms put in whatever the figure shows (C's and D's average, 16-11 (3))
         self.W, self.H = width_in * 72.0, height_pt
         self.fig = plt.figure(figsize=(width_in, height_pt / 72.0), dpi=DPI)
         self.drawn, self.not_drawn, self.rules, self.marks, self.ranges, self.notes = [], [], [], [], {}, []
@@ -881,8 +895,7 @@ class Figure:
         self.caption, self.caption_japanese = [], 0
         self.symbol_places = []  # (axes, the symbols' text, the names of the points it belongs to)
         self.sections = []  # § (sec. 4-9): (row name, null points), in the caption
-        self.by_panel = False  # the main figure lists its caption's items per panel (A-D)
-        self.layout = None  # the main figure's axes height and legend rows, recorded
+        self.layout = None  # A-D: the top legend's rows (and B-D: the axes' height), recorded
         self.q2_inputs = False  # the caption names aggregate's outputs too
         self.two = frozenset()  # the notes given two lines (sec. 4-5 (5), revision 2.1)
         self.wants_two = set()  # the notes that do not fit one line even without the symbols
@@ -1307,12 +1320,13 @@ def lr_group(wd, short=False):
     return (wd.w(LR_HEADING), [(how_handle(h), wd.w(HOW_TEXT[h], short=short)) for h in HOWS])
 
 
-def top_legend(wd, width):
-    """Revision 3 (sec. 16-2 P4, P6; 16-9 (7)): the rows on top of A and of the main figure: the pair of weight decay
-    (orange), the pair of Hyperball (blue), the learning rate's sources; a group that does not fit one row takes its
-    short forms (recorded "short"). The "Pairs compared" line is not a legend row."""
+def top_legend(wd, width, lr=True):
+    """Revision 3 (sec. 16-2 P4, P6; 16-9 (7)): the rows on top of A (and B-D, revision 3.2): the pair of weight
+    decay (orange), the pair of Hyperball (blue), and with lr the learning rate's sources (sec. 16-11 (1): A only of
+    these); a group that does not fit one row takes its short forms (recorded "short"). The "Pairs compared" line is
+    not a legend row."""
     rows = []
-    for which in (("muonw", "muon1"), ("muonh", "muon2"), "lr"):
+    for which in (("muonw", "muon1"), ("muonh", "muon2")) + (("lr",) if lr else ()):
         for short in (False, True):
             probe = Words()
             group = lr_group(probe, short) if which == "lr" else (
@@ -1461,11 +1475,11 @@ def fig_A(d, tr, two=frozenset()):
     wd = Words()
     grow = LH if "note" in two else 0.0  # sec. 4-5 (5): a second note line below
     left, right = 44.0, 10.0
-    W = 5.5 * 72
+    W = W_IN * 72
     top_rows = top_legend(wd, W - 8)
     a_rows = plan_legend(W - 7 - 4, [(None, a_legend(wd))])
     a_h = legend_height(a_rows)
-    F = Figure("t12_fig_A", 5.5, 3.75 * 72 + legend_height(top_rows) - LH + a_h - LH + grow, tr, wd)
+    F = Figure("t12_fig_A", W_IN, 3.75 * 72 + legend_height(top_rows) - LH + a_h - LH + grow, tr, wd)
     F.two = two
     top = 3.0
     top += draw_legend(F, 4, top, top_rows, centre=F.W - 8) + 2
@@ -1537,122 +1551,136 @@ def face_state(wd, text):
     return wd.ws(wd.sub(text, ("within LR-grid band", "not distinguishable (no CI)", "WD effect")))
 
 
-def fig_F1(d, tr, two=frozenset()):
-    """WD and Hyperball (S3): per batch the K* ratio with the LR-grid band, per pair the difference of r(b) with its
-    band; the states, the effect, the items compared and the chance of a false 区別できる in the table below."""
+def f1_items(d, name):
+    """F1's items of a comparison by part ("ratio", "diff"): (items, bands, the items not drawn as (panel, item,
+    state, reason)), read only (the ranges of F1a and F1b are made from both comparisons' items, sec. 16-13 (1))."""
+    c = d.result["comparisons"][name]
+    m1, m2 = FIT.COMPARISONS[name][:2]
+    color = COLOR[m1]
+    changes = sigma_changes(d)
+    out = {}
+    for part in ("ratio", "diff"):
+        panel = f"F1 {name} {part}"
+        items, bands, misses = [], [], []
+        for row in (c["ratio"] if part == "ratio" else c["r_difference"]):
+            if part == "ratio":
+                b = row.get("batch")
+                item, key, x = f"{name} K* ratio {batch_label(b)}", str(row.get("b")), b
+                hows = [d.point(mm, BASE_BETA, b)["how"] for mm in (m1, m2)]
+            else:
+                item = f"{name} r(b) difference {S.pair_label(row.get('pair'))}"
+                key, x, b = row.get("pair"), pair_x(row.get("pair")), pair_batch(row.get("pair"))
+                hows = [d.point(mm, BASE_BETA, bb)["how"] for mm in (m1, m2) for bb in (b, 2 * b)]
+            v, word = value_of(row, "t12s33_result.json comparisons")
+            if v is None:
+                misses.append((panel, item, row.get("state") or word, row.get("reason")))
+                continue
+            lo, hi = interval_of(row, "t12s33_result.json comparisons")
+            texts = quantity_marks(row) + (["σ̂で判定が変わる"] if (name, key) in changes else [])
+            items.append(dict(panel=panel, name=item, x=x, y=v, lo=lo, hi=hi, color=color, marker=COMPARE_MARKER,
+                              how=weakest(hows), syms=["¶"] if texts else [], sym_texts={"¶": texts}))
+            if isinstance(row.get("band"), list):
+                bands.append((x, [num(e, "t12s33_result.json comparisons") for e in row["band"]]))
+        out[part] = (items, bands, misses)
+    return out
+
+
+def fig_F1_one(d, tr, name, two=frozenset()):
+    """WD or Hyperball (S3), revision 3.4 (sec. 16-13 (1)): one comparison per figure, its two panels side by side
+    (per batch the K* ratio with the LR-grid band, per pair the difference of r(b) with its band), its legend with
+    the learning rate's row, and below its states, effect, items compared and the chance of a false 区別できる. The y
+    ranges are revision 2.1's F1's, made from both comparisons' items."""
     wd = Words()
-    tables = {}
-    for name in FIT.COMPARISONS:
-        c = d.result["comparisons"][name]
-        rows = [wd.w("K* ratio {b}", b=batch_label(row.get("batch"))) + ": " + face_state(wd, tr(d_state(row)))
-                for row in c["ratio"]]
-        rows += [wd.w("r(b) difference {b}", b=S.pair_label(row.get("pair"))) + ": " + face_state(wd, tr(d_state(row)))
-                 for row in c["r_difference"]]
-        rows.append(wd.w("Effect: ") + (face_state(wd, tr(c["effect"])) if c.get("effect") else "none")
-                    + (" ¶" if (name, "effect") in sigma_changes(d) else ""))
-        rows.append(f"Items compared: {c.get('items_compared')} of {c.get('items')}")
-        rows.append("Multiple comparisons: " + wd.ws(tr(c.get("multiple_comparison"))))
-        tables[name] = [ln for r in rows for ln in wrapped(r, 5.5 * 72 / 2 - 10)]
-    n_lines = max(len(v) for v in tables.values())
+    c = d.result["comparisons"][name]
+    m1 = FIT.COMPARISONS[name][0]
+    color = COLOR[m1]
+    W = W_IN * 72
+    rows = [wd.w("K* ratio {b}", b=batch_label(row.get("batch"))) + ": " + face_state(wd, tr(d_state(row)))
+            for row in c["ratio"]]
+    rows += [wd.w("r(b) difference {b}", b=S.pair_label(row.get("pair"))) + ": " + face_state(wd, tr(d_state(row)))
+             for row in c["r_difference"]]
+    rows.append(wd.w("Effect: ") + (face_state(wd, tr(c["effect"])) if c.get("effect") else "none")
+                + (" ¶" if (name, "effect") in sigma_changes(d) else ""))
+    rows.append(f"Items compared: {c.get('items_compared')} of {c.get('items')}")
+    rows.append("Multiple comparisons: " + wd.ws(tr(c.get("multiple_comparison"))))
+    table = [ln for r in rows for ln in wrapped(r, W - 8)]
     left, right = 44.0, 8.0
-    W = 5.5 * 72
     colw = (W - 2 * left - right) / 2
-    heads = {(name, part): heading_lines(wd.w(f"{name}: " + ("K* ratio" if part == "ratio" else "r(b) difference")),
-                                         colw)
-             for name in FIT.COMPARISONS for part in ("ratio", "diff")}
+    heads = {part: heading_lines(wd.w(f"{name}: " + ("K* ratio" if part == "ratio" else "r(b) difference")), colw)
+             for part in ("ratio", "diff")}
     title_h = 13 + extra_lines(1 + max(h.count("\n") for h in heads.values()), FS_HEAD)
     block = title_h + LH + 100 + TICK2 + XL
-    leg = plan_legend(W - 8, [(None, [(Line2D([], [], color=c, marker=COMPARE_MARKER, linestyle="none", ms=MS,
-                                                 mew=0.7), lab) for c, lab in
-                                       ((ORANGE, wd.w("WD: Muon1 vs MuonW")), (BLUE, "Hyperball: Muon2 vs MuonH"))]
-                                + [(Rectangle((0, 0), 1, 1, facecolor="white", edgecolor=GRAY, lw=0.6),
-                                    wd.w("[F1's band]"))]), lr_group(wd)])
-    H = 4 + 14 + legend_height(leg) + 2 * block + n_lines * LH + LH + 8 + (LH if "note" in two else 0.0)
-    F = Figure("t12_fig_F1", 5.5, H, tr, wd)
+    label = wd.w("WD: Muon1 vs MuonW") if name == "WD" else "Hyperball: Muon2 vs MuonH"
+    leg = plan_legend(W - 8, [(None, [(Line2D([], [], color=color, marker=COMPARE_MARKER, linestyle="none", ms=MS,
+                                              mew=0.7), label),
+                                      (Rectangle((0, 0), 1, 1, facecolor="white", edgecolor=GRAY, lw=0.6),
+                                       wd.w("[F1's band]"))]), lr_group(wd)])
+    H = 4 + 14 + legend_height(leg) + block + len(table) * LH + LH + 8 + (LH if "note" in two else 0.0)
+    fig = "F1a" if name == "WD" else "F1b"
+    F = Figure(f"t12_fig_{fig}", W_IN, H, tr, wd)
     F.two = two
     top = 4.0
-    F.heading(4, top, 0, "F1. " + wd.w("WD and Hyperball comparisons (β = 0.95)"))
+    F.heading(4, top, 0, f"{fig}. " + wd.w(f"[{fig}'s title]"))
     top += 14
     top += draw_legend(F, 4, top, leg)
-    changes = sigma_changes(d)
-    rows_items = {"ratio": [], "diff": []}
-    for col, name in enumerate(FIT.COMPARISONS):
-        c = d.result["comparisons"][name]
-        m1, m2 = FIT.COMPARISONS[name][:2]
-        color = COLOR[m1]
+    both = {n: f1_items(d, n) for n in FIT.COMPARISONS}
+    mine = both[name]
+    made = []
+    for col, part in enumerate(("ratio", "diff")):
+        items, bands, misses = mine[part]
+        for panel, item, state, reason in misses:
+            F.miss(panel, item, state, reason)
         x0 = left + col * (colw + left)
-        for k, part in enumerate(("ratio", "diff")):
-            y = top + k * block
-            panel = f"F1 {name} {part}"
-            ylabel = compare_label(c.get("ratio_of") if part == "ratio" else c.get("difference_of"), part)
-            items, bands = [], []
-            for row in (c["ratio"] if part == "ratio" else c["r_difference"]):
-                if part == "ratio":
-                    b = row.get("batch")
-                    item, key, x = f"{name} K* ratio {batch_label(b)}", str(row.get("b")), b
-                    hows = [d.point(mm, BASE_BETA, b)["how"] for mm in (m1, m2)]
-                else:
-                    item = f"{name} r(b) difference {S.pair_label(row.get('pair'))}"
-                    key, x, b = row.get("pair"), pair_x(row.get("pair")), pair_batch(row.get("pair"))
-                    hows = [d.point(mm, BASE_BETA, bb)["how"] for mm in (m1, m2) for bb in (b, 2 * b)]
-                v, word = value_of(row, "t12s33_result.json comparisons")
-                if v is None:
-                    F.miss(panel, item, row.get("state") or word, row.get("reason"))
-                    continue
-                lo, hi = interval_of(row, "t12s33_result.json comparisons")
-                texts = quantity_marks(row) + (["σ̂で判定が変わる"] if (name, key) in changes else [])
-                items.append(dict(panel=panel, name=item, x=x, y=v, lo=lo, hi=hi, color=color,
-                                  marker=COMPARE_MARKER, how=weakest(hows), syms=["¶"] if texts else [],
-                                  sym_texts={"¶": texts}))
-                if isinstance(row.get("band"), list):
-                    bands.append((x, [num(e, "t12s33_result.json comparisons") for e in row["band"]]))
-            F.heading(x0, y, 0, heads[(name, part)])
-            if not items:
-                no_value(F, panel, x0, y + title_h, colw)
-            ax = F.axes(x0, y + title_h + LH, colw, 100)
-            rows_items[part].append((ax, items, bands, color, panel, ylabel))
-    for part in ("ratio", "diff"):
-        allitems = [it for _, its, *_ in rows_items[part] for it in its]
-        ends = [e for _, _, bs, *_ in rows_items[part] for _, bb in bs for e in bb]
+        panel = f"F1 {name} {part}"
+        F.heading(x0, top, 0, heads[part])
+        if not items:
+            no_value(F, panel, x0, top + title_h, colw)
+        made.append((F.axes(x0, top + title_h + LH, colw, 100), part, items, bands, panel,
+                     compare_label(c.get("ratio_of") if part == "ratio" else c.get("difference_of"), part)))
+    for ax, part, items, bands, panel, ylabel in made:
+        allitems = [it for n in FIT.COMPARISONS for it in both[n][part][0]]
+        ends = [e for n in FIT.COMPARISONS for _, bb in both[n][part][1] for e in bb]
         if part == "ratio":
             ylim, _ = log_range(allitems, 1.2, (0.5, 2.0), extra=[1.0] + ends)
+            ratio_axis(F, ax, ylim)
+            batch_axis(ax)
+            ax.set_xlabel(XLABEL_BATCH)
+            ref_line(ax, 1.0, "1")
+            if bands:
+                ax.axhspan(bands[0][1][0], bands[0][1][1], color=color, alpha=0.15, lw=0, zorder=0)
         else:
             ylim, _ = lin_range(allitems, extra=[0.0] + ends)
-        for ax, items, bands, color, panel, ylabel in rows_items[part]:
-            if part == "ratio":
-                ratio_axis(F, ax, ylim)
-                batch_axis(ax)
-                ax.set_xlabel(XLABEL_BATCH)
-                ref_line(ax, 1.0, "1")
-                if bands:
-                    ax.axhspan(bands[0][1][0], bands[0][1][1], color=color, alpha=0.15, lw=0, zorder=0)
-            else:
-                pair_axis(ax)
-                ax.set_ylim(*ylim)
-                ax.set_xlabel("Pair (b, 2b)")
-                ref_line(ax, 0.0, "0")
-                for x, (b0, b1) in bands:
-                    ax.add_patch(Rectangle((x / 2 ** 0.3, b0), x * 2 ** 0.3 - x / 2 ** 0.3, b1 - b0, color=color,
-                                           alpha=0.15, lw=0, zorder=0))
-            ax.set_ylabel(ylabel)
-            F.ranges[panel] = dict(x=list(ax.get_xlim()), y=list(ylim), xscale="log2",
-                                   yscale="log2" if part == "ratio" else "linear", ylabel=ylabel,
-                                   yticks=list(ax.get_yticks()) if part == "ratio" else None)
-            draw_items(F, ax, items, ylim, log=part == "ratio")
-            place_symbols(F, ax, items, ylim, log=part == "ratio")
-    y = top + 2 * block
-    for col, name in enumerate(FIT.COMPARISONS):
-        c = d.result["comparisons"][name]
-        for ja in [d_state(row) for row in c["ratio"] + c["r_difference"]] + [c.get("effect"),
-                                                                              c.get("multiple_comparison")]:
-            if ja:
-                F.en(ja)  # the record's unmapped list
-        for i, s in enumerate(tables[name]):
-            F.text(4 + col * F.W / 2, y + i * LH, s)
-    F.note_line(4, y + n_lines * LH)
-    F.compare = COMPARE["F1"]
+            pair_axis(ax)
+            ax.set_ylim(*ylim)
+            ax.set_xlabel("Pair (b, 2b)")
+            ref_line(ax, 0.0, "0")
+            for x, (b0, b1) in bands:
+                ax.add_patch(Rectangle((x / 2 ** 0.3, b0), x * 2 ** 0.3 - x / 2 ** 0.3, b1 - b0, color=color,
+                                       alpha=0.15, lw=0, zorder=0))
+        ax.set_ylabel(ylabel)
+        F.ranges[panel] = dict(x=list(ax.get_xlim()), y=list(ylim), xscale="log2",
+                               yscale="log2" if part == "ratio" else "linear", ylabel=ylabel,
+                               yticks=list(ax.get_yticks()) if part == "ratio" else None)
+        draw_items(F, ax, items, ylim, log=part == "ratio")
+        place_symbols(F, ax, items, ylim, log=part == "ratio")
+    y = top + block
+    for ja in [d_state(row) for row in c["ratio"] + c["r_difference"]] + [c.get("effect"), c.get("multiple_comparison")]:
+        if ja:
+            F.en(ja)  # the record's unmapped list
+    for i, line in enumerate(table):
+        F.text(4, y + i * LH, line)
+    F.note_line(4, y + len(table) * LH)
+    F.compare = COMPARE[fig]
     F.caption = note_words(wd, "F1") + [wd.w("Multiple comparisons: … (todo12.md 799)")]
     return F
+
+
+def fig_F1a(d, tr, two=frozenset()):
+    return fig_F1_one(d, tr, "WD", two)
+
+
+def fig_F1b(d, tr, two=frozenset()):
+    return fig_F1_one(d, tr, "Hyperball", two)
 
 
 def d_state(row):
@@ -1669,10 +1697,10 @@ def fig_F2(d, tr, two=frozenset()):
     placed by their slot (revision 1), their mean as a short line, and the WD and Hyperball verdicts."""
     wd = Words()
     K = f"{PL.K_BASE_1X:,}"
-    leg = plan_legend(5.5 * 72 - 8, [(None, opt_entries(wd, lines=False) + [(Line2D([], [], color=BLACK, lw=1.2),
+    leg = plan_legend(W_IN * 72 - 8, [(None, opt_entries(wd, lines=False) + [(Line2D([], [], color=BLACK, lw=1.2),
                                                                              "mean")])])
     H = 4 + 14 + legend_height(leg) + 150 + TICK1 + LH + LH + 10 + (LH if "note" in two else 0.0)
-    F = Figure("t12_fig_F2", 5.5, H, tr, wd)
+    F = Figure("t12_fig_F2", W_IN, H, tr, wd)
     F.two = two
     left, right = 52.0, 10.0
     top = 4.0
@@ -1750,13 +1778,13 @@ def fig_F3(d, tr, two=frozenset()):
     per batch with its interval and the line at 1. No perfect-scaling line (revision 1)."""
     wd = Words()
     up_h, lo_h, title_h = 110.0, 90.0, 13.0
-    leg = plan_legend(5.5 * 72 - 8, [(None, [(Line2D([], [], color=BLACK, ls=BETA_STYLE[b][0], lw=BETA_STYLE[b][1]),
+    leg = plan_legend(W_IN * 72 - 8, [(None, [(Line2D([], [], color=BLACK, ls=BETA_STYLE[b][0], lw=BETA_STYLE[b][1]),
                                               f"β = {BETA_TEXT[b]}") for b in BETAS]), lr_group(wd)])
     y_up = 4 + 14 + legend_height(leg) + title_h + 2 * LH
     y_lo = y_up + up_h + TICK2 + XL + LH
     grow = LH if "note" in two else 0.0
     H = y_lo + lo_h + TICK2 + XL + LH + 8 + grow
-    F = Figure("t12_fig_F3", 5.5, H, tr, wd)
+    F = Figure("t12_fig_F3", W_IN, H, tr, wd)
     F.two = two
     left, right, gap = 44.0, 8.0, 5.0
     colw = (F.W - left - right - 3 * gap) / 4
@@ -1878,25 +1906,27 @@ def fig_F3(d, tr, two=frozenset()):
 
 def fig_F4(d, tr, two=frozenset()):
     """r(b) of the 12 conditions with their intervals, the lines at 0.5 and 0.6, the main result's words per panel;
-    the S6 pairs (the whole interval below 0.5) marked ¶. Rows: MuonW | Muon1 at the three betas, then MuonH |
-    Muon2."""
+    the S6 pairs (the whole interval below 0.5) marked ¶. Revision 3.3 (sec. 16-12 (5)): four rows by optimizer
+    (MuonW, Muon1, MuonH, Muon2) and three columns by beta (0.95, 0.975, 0.929)."""
     wd = Words()
-    order = [(m, b) for pair in (("muonw", "muon1"), ("muonh", "muon2")) for b in BETAS for m in pair]
+    order = [(m, b) for m in ("muonw", "muon1", "muonh", "muon2") for b in BETAS]
     left, right, gap = 44.0, 8.0, 12.0
-    colw = (5.5 * 72 - left - right - gap) / 2
+    colw = (W_IN * 72 - left - right - 2 * gap) / 3
     lines = {}  # revision 3: the main result's line under each panel, broken to the panel's width
     for key in order:
         cbs = d.cond[key].get("cbs") or {}
         lines[key] = "\n".join(wrap_lines(f4_line(wd, cbs.get("status"), mark_en(tr, cbs.get("status")),
-                                                   cbs.get("pair")), colw))
-    rows_n, ah, th = 6, 48.0, 13.0
-    row_h = th + ah + TICK2 + LH + extra_lines(max(t.count("\n") + 1 for t in lines.values())) + 4
-    leg = plan_legend(5.5 * 72 - 8, [(None, opt_entries(wd, lines=False) + [
+                                                   cbs.get("pair")), colw + 6))
+    rows_n, ah, th = 4, 48.0, 13.0
+    # revision 3.3: each row as high as its own longest main-result line (a placement only, sec. 8)
+    row_hs = [th + ah + TICK2 + LH + extra_lines(max(lines[k].count("\n") + 1 for k in order[3 * i:3 * i + 3])) + 4
+              for i in range(rows_n)]
+    leg = plan_legend(W_IN * 72 - 8, [(None, opt_entries(wd, lines=False) + [
         (Line2D([], [], color=BLACK, ls="--", lw=0.6), wd.w("0.6")),
         (Line2D([], [], color=BLACK, ls=":", lw=0.6), wd.w("0.5"))]), lr_group(wd)])
     grow = LH if "note" in two else 0.0
-    H = 4 + 14 + legend_height(leg) + rows_n * row_h + LH + 8 + grow
-    F = Figure("t12_fig_F4", 5.5, H, tr, wd)
+    H = 4 + 14 + legend_height(leg) + sum(row_hs) + LH + 8 + grow
+    F = Figure("t12_fig_F4", W_IN, H, tr, wd)
     F.two = two
     top = 4.0
     F.heading(4, top, 0, "F4. " + wd.w("r(b) = K*(2b) / K*(b) of the 12 conditions"))
@@ -1905,8 +1935,8 @@ def fig_F4(d, tr, two=frozenset()):
     panels = []
     for i, key in enumerate(order):
         m, b = key
-        row_i, col = divmod(i, 2)
-        x0, y0 = left + col * (colw + gap), top + row_i * row_h
+        row_i, col = divmod(i, 3)
+        x0, y0 = left + col * (colw + gap), top + sum(row_hs[:row_i])
         c = d.cond[key]
         panel = f"F4 {cond_label(key)}"
         s6 = {x.get("pair") for x in c.get("s6") or []}
@@ -1937,7 +1967,7 @@ def fig_F4(d, tr, two=frozenset()):
         ax.axhline(0.6, color=BLACK, ls="--", lw=0.6, zorder=1, label="0.6")
         ax.axhline(0.5, color=BLACK, ls=":", lw=0.6, zorder=1, label="0.5")
         draw_items(F, ax, items, ylim, log=False)
-        if i % 2 == 0:
+        if i % 3 == 0:
             ax.set_ylabel("r(b)")
         else:
             ax.tick_params(labelleft=False)
@@ -1957,7 +1987,8 @@ def f4_line(wd, status, en, pair):
         return wd.w("Main: decided ({X})", X=S.pair_label(pair))
     if en == "undetermined within error (a CI crosses 0.6)":
         return wd.w("Main: undetermined within error (a CI crosses 0.6)")
-    return wd.w("Main: ") + wd.ws(wd.sub(en, ("undetermined", "(a CI crosses 0.6)", "no CI")))
+    # revision 3.2 (sec. 16-11 (5)): the word steps first, so that rule 12 takes "undetermined within error" whole
+    return wd.w("Main: ") + wd.sub(wd.ws(en), ("undetermined", "(a CI crosses 0.6)", "no CI"))
 
 
 # ----------------------------------------------------------------------------- the tokens axes (sec. 15-6)
@@ -2060,7 +2091,6 @@ CAPTION_NOTE.update({
 })
 # Revision 3 (sec. 16-5): the sentences of a caption note FIG_WORDS words otherwise
 NOTE_PHRASES = ("Order-of-magnitude check only; chosen after 3-1 values were seen (todo12).", "S1 GNS has no κ factor.")
-AXES_MIN = 100.0  # pt: the main figure grows (sec. 8, 16) rather than let its axes be lower than this
 
 
 def kappa(beta):
@@ -2450,106 +2480,79 @@ def wrap_lines(text, width, size=FS):
     return out + [line]
 
 
-def fig_main(d, q, tr, two=frozenset()):
-    """Sec. 5: the main figure, 5.5 × 8.2 in, panels A-D in two rows (heading bands, the question, a thin line between
-    the panels); the legend of the optimizers and the LR fills and the "Compared" line on top; each panel's legend
-    under its x label (A and B, C and D at the same height) and its one note line under that. Revision 3: the top
-    legend has the two pairs and the learning rate's sources on three rows at most (sec. 16-2 P6); when the legends'
-    rows leave the axes lower than AXES_MIN, the figure grows (its width stays)."""
+AXES_A = 3.75 * 72 - 7 * LH - 15 - HB - TICK2 - XL  # pt: the height of A's frame (revision 2.1's t12_fig_A)
+
+
+def fig_panel(d, q, tr, p, two=frozenset()):
+    """Revision 3.2 (sec. 16-11 (1)): B, C or D as one figure of its own, its contents those of revision 2.1's main
+    figure's panel: on top the optimizers' legend by pair and the "Pairs compared" line (no learning rate's row: these
+    panels have no K* point), the panel's heading band and question, its frame as high as A's, its legend under the x
+    axis and its note line. The height follows (sec. 16-11 (2))."""
     wd = Words()
-    W_in, H_in = 5.5, 8.2
-    W = W_in * 72
-    grow = {"AB": LH if "AB" in two else 0.0, "CD": LH if "CD" in two else 0.0}  # sec. 4-5 (5), per row
-    mid, gap = W / 2 - 6.0, 4.0  # the right column 12 pt wider: D's one note line is the longest
-    cols = {"A": (gap, mid - gap), "B": (mid + gap, W - gap), "C": (gap, mid - gap), "D": (mid + gap, W - gap)}
-    left_in, right_in = 60.0, 10.0  # revision 3: room for an axis name on two or three lines
-    top_rows = top_legend(wd, W - 8)
-    titles = {p: wd.w(TITLE[p]) if TITLE[p] in S.FIG_WORDS else TITLE[p] for p in "ABCD"}
-    titles = {p: heading_lines(titles[p], cols[p][1] - cols[p][0] - 6) for p in "ABCD"}
-    hlines = {pp: 1 + max(titles[x].count("\n") for x in pp) for pp in ("AB", "CD")}  # a row's bands, one height
-    hx = {pp: extra_lines(n, FS_HEAD) for pp, n in hlines.items()}
-    questions = {p: wd.w(QUESTION[p]) if QUESTION[p] in S.FIG_WORDS else QUESTION[p] for p in "ABCD"}
-    qlines = {p: wrap_lines(questions[p], cols[p][1] - cols[p][0] - 6) for p in "ABCD"}
-    colw = cols["C"][1] - cols["C"][0]
-    c_xlab = wrap_lines(XLABEL_BHAT, 2 * (colw - left_in - (colw - left_in - right_in) / 2) - 6)  # centred on C
+    W = W_IN * 72
+    grow = LH if "note" in two else 0.0  # sec. 4-5 (5)
+    left_in, right_in = 60.0, 10.0
+    top_rows = top_legend(wd, W - 8, lr=False)
+    title = wd.w(TITLE[p]) if TITLE[p] in S.FIG_WORDS else TITLE[p]
+    qlines = wrap_lines(wd.w(QUESTION[p]) if QUESTION[p] in S.FIG_WORDS else QUESTION[p], W - 14)
+    xlab = wrap_lines(XLABEL_BHAT, W - left_in - right_in) if p == "C" else []
     seeds_n = sum(1 for x in (q.doc["seeds"].get("muonh_up") or {}).get("seeds", {}).values()
                   if isinstance(x, dict) and x.get("value_tokens") is not None)
-    legends = {"A": a_legend(wd), "B": b_legend(wd), "C": c_legend(wd, seeds_n), "D": d_legend(wd)}
-    plans = {p: plan_legend(cols[p][1] - cols[p][0] - 4, [(None, legends[p])]) for p in "ABCD"}
-    nleg = {p: legend_height(plans[p]) for p in "ABCD"}
-    head = 3.0 + legend_height(top_rows) + 2 + LH + 4  # where the panels begin
-    row1_fixed = HB + hx["AB"] + 2 + max(len(qlines["A"]), len(qlines["B"])) * LH + 2 + 2 * LH + 2 + TICK2 + XL \
-        + max(nleg["A"], nleg["B"]) + LH + 8
-    row2_fixed = HB + hx["CD"] + 2 + max(len(qlines["C"]), len(qlines["D"])) * LH + 6 + TICK2 \
-        + max(len(c_xlab) * LH + 3, XL) + max(nleg["C"], nleg["D"]) + LH + 4
-    base = H_in * 72
-    h = (base - head - row1_fixed - row2_fixed - 6) / 2
-    if h < AXES_MIN:
-        base += 2 * (AXES_MIN - h)
-        h = AXES_MIN
-    F = Figure("t12_fig_main", W_in, base + sum(grow.values()), tr, wd)
+    plan = plan_legend(W - 8, [(None, {"B": b_legend, "D": d_legend}[p](wd) if p != "C" else c_legend(wd, seeds_n))])
+    head = 3.0 + legend_height(top_rows) + 2 + LH + 4  # where the heading band begins
+    y = head + HB + 2 + len(qlines) * LH + 2 + 4
+    h = AXES_A
+    below = y + h + TICK2 + (max(len(xlab) * LH + 3, XL) if p == "C" else XL)
+    H = below + legend_height(plan) + LH + 8 + grow
+    F = Figure(f"t12_fig_{p}", W_IN, H, tr, wd)
     F.two = two
-    F.by_panel = True
-    H = F.H
-    F.layout = dict(axes_height=h, legend_rows={p: len(plans[p]) for p in "ABCD"}, two_line_notes=sorted(two),
-                    top_legend_rows=len(top_rows), legend_height_pt=nleg, height_in=round(base / 72, 4))
-    top = 3.0
-    top += draw_legend(F, 4, top, top_rows, centre=W - 8) + 2
+    F.layout = dict(top_legend_rows=len(top_rows), axes_height=h, height_in=round(H / 72, 4))
+    top = 3.0 + draw_legend(F, 4, 3.0, top_rows, centre=W - 8) + 2
     F.text(W / 2, top, wd.w(COMPARED), ha="center")
-    top += LH + 4
-    y_top = top
-    row1_fixed += grow["AB"]
-    row2_fixed += grow["CD"]
-    sep = []
-    for row, (pa, pb), fixed in ((0, ("A", "B"), row1_fixed), (1, ("C", "D"), row2_fixed)):
-        y0 = top
-        hb = HB + hx[pa + pb]
-        for p in (pa, pb):
-            x0, x1 = cols[p]
-            F.heading(x0, y0, x1 - x0, titles[p], HEAD[p], lines=hlines[pa + pb])
-            for i, s in enumerate(qlines[p]):
-                F.text(x0 + 3, y0 + hb + 2 + i * LH, s)
-        y = y0 + hb + 2 + max(len(qlines[pa]), len(qlines[pb])) * LH + 2
-        y += 2 * LH + 2 if row == 0 else 4  # A's band names above its frame
-        axes = {p: F.axes(cols[p][0] + left_in, y, cols[p][1] - cols[p][0] - left_in - right_in, h) for p in (pa, pb)}
-        below = y + h + TICK2 + (XL if row == 0 else max(len(c_xlab) * LH + 3, XL))
-        if row == 0:
-            panel_A(F, d, axes["A"], panel="A")
-            panel_B(F, q, axes["B"], panel="B")
-        else:
-            panel_C(F, d, q, axes["C"], panel="C")
-            axes["C"].set_xlabel("\n".join(c_xlab))
-            panel_D(F, d, q, axes["D"], panel="D")
-        for p in (pa, pb):
-            fit_ylabel(axes[p], h)
-        nl = max(nleg[pa], nleg[pb])
-        for p in (pa, pb):
-            draw_legend(F, cols[p][0] + 3, below, plans[p])
-            prefix = "No value to draw. " if any(n["panel"] == p for n in F.notes) else ""
-            if p == "D":
-                wd.w(MAIN_TEST_OLD)
-                prefix += MAIN_TEST + (", § applies" if F.sections else "") + ". "
-            F.note_line(cols[p][0] + 1, below + nl, prefix, panel=p, edge=cols[p][1] + 2, points=p == "B",
-                        key=pa + pb)
-        top = y0 + fixed + h
-        if row == 0:
-            sep.append(top - 3)
-    for yy in sep:
-        F.fig.lines.append(Line2D([gap, W - gap], [1 - yy / H, 1 - yy / H], transform=F.fig.transFigure, color=GRAY,
-                                  lw=0.5, label="separator"))
-    F.fig.lines.append(Line2D([mid / W, mid / W], [1 - y_top / H, 2 / H], transform=F.fig.transFigure, color=GRAY,
-                              lw=0.5, label="separator"))
-    main_notes = [tr(n) for n in q.doc["main_judgment"].get("notes") or []]
-    main_has = any(row.startswith("MuonH β") and "muonh_up" in row for row, _ in F.sections)
-    F.compare = COMPARE["main"]
-    F.terms_always = ("Average over checkpoints",)  # sec. 16-9 (8): for D's main-test notes
-    F.caption = ["A: " + " ".join(note_words(wd, "A", "dotted", "band", "kstar")),
-                 "B: " + " ".join(note_words(wd, "B")),
-                 "C: " + " ".join(note_words(wd, "C_F6", "Q3", "C")),
-                 "D: " + " ".join(note_words(wd, "LR", "seeds") + [s1_sentence(q, tr)]
-                                  + (["Main-test notes: " + "; ".join(main_notes) + (" (§)" if main_has else "") + "."]
-                                     if main_notes or main_has else []) + note_words(wd, "draft"))]
+    F.heading(4, head, W - 8, title, HEAD[p])
+    for i, line in enumerate(qlines):
+        F.text(7, head + HB + 2 + i * LH, line)
+    ax = F.axes(left_in, y, W - left_in - right_in, h)
+    if p == "B":
+        panel_B(F, q, ax, panel="B")
+    elif p == "C":
+        panel_C(F, d, q, ax, panel="C")
+        ax.set_xlabel("\n".join(xlab))
+    else:
+        panel_D(F, d, q, ax, panel="D")
+    fit_ylabel(ax, h)
+    draw_legend(F, 7, below, plan)
+    prefix = "No value to draw. " if any(n["panel"] == p for n in F.notes) else ""
+    if p == "D":
+        wd.w(MAIN_TEST_OLD)
+        prefix += MAIN_TEST + (", § applies" if F.sections else "") + ". "
+    F.note_line(4, below + legend_height(plan), prefix, panel=p, points=p == "B")
+    F.compare = COMPARE[p]
+    if p == "B":
+        F.caption = note_words(wd, "B")
+    elif p == "C":
+        F.terms_always = ("Average over checkpoints",)  # sec. 16-11 (3)
+        F.caption = note_words(wd, "C_F6", "Q3", "C")
+    else:
+        F.terms_always = ("Average over checkpoints",)  # sec. 16-11 (3), for the main-test notes
+        main_notes = [tr(n) for n in q.doc["main_judgment"].get("notes") or []]
+        main_has = any(row.startswith("MuonH β") and "muonh_up" in row for row, _ in F.sections)
+        F.caption = (note_words(wd, "LR", "seeds") + [s1_sentence(q, tr)]
+                     + (["Main-test notes: " + "; ".join(main_notes) + (" (§)" if main_has else "") + "."]
+                        if main_notes or main_has else []) + note_words(wd, "draft"))
     return F
+
+
+def fig_B(d, q, tr, two=frozenset()):
+    return fig_panel(d, q, tr, "B", two)
+
+
+def fig_C(d, q, tr, two=frozenset()):
+    return fig_panel(d, q, tr, "C", two)
+
+
+def fig_D(d, q, tr, two=frozenset()):
+    return fig_panel(d, q, tr, "D", two)
 
 
 def fig_F5(d, q, tr, two=frozenset()):
@@ -2558,17 +2561,17 @@ def fig_F5(d, q, tr, two=frozenset()):
     panels = [("muonw", "s1_d0"), ("muon1", "s1_d0"), ("muon2", "s1_d0"), ("muonh", "muonh_up"), ("muonh", "s1_d0")]
     wd = Words()
     left, right, gap, ah = 44.0, 8.0, 8.0, 118.0
-    colw = (5.5 * 72 - left - right - 2 * gap) / 3
+    colw = (W_IN * 72 - left - right - 2 * gap) / 3
     heads = [heading_lines(wd.w("MuonH muonh_up") if form == "muonh_up" else wd.w("{m} s1_d0", m=NAME[m]),
                            colw + gap - 2) for m, form in panels]
     title_h = 13.0 + extra_lines(1 + max(h.count("\n") for h in heads), FS_HEAD)
     xlab_n = len(wrap_lines(S.FIG_WORDS[XLABEL_PROGRESS][0], colw + gap - 2))
     row_h = title_h + ah + TICK1 + XL + extra_lines(xlab_n) + 6
-    leg = plan_legend(5.5 * 72 - 8, [(None, beta_handles() + b_legend(wd))])
+    leg = plan_legend(W_IN * 72 - 8, [(None, beta_handles() + b_legend(wd))])
     nl = legend_height(leg)
     H = 4 + 14 + 2 * row_h + nl + LH + 10
     H += LH if "note" in two else 0.0
-    F = Figure("t12_fig_F5", 5.5, H, tr, wd)
+    F = Figure("t12_fig_F5", W_IN, H, tr, wd)
     F.two = two
     top = 4.0
     F.heading(4, top, 0, "F5. Estimated noise scale during training at β = 0.95, 0.975 and 0.929 (seed 1)")
@@ -2615,7 +2618,7 @@ def fig_F6(d, q, tr, two=frozenset()):
     seeds bar; one range for the four panels."""
     wd = Words()
     left, right, gap, title_h, ah = 58.0, 10.0, 12.0, 13.0, 120.0
-    colw = (5.5 * 72 - left - right - gap - left) / 2
+    colw = (W_IN * 72 - left - right - gap - left) / 2
     xlab = wrap_lines(XLABEL_BHAT, colw + 12)
     wd.w(XLABEL_BHAT_OLD)
     row_h = title_h + ah + TICK1 + len(xlab) * LH + 3 + 8
@@ -2623,11 +2626,11 @@ def fig_F6(d, q, tr, two=frozenset()):
         (Line2D([], [], color=BLACK, marker="^", ls="none", ms=MS, mew=0.7), wd.w(EST_OLD["muonh_up"])),
         ((Line2D([], [], color=BLACK, marker="o", ls="none", ms=MS, mew=0.7),
           Line2D([], [], color=BLACK, marker="s", ls="none", ms=MS, mew=0.7)), wd.w(EST_OLD["s1_d0"]))]
-    leg = plan_legend(5.5 * 72 - 8, [(None, entries)])
+    leg = plan_legend(W_IN * 72 - 8, [(None, entries)])
     nl = legend_height(leg)
     H = 4 + 14 + 2 * row_h + nl + LH + 10
     H += LH if "note" in two else 0.0
-    F = Figure("t12_fig_F6", 5.5, H, tr, wd)
+    F = Figure("t12_fig_F6", W_IN, H, tr, wd)
     F.two = two
     top = 4.0
     F.heading(4, top, 0, "F6. " + wd.w("Estimated vs. measured CBS at every condition (seed 1)"))
@@ -2678,18 +2681,18 @@ def fig_F7(d, q, tr, two=frozenset()):
     R14 (the rows aggregate used); the estimates are D's. No "Bold: main test"; the main rows are not bold."""
     sig = sigma_rows(d)
     wd = Words()
-    leg = plan_legend(5.5 * 72 - 8, [(None, d_legend(wd)[:-1])])  # no band of the main test
+    leg = plan_legend(W_IN * 72 - 8, [(None, d_legend(wd)[:-1])])  # no band of the main test
     wd.table = [e for e in wd.table if e["old"] != "Within 2× of MuonH measured"]
     nl = legend_height(leg)
     ah = 170.0
     H = 4 + 14 + 6 + ah + TICK2 + XL + nl + LH + 10
     H += LH if "note" in two else 0.0
-    F = Figure("t12_fig_F7", 5.5, H, tr, wd)
+    F = Figure("t12_fig_F7", W_IN, H, tr, wd)
     F.two = two
     top = 4.0
     F.heading(4, top, 0, "F7. Effect of β with the measured ratios recomputed at σ̂ (sensitivity)")
     top += 14 + 6
-    ax = F.axes(52.0, top, 5.5 * 72 - 52.0 - 14.0, ah)
+    ax = F.axes(52.0, top, W_IN * 72 - 52.0 - 14.0, ah)
     panel_D(F, d, q, ax, panel="F7", measured_of=lambda m, b: (sig.get((m, b)) or {}).get("rho_meas"), main=False)
     y = top + ah + TICK2 + XL
     draw_legend(F, 4, y, leg)
@@ -2707,11 +2710,12 @@ def n_points(n):
 
 
 def caption_parts(F, head, face):
-    """Revision 3 and 3.1 (sec. 16-2 P5, 16-9): (the sentence of what the figure compares, the names of the Terms,
-    the notes, the disclosures after the notes) in the words of revision 3: the notes, the items not drawn with their
-    reasons, the rule results, the marks with the one-liners of † and ‡ at the heads of their lists, § and the one
-    sentence of the inputs. face: the figure's texts, in which the Terms' names are looked for. An item whose English
-    keeps Japanese (an inserted value kept as it is) is written "see record (Japanese text)"."""
+    """Revision 3 to 3.3 (sec. 16-2 P5, 16-9, 16-12): (the sentence of what the figure compares, the names of the
+    Terms, the notes, the disclosures after the notes) in the words of revision 3: the notes, the items not drawn
+    with their reasons (from four items, their count and Table T8), the rule results, each symbol with its words, its
+    count and Table T8, § likewise, and the one sentence of the inputs. face: the figure's texts, in which the Terms'
+    names are looked for. An item whose English keeps Japanese (an inserted value kept as it is) is written "see
+    record (Japanese text)"."""
     wd = F.wd
 
     def safe(text):
@@ -2723,9 +2727,6 @@ def caption_parts(F, head, face):
     def item(x):  # an item name: the word steps with rule 9
         return wd.ws(x, item=True)
 
-    def where(x):  # the main figure names the panel of each item
-        return f"{x['panel']}: " if F.by_panel else ""
-
     def why(x):  # revision 2.1 (sec. 4-2): a reason that begins with the state word is written without it
         st, re_ = x["state_en"], x.get("reason_en")
         if not re_:
@@ -2735,39 +2736,60 @@ def caption_parts(F, head, face):
     notes = [wd.ws(safe(c)) for c in F.caption]
     parts = []
     nd = F.not_drawn
-    if nd:
+    if len(nd) >= NOT_DRAWN_TO_T8:  # revision 3.3 (sec. 16-12 (4)): the list goes to T8
+        parts.append(f"Not drawn: {sum(x.get('points', 1) for x in nd)} (list with reasons in Table T8).")
+    elif nd:
         n = sum(x.get("points", 1) for x in nd)
         parts.append(f"Not drawn ({n}): " + "; ".join(
-            f"{where(x)}{item(x['item'])}" + (f" [{n_points(x['points'])}]" if x.get("points", 1) != 1 else "")
+            f"{item(x['item'])}" + (f" [{n_points(x['points'])}]" if x.get("points", 1) != 1 else "")
             + f" ({why(x)})" for x in nd) + ".")
     else:
         parts.append("Not drawn: none.")
     if F.rules:
-        parts.append("Rule result: " + "; ".join(f"{where(x)}{item(x['item'])}: {wd.ws(safe(x['text_en']))}"
+        parts.append("Rule result: " + "; ".join(f"{item(x['item'])}: {wd.ws(safe(x['text_en']))}"
                                                  for x in F.rules) + ".")
     by = {}
     for mk in F.marks:
         if mk["symbol"] in SYMBOLS:
-            by.setdefault(mk["symbol"], []).append(f"{where(mk)}{item(mk['item'])}")
-    for sym in ("†", "‡", "¶"):
+            by.setdefault(mk["symbol"], []).append(f"{item(mk['item'])}")
+    for sym in ("†", "‡", "¶"):  # revision 3.3 (sec. 16-12 (3)): the count and where the list is
         if sym in by:
-            words = S.SYMBOL_LINES[sym].rstrip(".") if sym in S.SYMBOL_LINES else SYMBOL_TEXT[sym]
-            parts.append(f"{sym} {words}: " + "; ".join(by[sym]) + ".")
+            parts.append(f"{sym} {F.symbol_words(sym, record=True)} ({len(by[sym])}; list in Table T8).")
     if F.sections:
-        parts.append("§ null points (bound vacuous) excluded: " + "; ".join(f"{item(row)}: {n_points(n)}"
-                                                                            for row, n in F.sections) + ".")
+        parts.append(f"§ null points (bound vacuous) excluded ({len(F.sections)}; list in Table T8).")
     parts.append(wd.w("Inputs: …", head=head[:7]))
-    found = set(S.terms_in(list(face) + [compare] + notes + parts[:-1])) | set(F.terms_always)
+    found = set(S.terms_in(list(face) + [compare] + notes + parts[:-1], F.name)) | set(F.terms_always)
     terms = [t for t, *_ in S.TERMS if t in found]
     return compare, terms, notes, parts
 
 
 def caption_text(compare, terms, notes, parts):
-    """The caption (.tex): (i) the sentence of what the figure compares, (ii) "Terms:" and the one-liners of the
-    Terms on the figure, (iii) the disclosures (sec. 16-2 P5)."""
-    lines = {t: line for t, line, *_ in S.TERMS}
-    text = [compare] + (["Terms: " + " ".join(f"{t}: {lines[t]}" for t in terms)] if terms else []) + notes + parts
+    """The caption (.tex): (i) the sentence of what the figure compares, (ii) "Terms:", the short phrases of the
+    Terms on the figure and "Full definitions: Table T9." (revision 3.3, sec. 16-12 (1)), (iii) the disclosures
+    (sec. 16-2 P5)."""
+    phrase = {t: line for t, line, *_ in S.TERMS}
+    # revision 3.4 (sec. 16-13 (4)): a figure without a Term has no "Terms:"
+    terms_part = ("Terms: " + " ".join(phrase[t] for t in terms) + " " + S.TERMS_END) if terms else S.TERMS_NONE
+    text = [compare, terms_part] + notes + parts
     return " ".join(latex(p, caption=True) for p in text) + "\n"
+
+
+NOT_DRAWN_TO_T8 = 4  # revision 3.3 (sec. 16-12 (4)): from this many items the Not drawn list is in T8 only
+
+
+PAGE_IN, PAGE_CHARS, PAGE_LINE_PT, PAGE_GAP_IN = 9.0, 95, 12.0, 0.3  # sec. 16-11 (4): TMLR's text height
+
+
+def page_fit(height_in, tex):
+    """Revision 3.2 (sec. 16-11 (4)): does a figure with its caption fit a page? The caption's characters without
+    the LaTeX commands, "$", "{" and "}" (a backslash before a sign is left out with them); its height estimated at
+    95 characters a line (10 pt text over 6.5 in) and 12 pt a line, a line begun counting whole; the total with
+    0.3 in between, against 9.0 in."""
+    chars = len(re.sub(r"[${}\\]", "", re.sub(r"\\[A-Za-z]+", "", tex.rstrip("\n"))))
+    cap_in = math.ceil(chars / PAGE_CHARS) * PAGE_LINE_PT / 72.0
+    total = height_in + cap_in + PAGE_GAP_IN
+    return dict(figure_height_in=round(height_in, 4), caption_chars=chars, caption_height_in=round(cap_in, 4),
+                total_in=round(total, 4), fits=total <= PAGE_IN)
 
 
 def write_bytes(path, data):
@@ -2788,13 +2810,14 @@ def save_figure(F, out, suffix, head, inputs, gate_checks, extra):
     plt.close(F.fig)
     compare, terms, notes, parts = caption_parts(F, head, face)
     cap = caption_text(compare, terms, notes, parts).encode()
+    fit = page_fit(F.H / 72.0, cap.decode())
     write_bytes(out / f"{base}.pdf", pdf)
     write_bytes(out / f"{base}.png", png)
     write_bytes(out / f"{base}_caption.tex", cap)
     rec = dict(figure=base, tool=TOOL, spec=SPEC, tool_sha256=TOOL_SHA256, head=head, inputs_sha256=inputs,
                gate=dict(result="passed", checks=gate_checks), **extra, drawn=F.drawn, not_drawn=F.not_drawn,
                rule_results=F.rules, marks=F.marks, axes=F.ranges, notes=F.notes, note_lines=F.note_lines,
-               caption_notes=notes, figure_words=dict(F.wd.record(), compare=compare, terms=terms),
+               caption_notes=notes, figure_words=dict(F.wd.record(), compare=compare, terms=terms), page_fit=fit,
                overlaps=overlaps, unmapped=sorted(F.unmapped),
                caption_japanese_replaced=F.caption_japanese, **({"layout": F.layout} if F.layout else {}),
                files={f"{base}.pdf": sha256(pdf), f"{base}.png": sha256(png), f"{base}_caption.tex": sha256(cap)})
@@ -2836,8 +2859,9 @@ class Table:
     """A table: CSV with every column; LaTeX without the columns of tex_omit, a cell that keeps Japanese written
     "see CSV (Japanese text)" (revision 1, 19:38 EST)."""
 
-    def __init__(self, name, cols, rows, tex_omit=(), tex=None, longtable=False):
+    def __init__(self, name, cols, rows, tex_omit=(), tex=None, longtable=False, signs=False):
         self.name, self.cols, self.rows, self.tex_omit = name, cols, rows, set(tex_omit)
+        self.signs = signs  # T9 (revision 3.3): its LaTeX writes the signs as the captions do
         self.tex, self.longtable = tex, longtable  # tex: (cols, rows) of the LaTeX when they are not the CSV's
         self.tex_japanese = 0
 
@@ -2858,7 +2882,7 @@ class Table:
             if S.JAPANESE.search(str(c)):
                 self.tex_japanese += 1
                 return latex(SEE_CSV)
-            return latex(c)
+            return latex(c, caption=self.signs)
         out = [r"% needs \usepackage{longtable} in the preamble (sec. 15-5)"] if self.longtable else []
         out += [rf"\begin{{{env}}}{{" + "l" * len(keep) + "}", r"\toprule",
                 " & ".join(cell(cols[i]) for i in keep) + r" \\", r"\midrule"]
@@ -3328,10 +3352,17 @@ def table_T8(d, tr, q2=None):
     return Table("t12_table_T8", ["Kind", "Item", "Field", "Original", "English"], rows, tex_omit=("Original",))
 
 
+def table_T9():
+    """Revision 3.3 (sec. 16-12 (2)): the Terms' full definitions (sec. 16-4's 15 one-liners as they are) and, last,
+    the code names and the words of T8's item names. Both parts write it."""
+    return Table("t12_table_T9", ["Term", "Definition"], [list(r) for r in S.LONG_TERMS] + [list(S.T9_LAST)],
+                 signs=True)
+
+
 TABLES_T12S33 = (table_T1, table_T2, table_T3, table_T4, table_T5, table_T6, table_T8)
-FIGURES_T12S33 = (fig_A, fig_F1, fig_F2, fig_F3, fig_F4)
+FIGURES_T12S33 = (fig_A, fig_F1a, fig_F1b, fig_F2, fig_F3, fig_F4)  # revision 3.4: F1 in two
 TABLES_Q2 = (table_T7a, table_T7b, table_T7c, table_T7d)
-FIGURES_Q2 = (fig_main, fig_F5, fig_F6, fig_F7)
+FIGURES_Q2 = (fig_B, fig_C, fig_D, fig_F5, fig_F6, fig_F7)  # revision 3.2: no main figure
 
 
 def two_if_needed(draw):
@@ -3351,12 +3382,12 @@ def makers(part, d, q, tr):
             for f in FIGURES_T12S33]
     tabs = [lambda t=t: t(d, tr) for t in TABLES_T12S33[:-1]]
     if part != "all":
-        return figs, tabs + [lambda: table_T8(d, tr)]
+        return figs, tabs + [lambda: table_T8(d, tr), table_T9]
     for f in FIGURES_Q2:
         name = f.__name__.replace("fig_", "t12_fig_")
         made = f is not fig_F7 or d.result.get("sigma_hat_tables") is not None
         figs.append((name, (lambda f=f: two_if_needed(lambda two: f(d, q, tr, two=two))) if made else None))
-    return figs, tabs + [lambda t=t: t(d, q, tr) for t in TABLES_Q2] + [lambda: table_T8(d, tr, q)]
+    return figs, tabs + [lambda t=t: t(d, q, tr) for t in TABLES_Q2] + [lambda: table_T8(d, tr, q), table_T9]
 
 
 # ----------------------------------------------------------------------------- the whole

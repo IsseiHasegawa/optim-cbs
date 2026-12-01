@@ -6,7 +6,9 @@ ledgers the real driver writes (tests/test_t12s33_fit.py's world and fit, NB dra
 many missing, extreme), and committed into a third repository at sec. 1's places. Where the driver's scenarios cannot
 make a case, the test changes the read inputs in memory and says so. CPU only; no network, no real cluster folders.
 """
+import csv
 import hashlib
+import io
 import json
 import math
 import os
@@ -32,9 +34,9 @@ import track3_fig_overlap as OV  # noqa: E402
 from matplotlib import pyplot as plt  # noqa: E402
 
 SCRIPTS = ("scripts/track3_cmp_t12_figures.py", "scripts/track3_cmp_t12_strings.py", "scripts/track3_fig_overlap.py")
-FIGS = ("t12_fig_A", "t12_fig_F1", "t12_fig_F2", "t12_fig_F3", "t12_fig_F4")
+FIGS = ("t12_fig_A", "t12_fig_F1a", "t12_fig_F1b", "t12_fig_F2", "t12_fig_F3", "t12_fig_F4")  # revision 3.4: F1 in two
 TABLES = ("t12_table_T1", "t12_table_T2", "t12_table_T3", "t12_table_T4", "t12_table_T5", "t12_table_T6",
-          "t12_table_T8")
+          "t12_table_T8", "t12_table_T9")  # revision 3.3: T9
 REFUSED = re.compile(r"t12 figures: refused: [a-zA-Z -]+\n")
 
 
@@ -326,8 +328,10 @@ def test_4_points_without_a_value_are_not_drawn_but_listed(ran):
     for p in gone.values():
         lab = T.point_label(p)
         assert lab not in drawn and missed[lab]["state"] == p["state"]
-        assert missed[lab]["state_en"] == S.lookup(p["state"]) and T.latex(lab) in cap
+        assert missed[lab]["state_en"] == S.lookup(p["state"])
         assert f"not drawn,{lab},state,{p['state']},{S.lookup(p['state'])}" in t8
+    # revision 3.3 (sec. 16-12 (4)): four items or more, their count and Table T8 in the caption
+    assert len(rec["not_drawn"]) >= 4 and f"Not drawn: {len(rec['not_drawn'])} (list with reasons in Table T8)." in cap
     figs, _ = built(r["files"])
     for F in figs:
         texts = [t.get_text() for t in F.fig.texts]
@@ -370,8 +374,8 @@ def test_4_rule_result_and_not_drawn_are_written_apart(ran):
     # revision 3.1 (sec. 16-9 (2)): the caption's item names and reasons in the word steps; the record keeps them
     assert "Rule result: Muon2 measured critical batch size: no pair above 0.6 up to 4$\\times$ (rule result)." in cap
     assert ("Not drawn (3): Muon1 $\\beta$ 0.95 $\\frac{1}{2}$$\\times$ (diverged); Muon1 measured critical batch "
-            "size (undetermined (smallest-batch pair missing)); MuonH measured critical batch size (undetermined within "
-            "error (an interval crosses 0.6)).") in cap
+            "size (undetermined (smallest-batch pair missing)); MuonH measured critical batch size (not determined (an "
+            "interval crosses 0.6)).") in cap  # revision 3.2: rule 12
     assert any("; Rule result: 1 (see caption)" in t for t in _fig_texts(r, "t12_fig_A"))
 
 
@@ -435,7 +439,7 @@ def test_8_unmapped_strings_go_to_the_record(ran, tmp_path):
     run(repo, tmp_path / "out")
     rec = json.loads((tmp_path / "out" / "t12_record_t12s33.json").read_text())
     assert rec["unmapped"] == [UNKNOWN]
-    assert json.loads((tmp_path / "out" / "t12_fig_F1.json").read_text())["unmapped"] == [UNKNOWN]
+    assert json.loads((tmp_path / "out" / "t12_fig_F1a.json").read_text())["unmapped"] == [UNKNOWN]  # WD's figure
     t3 = (tmp_path / "out" / "t12_table_T3.csv").read_text()
     assert S.OTHER in t3 and UNKNOWN not in t3  # the original is in the record only
     t8 = (ran["missing"]["out"] / "t12_table_T8.csv").read_text()
@@ -547,7 +551,7 @@ def test_13_s33_run_reads_its_folder_and_names_its_files(ran, tmp_path, monkeypa
     assert T.main(["t12s33", "--out-dir", str(tmp_path / "o1"), "--s33-run", "1"]) == 0
     names = sorted(p.name for p in (tmp_path / "o1").iterdir())
     assert names == sorted(n.replace("t12s33.json", "t12s33_r1.json") if n.startswith("t12_record") else
-                           re.sub(r"(t12_(?:fig|table)_[A-Z0-9]+)", r"\1_r1", n) for n in before)
+                           re.sub(r"(t12_(?:fig|table)_[A-Za-z0-9]+)", r"\1_r1", n) for n in before)  # F1a, F1b
     rec = json.loads((tmp_path / "o1" / "t12_fig_A_r1.json").read_text())
     assert rec["inputs_sha256"] == {rel: hashlib.sha256(b).hexdigest() for rel, b in placed(again, 1).items()}
     assert rec["s33_run"] == 1
@@ -714,17 +718,17 @@ def test_10_ratio_ticks_are_decimals_chosen_in_the_order_of_revision_1(ran, name
             assert not any(OV._overlap(a, b, r) for i, a in enumerate(boxes) for b in boxes[i + 1:])
         plt.close(F.fig)
     if name != "extreme":
-        for f in ("t12_fig_F1", "t12_fig_F3"):
+        for f in ("t12_fig_F1a", "t12_fig_F1b", "t12_fig_F3"):
             assert all(len(v["yticks"]) >= 3 for v in record(ran[name], f)["axes"].values() if v.get("yticks"))
 
 
 def test_10_the_extreme_f1_ratio_row_keeps_0_25_and_1_without_overlaps(ran):
-    rec = record(ran["extreme"], "t12_fig_F1")
-    for col in ("WD", "Hyperball"):
+    for col, fig in (("WD", "t12_fig_F1a"), ("Hyperball", "t12_fig_F1b")):  # revision 3.4: F1 in two
+        rec = record(ran["extreme"], fig)
         ticks = rec["axes"][f"F1 {col} ratio"]["yticks"]
         assert 0.25 in ticks and 1.0 in ticks
         assert ticks == [0.25, 0.5, 0.8, 1.0]  # (1) 1, (2) 0.25 then 1.1 (on 1's label), (3) 0.9 no, 0.8, 2/3 no, 0.5
-    assert rec["overlaps"] == []
+        assert rec["overlaps"] == []
 
 
 @pytest.mark.parametrize("name", list(SCENARIOS))
@@ -742,11 +746,14 @@ def test_4_the_note_outside_the_frames_is_one_line(ran, name):
 
 
 def test_6_f1_names_its_axes_from_ratio_of_and_difference_of(ran):
-    rec = record(ran["normal"], "t12_fig_F1")
-    assert rec["axes"]["F1 WD ratio"]["ylabel"] == "K*(Muon1) / K*(MuonW)"
-    assert rec["axes"]["F1 Hyperball ratio"]["ylabel"] == "K*(Muon2) / K*(MuonH)"
-    assert rec["axes"]["F1 WD diff"]["ylabel"] == "r(Muon1) − r(MuonW)"
-    assert rec["axes"]["F1 Hyperball diff"]["ylabel"] == "r(Muon2) − r(MuonH)"
+    wd, hb = record(ran["normal"], "t12_fig_F1a")["axes"], record(ran["normal"], "t12_fig_F1b")["axes"]
+    assert wd["F1 WD ratio"]["ylabel"] == "K*(Muon1) / K*(MuonW)"
+    assert hb["F1 Hyperball ratio"]["ylabel"] == "K*(Muon2) / K*(MuonH)"
+    assert wd["F1 WD diff"]["ylabel"] == "r(Muon1) − r(MuonW)"
+    assert hb["F1 Hyperball diff"]["ylabel"] == "r(Muon2) − r(MuonH)"
+    assert set(wd) == {"F1 WD ratio", "F1 WD diff"} and set(hb) == {"F1 Hyperball ratio", "F1 Hyperball diff"}
+    for part in ("ratio", "diff"):  # revision 3.4: the two figures keep F1's one range per part
+        assert wd[f"F1 WD {part}"]["y"] == hb[f"F1 Hyperball {part}"]["y"]
     res = json.loads(ran["normal"]["files"]["t12s33_result.json"])
     assert res["comparisons"]["WD"]["ratio_of"] == "muon1÷muonw"  # what 14-8 writes
     with pytest.raises(T.Stopped):
@@ -770,7 +777,7 @@ def test_6_f2_places_the_runs_by_their_slot_and_names_the_reruns(ran):
     assert len(runs) == 1  # one counted run per slot here, so no count line
     assert not any("counted runs" in n for n in record(ran["missing"], "t12_fig_F2")["caption_notes"])
     figs, _ = built(ran["missing"]["files"])
-    heading = [t.get_text() for t in figs[2].fig.texts if t.get_gid() == OV.HEADING][0]
+    heading = [t.get_text() for t in fig_named(figs, "t12_fig_F2").fig.texts if t.get_gid() == OV.HEADING][0]
     assert heading.endswith("(β = 0.95, 1× batch, three repeated runs)")  # revision 3 (sec. 16-3.3 F2)
     for F in figs:
         plt.close(F.fig)
@@ -787,7 +794,7 @@ def test_6_f3_moves_points_by_beta_draws_no_perfect_scaling_and_parts_adjacent_b
             batch = next(bb for bb in T.BATCHES if T.batch_label(bb) in x["item"].split()[-1])
             assert x["x"] == pytest.approx(batch * T.OFFSET_F3[b])
     figs, _ = built(ran["normal"]["files"])
-    F3 = figs[3]
+    F3 = fig_named(figs, "t12_fig_F3")
     for ax in F3.fig.axes:
         for line in ax.lines:
             assert "perfect scaling" not in line.get_label()
@@ -892,16 +899,21 @@ def test_18_a_joins_each_optimizer_and_breaks_at_a_point_not_drawn(ran):
     leg, low = band.get_window_extent(renderer=rend), dots.get_window_extent(renderer=rend)
     assert xlab.y0 >= leg.y1 and low.y0 >= note.get_window_extent(renderer=rend).y1  # between them
     # revision 3: the figure grows by the legends' rows beyond revision 2.1's one each (its axes keep their height)
-    grow = T.legend_height(T.top_legend(T.Words(), 5.5 * 72 - 8)) - T.LH + T.legend_height(
-        T.plan_legend(5.5 * 72 - 11, [(None, T.a_legend(T.Words()))])) - T.LH
-    assert tuple(A.fig.get_size_inches()) == pytest.approx((5.5, 3.75 + grow / 72))
+    grow = T.legend_height(T.top_legend(T.Words(), T.W_IN * 72 - 8)) - T.LH + T.legend_height(
+        T.plan_legend(T.W_IN * 72 - 11, [(None, T.a_legend(T.Words()))])) - T.LH
+    assert tuple(A.fig.get_size_inches()) == pytest.approx((6.5, 3.75 + grow / 72))  # revision 3.2: 6.5 in wide
     for F in figs:
         plt.close(F.fig)
     cap = (ran["missing"]["out"] / "t12_fig_A_caption.tex").read_text()
     # revision 3.1 (sec. 16-9 (3)): the band's colors stay, its first half and the K* sentence are left to the Terms
     assert T.latex(T.caption_note("band"), caption=True) in cap and T.caption_note("kstar") == ""
-    assert T.latex("K*: fitted steps", caption=True) not in cap and "Steps to reach validation loss 3.28 (K*): " in cap
+    assert T.latex("K*: fitted steps", caption=True) not in cap
+    assert T.latex(dict((t, x) for t, x, *_ in S.TERMS)["K*"], caption=True) in cap  # revision 3.3's short phrase
     assert T.latex(T.caption_note("band"), caption=True) in (ran["missing"]["out"] / "t12_fig_F3_caption.tex").read_text()
+
+
+def fig_named(figs, name):
+    return next(F for F in figs if F.name == name)
 
 
 def matplotlib_rgba(c):
@@ -911,13 +923,14 @@ def matplotlib_rgba(c):
 
 def test_4_axis_names_and_the_gray_band_name_of_revision_1_1(ran):
     figs, _ = built(ran["normal"]["files"])
-    A, F1, F3 = figs[0], figs[1], figs[3]
+    A, F3 = fig_named(figs, "t12_fig_A"), fig_named(figs, "t12_fig_F3")
     ax = A.fig.axes[0]
     new_k = S.FIG_WORDS[T.YLABEL_K][0]  # revision 3 (an axis name longer than its frame on lines)
     assert (ax.get_ylabel().replace("\n", " "), ax.get_xlabel()) == (new_k, T.XLABEL_BATCH)
     f3 = F3.fig.axes
     assert f3[0].get_ylabel().replace("\n", " ") == new_k and {a.get_xlabel() for a in f3} == {T.XLABEL_BATCH}
-    assert {a.get_xlabel() for a in F1.fig.axes} == {T.XLABEL_BATCH, "Pair (b, 2b)"}
+    for f in ("t12_fig_F1a", "t12_fig_F1b"):
+        assert [a.get_xlabel() for a in fig_named(figs, f).fig.axes] == [T.XLABEL_BATCH, "Pair (b, 2b)"]
     gray = [t for t in ax.texts if t.get_text() == "MuonW, Muon1, Muon2"]  # the band of mixed pairs
     assert len(gray) == 1 and gray[0].get_color() == T.GRAY_TEXT
     assert [p.get_facecolor()[:3] for p in ax.patches if p.get_alpha() == 0.15 and
@@ -944,7 +957,7 @@ def test_19_each_symbol_is_nearest_its_own_point_in_every_figure(ran, name):
         plt.close(F.fig)
     assert {"t12_fig_A", "t12_fig_F3"} <= seen
     if name == "missing":
-        assert {"t12_fig_F1", "t12_fig_F4"} & seen  # the extended figures have symbols to place here
+        assert {"t12_fig_F1a", "t12_fig_F1b", "t12_fig_F4"} & seen  # the extended figures have symbols to place
 
 
 # ----------------------------------------------------------------------------- revision 2 (without torch)
@@ -1139,28 +1152,47 @@ def test_30_no_combining_mark_is_left_in_the_figures_text(ran, name):
 FORBIDDEN = (r"\bWD\b", r"\bLR\b", r"val loss", r"\bCI\b", r"\bCBS\b", r"\bGNS\b", r"muonh_up", r"s1_d0", r"case C",
              r"Anvil", r"slots", r"level mean", r"LR mult", r"todo12\.md", r"\bG0\b", r"3-1", r"3-2")
 ALLOWED_IN_CAPTION = ("(code name muonh_up)", "(code name s1_d0)", "(stage 3-1)")
-# Sec. 16-5: the disclosures a caption keeps, in the words revision 3 gives them, by figure
+# Sec. 16-5: the disclosures a caption keeps, in the words revision 3 gives them, by figure (revision 3.4: F1a, F1b)
+F1_DISCLOSURES = ("Effective learning rate not matched; band is an assumption, not a measurement. No "
+                  "multiple-comparison correction.", "Multiple comparisons: the chance shown is a pre-registered "
+                  "estimate.")
 DISCLOSURES = {
-    "A": ("Across-pair differences are not tested; Weight decay and Hyperball comparisons: Fig. F1.",
+    "A": ("Across-pair differences are not tested; Weight decay and Hyperball comparisons: Figs. F1a and F1b.",
           "Dotted lines: perfect scaling through each optimizer's K* at 1×.",
           "Band color is the pair color, gray when the pairs are mixed."),
-    "F1": ("Effective learning rate not matched; band is an assumption, not a measurement. No multiple-comparison "
-           "correction.", "Multiple comparisons: the chance shown is a pre-registered estimate."),
+    "F1a": F1_DISCLOSURES,
+    "F1b": F1_DISCLOSURES,
     "F2": (),
     "F3": ("Effects of β include the learning rate chosen for each β (same learning rate as β 0.95 only: MuonW, "
            "Muon1/2 β 0.929).", "Band color is the pair color, gray when the pairs are mixed."),
     "F4": ("Effects of β include the learning rate chosen for each β (same learning rate as β 0.95 only: MuonW, "
            "Muon1/2 β 0.929).", "Values from the main analysis (σ = 0.0013)."),
 }
-# Sec. 16-9 (8): the names and signs that put each Term in, as decided
-TERM_KEYS = {"MuonW, MuonH": ("MuonW", "MuonH"), "Muon1, Muon2": ("Muon1", "Muon2"),
-             "Steps to reach validation loss 3.28 (K*)": ("K*",), "Batch-doubling ratio r(b)": ("r(b)",),
-             "Measured critical batch size": ("measured critical batch size",),
-             "Learning rate searched / interpolated / carried over": ("Learning rate:",),
-             "Noise scale": ("noise scale",), "𝔅_MuonH as implemented": ("𝔅_MuonH",),
-             "Spectral noise scale (baseline)": ("spectral noise scale",), "κ": ("κ",),
-             "Average over checkpoints": ("average over checkpoints",), "B̂": ("B̂",),
-             "Ratio to β = 0.95": ("Ratio to β = 0.95",)}
+# Sec. 16-12 (1) with 16-9 (8): each Term, the names and signs that put it in, whether without case, its figures
+TERM_KEYS = {"K*": (("K*",), False, None), "r(b)": (("r(b)",), False, None),
+             "Measured critical batch size": (("measured critical batch size",), True, ("t12_fig_F3", "t12_fig_F4")),
+             "Noise scale": (("noise scale",), True, None), "𝔅_MuonH as implemented": (("𝔅_MuonH",), False, None),
+             "Spectral noise scale": (("spectral noise scale",), True, None), "κ": (("κ",), False, None),
+             "Average over checkpoints": (("average over checkpoints",), True, None), "B̂": (("B̂",), False, None),
+             "Ratio to β = 0.95": (("Ratio to β = 0.95",), False, None)}
+SPEC = REPO / "specs" / "exp03" / "14-9_t12_figures.md"
+
+
+def spec_table(head, cols=2):
+    """The rows of the first Markdown table after the line that starts with head in the spec (backticks left out)."""
+    lines = SPEC.read_text().split("\n")
+    i = next(i for i, x in enumerate(lines) if x.strip().startswith(head))
+    rows = []
+    for x in lines[i + 1:]:
+        x = x.strip()
+        if not x.startswith("|"):
+            if rows:
+                break
+            continue
+        cells = [c.strip().replace("`", "") for c in x.strip("|").split("|")]
+        if len(cells) == cols and not set(cells[0]) <= set("-") and cells[0] not in ("用語", "用語（名前か記号）"):
+            rows.append(cells)
+    return rows
 
 
 def words_left(text):
@@ -1236,10 +1268,10 @@ def test_34_the_figure_words_are_recorded_and_the_old_words_are_gone(ran):
             plt.close(F.fig)
     rec = record(ran["normal"], "t12_fig_A")
     short = {e["old"]: e["new"] for e in rec["figure_words"]["table"] if e["form"] == "short"}
-    assert short == {"LR tested": "searched", "LR interpolated": "interpolated", "LR from β": "from β = 0.95"}
+    assert short == {}  # revision 3.2: at 6.5 in the learning rate's row fits in its full words
     figs, _ = built(ran["normal"]["files"])
-    assert {"searched", "interpolated", "from β = 0.95", "Learning rate:"} <= set(
-        legend_labels(figs[0]) + [t.get_text() for t in figs[0].fig.texts])
+    assert {"searched at this batch size", "interpolated between searched batch sizes", "carried over from β = 0.95",
+            "Learning rate:"} <= set(legend_labels(figs[0]) + [t.get_text() for t in figs[0].fig.texts])
     for F in figs:
         plt.close(F.fig)
 
@@ -1256,38 +1288,109 @@ def caption_of(r, fig):
     return parts, face, (r["out"] / f"{fig}_caption.tex").read_text()
 
 
-def check_caption(r, fig, key, disclosures):
-    """Test 35: (i) first, then the Terms, then the disclosures (those of sec. 16-5 by the strings decided); the Terms
-    are the ones whose names are on the figure or in the caption outside the Terms; no Japanese."""
-    (compare, terms, notes, parts), face, cap = caption_of(r, fig)
-    first = T.COMPARE[key] if key in T.COMPARE else T.CAPTION_NOTE[key].format(sigma=0.0013)
-    assert compare == first and cap.startswith(T.latex(first, caption=True) + " Terms: "), fig
-    lines = {t: line for t, line, *_ in S.TERMS}
-    want = T.latex("Terms: " + " ".join(f"{t}: {lines[t]}" for t in terms), caption=True)
-    assert cap.index(want) == len(T.latex(first, caption=True)) + 1  # right after (i)
-    rest = cap[cap.index(want) + len(want):]
+def check_caption_text(fig, parts, face, cap, first, disclosures, always=()):
+    """Tests 35 and 40 on a caption: (i) first; then "Terms:" with the short phrases of the Terms on the figure (or
+    the caption outside the Terms) and "Full definitions: Table T9.", or without a Term only "Full definitions of
+    terms: Table T9." (revision 3.4); then the disclosures of sec. 16-5 (by the strings decided); no one-liner of
+    sec. 16-4 (they are in T9); no Japanese."""
+    compare, terms, notes, rest_parts = parts
+    head = T.latex(first, caption=True)
+    assert compare == first and cap.startswith(head + " "), fig
+    phrase = {t: x for t, x, *_ in S.TERMS}
+    terms_part = ("Terms: " + " ".join(phrase[t] for t in terms) + " " + S.TERMS_END) if terms else S.TERMS_NONE
+    want = T.latex(terms_part, caption=True)
+    assert cap[len(head) + 1:].startswith(want + " "), (fig, cap[len(head) + 1:][:200])  # (ii) right after (i)
+    rest = cap[len(head) + 1 + len(want):]
     for s in disclosures + ("Not drawn", "Inputs: outputs at commit "):
         assert T.latex(s, caption=True) in rest, (fig, s)
-    seen = "\n".join(face + [compare] + notes + parts[:-1])
-    for t, keys in TERM_KEYS.items():
-        on = any((k.lower() in seen.lower()) if t in ("Measured critical batch size", "Noise scale",
-                                                      "Spectral noise scale (baseline)", "Average over checkpoints")
-                 else (k in seen) for k in keys)
-        assert (t in terms) == (on or t in ("Average over checkpoints",) and fig.startswith("t12_fig_main")), (fig, t)
-    assert not S.JAPANESE.search(cap) and cap.isascii()
+    seen = "\n".join(face + [compare] + notes + rest_parts[:-1])
+    for t, (keys, nocase, only) in TERM_KEYS.items():
+        on = (only is None or fig in only) and any((k.lower() in seen.lower()) if nocase else (k in seen) for k in keys)
+        assert (t in terms) == (on or t in always), (fig, t)
+    for _, line in S.LONG_TERMS:
+        assert T.latex(line, caption=True) not in cap, (fig, line[:40])
+    assert "Terms:" not in rest and not S.JAPANESE.search(cap) and cap.isascii()
+
+
+def check_caption(r, fig, key, disclosures):
+    (compare, terms, notes, parts), face, cap = caption_of(r, fig)
+    first = T.COMPARE[key] if key in T.COMPARE else T.CAPTION_NOTE[key].format(sigma=0.0013)
+    check_caption_text(fig, (compare, terms, notes, parts), face, cap, first, disclosures)
+    return terms, cap
 
 
 def test_35_the_captions_have_three_parts_and_the_terms_on_the_figure(ran):
-    assert {t: keys for t, _, keys, _ in S.TERMS} == TERM_KEYS
-    assert [t for t, _, _, nocase in S.TERMS if nocase] == ["Measured critical batch size", "Noise scale",
-                                                 "Spectral noise scale (baseline)", "Average over checkpoints"]
+    assert {t: (keys, nocase, only) for t, _, keys, nocase, only in S.TERMS} == TERM_KEYS
     for name, r in ran.items():
-        for fig, key in (("t12_fig_A", "A"), ("t12_fig_F1", "F1"), ("t12_fig_F2", "F2"), ("t12_fig_F3", "F3"),
-                         ("t12_fig_F4", "F4")):
-            check_caption(r, fig, key, DISCLOSURES[key])
-    (_, terms, _, _), _, cap = caption_of(ran["normal"], "t12_fig_A")
-    assert "MuonW, MuonH" in terms and "Batch-doubling ratio r(b)" not in terms  # A shows no r(b)
-    assert "\\dag{} The learning-rate search of this setting" in cap and "case C" not in cap  # 16-9 (5)
+        for fig in FIGS:
+            check_caption(r, fig, fig.replace("t12_fig_", ""), DISCLOSURES[fig.replace("t12_fig_", "")])
+    terms, cap = check_caption(ran["normal"], "t12_fig_A", "A", DISCLOSURES["A"])
+    assert terms == ["K*"]  # no optimizer's name nor the learning rate (revision 3.3); A's legend says the band
+    assert "\\dag{} learning-rate search widened on a second cluster (6; list in Table T8)." in cap
+    terms, cap = check_caption(ran["normal"], "t12_fig_F2", "F2", ())
+    assert terms == [] and S.TERMS_NONE in cap and "Terms:" not in cap  # revision 3.4 (sec. 16-13 (4))
+
+
+def test_40_the_terms_are_the_short_phrases_and_t9_has_the_definitions():
+    """Sec. 16-12 (1), (7) 40: the short phrases are the spec's; a caption's Terms are checked in test 35 (and the
+    part all's) with check_caption_text, which also finds no one-liner of sec. 16-4 in it."""
+    rows = spec_table("| 用語（名前か記号） | 短い句 |")
+    assert [x for _, x, *_ in S.TERMS] == [phrase for _, phrase in rows]
+    assert len(rows) == 10 and S.TERMS_END == "Full definitions: Table T9."
+    assert S.TERMS_NONE == "Full definitions of terms: Table T9."
+
+
+def test_41_table_t9_holds_the_fifteen_one_liners(ran):
+    rows = spec_table("| 用語 | 一言 |")
+    assert len(rows) == 15
+    assert [list(x) for x in S.LONG_TERMS] == rows  # sec. 16-4 as it is (its backticks are Markdown)
+    for name, r in ran.items():
+        got = list(csv.reader(io.StringIO((r["out"] / "t12_table_T9.csv").read_text())))
+        assert got[0] == ["Term", "Definition"] and got[1:16] == rows and got[16] == list(S.T9_LAST)
+        assert len(got) == 17
+        tex = (r["out"] / "t12_table_T9.tex").read_text()
+        assert tex.isascii() and not S.JAPANESE.search(tex)
+    assert "muonh_up" in S.T9_LAST[1] and "s1_d0" in S.T9_LAST[1] and "j<n>: checkpoint n" in S.T9_LAST[1]
+
+
+def check_marks_and_not_drawn(rec, cap):
+    """Test 42 on a figure: each symbol as "<sym> <words> (<n>; list in Table T8)." with no list of its items; the
+    not-drawn items listed up to three, from four their count and Table T8."""
+    by = {}
+    for m in rec["marks"]:
+        if m["symbol"] in T.SYMBOLS:
+            by[m["symbol"]] = by.get(m["symbol"], 0) + 1
+    words = {"†": S.FIG_WORDS["† extended on Anvil (case C)"][0][2:], "‡": S.FIG_WORDS["‡ 4× LR taken from another β"][0][2:],
+             "¶": T.SYMBOL_TEXT["¶"]}
+    tex = {"†": "\\dag{}", "‡": "\\ddag{}", "¶": "\\P{}"}
+    for sym in T.SYMBOLS:
+        want = T.latex(f"{sym} {words[sym]} ({by[sym]}; list in Table T8).", caption=True) if sym in by else None
+        assert (want in cap) if want else (tex[sym] + " " not in cap), (rec["figure"], sym)
+    nd = rec["not_drawn"]
+    n = sum(x.get("points", 1) for x in nd)
+    if not nd:
+        assert "Not drawn: none." in cap
+    elif len(nd) <= 3:
+        assert f"Not drawn ({n}): " in cap and "list with reasons in Table T8" not in cap
+    else:
+        assert f"Not drawn: {n} (list with reasons in Table T8)." in cap and f"Not drawn ({n}):" not in cap
+    return len(nd)
+
+
+def test_42_the_lists_of_marks_and_of_what_is_not_drawn(ran):
+    seen = set()
+    for name, r in ran.items():
+        for f in FIGS:
+            k = check_marks_and_not_drawn(record(r, f), (r["out"] / f"{f}_caption.tex").read_text())
+            seen.add("none" if k == 0 else "listed" if k <= 3 else "T8")
+    assert seen == {"none", "listed", "T8"}  # each form is met in these scenarios
+
+
+def test_39_no_f1_but_f1a_and_f1b(ran):
+    for name, r in ran.items():
+        stems = {p.name.split(".")[0] for p in r["out"].iterdir()}
+        assert "t12_fig_F1" not in stems and {"t12_fig_F1a", "t12_fig_F1b"} <= stems
+    assert [f.__name__ for f in T.FIGURES_T12S33] == ["fig_A", "fig_F1a", "fig_F1b", "fig_F2", "fig_F3", "fig_F4"]
 
 
 def test_36_the_top_legend_has_three_rows_at_most(ran):
@@ -1314,3 +1417,25 @@ def test_37_before_dir_is_recorded_only_when_given(ran, tmp_path, monkeypatch, c
     monkeypatch.setattr(T, "REPO", ran["normal"]["repo"])
     assert T.main(["t12s33", "--out-dir", str(tmp_path / "o2"), "--before-dir", str(tmp_path / "none")]) == 2
     assert refused_line(capsys) == "before-dir not a folder"
+
+
+def test_38_every_figure_is_6_5_in_wide_with_its_page_fit(ran):
+    """Sec. 16-11 (2), (4) on the part t12s33: the width, and page_fit as the tool computes it from the height and the
+    caption (whether each fits is tested on the four sets of the part all)."""
+    for name, r in ran.items():
+        for f in FIGS:
+            pf = record(r, f)["page_fit"]
+            again = T.page_fit(pf["figure_height_in"], (r["out"] / f"{f}_caption.tex").read_text())  # rounded height
+            assert {k: v for k, v in pf.items() if k != "total_in"} == {k: v for k, v in again.items() if k != "total_in"}
+            assert pf["total_in"] == pytest.approx(again["total_in"], abs=1e-3)
+            png = (r["out"] / f"{f}.png").read_bytes()
+            w, h = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+            assert w / T.DPI == pytest.approx(6.5, abs=0.01) and h / T.DPI == pytest.approx(pf["figure_height_in"],
+                                                                                            abs=0.01)
+    assert T.page_fit(4.0, "a" * 95 + "\n") == dict(figure_height_in=4.0, caption_chars=95,
+                                                    caption_height_in=round(12 / 72, 4),
+                                                    total_in=round(4.0 + 12 / 72 + 0.3, 4), fits=True)
+    assert T.page_fit(1.0, "$\\beta$ \\# {x}") == dict(figure_height_in=1.0, caption_chars=4,
+                                                       caption_height_in=round(12 / 72, 4),
+                                                       total_in=round(1.0 + 12 / 72 + 0.3, 4), fits=True)
+    assert T.page_fit(8.6, "a" * 96)["fits"] is False  # two lines: 8.6 + 1/3 + 0.3 > 9
