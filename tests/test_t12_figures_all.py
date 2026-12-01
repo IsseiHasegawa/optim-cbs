@@ -329,7 +329,7 @@ def test_4_b_counts_its_points_and_the_tables_list_q2_rows(ran):
     n = sum(x.get("points", 1) for x in nd)
     assert any(x["item"] == "MuonW β 0.95 seed 1 s1_d0 j3" and x["state"] == "null" for x in nd)
     assert any(x["item"] == "Muon2 β 0.95 seed 1 s1_d0 j1–j8" and x["points"] == 8 for x in nd)  # not selected
-    assert any(t["panel"] == "B" and t["text"].startswith(f"Not drawn: {n} points (caption)")
+    assert any(t["panel"] == "B" and t["text"].startswith(f"Not drawn: {n} points (see caption)")
                for t in rec["note_lines"])
     drawn = {x["item"] for x in rec["drawn"] if x["what"] == "point"}
     assert "MuonW β 0.95 seed 1 s1_d0 j3" not in drawn
@@ -341,7 +341,7 @@ def test_4_b_counts_its_points_and_the_tables_list_q2_rows(ran):
     assert f"mark,MuonW β 0.929 seed 1 {late['folder']},marks,{A.LATE},{S.lookup(A.LATE)}" in t8
     assert "excluded from level mean" in t8  # the points of LR multiplier < 0.1
     cap = (r["out"] / "t12_fig_main_caption.tex").read_text()
-    assert "B: MuonW $\\beta$ 0.95 seed 1 s1\\_d0 j3 (null)" in cap
+    assert "B: MuonW $\\beta$ 0.95 seed 1 spectral noise scale checkpoint 3 (null)" in cap  # revision 3.1
 
 
 # ----------------------------------------------------------------------------- 6: the marks
@@ -362,11 +362,12 @@ def test_6_section_mark_follows_the_n_null_of_the_two_groups(ran):
     assert not any("kappa" in g for g in got)
     assert "comparison 3 MuonH β 0.975 muonh_up rho_meas G0" in got  # the main row
     rec = record(r, "t12_fig_main")
-    assert any(t["panel"] == "D" and t["text"].startswith("Bold: main test (MuonH), § applies.")
+    assert any(t["panel"] == "D" and t["text"].startswith("Bold: MuonH, the pre-registered main test, § applies.")
                for t in rec["note_lines"])
     cap = (r["out"] / "t12_fig_main_caption.tex").read_text()
     assert "(\\S{}). Draft" in cap  # the main row has §: "(§)" after the main test's notes
-    assert "\\S{} null points (bound vacuous) excluded: " in cap and "MuonH $\\beta$ 0.975 muonh\\_up: 1 point." in cap
+    assert "\\S{} null points (bound vacuous) excluded: " in cap and (
+        "MuonH $\\beta$ 0.975 $\\mathfrak{B}$\\_MuonH as implemented: 1 point." in cap)  # revision 3.1
     t7a = (r["out"] / "t12_table_T7a.csv").read_text().splitlines()
     assert any(",§" in line or "§¶" in line or line.endswith("§") for line in t7a)
 
@@ -388,19 +389,22 @@ def test_6_every_mark_string_of_the_q2_inputs_is_in_t8(ran):
 def test_7_names_and_notes(ran):
     r = ran["normal"]
     (figs, _), _, _ = built(r)
-    labels = [t.get_text() for F in figs for leg in F.fig.legends for t in leg.get_texts()]
+    labels = [t.get_text().replace("\n", " ") for F in figs for leg in F.fig.legends for t in leg.get_texts()]
     close(figs)
     joined = " | ".join(labels)
-    assert "as implemented (muonh_up)" in joined and "baseline; no κ" in joined and "1 (no change)" in joined
+    # revision 3 (sec. 16-3.2): the names on the figures are the new words, the old ones are gone
+    assert T.MATH_B_MUONH + " as implemented" in joined and "baseline; no momentum factor κ" in joined
+    assert "no change (ratio 1)" in joined
+    assert "(muonh_up)" not in joined and "baseline; no κ" not in joined and "1 (no change)" not in joined
     assert "proposed estimator" not in joined.lower()
     texts = [t for F in figs for t in [x.get_text() for x in F.fig.texts]]
     assert any("secondary" in t for t in texts)
     cap = (r["out"] / "t12_fig_main_caption.tex").read_text()
     for key in ("A", "B", "C", "LR"):
-        assert T.latex(T.CAPTION_NOTE[key]) in cap
-    assert T.latex("𝔅 vs S1: ") in cap
-    assert T.latex(T.CAPTION_NOTE["C"]) in (r["out"] / "t12_fig_F6_caption.tex").read_text()
-    assert T.latex(T.CAPTION_NOTE["B"]) in (r["out"] / "t12_fig_F5_caption.tex").read_text()
+        assert T.latex(T.caption_note(key), caption=True) in cap
+    assert T.latex("𝔅_MuonH vs spectral noise scale: ", caption=True) in cap and T.latex("𝔅 vs S1") not in cap
+    assert T.latex(T.caption_note("C"), caption=True) in (r["out"] / "t12_fig_F6_caption.tex").read_text()
+    assert T.latex(T.caption_note("B"), caption=True) in (r["out"] / "t12_fig_F5_caption.tex").read_text()
 
 
 # ----------------------------------------------------------------------------- 8: the unmapped strings
@@ -557,7 +561,7 @@ def test_24_f7_says_sigma_from_the_sweep_plan_and_is_not_bold(ran):
     res = json.loads(r["files"]["first"]["s33"]["t12s33_result.json"])
     assert res["sigma"]["value"] != SP.SIGMA and f"{res['sigma']['value']:g}" not in cap.split("(Fig. D)")[0]
     rec = record(r, "t12_fig_F7")
-    assert not any("Bold: main test" in t["text"] for t in rec["note_lines"])
+    assert not any("Bold: main test" in t["text"] or T.MAIN_TEST in t["text"] for t in rec["note_lines"])
     sig = {(x["method"], x["beta"]): x for x in res["sigma_hat_tables"]["r14"]}
     for x in rec["drawn"]:
         if x.get("kind") == "measured":
@@ -594,10 +598,9 @@ def test_27_a_note_that_needs_two_lines_gets_them_and_the_figure_grows(ran, monk
     tr = S.Translator()
     with plt.rc_context(T.RC):
         one = T.fig_main(d, q, tr)
-        assert not one.wants_two
+        assert one.wants_two == {"CD"}  # revision 3: D's note in its words needs two lines here, no longer forced
         h1 = one.H
         plt.close(one.fig)
-        monkeypatch.setattr(T, "MAIN_TEST", "Bold: main test (MuonH) of this test")  # one line no longer fits
         F = T.two_if_needed(lambda two: T.fig_main(d, q, tr, two=two))
         assert F.two == {"CD"} and F.H == pytest.approx(h1 + T.LH) and F.layout["axes_height"] == one.layout[
             "axes_height"]
@@ -645,10 +648,11 @@ def test_29_the_not_drawn_list_has_no_repeated_state_and_one_point(ran):
                 assert w not in cap, (kind, p.name, w)
             assert not re.search(r"\b1 points\b", cap), (kind, p.name)
     cap = (ran["missing"]["out"] / "t12_fig_main_caption.tex").read_text()
-    assert "MuonW $\\beta$ 0.975 s1\\_d0: 1 point;" in cap
-    assert ("C: Muon2 $\\beta$ 0.95 s1\\_d0 (out of range: R14 point estimate outside (1/4, 1))" in cap
+    assert "MuonW $\\beta$ 0.975 spectral noise scale: 1 point;" in cap  # revision 3.1: the item names' words
+    assert ("C: Muon2 $\\beta$ 0.95 spectral noise scale (out of range: R14 point estimate outside (1/4, 1))" in cap
             or "C: Muon2" not in cap)
-    assert "D: MuonW $\\beta$ 0.929 s1\\_d0 (not available (MuonW $\\beta$ 0.929 seed 1 not used:" in cap
+    assert ("D: MuonW $\\beta$ 0.929 spectral noise scale (not available (MuonW $\\beta$ 0.929 seed 1 not used:"
+            in cap)
 
 
 @pytest.mark.parametrize("kind", ["normal", "missing", "extreme"])
@@ -663,3 +667,146 @@ def test_30_b_hat_sigma_hat_and_fraktur_b_are_mathtext_in_the_figures(ran, kind)
     assert {"$\\hat{B}$", "\\mathfrak{B}"} <= seen  # C's and F6's axis, the legends of B and D
     if kind == "missing":
         assert "$\\hat{\\sigma}$" in seen  # F7's heading
+
+
+# ----------------------------------------------------------------------------- revision 3 and 3.1 (sec. 16)
+
+BASELINE = REPO / "tests" / "data" / "t12_figures_rev2_1_baseline.json"  # revision 2.1's tool on the four sets
+
+
+@pytest.fixture(scope="module")
+def ran_r1(tmp_path_factory):
+    """The fourth set of sec. 15-1 (6): the second outputs (--s33-run 1 --q2-run 1) of the repository of test 13."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.delenv("PROJECT", raising=False)
+        tmp = tmp_path_factory.mktemp("all_r1")
+        repo, files = all_repo("r1", tmp / "make", mp)
+        lines, code = T.run("all", tmp / "out", repo=repo, s33_run=1, q2_run=1)
+    return dict(repo=repo, files=files, out=tmp / "out", lines=lines, code=code)
+
+
+def sets(ran, ran_r1):
+    return dict(ran, r1=ran_r1)
+
+
+def built_any(r, run=None):
+    """The figures of the part all from a set's committed inputs (run 1: the second outputs)."""
+    files = T.input_files("all", run, q2_run=run)
+    data = {rel: (r["repo"] / rel).read_bytes() for _, rel in files}
+    return T.build(T.Inputs(files, data), S.Translator(), T.Q2Inputs(files, data))
+
+
+def test_31_no_listed_word_is_left_on_the_figures_or_in_the_captions(ran, ran_r1):
+    for name, r in sets(ran, ran_r1).items():
+        run = 1 if name == "r1" else None
+        sfx = T.suffix_of("all", run, run)
+        assert r["code"] == 0
+        figs, _ = built_any(r, run)
+        for F in figs:
+            TT.check_face_and_caption(F, (r["out"] / f"{F.name}{sfx}_caption.tex").read_text())
+        close(figs)
+
+
+def test_32_the_tables_are_revision_2_1s_bytes(ran, ran_r1):
+    base = json.loads(BASELINE.read_text())
+    assert base["tool_head"].startswith("8ed154e")  # main before revision 3
+    for name, r in sets(ran, ran_r1).items():
+        want = base["sets"][name]["tables"]
+        assert len(want) == 22
+        got = {n: hashlib.sha256((r["out"] / n).read_bytes()).hexdigest() for n in want}
+        assert got == want, name
+
+
+def test_33_what_is_drawn_is_revision_2_1s(ran, ran_r1):
+    """The points, lines, bands and bars with their places, forms, colors and marks; only the words may differ."""
+    base = json.loads(BASELINE.read_text())
+    cut = tuple(base["text_fields_removed"])
+    assert cut == ("panel", "item", "points", "members")
+    for name, r in sets(ran, ran_r1).items():
+        want = base["sets"][name]["drawn"]
+        assert want
+        for fig, drawn in want.items():
+            rec = json.loads((r["out"] / f"{fig}.json").read_text())
+            assert [{k: v for k, v in x.items() if k not in cut} for x in rec["drawn"]] == drawn, (name, fig)
+
+
+def test_34_the_figure_words_of_the_part_all(ran, ran_r1):
+    for name, r in sets(ran, ran_r1).items():
+        run = 1 if name == "r1" else None
+        sfx = T.suffix_of("all", run, run)
+        figs, _ = built_any(r, run)
+        for F in figs:
+            TT.check_figure_words(F, json.loads((r["out"] / f"{F.name}{sfx}.json").read_text()))
+        close(figs)
+    rec = record(ran["normal"], "t12_fig_main")
+    assert {e["old"] for e in rec["figure_words"]["table"] if e["form"] == "short"} == {
+        "LR tested", "LR interpolated", "LR from β"}
+    steps = {(x["rule"], x["old"]) for x in rec["figure_words"]["word_steps"]}
+    assert (7, "𝔅 vs S1") in steps and (1, "CBS") in steps  # D's sentence and the draft's
+
+
+DISCLOSURES_ALL = {
+    "t12_fig_main": ("A: " + TT.DISCLOSURES["A"][0], "B: Across-optimizer differences are not tested. Per-checkpoint "
+                     "estimates ≠ whole-run steps.", "C: β = 0.975 / 0.929: Fig. F6. Adaptive batch size (Q3): "
+                     "reported separately. Order-of-magnitude check only; this comparison was chosen after the values "
+                     "of the learning-rate search (stage 3-1) were seen. B̂ is not a measurement of B_noise. The "
+                     "spectral noise scale has no κ factor.", "D: Effects of β include the learning rate chosen for "
+                     "each β (same learning rate as β 0.95 only: MuonW, Muon1/2 β 0.929). One seed per estimate (MuonH "
+                     "β 0.95: seeds 1–3). 𝔅_MuonH vs spectral noise scale: ", "Draft: smaller critical batch size at "
+                     "larger β."),
+    "t12_fig_F5": ("Across-optimizer differences are not tested. Per-checkpoint estimates ≠ whole-run steps.",
+                   TT.DISCLOSURES["F3"][0]),
+    "t12_fig_F6": ("Order-of-magnitude check only; this comparison was chosen after the values of the learning-rate "
+                   "search (stage 3-1) were seen. B̂ is not a measurement of B_noise. The spectral noise scale has no "
+                   "κ factor.", TT.DISCLOSURES["F3"][0]),
+    "t12_fig_F7": (TT.DISCLOSURES["F3"][0], "One seed per estimate (MuonH β 0.95: seeds 1–3).",
+                   "𝔅_MuonH vs spectral noise scale: "),
+}
+KEY = {"t12_fig_main": "main", "t12_fig_F5": "F5", "t12_fig_F6": "F6", "t12_fig_F7": "F7"}
+
+
+def test_35_the_captions_of_the_part_all(ran):
+    for name, r in ran.items():
+        for fig in ("t12_fig_main", "t12_fig_F5", "t12_fig_F6") + (("t12_fig_F7",) if "t12_fig_F7" in figs_of(r)
+                                                                   else ()):
+            caption_check(r, fig)
+    cap = (ran["normal"]["out"] / "t12_fig_main_caption.tex").read_text()
+    assert "$B_{\\mathrm{noise}}$" in cap and "B\\_noise" not in cap  # sec. 16-5: B_noise with its subscript
+    for t in ("Average over checkpoints: ", "Ratio to $\\beta$ = 0.95: ", "$\\hat{B}$: Two-point conversion"):
+        assert t in cap
+
+
+def caption_check(r, fig):
+    """Test 35 on a figure of the part all (as TT.check_caption on the part t12s33)."""
+    (figs, _), _, _ = built(r)
+    F = next(x for x in figs if x.name == fig)
+    face = TT.face_texts(F)
+    compare, terms, notes, parts = T.caption_parts(F, TT.git(r["repo"], "rev-parse", "HEAD").stdout.strip(), face)
+    close(figs)
+    cap = (r["out"] / f"{fig}_caption.tex").read_text()
+    first = T.COMPARE.get(KEY[fig]) or T.CAPTION_NOTE["F7"].format(sigma=SP.SIGMA)
+    assert compare == first and cap.startswith(T.latex(first, caption=True) + " Terms: "), fig
+    lines = {t: line for t, line, *_ in S.TERMS}
+    want = T.latex("Terms: " + " ".join(f"{t}: {lines[t]}" for t in terms), caption=True)
+    assert cap.index(want) == len(T.latex(first, caption=True)) + 1  # right after (i)
+    rest = cap[cap.index(want) + len(want):]
+    for s in DISCLOSURES_ALL[fig] + ("Not drawn", "Inputs: outputs at commit "):
+        assert T.latex(s, caption=True) in rest, (fig, s)
+    seen = "\n".join(face + [compare] + notes + parts[:-1])
+    nocase = {t for t, _, _, n in S.TERMS if n}
+    for t, keys in TT.TERM_KEYS.items():
+        on = any((k.lower() in seen.lower()) if t in nocase else (k in seen) for k in keys)
+        assert (t in terms) == (on or (t == "Average over checkpoints" and fig == "t12_fig_main")), (fig, t)
+    assert not S.JAPANESE.search(cap) and cap.isascii()
+
+
+def test_36_the_main_figures_top_legend_and_its_size(ran, ran_r1):
+    for name, r in sets(ran, ran_r1).items():
+        sfx = T.suffix_of("all", 1, 1) if name == "r1" else ""
+        lay = json.loads((r["out"] / f"t12_fig_main{sfx}.json").read_text())["layout"]
+        assert lay["top_legend_rows"] <= 3 and lay["axes_height"] >= T.AXES_MIN
+    (figs, _), _, _ = built(ran["normal"])
+    main = next(F for F in figs if F.name == "t12_fig_main")
+    assert [len(leg.get_texts()) for leg in main.fig.legends[:3]] == [2, 2, 3]
+    assert min(t.get_fontsize() for t, _ in OV.texts_of(main.fig)) >= 8 and OV.find_overlaps(main.fig) == []
+    close(figs)

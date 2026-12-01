@@ -19,6 +19,10 @@ Sec. 3-3 (revision 2) adds aggregate's words and forms, the inserted values {g} 
 written "MuonH β 0.975 seed 1"), {dir} and {mag} (the five words of the direction and the two of the factor only) and
 {k} (a count, 1 or 2), and two ways of reading: 8. inside 出ない（…）, the items are cut only at a 、 followed by q2_
 (one or two items, each "{g}を使わない：{tr}"); 9. the counts in the brackets of 向き and 倍率 are one or two items.
+
+Spec 14-9 revision 3 and 3.1 (sec. 16) add, apart from these tables, the words of the figures and their captions:
+FIG_WORDS (old English -> new), the word steps applied after it, the Terms with the names that put each in, and the
+one-liners of † and ‡. The translation tables above are not changed by them.
 """
 import re
 from fractions import Fraction
@@ -455,6 +459,220 @@ def lookup(text):
     if ", " in text:
         return _joined(text, ", ", _reason, ", ") or _joined(text, ", ", lambda p: _one(p, NO_N), ", ")
     return None
+
+
+# ----------------------------------------------------------------------------- spec 14-9 revision 3 and 3.1 (sec. 16)
+# The words of the figure faces and the captions only. The tables above, the tables T1-T8 and the translated strings
+# of the records keep their English; a figure's record lists what was used here (figure_words).
+
+# Sec. 16-3, 16-5 and 16-9 (3), (4): old -> (new, short form or None). A key in brackets is a legend that had no
+# words before. "{...}" is a value put in.
+FIG_WORDS = {
+    # 16-3.1, every figure (the optimizers' long forms are the legends' entries; elsewhere the names stay)
+    "MuonW": ("MuonW (with weight decay)", None),
+    "Muon1": ("Muon1 (MuonW without matrix weight decay)", "Muon1 (no matrix weight decay)"),
+    "MuonH": ("MuonH (with Hyperball)", None),
+    "Muon2": ("Muon2 (MuonH without Hyperball)", "Muon2 (no Hyperball)"),
+    "LR tested / LR interpolated / LR from β": ("Learning rate:", None),
+    "LR tested": ("searched at this batch size", "searched"),
+    "LR interpolated": ("interpolated between searched batch sizes", "interpolated"),
+    "LR from β": ("carried over from β = 0.95", "from β = 0.95"),
+    "Compared: WD pair (orange) and Hyperball pair (blue) only.":
+        ("Pairs compared: weight decay (orange: Muon1 vs MuonW) and Hyperball (blue: Muon2 vs MuonH) only.", None),
+    "Steps to val loss 3.28, K*": ("Steps to reach validation loss 3.28 (K*)", None),
+    "† extended on Anvil (case C)": ("† learning-rate search widened on a second cluster", None),
+    "‡ 4× LR taken from another β": ("‡ learning rate at 4× carried over from β = 0.95", None),
+    "Not drawn: {n} (caption)": ("Not drawn: {n} (see caption)", None),
+    "Rule result: {n} (caption)": ("Rule result: {n} (see caption)", None),  # 16-9 (4)
+    # 16-3.2 A
+    "first pair (b, 2b) with K*(2b)/K*(b) > 0.6": (
+        "Measured critical batch size: first doubling (b → 2b) needing more than 20% more steps than perfect scaling",
+        None),
+    "[A's dotted lines]": ("perfect scaling (steps halve when the batch doubles)", None),
+    # B
+    "Training progress (fraction of K)": ("Training progress (fraction of total steps)", None),
+    "𝔅MuonH as implemented (muonh_up)": ("𝔅_MuonH as implemented", None),
+    "S1 GNS (baseline; no κ)": ("spectral noise scale (baseline; no momentum factor κ)", None),
+    "excluded from level mean (LR mult < 0.1)": ("excluded from the average (learning rate below 10% of its peak)", None),
+    # C
+    "C. Estimated vs. Measured Critical Batch Size": ("C. Estimated Noise Scale vs. Two-Point Conversion", None),
+    "Estimated noise scale, level mean (tokens)": ("Estimated noise scale, average over checkpoints (tokens)", None),
+    "B̂ (tokens): two-point conversion from K* at 1× and 4× (not a measurement of B_noise)":
+        ("B̂: two-point conversion from steps at 1× and 4× (tokens; not a direct measurement)", None),
+    "y = x": ("estimate = B̂", None),
+    "×1/10 and ×10": ("10 times larger or smaller", None),
+    "MuonH seeds 1–3 range (n = {n})": ("MuonH: range over seeds 1–3 (n = {n})", None),
+    "[B̂'s horizontal bar]": ("horizontal bar: 95% interval of B̂", None),
+    # D
+    "Does the estimate predict how the CBS changes with β? (ratio to β = 0.95)":
+        ("Does the estimate predict how the critical batch size changes with β? (ratio to β = 0.95)", None),
+    "1 − β ← larger β": ("1 − β (larger momentum β to the left)", None),
+    "Draft formula: κ ratio (other factors fixed)":
+        ("draft formula: ratio of the momentum factor κ (other factors fixed)", None),
+    "1 (no change)": ("no change (ratio 1)", None),
+    "Measured (95% CI)": ("measured: ratio of B̂ (95% confidence interval)", None),
+    "Within 2× of MuonH measured": ("within a factor of 2 of MuonH's measured ratio", None),
+    "Bold: main test (MuonH)": ("Bold: MuonH, the pre-registered main test", None),
+    # 16-3.3 F1 (with 16-9 (4))
+    "WD and Hyperball comparisons (β = 0.95)": ("Weight decay and Hyperball comparisons (β = 0.95)", None),
+    "WD: K* ratio": ("Weight decay: steps ratio Muon1 ÷ MuonW", None),
+    "Hyperball: K* ratio": ("Hyperball: steps ratio Muon2 ÷ MuonH", None),
+    "WD: r(b) difference": ("Weight decay: difference in batch-doubling ratio r(b)", None),
+    "Hyperball: r(b) difference": ("Hyperball: difference in batch-doubling ratio r(b)", None),
+    "K* ratio {b}": ("Steps ratio at {b}", None),
+    "r(b) difference {b}": ("r(b) difference at {b}", None),
+    "within LR-grid band": ("within the learning-rate-grid band", None),
+    "not distinguishable (no CI)": ("not distinguishable (no interval)", None),
+    "Effect: ": ("Rule result: ", None),
+    "WD effect": ("weight-decay effect", None),
+    "[F1's band]": ("band: difference expected from the coarse learning-rate grid (assumed)", None),
+    "WD: Muon1 vs MuonW": ("Weight decay: Muon1 vs MuonW", None),
+    "Multiple comparisons: … (todo12.md 799)": ("Multiple comparisons: the chance shown is a pre-registered estimate.",
+                                                None),
+    # F2
+    "Spread of 3-2: final val loss at K = {K} (β = 0.95, 1×, slots F, S2, S3)":
+        ("Run-to-run spread: final validation loss after {K} steps (β = 0.95, 1× batch, three repeated runs)", None),
+    "Final val loss at K = {K}": ("Final validation loss after {K} steps", None),
+    "WD: {verdict}": ("Weight decay: {verdict}", None),
+    "Same tokens (K = 3,250); a different question from F1.":
+        ("All runs see the same tokens (3,250 steps); this asks a different question from F1.", None),
+    # F3
+    "Momentum: K* at β = 0.95, 0.975 and 0.929":
+        ("Momentum: steps to reach validation loss 3.28 (K*) at β = 0.95, 0.975 and 0.929", None),
+    "Ratio to β = 0.95": ("Steps ratio to β = 0.95", None),  # F3's lower row only; D's axis keeps its name
+    # F4 (with 16-9 (4): every state under a panel)
+    "r(b) = K*(2b) / K*(b) of the 12 conditions":
+        ("Batch-doubling ratio r(b) = K*(2b) ÷ K*(b), for each optimizer and β", None),
+    "0.6": ("0.6 (more than 20% above perfect scaling)", None),
+    "0.5": ("0.5 (perfect scaling)", None),
+    "Main: decided ({X})": ("Measured critical batch size: {X}", None),
+    "Main: undetermined within error (a CI crosses 0.6)":
+        ("Measured critical batch size: not determined (an interval crosses 0.6)", None),
+    "Main: ": ("Measured critical batch size: ", None),
+    "undetermined": ("not determined", None),
+    "(a CI crosses 0.6)": ("(an interval crosses 0.6)", None),
+    "no CI": ("no interval", None),
+    "Values of F4": ("Values from the main analysis (σ = {sigma:g}).", None),
+    # F5
+    "{m} s1_d0": ("{m}: spectral noise scale", None),
+    "MuonH muonh_up": ("MuonH: 𝔅_MuonH as implemented", None),
+    # F6
+    "Estimated vs. measured CBS at every condition (seed 1)":
+        ("Estimated noise scale vs. two-point conversion B̂, every optimizer and β (seed 1)", None),
+    # 16-5: the disclosures said otherwise (the others keep their words, with the word steps)
+    "Order-of-magnitude check only; chosen after 3-1 values were seen (todo12).":
+        ("Order-of-magnitude check only; this comparison was chosen after the values of the learning-rate search "
+         "(stage 3-1) were seen.", None),
+    "S1 GNS has no κ factor.": ("The spectral noise scale has no κ factor.", None),
+    "Inputs: …": ("Inputs: outputs at commit {head}; file hashes in the figure's record (JSON).", None),
+    # 16-9 (3): the sentences kept (or left out) of the captions of revision 2.1
+    "Across-pair differences are not tested; WD/Hyperball states: Fig. F1.":
+        ("Across-pair differences are not tested; Weight decay and Hyperball comparisons: Fig. F1.", None),
+    "Dotted lines: perfect scaling through each optimizer's 1× K*.":
+        ("Dotted lines: perfect scaling through each optimizer's K* at 1×.", None),
+    "Band: first pair (b, 2b) with K*(2b)/K*(b) > 0.6; band color is the pair color, gray when the pairs are mixed.":
+        ("Band color is the pair color, gray when the pairs are mixed.", None),
+    "K*: fitted steps to reach val loss 3.28, with 95% Fieller CI.": ("", None),
+}
+
+# Sec. 16-9 (2): the word steps, applied after FIG_WORDS to the translated strings and the item names that go on a
+# figure or into a caption, in this order and at word boundaries: (rule, old, new, pattern). Rule 9 is for item
+# names only. Never applied to the Terms (their code names stay).
+_B, _E = r"(?<![A-Za-z0-9_])", r"(?![A-Za-z0-9_])"
+
+
+def _w(text):
+    return _B + re.escape(text) + _E
+
+
+WORD_STEPS = (
+    (1, "measured CBS band", "measured critical batch size", _w("measured CBS band")),
+    (1, "measured CBS", "measured critical batch size", _w("measured CBS")),
+    (1, "CBS", "critical batch size", _w("CBS")),
+    (2, "WD effect", "weight-decay effect", _w("WD effect")),
+    (2, "WD", "weight decay", _w("WD")),
+    (3, "K* ratio", "steps ratio", _B + re.escape("K* ratio") + _E),
+    (4, "LR-grid", "learning-rate-grid", _w("LR-grid")),
+    (4, "LR mult", "learning-rate multiplier", _w("LR mult")),
+    (4, "LR", "learning rate", _w("LR")),
+    (5, "95% CI", "95% confidence interval", _w("95% CI")),
+    (5, "(no CI)", "(no interval)", re.escape("(no CI)")),
+    (5, "a CI crosses", "an interval crosses", _w("a CI crosses")),
+    (5, "CI", "interval", _w("CI")),
+    (6, "val loss", "validation loss", _w("val loss")),
+    (7, "S1 GNS", "spectral noise scale", _w("S1 GNS")),
+    (7, "𝔅 vs S1", "𝔅_MuonH vs spectral noise scale", re.escape("𝔅 vs S1") + _E),
+    (7, "S1", "spectral noise scale", _w("S1")),
+    (8, "s1_d0", "spectral noise scale", _w("s1_d0")),
+    (8, "muonh_up", "𝔅_MuonH as implemented", _w("muonh_up")),
+    (9, "j<n>", "checkpoint <n>", _B + r"j(?P<n>[0-9]+)" + _E),
+    (10, "level mean", "average over checkpoints", _w("level mean")),
+    (11, "(todo12) / (todo12.md <n>)", "", r" ?\(todo12(?:\.md [0-9]+)?\)"),
+)
+_STEPS = tuple((rule, old, new, re.compile(rx)) for rule, old, new, rx in WORD_STEPS)
+
+
+def word_steps(text, item=False):
+    """Sec. 16-9 (2) on a string: (the string, [(rule, old, new, count)] of the steps that changed it)."""
+    out, used = str(text), []
+    for rule, old, new, rx in _STEPS:
+        if rule == 9 and not item:
+            continue
+        rep = (lambda m: f"checkpoint {m['n']}") if rule == 9 else (lambda m, new=new: new)
+        out, n = rx.subn(rep, out)
+        if n:
+            used.append((rule, old, new, n))
+    return out, used
+
+
+# Sec. 16-4 with 16-9 (5), (8): the Terms of a caption, in this order: (term, its one-liner, the names and signs
+# whose presence on the figure or in the caption puts it in, whether they are matched without case). † and ‡ have
+# their one-liners at the head of their lists (SYMBOL_LINES), not in the Terms.
+TERMS = (
+    ("MuonW, MuonH", "Track 3 record optimizers: MuonW uses weight decay (record #36); MuonH uses Hyperball "
+                     "normalization (record #37).", ("MuonW", "MuonH"), False),
+    ("Muon1, Muon2", "Muon1 is MuonW without the matrix weight decay. Muon2 is MuonH without the Hyperball step, with "
+                     "its own learning rate.", ("Muon1", "Muon2"), False),
+    ("Steps to reach validation loss 3.28 (K*)", "The run length at which the final validation loss, fitted across "
+     "runs of different lengths (L = α + β ln K), equals 3.28; 95% Fieller interval.", ("K*",), False),
+    ("Batch-doubling ratio r(b)", "K*(2b) ÷ K*(b): 0.5 means doubling the batch halves the steps (perfect scaling); "
+                                  "1 means no benefit.", ("r(b)",), False),
+    ("Measured critical batch size", "The first doubling b → 2b with r(b) > 0.6, i.e. more than 20% more steps than "
+     "perfect scaling (a pairwise version of Zhang et al.'s definition).", ("measured critical batch size",), True),
+    ("Learning rate searched / interpolated / carried over", "Searched: chosen by a learning-rate search at that batch "
+     "size. Interpolated: between searched batch sizes. Carried over: the β = 0.95 learning rate at that batch size, "
+     "rescaled by the ratio of the two β's learning rates at 1×.", ("Learning rate:",), False),
+    ("Noise scale", "A batch size estimated from gradient statistics at a checkpoint; it is plotted as estimated, not "
+                    "converted to the bound-based critical batch size 𝔅/(1−√τ)².", ("noise scale",), True),
+    ("𝔅_MuonH as implemented", "The draft's noise-scale quantity for MuonH, in the form implemented in our code (code "
+     "name muonh_up); it includes the momentum factor κ. Differences from the draft's theorem are listed in the "
+     "methods.", ("𝔅_MuonH",), False),
+    ("Spectral noise scale (baseline)", "The noise scale in the spectral (nuclear) norm, 𝔅_S1, computed without "
+     "optimizer state, so it has no momentum factor κ (code name s1_d0). It is not McCandlish et al.'s B_simple.",
+     ("spectral noise scale",), True),
+    ("κ", "The momentum factor in the draft formula; it depends on β.", ("κ",), False),
+    ("Average over checkpoints", "Arithmetic mean of the checkpoint estimates, leaving out checkpoints where the "
+     "learning rate is below 10% of its peak, invalid points and points without a value.",
+     ("average over checkpoints",), True),
+    ("B̂", "Two-point conversion: McCandlish et al.'s relation K*(b) = S_min(1 + B/b) applied to the steps at 1× and "
+          "4×. It is read as a conversion, not as a measurement of B_noise. Bar: 95% bootstrap interval.", ("B̂",),
+     False),
+    ("Ratio to β = 0.95", "For the same optimizer: measured = B̂(β) ÷ B̂(0.95); estimates = average(β) ÷ average(0.95) "
+                          "of each estimator; line = κ(β) ÷ κ(0.95).", ("Ratio to β = 0.95",), False),
+)
+SYMBOL_LINES = {
+    "†": "The learning-rate search of this setting, or of a setting its learning rate was interpolated or carried over "
+         "from, was widened with extra runs on a second cluster (Anvil), because the first choice was at the edge of "
+         "the grid.",
+    "‡": "The learning rate at 4× was carried over from β = 0.95.",
+}
+
+
+def terms_in(texts):
+    """Sec. 16-9 (8): the Terms whose names or signs are in the texts, in TERMS's order."""
+    joined = "\n".join(texts)
+    low = joined.lower()
+    return [t for t, _, keys, nocase in TERMS if any((k.lower() in low) if nocase else (k in joined) for k in keys)]
 
 
 class Translator:

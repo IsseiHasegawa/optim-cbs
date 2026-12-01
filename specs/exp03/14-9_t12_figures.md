@@ -689,7 +689,42 @@
 36. 置き方：本文の図の一番上の凡例が3行以内。凡例と注記の文字が8 pt以上。重なりの検査が0件（今の検査のまま）。
 37. `--before-dir`：与えたときに記録の`before_rev3`が書かれ、与えないときに書かれない。
 
-### 9. 順番
+### 9. 改訂3.1の細部（実装の前の決め。2026-11-30 ユーザー承認。Claude Codeが実装の前に挙げた8つの点への答え）
+
+1. 説明の文の(i)（図が何を比べるかの1文）は、次の文とする。F7は、今の感度の文を(i)とみなす（テスト24のとおり先頭に置く。下の2の言い換えは当てる）。
+   - 本文の図：「Four Muon variants on Track 3: steps to reach validation loss 3.28 across batch sizes at β = 0.95 (A), noise-scale estimates during training (B), the estimates against a two-point conversion of the measured steps at β = 0.95 (C), and the change of both with momentum β as a ratio to β = 0.95 (D).」
+   - A：「Steps to reach validation loss 3.28 against batch size for four Muon variants at β = 0.95, with each optimizer's measured critical batch size where it is determined.」
+   - F1：「Weight decay (Muon1 vs MuonW) and Hyperball (Muon2 vs MuonH) comparisons at β = 0.95: the steps ratio at each batch size and the difference in the batch-doubling ratio r(b).」
+   - F2：「Final validation loss of three repeated runs per optimizer at one setting (β = 0.95, 1× batch, 3,250 steps).」
+   - F3：「Steps to reach validation loss 3.28 against batch size at β = 0.95, 0.975 and 0.929 for each optimizer, and the steps ratio to β = 0.95.」
+   - F4：「Batch-doubling ratio r(b) for each optimizer and β, with the 0.6 threshold that defines the measured critical batch size.」
+   - F5：「Noise-scale estimates at each checkpoint for each optimizer and β.」
+   - F6：「Estimated noise scale against the two-point conversion B̂ for every optimizer and β (seed 1).」
+2. 言葉の置き換えの2つ目の段（`FIG_WORDS`の中の語の段）：3の表（文字列ごとの置き換え）を当てた後に、図の面と説明の文に入る訳した文と項目名（Not drawnの一覧、Rule result、印の一覧、注記）へ、次の置き換えをこの順に、語の境界で当てる。訳の表・表T1〜T8・記録の訳した文は変えない（16節の1のまま）。当てた規則と回数を記録の`figure_words`に書く。
+   1. 「measured CBS band」→「measured critical batch size」、「measured CBS」→「measured critical batch size」、ほかの「CBS」→「critical batch size」。
+   2. 「WD effect」→「weight-decay effect」、ほかの「WD」→「weight decay」。
+   3. 「K* ratio」→「steps ratio」。
+   4. 「LR-grid」→「learning-rate-grid」、「LR mult」→「learning-rate multiplier」、ほかの「LR」→「learning rate」。
+   5. 「95% CI」→「95% confidence interval」、「(no CI)」→「(no interval)」、「a CI crosses」→「an interval crosses」、ほかの「CI」→「interval」。
+   6. 「val loss」→「validation loss」。
+   7. 「S1 GNS」→「spectral noise scale」、「𝔅 vs S1」→「𝔅_MuonH vs spectral noise scale」、ほかの語としての「S1」→「spectral noise scale」。
+   8. 「s1_d0」→「spectral noise scale」、「muonh_up」→「𝔅_MuonH as implemented」（Termsの「code name」の句の中は除く）。
+   9. 項目名の「j<n>」（語としての`j`と数字）→「checkpoint <n>」。
+   10. 「level mean」→「average over checkpoints」。
+   11. 「(todo12)」「(todo12.md <n>)」を外す。
+   - 改訂2.1の模した出力の一覧（Claude Codeのscan）にある語が、この段ですべて消えることをテスト31で確かめる。消えない語があれば、実装せずに止めて報告する。
+   - 説明の文の項目名は、表T8の項目名（code nameのまま）と違ってよい。Termsの「code name」の句が両者をつなぐ。
+3. 16節の5の一覧にない今の説明の文の扱い：
+   - Termsと意味が重なる文は外す：「K*: fitted steps to reach val loss 3.28, with 95% Fieller CI.」、「Band: first pair (b, 2b) with K*(2b)/K*(b) > 0.6;」の前半。
+   - 重ならない事実は残す（2の言い換えを当てる）：Aの「WD/Hyperball states: Fig. F1.」→「Weight decay and Hyperball comparisons: Fig. F1.」、「Dotted lines: perfect scaling through each optimizer's 1× K*.」→「Dotted lines: perfect scaling through each optimizer's K* at 1×.」、帯の色の文「band color is the pair color, gray when the pairs are mixed」、Cの「β = 0.975 / 0.929: Fig. F6」、F2の「Slot … (rerun)」の文（今の形のまま）、F7の感度の文。
+4. 図の面の3の表にない語：F1の凡例「WD: Muon1 vs MuonW」→「Weight decay: Muon1 vs MuonW」（Hyperballは今のまま）。F1の状態「not distinguishable (no CI)」→「not distinguishable (no interval)」。F4のパネルの下の行は、どの状態も前置きを「Measured critical batch size: 」に揃え、「undetermined」→「not determined」、「(a CI crosses 0.6)」→「(an interval crosses 0.6)」、「no CI」→「no interval」。「Rule result: n (caption)」→「Rule result: n (see caption)」。
+5. †と‡の一言（16節の4）は、Termsには置かず、説明の文の印の一覧の頭に置く：「† <4の一言>: <項目>; …」「‡ <4の一言>: <項目>; …」。¶・§の一覧の頭は今の訳のまま（2の言い換えは当てる）。
+6. 本文の図の(i)とTermsは図全体で1つ。開示は今のとおり面ごと（A〜D）。付録の図も図ごとに1つ。
+7. 本文の図の一番上の凡例の「3行まで」は、4つのoptimizerとLearning rateの行を数え、「Pairs compared」の行は数えない。付録の図の題は、番号（「F1. 」など）を残し、後ろの言葉だけを替える。
+8. Termsの選び方：16節の4の各用語に、図の面または説明の文（(i)、開示、一覧）に出る名前か記号（例：「K*」「r(b)」「B̂」「κ」「𝔅_MuonH」「spectral noise scale」「noise scale」「measured critical batch size」「Learning rate:」の3語、4つのoptimizerの名前、「Ratio to β = 0.95」）を決め、それが出る図にだけ、道具が機械的に入れる。本文の図には「Average over checkpoints」を必ず入れる（Dの主の判定の注記のため）。決めた名前と記号の対応を、`FIG_WORDS`のそばに表として置き、テスト35で確かめる。
+- 既存のテストのうち旧の言葉を確かめるもの（テスト6・7・27など）は、新しい言葉に直す。確かめる中身（その文や語が出ること、出ないこと）は弱めない。直したテストと、旧→新の確かめの文字列を報告する。
+
+### 10. 順番
 
 1. この節と、todo12.mdの改定19（図の面での𝔅_MuonHの呼び方）と、7の直す前の図を、mainにcommitする。
 2. 実装（branch `feat/14-9-rev3-figure-words`）。模した図で描き、テスト31〜37と既存のテストを走らせる。図のチャットが模した図を開いて確かめる。
@@ -760,3 +795,7 @@
 2. 15節の1の6に、時刻に依る失敗の扱いを足した（16節の6）。
 3. 8節の「直す前と後の図を残す」の置き場所を決めた（16節の7）。
 4. 11節にテスト31〜37を足した（16節の8）。
+
+## 改訂3.1の変更（2026-11-30 ユーザー承認。3-2・3-3・Q2の値を見た後。言葉だけ）
+
+1. 16節に9（改訂3.1の細部）を足した：説明の文の(i)の文、語の段の置き換え、残す文と外す文、図の面の残りの語、†‡の一言の置き場所、(i)とTermsの単位、凡例の行の数え方と題の番号、Termsの選び方。
