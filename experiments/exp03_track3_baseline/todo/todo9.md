@@ -1064,3 +1064,13 @@
 - 1008行の一覧のうち、この時点で当たらないもの：中身の欠けた`out/`は出ていない。t*の後に作ったテストはない。写しから別の手段でD・区間・判定とその途中の値を計算していない。`out_ref/`と付録A.3の照らしは、まだ走らせていない。
 - 見たデータ（開示）：judgeの値（consoleのファイルと`out/`の中身）は誰も開いていない。画面に出たのは、終了コード、ファイルの名とSHA-256、写しのpath、copy-openの数、時刻、commitのhash、Pythonとnumpyの版だけ。流れMのチャットのClaudeは、12:1x〜12:3xに、a61b58f..d284d38とd284d38..96fd741の変わったファイルの名と、`CLAUDE.md`の足しの3行（TODO13の名づけとDeltaAIの行）を見た（値なし）。`todo13.md`の中身は開いていない。
 - 指し先：spec 11-4d-2aの付録D（`specs/exp03/11-4d-2a_muonh_s3_judge_addendum3.md`）の末尾と、spec 11-4d-2bの17節の末尾に、上の節への指し先を1行ずつ足した（上の節の2の5の最後の項）。
+
+## t*の後の判定の記録（(v)・(vi)と照らしの終わり、2026-12-01 EST。値は書かない）
+- 位置づけ：節「正本の決め方と照らしの手順の日時の門」（以下「上の節」）の2の、改定18の2.1(c)の「(vi)の一致と終了コードの記録」。このpushが照らしの終わり。正本の記録は、このpushの後に別にpushする（改定18の2.4）。時刻はEST。
+- (iv)のpush：2026-12-01 13:12:56（merge 9abd8c716d69ee4b4df142caab61c71fa3932c43、commit 6c62d6a11991167f7c8f4027e9c30564e5de1b5f）。
+- (v) 13:14:32〜13:14:33：c3（`~/Documents/soap-cbs-c3`、HEAD 9abd8c7、clean）で、参照実装`scripts/track3_muonh_s3_judge_ref.py`を写し`~/s3_tstar/20261201T170011Z`に1回走らせた。exit 0で、`out_ref/`の3ファイルがそろった（全部書けた）。consoleは`~/s3_tstar/ref_console_20261201T170011Z.txt`（SHA-256 f7917e28a31b09498e3e013c523e5eea937cef49c4df035c6671bec05fe00d2c）にだけ書いた。3ファイルのSHA-256は`experiments/exp03_track3_baseline/results/todo9_s3_ref_sha256.txt`（写しのフォルダからの相対pathの`shasum -a 256`の形、3行）。
+- (vi) 13:16:24：c3（HEAD 9abd8c7、clean）で、付録A.3の照らし（`checks/11-4d-2a_ref/compare_summaries.py`の`compare`。節「t*の後の判定の手順と正本の決め方」の5の(3)で2026-11-28に作り物の1組で試した命令と同じ形）を、`out/summary.json`と`out_ref/summary.json`に1回走らせた。exit 0、`A.3 differences 0`（食い違った項目なし）。出力は`~/s3_tstar/compare_20261201T170011Z.txt`（SHA-256 7b623ac52a9fe905d4df59eeddb2d16cc5e5221fd9b82058b5641b9b8102ed76）にだけ書いた。照らしの後もc3はclean。
+- 照らしの手順は、改定18の2.1(c)（(vi)が食い違いなく終わった）で終わった。2.1(d)の①〜④は行わない。t*の後に作ったテストはない。
+- 比較実験の側への知らせ：(0)〜(iv)の分（各段の時刻、写しの本数と`snapshot_time_utc`、最初の写しの時点のmainのhash、(iv)のpushの時刻とcommit。値なし）を、ユーザーが13:16に比較実験の側に貼った（ユーザーの答え）。
+- 96fd741のpushの時刻は、まだ未確認（(iv)の記録の項のとおり）。
+- 見たデータ（開示）：judgeと参照実装の値（consoleのファイル、`out/`・`out_ref/`の中身、照らしのファイル）は誰も開いていない。画面に出たのは、終了コード、ファイルの名とSHA-256、`A.3 differences 0`、時刻、commitのhashだけ。
