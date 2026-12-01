@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -742,6 +743,23 @@ def test_4_only_yes_submits(tmp_path):
     calls = s.calls()
     assert [c[0] for c in calls] == ["--job-name=exp03-todo13-chkrec", "--job-name=exp03-todo13-chkdref"]
     assert calls[1][-1] == E1_JOB and calls[1][2] == f"--comment={s.head} muonh B2097152 chkdref"
+
+
+TERMINAL_SIZE_SET = re.compile(r"(?<![A-Za-z0-9_])(LINES|COLUMNS)(\[[^\]]*\])?\+?=")
+TERMINAL_SIZE_READ = re.compile(r"\$\{?#?(LINES|COLUMNS)(?![A-Za-z0-9_])")
+
+
+def terminal_size_uses(text):
+    """(line number, text) of each assignment to or expansion of LINES or COLUMNS in a shell script."""
+    return [(text.count("\n", 0, m.start()) + 1, m.group(0))
+            for pat in (TERMINAL_SIZE_SET, TERMINAL_SIZE_READ) for m in pat.finditer(text)]
+
+
+def test_4_no_e1_shell_script_uses_lines_or_columns():
+    """spec 15-1 rev. 2: bash 5 writes the terminal size into LINES and COLUMNS (checkwinsize), after every external
+    command, so a value kept under either name is lost (DRY_RUN on DeltaAI showed a line 'sbatch 56')."""
+    uses = {rel: terminal_size_uses((REPO / rel).read_text()) for rel in (SUBMIT, E1_JOB, CHECK_JOB)}
+    assert uses == {rel: [] for rel in uses}
 
 
 # ----------------------------------------------------------------------------- 5. the verdict (sec. 7)

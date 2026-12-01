@@ -73,7 +73,8 @@ FIELD_AWK='$1 == t { for (i = 2; i <= NF; i++) if (index($i, k) == 1) print subs
 field() {  # the value of key=<value> in the status line of a test
     printf '%s\n' "$STATE" | awk -v t="test=$1" -v k="$2=" "$FIELD_AWK"
 }
-LINES=()
+# not named LINES: bash 5 writes the terminal's height into LINES and COLUMNS (checkwinsize; spec 15-1 rev. 2)
+SUB_LINES=()
 for row in "${ROWS[@]}"; do
     read -r T SET B K <<< "$row"
     NAME=exp03-todo13-$T
@@ -108,7 +109,7 @@ for row in "${ROWS[@]}"; do
     EXPORT+=",T12_K=$K,CAP_MIN=$CAP_MIN,SUBMIT_COMMIT=$HEAD,RETRY_OF=$RETRY"
     L=$(printf '%q ' --job-name="$NAME" --time="$TIME" --comment="$HEAD muonh B$B $T" --output=logs/%x-%j.out \
         --export="$EXPORT" "$JOB")
-    LINES+=("${L% }")
+    SUB_LINES+=("${L% }")
 done
 
 # 5. what is shown before the answer
@@ -122,13 +123,13 @@ USED=$(sacct -X -n -P -S "$E1_SINCE" -o JobName,ElapsedRaw 2> /dev/null) || fail
 USED_AWK='$1 ~ /^exp03-todo13-/ { n++; s += $2 } END { printf "E1 used (sacct from %s, jobs named exp03-todo13-*): '
 USED_AWK+='%d jobs, %.2f GPU hours\n", since, n, s / 3600 }'
 printf '%s\n' "$USED" | awk -F'|' -v since="$E1_SINCE" "$USED_AWK"
-if [ ${#LINES[@]} -eq 0 ]; then
+if [ ${#SUB_LINES[@]} -eq 0 ]; then
     say "no test to submit"
     exit 0
 fi
 PREFIX=
 [ -z "${DRY_RUN:-}" ] || PREFIX="DRY_RUN: "
-for L in "${LINES[@]}"; do
+for L in "${SUB_LINES[@]}"; do
     echo "${PREFIX}sbatch $L"
 done
 if [ -n "${DRY_RUN:-}" ]; then
@@ -139,7 +140,7 @@ printf 'submit the jobs above? type yes: '
 read -r ANSWER || ANSWER=
 [ "$ANSWER" = yes ] || { echo "not submitted"; exit 0; }
 [ -d logs ] || mkdir logs || fail "logs cannot be made"
-for L in "${LINES[@]}"; do
+for L in "${SUB_LINES[@]}"; do
     eval "ARGS=($L)"
     sbatch "${ARGS[@]}" || { echo "e1 submit: ERROR: sbatch failed; nothing more is submitted" >&2; exit 2; }
 done
