@@ -1083,3 +1083,16 @@
 - 正本のshasumのファイル：`experiments/exp03_track3_baseline/results/todo9_s3_canon_sha256.txt`（4行：`out/judge.json`・`out/table.md`・`out/draws.npz`・`out/summary.json`。写しのフォルダからの相対pathの`shasum -a 256`の形。SHA-256 db4ccfa2c3d95ebe0a7ba2dfea79812cafa7b94f894c5f54eb1af5c8f426d3c7。中身は(iv)の`todo9_s3_judge_sha256.txt`と同じ）。(vii)は正本のフォルダで、このファイルを`--judge-sha`に渡して走らせる。
 - 値を開く時期：このpushの後、judgeと参照実装の値を開いてよい（上の節の2の3）。describeの値は(vii)のpushの後。(vii)は、このpushの後の次の操作として始める（上の節の2の2）。
 - 見たデータ（開示）：このpushまで、judgeと参照実装の値は誰も開いていない。
+
+## t*の後の判定の記録（(vii)のdescribe、2026-12-01 EST。値は書かない）
+- 位置づけ：節「正本の決め方と照らしの手順の日時の門」（以下「上の節」）の2の「(vii)のpush」（`out2b/`の各ファイルのSHA-256の記録）。時刻はEST。
+- 照らしの終わりの記録のpush：13:32:39（merge 007c2f38c63193f520d253e5be62e16e78374ed2、commit cae04ce7375cb6250c84b9932fb6b7eaa705691a）。その前の1回目のpush（13:29、merge c54eeb7）は、pre-pushのhookが止めた。merge c54eeb7を作った後に、GitHubのmainがE1（TODO13）のmerge b1f0c94bb855dbfc63fc1c94fd691fe2b90d5761（13:26:58）に進んでいて、c54eeb7がb1f0c94を含まなかったため。`--no-verify`は使わず、c3のmainを`git reset --keep origin/main`でb1f0c94にし、同じブランチを`--no-ff`でmergeし直した。b1f0c94で変わったファイルはE1のファイル・exp03の`README.md`・`notebook/2026-12-01.md`だけで、todo9.mdと6つのテストが読むファイルは変わっていない。このため6つのテストは走らせ直さず、mergeし直した木のtodo9.mdとresultsのファイルがcae04ceの版と同じことを確かめた。
+- 正本の記録のpush：13:45:08（merge 1cb7b0965c16d05c72da22d3f34d5c3b5cc8d85f、commit 0e254a7da6d7604033b57fb894eea2f1b51e7015）。改定18の2.2の①。この時刻が「正本が出た時刻」（改定18の2.4）。
+- (vii) 13:45:20〜13:45:29：c3（HEAD 1cb7b09、clean。GitHubのmainと同じ）で、正本のフォルダ`~/s3_tstar/20261201T170011Z`に、`scripts/track3_muonh_s3_describe.py describe`を、`--judge-sha experiments/exp03_track3_baseline/results/todo9_s3_canon_sha256.txt`（SHA-256 db4ccfa2c3d95ebe0a7ba2dfea79812cafa7b94f894c5f54eb1af5c8f426d3c7）と`--bstar-npz ~/Documents/soap-cbs/logs/11-3d/bstar_20261101_plan1354.npz`（SHA-256 7efcfafcb22695242f4fb7b6f70eeee40bd07fd0a64a9dc3754ad8044dc83b98）で走らせた。
+  - precheck（13:45:20〜13:45:24。何も書かない）：exit 0。consoleは`~/s3_tstar/describe_precheck_20261201T170011Z.txt`（SHA-256 10dd065713b8ee5da6daa7afe5e9db5c36de57bd0f44f68c34b62cd1257e29f3）にだけ書いた。
+  - describe（1回、13:45:24〜13:45:29）：exit 0。`out2b/`に10ファイル（`describe.json`・`dn_intervals.csv`・`f4_0929.csv`・`f4_0950.csv`・`f4_0975.csv`・`f5.csv`・`q.csv`・`table_t4.csv`・`table_t4.md`・`time_runs.csv`）。consoleは`~/s3_tstar/describe_console_20261201T170011Z.txt`（SHA-256 9a81254a4823e91ab82a053b8371982727f43ac2a6079ca1cddbb63b3ec02482）にだけ書いた。走らせた後もc3はclean。
+  - `out2b/`の各ファイルのSHA-256は、`experiments/exp03_track3_baseline/results/todo9_s3_describe_sha256.txt`（写しのフォルダからの相対pathの`shasum -a 256`の形、10行。SHA-256 ec4ef4bc1e4dbd93a08388f7adb57ddd73e46f286b06f90a383b81710ba9415f）。
+  - 2026-11-28の手順書の8-1（precheckの印の数を見てからdescribeへ進む）は、上の節の2の3（consoleは画面に出さない）に合わせ、precheckがexit 0のときだけdescribeを走らせる形にした。印はdescribeを止めず、記述として`out2b/`に書かれる。
+- 補い（(iv)の記録で未確認とした項）：最初の写しの時点のmainのhashは96fd741fa4cfc7934b7ee039c0ede87e28e4103b。96fd741のmainへのpushは2026-12-01 16:49:29 UTC（11:49:29 EST）で、写しの`snapshot_time_utc`（12:00:11 EST）より前。出どころは比較実験の側（GitHubのrepoのactivity。13:2xにユーザーを通して流れMに知らせた）で、流れMはactivityを直接は見ていない。
+- 比較実験の側への知らせ：(0)〜(iv)の分は13:16に貼った。(v)〜正本の記録の分は13:4xに渡した。(vii)のpushの時刻は、このpushの後に知らせる。
+- 見たデータ（開示）：このpushまで、judge・参照実装・describeの値（consoleのファイル、`out/`・`out_ref/`・`out2b/`の中身、照らしのファイル）は誰も開いていない。画面に出たのは、終了コード、ファイルの名とSHA-256、`out2b/`のファイルの数、時刻、commitのhashだけ。
