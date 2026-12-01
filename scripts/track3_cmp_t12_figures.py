@@ -2752,9 +2752,11 @@ def caption_parts(F, head, face):
     for mk in F.marks:
         if mk["symbol"] in SYMBOLS:
             by.setdefault(mk["symbol"], []).append(f"{item(mk['item'])}")
+    drawn = MARKS_DRAWN.get(F.name)  # D and F7: where the symbols are put (sec. 15-3); § is on every estimate
     for sym in ("†", "‡", "¶"):  # revision 3.3 (sec. 16-12 (3)): the count and where the list is
         if sym in by:
-            parts.append(f"{sym} {F.symbol_words(sym, record=True)} ({len(by[sym])}; list in Table T8).")
+            where = f", {wd.w(drawn)}" if drawn else ""
+            parts.append(f"{sym} {F.symbol_words(sym, record=True)} ({len(by[sym])}{where}; list in Table T8).")
     if F.sections:
         parts.append(f"§ null points (bound vacuous) excluded ({len(F.sections)}; list in Table T8).")
     parts.append(wd.w("Inputs: …", head=head[:7]))
@@ -2775,6 +2777,7 @@ def caption_text(compare, terms, notes, parts):
 
 
 NOT_DRAWN_TO_T8 = 4  # revision 3.3 (sec. 16-12 (4)): from this many items the Not drawn list is in T8 only
+MARKS_DRAWN = {"t12_fig_D": "[D's marks drawn]", "t12_fig_F7": "[F7's marks drawn]"}  # FIG_WORDS's keys
 
 
 PAGE_IN, PAGE_CHARS, PAGE_LINE_PT, PAGE_GAP_IN = 9.0, 95, 12.0, 0.3  # sec. 16-11 (4): TMLR's text height

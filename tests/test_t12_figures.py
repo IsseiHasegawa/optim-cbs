@@ -1363,8 +1363,10 @@ def check_marks_and_not_drawn(rec, cap):
     words = {"†": S.FIG_WORDS["† extended on Anvil (case C)"][0][2:], "‡": S.FIG_WORDS["‡ 4× LR taken from another β"][0][2:],
              "¶": T.SYMBOL_TEXT["¶"]}
     tex = {"†": "\\dag{}", "‡": "\\ddag{}", "¶": "\\P{}"}
+    base = re.match(r"t12_fig_[A-Za-z0-9]+", rec["figure"])[0]
+    drawn = ", " + S.FIG_WORDS[T.MARKS_DRAWN[base]][0] if base in T.MARKS_DRAWN else ""  # D and F7 (2026-12-01)
     for sym in T.SYMBOLS:
-        want = T.latex(f"{sym} {words[sym]} ({by[sym]}; list in Table T8).", caption=True) if sym in by else None
+        want = T.latex(f"{sym} {words[sym]} ({by[sym]}{drawn}; list in Table T8).", caption=True) if sym in by else None
         assert (want in cap) if want else (tex[sym] + " " not in cap), (rec["figure"], sym)
     nd = rec["not_drawn"]
     n = sum(x.get("points", 1) for x in nd)

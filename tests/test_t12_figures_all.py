@@ -651,7 +651,8 @@ def test_28_d_and_f7_put_symbols_on_the_main_tests_two_rows_only(ran, kind):
         rec = record(r, "t12_fig_D")
         para = [m for m in rec["marks"] if m["symbol"] == "¶"]
         assert any(m["item"] == "MuonW β 0.975 measured" and m.get("in_figure") is False for m in para)
-        assert f"\\P{{}} other marks, see Table T8 ({len(para)}; list in Table T8)." in cap  # revision 3.3
+        assert (f"\\P{{}} other marks, see Table T8 ({len(para)}, drawn only on the bold points; list in Table T8)."
+                in cap)  # revision 3.3, with where D's symbols are put (2026-12-01)
         t8 = (r["out"] / "t12_table_T8.csv").read_text()
         assert all(f",{t}," in t8 or f',"{t}",' in t8 for m in para for t in m["texts"])  # their words in T8
 
@@ -916,3 +917,26 @@ def test_42_the_lists_of_marks_and_of_what_is_not_drawn_in_the_part_all(ran, ran
                                              (r["out"] / f"{p.stem}_caption.tex").read_text())
             seen.add("none" if k == 0 else "listed" if k <= 3 else "T8")
     assert seen == {"none", "listed", "T8"}
+
+
+def test_42_d_and_f7_say_where_their_marks_are_drawn(ran, ran_r1):
+    """D's †, ‡ and ¶ are put on the bold points only, F7's on MuonH's two rows only (sec. 15-3): their captions say
+    so; § (a ring on every estimate it applies to) does not, nor does any other figure."""
+    bold, muonh = T.latex("drawn only on the bold points", caption=True), T.latex(
+        "drawn only on MuonH's 𝔅_MuonH and measured points", caption=True)
+    seen = set()
+    for name, r in sets(ran, ran_r1).items():
+        for p in sorted(r["out"].glob("*_caption.tex")):
+            cap = p.read_text()
+            base = re.match(r"t12_fig_[A-Za-z0-9]+", p.name)[0]
+            for line in re.findall(r"\\S\{\} null points[^.]*\.", cap):
+                assert bold not in line and muonh not in line, (name, p.name)
+            if base == "t12_fig_D":
+                assert muonh not in cap and (bold in cap) == bool(re.search(r"\\(?:dag|ddag|P)\{\} ", cap))
+                seen.add("D" if bold in cap else "D without symbols")
+            elif base == "t12_fig_F7":
+                assert bold not in cap and (muonh in cap) == bool(re.search(r"\\(?:dag|ddag|P)\{\} ", cap))
+                seen.add("F7" if muonh in cap else "F7 without symbols")
+            else:
+                assert bold not in cap and muonh not in cap, (name, p.name)
+    assert {"D", "F7"} <= seen
