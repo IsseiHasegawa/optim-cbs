@@ -84,6 +84,15 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 　compileのcache：数えるrunと発散したrun（U9の例外を除く）の`inductor_cache`・`triton_cache`は、runの後にdriverが消す（spec 14-6の9-4、2026-11-16 08:03 ESTユーザー承認）。ledgerの`cache_dirs`は、消したフォルダを指したまま残る。
 ・TODO13（E1、spec 15-x、2026-12-01決定）：W&B group exp03-step7-e1beta、run exp03-step7-e1beta_<テスト>_muonh_B<batch tokens>_K<steps>_s<seed>_j<jobid>、job名 exp03-todo13-<テスト>、ledgerのroleとjob_type step7_e1beta_<テスト>、ledgerのmethod muonh_dang、ブランチ feat/15-<n>-<内容>、Macの作業ツリー ~/Documents/soap-cbs-e1、DeltaAIの作業ツリー ~/soap-cbs-e1（別のclone、pullだけ）。<テスト>の形はspec 15-1で決める（CLAUDE.md 5節）
 
+## DeltaAIの注意（TODO13、spec 15-1）
+・作業ツリー：DeltaAIでは`~/soap-cbs-e1`（別のclone、pullだけ）の根から出す。E1のjobが走っているか待っている間はpullしない。Macでは`~/Documents/soap-cbs-e1`で編集する（CLAUDE.md 10節）。テスト名の形（`chkrec`・`chkdref`、`lr<β><点>`、`k<β>`、`sg<β>`、`t<β><点>`）はspec 15-1の2節と`scripts/track3_e1_names.py`。
+・置き場所：E1のledgerは`$PROJECT/ledger/e1/runs`だけ。`scripts/track3_e1_ledger.py`は、ほかの`--ledger-dir`（TODO12の`$PROJECT/ledger/runs`、`$PROJECT/q2`・`$PROJECT/q2_transfer`の下を含む）をどのsub-commandでも拒み、`invalidate`も拒む（無効の印の規則はspec 15-2で決める）。runのフォルダは`$PROJECT/runs/exp03/e1/<job名>_j<jobid>/`、確かめの値は`$PROJECT/e1/dcheck/`。最初の投入の前に`mkdir -p $PROJECT/wandb $PROJECT/runs/exp03/e1 $PROJECT/ledger/e1/runs $PROJECT/e1/dcheck`。
+・投入の前の確かめのjob（spec 15-1の5節）：Terminal 5、`~/soap-cbs-e1`の根、投入するcommitで、`sbatch checks/deltaai_e1_job_check/deltaai_job_check.sbatch`。最後の行が`CHECK PASSED`なら通る。ledgerを作らず、判定にも使わない。
+・投入（spec 15-1の6節）：同じ所で`DRY_RUN=1 bash experiments/exp03_track3_baseline/todo13_deltaai_submit.sh dcheck`を走らせ、確かめと`sbatch`の行を見てから、`DRY_RUN`なしで走らせて`yes`と答える。HEADがorigin/mainに入っていない、cleanでない、R7の変数か、jobが入力として読む変数（`CMP_*`・`T12_*`など）がshellにあると拒む。E1のjobは投入のスクリプトだけで出し、手で`sbatch`しない。
+・判定（spec 15-1の7節）：2本が終わったら、同じ所で`/projects/bjyc/ihasegawa/envs/soap/bin/python scripts/track3_e1_dcheck.py judge --out $PROJECT/e1/dcheck/todo13_dcheck.json`。`status`はledgerの状態だけを出す。`judge`は`INCOMPLETE`なら何も書かず、どのファイルも上書きしない。値のない`todo13_dcheck.json`をMacの`experiments/exp03_track3_baseline/results/todo13_dcheck.json`に写してcommitする（DeltaAIの作業ツリーには書かない）。
+・値を出さない決まり（todo13の12節）：DeltaAIの確かめは、合否と食い違った項目の名前だけを見る。`$PROJECT/e1/dcheck/dcheck_values.json`（lossの値とd）は、E1の値を開くまで開かず、commitしない。
+・数える条件（版、GPUの名前、pip freezeのSHA-256、`SLURM_CLUSTER_NAME`、manifest）は`todo13_deltaai_train.sbatch`の期待の値のまとまりにあり、判定の道具もそこから読む。GPUのdriverはAnvilと違うが、誤りに数えず記録する（spec 15-1の1-2）。
+
 ## Anvil AIの注意（TODO12 段階3-2・3-3、spec 14-6）
 ・投入はTerminal 4（Anvilのログインノード、`~/soap-cbs-t12s33`の根）で`todo12_s33_anvil_submit.sh`から。Anvilの`~/soap-cbs-t12s33`では、t12s33のjobがqueueにある間はpullしない。
 ・道具（`scripts/track3_cmp_t12s33.py`の`status`・`unstop`・`invalidate`・`redact-log`・`plan-check`）は、jobを走らせる`~/soap-cbs-t12s33`でなく、道具のclone `~/soap-cbs-t12tools`で走らせる（spec 14-6の18節の6、20-2 K14）。
