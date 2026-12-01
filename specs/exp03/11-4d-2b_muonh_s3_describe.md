@@ -244,6 +244,7 @@
 - 独立の確かめの道具（H10）：qの道具は確認役AIが書いた（`scratchpad/reviewAI/d2b2/q_indep.py`、SHA-256 c72c736cc8b3691d9ce9b7d602124e735683d6f3f40e85fa76604b55ecc5c628）。到達の時間の道具は、仕様の承認の後、11/28までに確認役AIが書く（確認役AIが引き受けると申し出た）。
 - `copy-open --dry`の確かめ：t*の前（11/29〜30）に、Anvilで1回。
 - t*の後（12/01の見込み）：2aの`snapshot`→`copy-open`→rsync（Mac）→`judge`→参照実装→照らし→2aの正本のSHA-256のcommit→`describe`→`figures`→2bの正本のSHA-256のcommit。Anvilでの作業とrsyncは2026-12-04 16:00 ESTより前に終える。写しのフォルダはFinderで開かない（`input/`の下に`.DS_Store`ができると2aの`judge`が止まる〔`read_manifest` 368行〕。`input2b/`の下なら2bは`input2b/`全体を使わずに続ける。確認役AH）。
+- 指し先（2026-12-01）：t*の後の正本の決め方・照らしの手順・値を開く時期は、`experiments/exp03_track3_baseline/todo/todo9.md`の節「正本の決め方と照らしの手順の日時の門」（merge a61b58f）による。
 
 ## 18. 未確認・危険・言えないこと
 - `gpu_clock.csv`の時刻はnodeのlocalの時刻で、ledgerの`start_time`のoffsetと同じとみる【推論：同じnodeで同じjobが書く】。
