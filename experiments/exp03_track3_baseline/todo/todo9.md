@@ -1074,3 +1074,12 @@
 - 比較実験の側への知らせ：(0)〜(iv)の分（各段の時刻、写しの本数と`snapshot_time_utc`、最初の写しの時点のmainのhash、(iv)のpushの時刻とcommit。値なし）を、ユーザーが13:16に比較実験の側に貼った（ユーザーの答え）。
 - 96fd741のpushの時刻は、まだ未確認（(iv)の記録の項のとおり）。
 - 見たデータ（開示）：judgeと参照実装の値（consoleのファイル、`out/`・`out_ref/`の中身、照らしのファイル）は誰も開いていない。画面に出たのは、終了コード、ファイルの名とSHA-256、`A.3 differences 0`、時刻、commitのhashだけ。
+
+## 正本の記録（段階3、2026-12-01 EST。改定18の2.2・2.4。値は書かない）
+- 位置づけ：節「正本の決め方と照らしの手順の日時の門」（以下「上の節」）の2の「正本の記録」。照らしの終わり（直前の節「t*の後の判定の記録（(v)・(vi)と照らしの終わり）」のpush）の後、次の操作として、改定18の2.2で正本を決めた。このpushの時刻を、改定17の6の「正本が出た時刻」とする（改定18の2.4）。
+- 正本：写し`20261201T170011Z`の`out/`（判定のcommit d284d38f718b961030f38b656dd00d98f07e6a6fで、judgeを1回走らせた最初の出力）。
+- 正本のフォルダ：Macの`~/s3_tstar/20261201T170011Z`（Anvilの`/anvil/projects/x-cis261753/runs/exp03/s3_judge/20261201T170011Z`を(ii)で写したもの）。そのフォルダの`manifest.json`のSHA-256 0ce00f701d863e37afa30f12ae318448e9edc08087ee3805b366ad60e1355e42。
+- 当たったもの：改定18の2.2の①（judgeの数える全部書けた出力のうち、参照実装の出力R〔同じ写しの`out_ref/`〕と(vi)で一致したもの。最初に走らせた出力）。誤りを示していないjudgeの出力なので、改定17の5の(2)に当たる。照らしの手順は2.1(c)で終わり、2.1(d)の①のテストはないので、数えない出力はない。
+- 正本のshasumのファイル：`experiments/exp03_track3_baseline/results/todo9_s3_canon_sha256.txt`（4行：`out/judge.json`・`out/table.md`・`out/draws.npz`・`out/summary.json`。写しのフォルダからの相対pathの`shasum -a 256`の形。SHA-256 db4ccfa2c3d95ebe0a7ba2dfea79812cafa7b94f894c5f54eb1af5c8f426d3c7。中身は(iv)の`todo9_s3_judge_sha256.txt`と同じ）。(vii)は正本のフォルダで、このファイルを`--judge-sha`に渡して走らせる。
+- 値を開く時期：このpushの後、judgeと参照実装の値を開いてよい（上の節の2の3）。describeの値は(vii)のpushの後。(vii)は、このpushの後の次の操作として始める（上の節の2の2）。
+- 見たデータ（開示）：このpushまで、judgeと参照実装の値は誰も開いていない。
