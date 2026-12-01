@@ -1,0 +1,32 @@
+Item,Field,Value
+Main judgment,text,"direction: β 0.975 measured direction undetermined, β 0.929 measured direction undetermined (measured direction undetermined 2); factor: β 0.975 within 2×, β 0.929 within 2× (within 2× 2)"
+Main judgment,notes,verdict depends on aggregation (not robust)
+Main judgment β 0.975,judged,yes
+Main judgment β 0.975,direction,measured direction undetermined
+Main judgment β 0.975,magnification,within 2×
+Main judgment β 0.975,factor,0.5268
+Main judgment β 0.975,reasons,
+Main judgment β 0.929,judged,yes
+Main judgment β 0.929,direction,measured direction undetermined
+Main judgment β 0.929,magnification,within 2×
+Main judgment β 0.929,factor,1.509
+Main judgment β 0.929,reasons,
+Main judgment,counts of the direction,measured direction undetermined 2
+Main judgment,counts of the magnification,within 2× 2
+𝔅 vs S1,written,yes
+𝔅 vs S1,text,
+𝔅 vs S1,reason,
+𝔅 vs S1 β 0.975,|log2(ρ_est/ρ_meas)| muonh_up,0.9248
+𝔅 vs S1 β 0.975,|log2(ρ_est/ρ_meas)| s1_d0,0.2814
+𝔅 vs S1 β 0.975,smaller,s1_d0
+𝔅 vs S1 β 0.975,geometric mean,0.7986
+𝔅 vs S1 β 0.975,CI holds the geometric mean,no
+𝔅 vs S1 β 0.975,direction muonh_up,measured direction undetermined
+𝔅 vs S1 β 0.975,direction s1_d0,measured direction undetermined
+𝔅 vs S1 β 0.929,|log2(ρ_est/ρ_meas)| muonh_up,0.5932
+𝔅 vs S1 β 0.929,|log2(ρ_est/ρ_meas)| s1_d0,0.006659
+𝔅 vs S1 β 0.929,smaller,s1_d0
+𝔅 vs S1 β 0.929,geometric mean,1.25
+𝔅 vs S1 β 0.929,CI holds the geometric mean,no
+𝔅 vs S1 β 0.929,direction muonh_up,measured direction undetermined
+𝔅 vs S1 β 0.929,direction s1_d0,measured direction undetermined

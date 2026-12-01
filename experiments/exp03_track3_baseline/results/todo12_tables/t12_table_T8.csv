@@ -37,3 +37,99 @@ not drawn,MuonH β 0.95,cbs.status,誤差の範囲で決まらない,undetermine
 not drawn,MuonH β 0.975,cbs.status,誤差の範囲で決まらない,undetermined within error (a CI crosses 0.6)
 mark,Muon2 β 0.975,r14 marks,4×のLRがβから移した値,4× LR taken from another β
 mark,Muon2 β 0.929,r14 marks,4×のLRがβから移した値,4× LR taken from another β
+excluded from level mean,MuonH β 0.95 seed 1 muonh_up j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,MuonH β 0.95 seed 1 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,MuonH β 0.975 seed 1 muonh_up j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,MuonH β 0.975 seed 1 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,MuonH β 0.929 seed 1 muonh_up j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,MuonH β 0.929 seed 1 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,MuonH β 0.95 seed 2 muonh_up j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,MuonH β 0.95 seed 2 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,MuonH β 0.95 seed 3 muonh_up j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,MuonH β 0.95 seed 3 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,MuonW β 0.95 seed 1 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,MuonW β 0.975 seed 1 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,MuonW β 0.929 seed 1 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,Muon1 β 0.95 seed 1 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,Muon1 β 0.975 seed 1 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,Muon1 β 0.929 seed 1 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,Muon2 β 0.95 seed 1 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,Muon2 β 0.975 seed 1 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+excluded from level mean,Muon2 β 0.929 seed 1 s1_d0 j8,lr_mult,0 < 0.1,0 < 0.1
+not used,q2chk_muonw q2chk_muonw,role,確かめの組,check group
+mark,q2chk_muonw q2chk_muonw,marks,確かめの組（段階1のB6）,"check group (stage 1, B6)"
+not used,q2chk_muon1 q2chk_muon1,role,確かめの組,check group
+mark,q2chk_muon1 q2chk_muon1,marks,確かめの組（段階1のB6）,"check group (stage 1, B6)"
+not used,q2chk_muonh q2chk_muonh,role,確かめの組,check group
+mark,q2chk_muonh q2chk_muonh,marks,確かめの組（段階1のB6）,"check group (stage 1, B6)"
+not used,q2chk_muonh q2chk_muonh_r1,role,確かめの組,check group
+mark,q2chk_muonh q2chk_muonh_r1,marks,確かめの組（段階1のB6）,"check group (stage 1, B6)"
+not used,q2chk_muonh q2chk_muonh_r2,role,確かめの組,check group
+mark,q2chk_muonh q2chk_muonh_r2,marks,確かめの組（段階1のB6）,"check group (stage 1, B6)"
+not used,q2chk_muon2 q2chk_muon2,role,確かめの組,check group
+mark,q2chk_muon2 q2chk_muon2,marks,確かめの組（段階1のB6）,"check group (stage 1, B6)"
+mark,Muon1 β 0.95 seed 1 s1_d0 G0,half_note,probeの大きさに敏感（偏りの恐れ）,sensitive to probe size (possible bias)
+mark,Muon1 β 0.975 seed 1 s1_d0 G0,half_note,probeの大きさに敏感（偏りの恐れ）,sensitive to probe size (possible bias)
+mark,Muon1 β 0.929 seed 1 s1_d0 G0,half_note,probeの大きさに敏感（偏りの恐れ）,sensitive to probe size (possible bias)
+mark,Muon2 β 0.95 seed 1 s1_d0 G0,half_note,probeの大きさに敏感（偏りの恐れ）,sensitive to probe size (possible bias)
+mark,Muon2 β 0.975 seed 1 s1_d0 G0,half_note,probeの大きさに敏感（偏りの恐れ）,sensitive to probe size (possible bias)
+mark,Muon2 β 0.929 seed 1 s1_d0 G0,half_note,probeの大きさに敏感（偏りの恐れ）,sensitive to probe size (possible bias)
+mark,comparison 2 Muon1 β 0.975 s1_d0 b_hat G0,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 2 Muon1 β 0.975 s1_d0 b_hat G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 2 Muon1 β 0.929 s1_d0 b_hat G0,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 2 MuonH β 0.95 muonh_up b_hat G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 2 MuonH β 0.95 s1_d0 b_hat G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 2 MuonH β 0.975 muonh_up b_hat G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 2 MuonH β 0.975 s1_d0 b_hat G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 2 MuonH β 0.929 muonh_up b_hat G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 2 MuonH β 0.929 s1_d0 b_hat G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 2 Muon2 β 0.95 s1_d0 b_hat G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 2 Muon2 β 0.975 s1_d0 b_hat G0,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 2 Muon2 β 0.975 s1_d0 b_hat G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 2 Muon2 β 0.929 s1_d0 b_hat G0,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 2 Muon2 β 0.929 s1_d0 b_hat G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 Muon1 β 0.975 s1_d0 rho_meas G0,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon1 β 0.975 s1_d0 rho_meas G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 Muon1 β 0.975 s1_d0 b_c_ratio G0,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon1 β 0.975 s1_d0 b_c_ratio G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 Muon1 β 0.975 kappa rho_meas kappa,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon1 β 0.975 kappa rho_meas kappa,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 Muon1 β 0.975 kappa b_c_ratio kappa,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon1 β 0.975 kappa b_c_ratio kappa,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 Muon1 β 0.929 s1_d0 rho_meas G0,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon1 β 0.929 s1_d0 b_c_ratio G0,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon1 β 0.929 kappa rho_meas kappa,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon1 β 0.929 kappa b_c_ratio kappa,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 MuonH β 0.975 muonh_up rho_meas G0,marks,集め方によって判定が変わる（頑健でない）,verdict depends on aggregation (not robust)
+mark,comparison 3 MuonH β 0.975 muonh_up rho_meas G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 MuonH β 0.975 muonh_up rho_meas G0,robust,false,false
+mark,comparison 3 MuonH β 0.975 muonh_up b_c_ratio G0,marks,集め方によって判定が変わる（頑健でない）,verdict depends on aggregation (not robust)
+mark,comparison 3 MuonH β 0.975 muonh_up b_c_ratio G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 MuonH β 0.975 muonh_up b_c_ratio G0,robust,false,false
+mark,comparison 3 MuonH β 0.975 s1_d0 rho_meas G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 MuonH β 0.975 s1_d0 b_c_ratio G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 MuonH β 0.975 kappa rho_meas kappa,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 MuonH β 0.975 kappa b_c_ratio kappa,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 MuonH β 0.929 muonh_up rho_meas G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 MuonH β 0.929 muonh_up b_c_ratio G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 MuonH β 0.929 s1_d0 rho_meas G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 MuonH β 0.929 s1_d0 b_c_ratio G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 MuonH β 0.929 kappa rho_meas kappa,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 MuonH β 0.929 kappa b_c_ratio kappa,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 Muon2 β 0.975 s1_d0 rho_meas G0,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon2 β 0.975 s1_d0 rho_meas G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 Muon2 β 0.975 s1_d0 b_c_ratio G0,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon2 β 0.975 s1_d0 b_c_ratio G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 Muon2 β 0.975 kappa rho_meas kappa,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon2 β 0.975 kappa rho_meas kappa,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 Muon2 β 0.975 kappa b_c_ratio kappa,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon2 β 0.975 kappa b_c_ratio kappa,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 Muon2 β 0.929 s1_d0 rho_meas G0,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon2 β 0.929 s1_d0 rho_meas G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 Muon2 β 0.929 s1_d0 b_c_ratio G0,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon2 β 0.929 s1_d0 b_c_ratio G0,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 Muon2 β 0.929 kappa rho_meas kappa,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon2 β 0.929 kappa rho_meas kappa,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,comparison 3 Muon2 β 0.929 kappa b_c_ratio kappa,marks_14_8,4×のLRがβから移した値,4× LR taken from another β
+mark,comparison 3 Muon2 β 0.929 kappa b_c_ratio kappa,marks_14_8,案Cの注記（Anvilで広げた）,extended on Anvil (case C)
+mark,main judgment,notes,集め方によって判定が変わる（頑健でない）,verdict depends on aggregation (not robust)

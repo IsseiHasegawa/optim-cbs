@@ -1,0 +1,17 @@
+Term,Definition
+"MuonW, MuonH",Track 3 record optimizers: MuonW uses weight decay (record #36); MuonH uses Hyperball normalization (record #37).
+"Muon1, Muon2","Muon1 is MuonW without the matrix weight decay. Muon2 is MuonH without the Hyperball step, with its own learning rate."
+Steps to reach validation loss 3.28 (K*),"The run length at which the final validation loss, fitted across runs of different lengths (L = α + β ln K), equals 3.28; 95% Fieller interval."
+Batch-doubling ratio r(b),K*(2b) ÷ K*(b): 0.5 means doubling the batch halves the steps (perfect scaling); 1 means no benefit.
+Measured critical batch size,"The first doubling b → 2b with r(b) > 0.6, i.e. more than 20% more steps than perfect scaling (a pairwise version of Zhang et al.'s definition)."
+Learning rate searched / interpolated / carried over,"Searched: chosen by a learning-rate search at that batch size. Interpolated: between searched batch sizes. Carried over: the β = 0.95 learning rate at that batch size, rescaled by the ratio of the two β's learning rates at 1×."
+†,"The learning-rate search of this setting, or of a setting its learning rate was interpolated or carried over from, was widened with extra runs on a second cluster (Anvil), because the first choice was at the edge of the grid."
+‡,The learning rate at 4× was carried over from β = 0.95.
+Noise scale,"A batch size estimated from gradient statistics at a checkpoint; it is plotted as estimated, not converted to the bound-based critical batch size 𝔅/(1−√τ)²."
+𝔅_MuonH as implemented,"The draft's noise-scale quantity for MuonH, in the form implemented in our code (code name muonh_up); it includes the momentum factor κ. Differences from the draft's theorem are listed in the methods."
+Spectral noise scale (baseline),"The noise scale in the spectral (nuclear) norm, 𝔅_S1, computed without optimizer state, so it has no momentum factor κ (code name s1_d0). It is not McCandlish et al.'s B_simple."
+κ,The momentum factor in the draft formula; it depends on β.
+Average over checkpoints,"Arithmetic mean of the checkpoint estimates, leaving out checkpoints where the learning rate is below 10% of its peak, invalid points and points without a value."
+B̂,"Two-point conversion: McCandlish et al.'s relation K*(b) = S_min(1 + B/b) applied to the steps at 1× and 4×. It is read as a conversion, not as a measurement of B_noise. Bar: 95% bootstrap interval."
+"Ratio to β = 0.95 (D, F7)",For the same optimizer: measured = B̂(β) ÷ B̂(0.95); estimates = average(β) ÷ average(0.95) of each estimator; line = κ(β) ÷ κ(0.95).
+Names in Table T8,muonh_up: 𝔅_MuonH as implemented; s1_d0: spectral noise scale (baseline); j<n>: checkpoint n.

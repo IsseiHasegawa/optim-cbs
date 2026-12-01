@@ -1,0 +1,288 @@
+{
+ "figure": "t12_fig_F2",
+ "tool": "scripts/track3_cmp_t12_figures.py",
+ "spec": "14-9 revision 2.1, implementation 2",
+ "tool_sha256": {
+  "scripts/track3_cmp_t12_figures.py": "afdffd3b5f3906f5d843f6deb7c82d80878a33b17a1746228979f102d3115f4b",
+  "scripts/track3_cmp_t12_strings.py": "3635175f47d499a7417c39818d45971b55e274d92751212ef1bafb8f7fd5410e",
+  "scripts/track3_fig_overlap.py": "026ee84753eb6e21d9badad44d03495ea01ecc4c1096d67ec6ab9a19c4b65f58"
+ },
+ "head": "68c4d103c2c46088333e6ccaa2160636f6c956d6",
+ "inputs_sha256": {
+  "experiments/exp03_track3_baseline/results/t12s33_runs.csv": "6fc9ee5396d43ee97a2fb203e5cf0d42bc0532b3741f877cb196ec9ccecda449",
+  "experiments/exp03_track3_baseline/results/t12s33_kstar.csv": "0c5ac0fd3ab052881448038f71c1f3c84c832f71ade02cae8ea2dd1aac08c64d",
+  "experiments/exp03_track3_baseline/results/t12s33_result.json": "01d997601252fbf96927eba3a6cd75a44dbe3f7812ee4c3dc37166e91bb9c925",
+  "experiments/exp03_track3_baseline/results/t12s33_q2_input.json": "b86af8ce1a71feda4f872bd90d4504398147c2e7853ba10d864b23d70cfa78dd"
+ },
+ "gate": {
+  "result": "passed",
+  "checks": [
+   "out-dir outside the working tree and empty",
+   "clean",
+   "inputs in HEAD",
+   "inputs equal HEAD",
+   "14-8 mode production"
+  ]
+ },
+ "part": "t12s33",
+ "s33_run": null,
+ "q2_run": null,
+ "versions": {
+  "python": "3.12.13",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.3",
+  "platform": "macOS-27.2.1-arm64-arm-64bit"
+ },
+ "drawn": [
+  {
+   "panel": "F2",
+   "item": "MuonW mean",
+   "what": "line",
+   "y": 3.2785699999999998
+  },
+  {
+   "panel": "F2",
+   "item": "Muon1 mean",
+   "what": "line",
+   "y": 3.2966266666666666
+  },
+  {
+   "panel": "F2",
+   "item": "MuonH mean",
+   "what": "line",
+   "y": 3.27859
+  },
+  {
+   "panel": "F2",
+   "item": "Muon2 mean",
+   "what": "line",
+   "y": 3.323446666666667
+  },
+  {
+   "panel": "F2",
+   "item": "MuonW 3-2 slot F seed 1",
+   "what": "point",
+   "x": -0.12,
+   "y": 3.27773,
+   "low": null,
+   "high": null,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "slot": "F",
+   "seed": 1,
+   "handle": "(job 22336256, serial 001)"
+  },
+  {
+   "panel": "F2",
+   "item": "MuonW 3-2 slot S2 seed 2",
+   "what": "point",
+   "x": 0.0,
+   "y": 3.27784,
+   "low": null,
+   "high": null,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "slot": "S2",
+   "seed": 2,
+   "handle": "(job 22336256, serial 002)"
+  },
+  {
+   "panel": "F2",
+   "item": "MuonW 3-2 slot S3 seed 3",
+   "what": "point",
+   "x": 0.12,
+   "y": 3.28014,
+   "low": null,
+   "high": null,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "slot": "S3",
+   "seed": 3,
+   "handle": "(job 22336256, serial 003)"
+  },
+  {
+   "panel": "F2",
+   "item": "Muon1 3-2 slot F seed 1",
+   "what": "point",
+   "x": 0.88,
+   "y": 3.29535,
+   "low": null,
+   "high": null,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "slot": "F",
+   "seed": 1,
+   "handle": "(job 22336256, serial 005)"
+  },
+  {
+   "panel": "F2",
+   "item": "Muon1 3-2 slot S2 seed 2",
+   "what": "point",
+   "x": 1.0,
+   "y": 3.29604,
+   "low": null,
+   "high": null,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "slot": "S2",
+   "seed": 2,
+   "handle": "(job 22336256, serial 006)"
+  },
+  {
+   "panel": "F2",
+   "item": "Muon1 3-2 slot S3 seed 3",
+   "what": "point",
+   "x": 1.12,
+   "y": 3.29849,
+   "low": null,
+   "high": null,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "slot": "S3",
+   "seed": 3,
+   "handle": "(job 22336256, serial 007)"
+  },
+  {
+   "panel": "F2",
+   "item": "MuonH 3-2 slot F seed 1",
+   "what": "point",
+   "x": 1.88,
+   "y": 3.27952,
+   "low": null,
+   "high": null,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "slot": "F",
+   "seed": 1,
+   "handle": "(job 22336257, serial 001)"
+  },
+  {
+   "panel": "F2",
+   "item": "MuonH 3-2 slot S2 seed 2",
+   "what": "point",
+   "x": 2.0,
+   "y": 3.27802,
+   "low": null,
+   "high": null,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "slot": "S2",
+   "seed": 2,
+   "handle": "(job 22336257, serial 002)"
+  },
+  {
+   "panel": "F2",
+   "item": "MuonH 3-2 slot S3 seed 3",
+   "what": "point",
+   "x": 2.12,
+   "y": 3.27823,
+   "low": null,
+   "high": null,
+   "how": "tested",
+   "marker": "o",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "slot": "S3",
+   "seed": 3,
+   "handle": "(job 22336257, serial 003)"
+  },
+  {
+   "panel": "F2",
+   "item": "Muon2 3-2 slot F seed 1",
+   "what": "point",
+   "x": 2.88,
+   "y": 3.32307,
+   "low": null,
+   "high": null,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "slot": "F",
+   "seed": 1,
+   "handle": "(job 22336257, serial 005)"
+  },
+  {
+   "panel": "F2",
+   "item": "Muon2 3-2 slot S2 seed 2",
+   "what": "point",
+   "x": 3.0,
+   "y": 3.32476,
+   "low": null,
+   "high": null,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "slot": "S2",
+   "seed": 2,
+   "handle": "(job 22336257, serial 006)"
+  },
+  {
+   "panel": "F2",
+   "item": "Muon2 3-2 slot S3 seed 3",
+   "what": "point",
+   "x": 3.12,
+   "y": 3.32251,
+   "low": null,
+   "high": null,
+   "how": "tested",
+   "marker": "s",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "slot": "S3",
+   "seed": 3,
+   "handle": "(job 22336257, serial 007)"
+  }
+ ],
+ "not_drawn": [],
+ "rule_results": [],
+ "marks": [],
+ "axes": {
+  "F2": {
+   "x": [
+    -0.6,
+    3.6
+   ],
+   "y": [
+    3.2706755,
+    3.3318145
+   ],
+   "yscale": "linear",
+   "xscale": "methods"
+  }
+ },
+ "notes": [],
+ "note_lines": [
+  {
+   "panel": null,
+   "text": "Same tokens (K = 3,250); a different question from F1. Not drawn: none",
+   "lines": 1
+  }
+ ],
+ "caption_notes": [],
+ "overlaps": [],
+ "unmapped": [],
+ "caption_japanese_replaced": 0,
+ "files": {
+  "t12_fig_F2.pdf": "df03d945d6b6836610a74f327080df1ebd57a8a70a1644b3092657bb8c4f6bbd",
+  "t12_fig_F2.png": "27d091402553e37f14b05af3ef8e7b496a3a4aec3512fac6f15da59d2cbdface",
+  "t12_fig_F2_caption.tex": "10f886b2e10cb596ec9ab954a0a4314f4bc60347720547a9ee44f117dff92527"
+ }
+}

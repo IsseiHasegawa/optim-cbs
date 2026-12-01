@@ -1,18 +1,24 @@
 {
  "figure": "t12_fig_F2",
  "tool": "scripts/track3_cmp_t12_figures.py",
- "spec": "14-9 revision 2.1, implementation 2",
+ "spec": "14-9 revision 3.1, implementation 3",
  "tool_sha256": {
-  "scripts/track3_cmp_t12_figures.py": "afdffd3b5f3906f5d843f6deb7c82d80878a33b17a1746228979f102d3115f4b",
-  "scripts/track3_cmp_t12_strings.py": "3635175f47d499a7417c39818d45971b55e274d92751212ef1bafb8f7fd5410e",
+  "scripts/track3_cmp_t12_figures.py": "97885b9aab3295c493bb1ea870839e915ca9adda2fdb2c2c75583a1d2386b905",
+  "scripts/track3_cmp_t12_strings.py": "6865d3fad5cebe55e3ca68e49f24d19c3579b78826eb12d2f7613a114d2a3aa3",
   "scripts/track3_fig_overlap.py": "026ee84753eb6e21d9badad44d03495ea01ecc4c1096d67ec6ab9a19c4b65f58"
  },
- "head": "68c4d103c2c46088333e6ccaa2160636f6c956d6",
+ "head": "cab7ccfb106b957b63a69195ce60b3b8b8a091ab",
  "inputs_sha256": {
   "experiments/exp03_track3_baseline/results/t12s33_runs.csv": "6fc9ee5396d43ee97a2fb203e5cf0d42bc0532b3741f877cb196ec9ccecda449",
   "experiments/exp03_track3_baseline/results/t12s33_kstar.csv": "0c5ac0fd3ab052881448038f71c1f3c84c832f71ade02cae8ea2dd1aac08c64d",
   "experiments/exp03_track3_baseline/results/t12s33_result.json": "01d997601252fbf96927eba3a6cd75a44dbe3f7812ee4c3dc37166e91bb9c925",
-  "experiments/exp03_track3_baseline/results/t12s33_q2_input.json": "b86af8ce1a71feda4f872bd90d4504398147c2e7853ba10d864b23d70cfa78dd"
+  "experiments/exp03_track3_baseline/results/t12s33_q2_input.json": "b86af8ce1a71feda4f872bd90d4504398147c2e7853ba10d864b23d70cfa78dd",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_aggregate.json": "0c7c1b9e84babe79e851e1906146559af7d9e36d2f2753f20d8f84c36b8bd642",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_points.csv": "c49ccabc119c6ecfd6379273fbf774de623b9045e8fa1e254cccd61b668bc987",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_levels.csv": "1879c8a890b301bef45db2c924f07352836ace3c7c7f5b5bda0e94ea00f826ff",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_comparisons.csv": "3f556b048ec2bde594d5481c325d145dfa8dd3e5141520964f8dceb548c96620",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_summary.txt": "aa1719ced24424900e4d2a4a690274f717de366ee0668e8b7df6b64b3a2cb5df",
+  "experiments/exp03_track3_baseline/results/todo12_q2/manifest.json": "b3fa05d2a1b2aae35c7645ef2d1a88b3dd2d39a641d8f5025cbbcf2be8664982"
  },
  "gate": {
   "result": "passed",
@@ -21,10 +27,12 @@
    "clean",
    "inputs in HEAD",
    "inputs equal HEAD",
-   "14-8 mode production"
+   "14-8 mode production",
+   "aggregate's manifest names these inputs",
+   "aggregate constants at the manifest's head"
   ]
  },
- "part": "t12s33",
+ "part": "all",
  "s33_run": null,
  "q2_run": null,
  "versions": {
@@ -272,17 +280,76 @@
  "note_lines": [
   {
    "panel": null,
-   "text": "Same tokens (K = 3,250); a different question from F1. Not drawn: none",
+   "text": "All runs see the same tokens (3,250 steps); this asks a different question from F1. Not drawn: none",
    "lines": 1
   }
  ],
  "caption_notes": [],
+ "figure_words": {
+  "table": [
+   {
+    "old": "MuonW",
+    "new": "MuonW (with weight decay)",
+    "form": "full"
+   },
+   {
+    "old": "Muon1",
+    "new": "Muon1 (MuonW without matrix weight decay)",
+    "form": "full"
+   },
+   {
+    "old": "MuonH",
+    "new": "MuonH (with Hyperball)",
+    "form": "full"
+   },
+   {
+    "old": "Muon2",
+    "new": "Muon2 (MuonH without Hyperball)",
+    "form": "full"
+   },
+   {
+    "old": "Spread of 3-2: final val loss at K = {K} (β = 0.95, 1×, slots F, S2, S3)",
+    "new": "Run-to-run spread: final validation loss after {K} steps (β = 0.95, 1× batch, three repeated runs)",
+    "form": "full"
+   },
+   {
+    "old": "Final val loss at K = {K}",
+    "new": "Final validation loss after {K} steps",
+    "form": "full"
+   },
+   {
+    "old": "WD: {verdict}",
+    "new": "Weight decay: {verdict}",
+    "form": "full"
+   },
+   {
+    "old": "Same tokens (K = 3,250); a different question from F1.",
+    "new": "All runs see the same tokens (3,250 steps); this asks a different question from F1.",
+    "form": "full"
+   },
+   {
+    "old": "Inputs: …",
+    "new": "Inputs: outputs at commit {head}; file hashes in the figure's record (JSON).",
+    "form": "full"
+   }
+  ],
+  "word_steps": [],
+  "compare": "Final validation loss of three repeated runs per optimizer at one setting (β = 0.95, 1× batch, 3,250 steps).",
+  "terms": []
+ },
+ "page_fit": {
+  "figure_height_in": 3.3194,
+  "caption_chars": 238,
+  "caption_height_in": 0.5,
+  "total_in": 4.1194,
+  "fits": true
+ },
  "overlaps": [],
  "unmapped": [],
  "caption_japanese_replaced": 0,
  "files": {
-  "t12_fig_F2.pdf": "df03d945d6b6836610a74f327080df1ebd57a8a70a1644b3092657bb8c4f6bbd",
-  "t12_fig_F2.png": "27d091402553e37f14b05af3ef8e7b496a3a4aec3512fac6f15da59d2cbdface",
-  "t12_fig_F2_caption.tex": "10f886b2e10cb596ec9ab954a0a4314f4bc60347720547a9ee44f117dff92527"
+  "t12_fig_F2.pdf": "82b84121f2b89fb1e902627d4186d93eafd264dce4fb548baa4b397db6c45f69",
+  "t12_fig_F2.png": "d7975d5d72deae201a0e314d611a9fd1e8fa89f8c0fd4944a7acf18e10242004",
+  "t12_fig_F2_caption.tex": "edd40e0b8ba0441540dcbec54492307fe47a8f0e50feebcdf6d291bba35b7833"
  }
 }
