@@ -120,3 +120,10 @@
 4. ユーザーがDeltaAI（Terminal 5）で、`~/soap-cbs-q2`と同じremoteから`~/soap-cbs-e1`をcloneし（`git clone "$(git -C ~/soap-cbs-q2 remote get-url origin)" ~/soap-cbs-e1`）、`mkdir -p $PROJECT/wandb $PROJECT/runs/exp03/e1 $PROJECT/ledger/e1/runs $PROJECT/e1/dcheck`を実行し、5節の確かめのjobを出す。チャットのClaudeが出力を読む。
 5. CLAUDE.md 4.4とユーザーの最後の確かめの後、6節の`dcheck`で2本を出す。
 6. 2本が終わったら`judge`。`PASS`なら、15-2（E1の本体）に進む。
+
+## 13. 改訂2（2026-12-01、E1のチャット）：投入のスクリプトの`LINES`と手順の2点
+- 13-1. 不具合：`todo13_deltaai_submit.sh`（b1f0c94）は、出す`sbatch`の行を配列`LINES`に貯めていた。bash 5は`checkwinsize`が既定で有効で、端末から走らせたスクリプトでも、外部のコマンドの後に端末の行数を`LINES`に書く。配列への代入は0番目を上書きするので、`DRY_RUN`の出力に`DRY_RUN: sbatch 56`の行が混じった【確認：2026-12-01、DeltaAIで`bash -c 'LINES=(); /bin/true; declare -p LINES'`が`declare -a LINES=([0]="56")`】。本番では最初に`sbatch 56`が失敗し、何も出さずにexit 2で終わる。学習のjobと確かめのjob（端末がない）には影響しない。
+- 13-2. 直し：配列の名前を`SUB_LINES`に変える（76・111・125・131・142行）。ほかの行は変えない。テスト：E1のシェルスクリプト3つ（投入、学習のjob、確かめのjob）が`LINES`・`COLUMNS`に代入せず、展開もしない。spec 15-2の道具も同じ名前を使わない。
+- 13-3. 手順（README）：(a) 確かめのjobの前に`mkdir -p logs`（3708430では`logs/`がなく、PDの間に作った）。(b) DeltaAIでは`$PROJECT`が既定で設定されないので、投入するshellで`export PROJECT=/work/hdd/bjyc/ihasegawa`とする。
+- 13-4. 確かめの2本（3709177・3709178）は、b1f0c94のまま`bash experiments/exp03_track3_baseline/todo13_deltaai_submit.sh dcheck 2>&1 | cat`で出した（標準エラーが端末でないと、bashは`LINES`を書かない【推論】）。`DRY_RUN`で`sbatch`の行が2本だけになることを確かめてから出した。2本はb1f0c94のコードで走り、この改訂の影響を受けない。
+- 13-5. spec 15-1のコードレビュー（E1のチャット）で、この不具合を見落とした。
