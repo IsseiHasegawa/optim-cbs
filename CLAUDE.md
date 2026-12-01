@@ -133,6 +133,8 @@ configuration gets its own name (decided 2026-10-12, spec 0-2).
 
 Exception for stream K (KL-SOAP-H, todo10, decided 2026-10-30, spec 12-2): the W&B group is `exp03-step5-klsoap-s<stage>` (s0, s2, s3); runs are named `exp03-step5-klsoap-s<stage>_<role>_B<batch tokens>_K<steps>_j<jobid>`. Stage 0 roles: `dang`, `rec19`, `det-orig1`, `det-orig2`, `det-orig3`, `det-copy`, `recheck`, `timing`. `job_type` and the ledger role are `step5_klsoap_s0` for the training runs (`dang`, `rec19`) and `step5_klsoap_s0_<role>` with `-` written as `_` for the others; ledger `method` is `klsoaph_dang_tuned` (Dang et al.'s settings), `klsoaph_dang_interp` (stream K decision 2's 1/2x row) or `klsoaph19` (the #19 record's settings). Jobs are named `exp03-todo10-s0-<unit>`. Later stages fix theirs in their spec.
 
+Exception for exp03 TODO13 (E1: MuonH's momentum β widened, decided 2026-12-01, `experiments/exp03_track3_baseline/todo/todo13.md`): the W&B group is `exp03-step7-e1beta`; runs are named `exp03-step7-e1beta_<test>_muonh_B<batch tokens>_K<steps>_s<seed>_j<jobid>`; jobs are named `exp03-todo13-<test>`; `job_type` and the ledger role are `step7_e1beta_<test>`; ledger `method` is `muonh_dang`; branches are `feat/15-<n>-<short-name>`. The form of `<test>` (the codes of β and of the LR point) is fixed in spec 15-1.
+
 ## 6. Files and folders
 
 ```
@@ -216,3 +218,4 @@ hypothesis is not a reason to stop.
 - Bridges-2 `$PROJECT/envs/soap` also has matplotlib 3.11.2 (with contourpy 1.4.0, cycler 0.12.1, fonttools 4.67.0,
   kiwisolver 1.5.1, pillow 12.3.0, pyparsing 3.3.3), added 2026-10-15 for the analysis jobs; no other package changed
   (`pip freeze` before/after in `$PROJECT/envs/`). Training does not import it.
+- NCSA DeltaAI (GH200, account `bjyc-dtai-gh`): TODO13 (E1) runs only on DeltaAI, from `~/soap-cbs-e1` (a separate clone, pull only; do not pull while an E1 job is running or waiting). On the Mac, E1 is edited in `~/Documents/soap-cbs-e1` (decided 2026-12-01, todo/todo13.md).

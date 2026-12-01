@@ -50,6 +50,7 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 - [ ] 9. MuonH（流れM）：段階0（再現とpilot）・段階2（推定量の検証）・段階3（適応batch）。事前登録：[todo/todo9.md](todo/todo9.md)
 - [ ] 10. KL-SOAP-H（流れK）：段階0（再現とpilot、Bridges-2）・段階2（推定量の検証、Bridges-2）・段階3（適応batch、Anvil）。事前登録：[todo/todo10.md](todo/todo10.md)
 - [ ] 12. MuonW・MuonH・Muonの比較（WD、Hyperball、momentum）。段階1〜4。事前登録：[todo/todo12.md](todo/todo12.md)（段階1は合格：2026-11-04、job 50181561、ctl・B0〜B7・記録の値・記録の行の番号がすべてpass。todo/todo12.mdの段階1の結果の節、results/todo12_s1_check_j50181561.json。段階2は合格：2026-11-05、job 50255262、50255265〜50255269、MuonW・MuonHとも公開記録と有意な差なし〔統計量0.000095と0.000600、基準0.004〕、J3も合格。todo/todo12.mdの段階2の結果の節、results/todo12_s2_check.json。段階3-1〔Dangらの設定でLRを確かめる〕の事前登録：[todo/todo12.md](todo/todo12.md)の「段階3-1」の節、2026-11-05 10:43 ESTユーザー承認、spec 14-4。段階3-1の案C〔外側の点が要る8条件を、端の点の測り直しとともにAnvil AIで走らせる〕：[todo/todo12.md](todo/todo12.md)の「改定の記録」の改定7と改定8、spec 14-5。段階3-2・3-3〔3-1で選んだLRでの揺れと全バッチの到達step数〕の事前登録：[todo/todo12.md](todo/todo12.md)の「段階3-2・3-3」の節と「改定の記録」の改定10、2026-11-15 22:14 ESTユーザー承認、3-1のselectの前にcommit（c126fb9）。selectの出力のmとLRの照合：scripts/track3_cmp_s33_lr_match.py。段階3-2・3-3をAnvil AIで走らせる実装：spec 14-6〔specs/exp03/14-6_muoncmp_s33_anvil.md〕、todo12.mdの改定11）
+- [ ] 13. E1：MuonHのmomentum βを広げる（TODO12の942・945。β＝0・0.8・0.9・0.95・0.99、1×・4×、DeltaAI）。事前登録：[todo/todo13.md](todo/todo13.md)（2026-12-01 11:38 ESTユーザー承認。設計の独立レビュー1回、事前登録の独立レビュー1回）
 
 2026-10-25改定：旧TODO2〜8（記録・途中経過の保存・seedの追加、SOAP-WとKL-SOAP-Wの組み込み、Dangらの再現、LR・WD・scheduleの調整、3 seedでの確定）は、長沼さんの指示（2026-10-24夜：#36を基準に固定し、KL-SOAPやMuonHを1つずつ比べ、共通のval lossに達するstep数をbatch別に測る。独自にLR・WDの探索を広げない）と、手順4の計画（2026-10-25 10:14 EDT承認）で置き換えた。
 
@@ -81,6 +82,7 @@ CLAUDE.md §3（2026-10-24改定）に従い、設定は一括で切り替える
 　W&Bの表示の名前は取っ手の`t12s33-<label>[r<n>]-j<job id>-r<NNN>`（Kを含まない）。W&Bのidとledgerの`wandb_run_name`はrun_idのまま（spec 14-6の7節）。artifactの名前も`<run_id>-files`のまま（Kを含む。W&Bのprojectを開かなければ見えない。spec 14-6の20-2 K7）。
 　ledgerの`t12s33.purpose`：first、s32（3-2のseed 2・3）、krule、div_retry、fail_retry、stop_retry（`unstop`で解いたrunの枠の走らせ直し、spec 14-6の20-1）、check。3-2の枠（S2・S3）のrunは、`purpose`が`s32`のものだけでなく、その`fail_retry`・`div_retry`・`stop_retry`もある。どの枠のrunかは、driverの記録の「前」の行の`slot`（F、S2、S3、K<n>）で知る（計画のモジュールの`origin_purpose`は`retry_of`で`fail_retry`をたどるだけで、seedの違う`stop_retry`・`div_retry`はたどれない。spec 14-6の21-2）。確かめのjobのseedは、`runs_t12s33_check`にすでにある同じ手法のrunの数＋1（spec 14-6の20-1の1。出し直しても同じ識別にならない）。
 　compileのcache：数えるrunと発散したrun（U9の例外を除く）の`inductor_cache`・`triton_cache`は、runの後にdriverが消す（spec 14-6の9-4、2026-11-16 08:03 ESTユーザー承認）。ledgerの`cache_dirs`は、消したフォルダを指したまま残る。
+・TODO13（E1、spec 15-x、2026-12-01決定）：W&B group exp03-step7-e1beta、run exp03-step7-e1beta_<テスト>_muonh_B<batch tokens>_K<steps>_s<seed>_j<jobid>、job名 exp03-todo13-<テスト>、ledgerのroleとjob_type step7_e1beta_<テスト>、ledgerのmethod muonh_dang、ブランチ feat/15-<n>-<内容>、Macの作業ツリー ~/Documents/soap-cbs-e1、DeltaAIの作業ツリー ~/soap-cbs-e1（別のclone、pullだけ）。<テスト>の形はspec 15-1で決める（CLAUDE.md 5節）
 
 ## Anvil AIの注意（TODO12 段階3-2・3-3、spec 14-6）
 ・投入はTerminal 4（Anvilのログインノード、`~/soap-cbs-t12s33`の根）で`todo12_s33_anvil_submit.sh`から。Anvilの`~/soap-cbs-t12s33`では、t12s33のjobがqueueにある間はpullしない。
