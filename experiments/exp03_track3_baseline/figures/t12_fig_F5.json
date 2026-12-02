@@ -1,13 +1,13 @@
 {
  "figure": "t12_fig_F5",
  "tool": "scripts/track3_cmp_t12_figures.py",
- "spec": "14-9 revision 3.1, implementation 3",
+ "spec": "14-9 revision 4.2",
  "tool_sha256": {
-  "scripts/track3_cmp_t12_figures.py": "97885b9aab3295c493bb1ea870839e915ca9adda2fdb2c2c75583a1d2386b905",
-  "scripts/track3_cmp_t12_strings.py": "6865d3fad5cebe55e3ca68e49f24d19c3579b78826eb12d2f7613a114d2a3aa3",
+  "scripts/track3_cmp_t12_figures.py": "7e964eab82014f75441de52c3053f02f7391102b233bca4d797391215d2f89a2",
+  "scripts/track3_cmp_t12_strings.py": "f413ca17c212311f5f1b5f9233371d95ec8a465218c413063d6373c8bd6d70e7",
   "scripts/track3_fig_overlap.py": "026ee84753eb6e21d9badad44d03495ea01ecc4c1096d67ec6ab9a19c4b65f58"
  },
- "head": "cab7ccfb106b957b63a69195ce60b3b8b8a091ab",
+ "head": "af2bab7ee6cf55e01bc6ae440717b49009d04c50",
  "inputs_sha256": {
   "experiments/exp03_track3_baseline/results/t12s33_runs.csv": "6fc9ee5396d43ee97a2fb203e5cf0d42bc0532b3741f877cb196ec9ccecda449",
   "experiments/exp03_track3_baseline/results/t12s33_kstar.csv": "0c5ac0fd3ab052881448038f71c1f3c84c832f71ade02cae8ea2dd1aac08c64d",
@@ -2967,6 +2967,6 @@
  "files": {
   "t12_fig_F5.pdf": "01668a8334348ddabb2ed39fa5ff14ecfc8d671e9ef549eee3766c100489cd00",
   "t12_fig_F5.png": "fbd5ccb8c9e3cc1fb1e1cc82069a4f05e7fd56fd6120d4821c0094c26b5a9839",
-  "t12_fig_F5_caption.tex": "b09e5b5db6211eb658b6d5cde1aae40f9349a5a6a87ef1be63ac0b243712867b"
+  "t12_fig_F5_caption.tex": "05ad96f070fef7e1fcfb2c20549eedb18f21e83419543be3309e4bfbfb15e7db"
  }
 }

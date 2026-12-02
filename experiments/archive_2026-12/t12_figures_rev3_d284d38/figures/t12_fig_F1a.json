@@ -1,0 +1,327 @@
+{
+ "figure": "t12_fig_F1a",
+ "tool": "scripts/track3_cmp_t12_figures.py",
+ "spec": "14-9 revision 3.1, implementation 3",
+ "tool_sha256": {
+  "scripts/track3_cmp_t12_figures.py": "97885b9aab3295c493bb1ea870839e915ca9adda2fdb2c2c75583a1d2386b905",
+  "scripts/track3_cmp_t12_strings.py": "6865d3fad5cebe55e3ca68e49f24d19c3579b78826eb12d2f7613a114d2a3aa3",
+  "scripts/track3_fig_overlap.py": "026ee84753eb6e21d9badad44d03495ea01ecc4c1096d67ec6ab9a19c4b65f58"
+ },
+ "head": "cab7ccfb106b957b63a69195ce60b3b8b8a091ab",
+ "inputs_sha256": {
+  "experiments/exp03_track3_baseline/results/t12s33_runs.csv": "6fc9ee5396d43ee97a2fb203e5cf0d42bc0532b3741f877cb196ec9ccecda449",
+  "experiments/exp03_track3_baseline/results/t12s33_kstar.csv": "0c5ac0fd3ab052881448038f71c1f3c84c832f71ade02cae8ea2dd1aac08c64d",
+  "experiments/exp03_track3_baseline/results/t12s33_result.json": "01d997601252fbf96927eba3a6cd75a44dbe3f7812ee4c3dc37166e91bb9c925",
+  "experiments/exp03_track3_baseline/results/t12s33_q2_input.json": "b86af8ce1a71feda4f872bd90d4504398147c2e7853ba10d864b23d70cfa78dd",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_aggregate.json": "0c7c1b9e84babe79e851e1906146559af7d9e36d2f2753f20d8f84c36b8bd642",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_points.csv": "c49ccabc119c6ecfd6379273fbf774de623b9045e8fa1e254cccd61b668bc987",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_levels.csv": "1879c8a890b301bef45db2c924f07352836ace3c7c7f5b5bda0e94ea00f826ff",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_comparisons.csv": "3f556b048ec2bde594d5481c325d145dfa8dd3e5141520964f8dceb548c96620",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_summary.txt": "aa1719ced24424900e4d2a4a690274f717de366ee0668e8b7df6b64b3a2cb5df",
+  "experiments/exp03_track3_baseline/results/todo12_q2/manifest.json": "b3fa05d2a1b2aae35c7645ef2d1a88b3dd2d39a641d8f5025cbbcf2be8664982"
+ },
+ "gate": {
+  "result": "passed",
+  "checks": [
+   "out-dir outside the working tree and empty",
+   "clean",
+   "inputs in HEAD",
+   "inputs equal HEAD",
+   "14-8 mode production",
+   "aggregate's manifest names these inputs",
+   "aggregate constants at the manifest's head"
+  ]
+ },
+ "part": "all",
+ "s33_run": null,
+ "q2_run": null,
+ "versions": {
+  "python": "3.12.13",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.3",
+  "platform": "macOS-27.2.1-arm64-arm-64bit"
+ },
+ "drawn": [
+  {
+   "panel": "F1 WD ratio",
+   "item": "WD K* ratio ¼×",
+   "what": "point",
+   "x": 131072,
+   "y": 1.12103791497379,
+   "low": 1.0870341960365149,
+   "high": 1.1501352886719012,
+   "how": "tested",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F1 WD ratio",
+   "item": "WD K* ratio ½×",
+   "what": "point",
+   "x": 262144,
+   "y": 1.1374839596991317,
+   "low": 1.1097236096621352,
+   "high": 1.1870080137740324,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 WD ratio",
+   "item": "WD K* ratio 1×",
+   "what": "point",
+   "x": 524288,
+   "y": 1.1292308914008613,
+   "low": 1.1116500648070775,
+   "high": 1.1500352951175952,
+   "how": "tested",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F1 WD ratio",
+   "item": "WD K* ratio 2×",
+   "what": "point",
+   "x": 1048576,
+   "y": 1.1952498320744978,
+   "low": 1.1718758262515678,
+   "high": 1.2192666248358768,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 WD ratio",
+   "item": "WD K* ratio 4×",
+   "what": "point",
+   "x": 2097152,
+   "y": 1.0747975871808886,
+   "low": 1.0530177723074108,
+   "high": 1.1003862307676444,
+   "how": "tested",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "#eb6834"
+  },
+  {
+   "panel": "F1 WD diff",
+   "item": "WD r(b) difference ¼×→½×",
+   "what": "point",
+   "x": 185363.80004736633,
+   "y": 0.007452177174930075,
+   "low": -0.010538975740958186,
+   "high": 0.03477535523259579,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 WD diff",
+   "item": "WD r(b) difference ½×→1×",
+   "what": "point",
+   "x": 370727.60009473265,
+   "y": -0.00388575563047866,
+   "low": -0.029201741987963836,
+   "high": 0.012282107580513778,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 WD diff",
+   "item": "WD r(b) difference 1×→2×",
+   "what": "point",
+   "x": 741455.2001894653,
+   "y": 0.035027182903715204,
+   "low": 0.018565352394389743,
+   "high": 0.05063710910002385,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  },
+  {
+   "panel": "F1 WD diff",
+   "item": "WD r(b) difference 2×→4×",
+   "what": "point",
+   "x": 1482910.4003789306,
+   "y": -0.06513655057673173,
+   "low": -0.08295596150148668,
+   "high": -0.0459318990347701,
+   "how": "interpolated",
+   "marker": "D",
+   "fillstyle": "full",
+   "facecolor": "white"
+  }
+ ],
+ "not_drawn": [],
+ "rule_results": [],
+ "marks": [],
+ "axes": {
+  "F1 WD ratio": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    0.8275,
+    1.7576944503326228
+   ],
+   "xscale": "log2",
+   "yscale": "log2",
+   "ylabel": "K*(Muon1) / K*(MuonW)",
+   "yticks": [
+    0.9,
+    1.0,
+    1.1,
+    1.25,
+    1.5
+   ]
+  },
+  "F1 WD diff": {
+   "x": [
+    100824.61538461538,
+    2726297.6
+   ],
+   "y": [
+    -0.10299492209171326,
+    0.07067606969025043
+   ],
+   "xscale": "log2",
+   "yscale": "linear",
+   "ylabel": "r(Muon1) − r(MuonW)",
+   "yticks": null
+  }
+ },
+ "notes": [],
+ "note_lines": [
+  {
+   "panel": null,
+   "text": "Not drawn: none",
+   "lines": 1
+  }
+ ],
+ "caption_notes": [
+  "Effective learning rate not matched; band is an assumption, not a measurement. No multiple-comparison correction.",
+  "Multiple comparisons: the chance shown is a pre-registered estimate."
+ ],
+ "figure_words": {
+  "table": [
+   {
+    "old": "K* ratio {b}",
+    "new": "Steps ratio at {b}",
+    "form": "full"
+   },
+   {
+    "old": "r(b) difference {b}",
+    "new": "r(b) difference at {b}",
+    "form": "full"
+   },
+   {
+    "old": "Effect: ",
+    "new": "Rule result: ",
+    "form": "full"
+   },
+   {
+    "old": "WD effect",
+    "new": "weight-decay effect",
+    "form": "full"
+   },
+   {
+    "old": "WD: K* ratio",
+    "new": "Weight decay: steps ratio Muon1 ÷ MuonW",
+    "form": "full"
+   },
+   {
+    "old": "WD: r(b) difference",
+    "new": "Weight decay: difference in batch-doubling ratio r(b)",
+    "form": "full"
+   },
+   {
+    "old": "WD: Muon1 vs MuonW",
+    "new": "Weight decay: Muon1 vs MuonW",
+    "form": "full"
+   },
+   {
+    "old": "[F1's band]",
+    "new": "band: difference expected from the coarse learning-rate grid (assumed)",
+    "form": "full"
+   },
+   {
+    "old": "LR tested / LR interpolated / LR from β",
+    "new": "Learning rate:",
+    "form": "full"
+   },
+   {
+    "old": "LR tested",
+    "new": "searched at this batch size",
+    "form": "full"
+   },
+   {
+    "old": "LR interpolated",
+    "new": "interpolated between searched batch sizes",
+    "form": "full"
+   },
+   {
+    "old": "LR from β",
+    "new": "carried over from β = 0.95",
+    "form": "full"
+   },
+   {
+    "old": "[F1a's title]",
+    "new": "Weight decay comparison (β = 0.95)",
+    "form": "full"
+   },
+   {
+    "old": "Multiple comparisons: … (todo12.md 799)",
+    "new": "Multiple comparisons: the chance shown is a pre-registered estimate.",
+    "form": "full"
+   },
+   {
+    "old": "Inputs: …",
+    "new": "Inputs: outputs at commit {head}; file hashes in the figure's record (JSON).",
+    "form": "full"
+   }
+  ],
+  "word_steps": [
+   {
+    "rule": 4,
+    "old": "LR",
+    "new": "learning rate",
+    "count": 1
+   },
+   {
+    "rule": 11,
+    "old": "(todo12) / (todo12.md <n>)",
+    "new": "",
+    "count": 1
+   }
+  ],
+  "compare": "Weight decay (Muon1 vs MuonW) comparison at β = 0.95: the steps ratio at each batch size and the difference in the batch-doubling ratio r(b).",
+  "terms": [
+   "K*",
+   "r(b)"
+  ]
+ },
+ "page_fit": {
+  "figure_height_in": 5.211,
+  "caption_chars": 609,
+  "caption_height_in": 1.1667,
+  "total_in": 6.6776,
+  "fits": true
+ },
+ "overlaps": [],
+ "unmapped": [],
+ "caption_japanese_replaced": 0,
+ "files": {
+  "t12_fig_F1a.pdf": "29186dd6b005b4da5c7b6b6c798b711340693020185ca46115921a5dc848c8e8",
+  "t12_fig_F1a.png": "699141686f3aefc8e15277f55e99975f4039699d45a39d06fb80302a90361264",
+  "t12_fig_F1a_caption.tex": "35d12eafc92d8c03686108b3026d28f3ed4b89c9283139636f3337a74579f20f"
+ }
+}

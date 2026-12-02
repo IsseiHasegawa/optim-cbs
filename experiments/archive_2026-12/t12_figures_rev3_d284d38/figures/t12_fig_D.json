@@ -1,0 +1,638 @@
+{
+ "figure": "t12_fig_D",
+ "tool": "scripts/track3_cmp_t12_figures.py",
+ "spec": "14-9 revision 3.1, implementation 3",
+ "tool_sha256": {
+  "scripts/track3_cmp_t12_figures.py": "97885b9aab3295c493bb1ea870839e915ca9adda2fdb2c2c75583a1d2386b905",
+  "scripts/track3_cmp_t12_strings.py": "6865d3fad5cebe55e3ca68e49f24d19c3579b78826eb12d2f7613a114d2a3aa3",
+  "scripts/track3_fig_overlap.py": "026ee84753eb6e21d9badad44d03495ea01ecc4c1096d67ec6ab9a19c4b65f58"
+ },
+ "head": "cab7ccfb106b957b63a69195ce60b3b8b8a091ab",
+ "inputs_sha256": {
+  "experiments/exp03_track3_baseline/results/t12s33_runs.csv": "6fc9ee5396d43ee97a2fb203e5cf0d42bc0532b3741f877cb196ec9ccecda449",
+  "experiments/exp03_track3_baseline/results/t12s33_kstar.csv": "0c5ac0fd3ab052881448038f71c1f3c84c832f71ade02cae8ea2dd1aac08c64d",
+  "experiments/exp03_track3_baseline/results/t12s33_result.json": "01d997601252fbf96927eba3a6cd75a44dbe3f7812ee4c3dc37166e91bb9c925",
+  "experiments/exp03_track3_baseline/results/t12s33_q2_input.json": "b86af8ce1a71feda4f872bd90d4504398147c2e7853ba10d864b23d70cfa78dd",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_aggregate.json": "0c7c1b9e84babe79e851e1906146559af7d9e36d2f2753f20d8f84c36b8bd642",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_points.csv": "c49ccabc119c6ecfd6379273fbf774de623b9045e8fa1e254cccd61b668bc987",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_levels.csv": "1879c8a890b301bef45db2c924f07352836ace3c7c7f5b5bda0e94ea00f826ff",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_comparisons.csv": "3f556b048ec2bde594d5481c325d145dfa8dd3e5141520964f8dceb548c96620",
+  "experiments/exp03_track3_baseline/results/todo12_q2/q2_summary.txt": "aa1719ced24424900e4d2a4a690274f717de366ee0668e8b7df6b64b3a2cb5df",
+  "experiments/exp03_track3_baseline/results/todo12_q2/manifest.json": "b3fa05d2a1b2aae35c7645ef2d1a88b3dd2d39a641d8f5025cbbcf2be8664982"
+ },
+ "gate": {
+  "result": "passed",
+  "checks": [
+   "out-dir outside the working tree and empty",
+   "clean",
+   "inputs in HEAD",
+   "inputs equal HEAD",
+   "14-8 mode production",
+   "aggregate's manifest names these inputs",
+   "aggregate constants at the manifest's head"
+  ]
+ },
+ "part": "all",
+ "s33_run": null,
+ "q2_run": null,
+ "versions": {
+  "python": "3.12.13",
+  "matplotlib": "3.11.2",
+  "numpy": "2.5.3",
+  "platform": "macOS-27.2.1-arm64-arm-64bit"
+ },
+ "drawn": [
+  {
+   "panel": "D",
+   "item": "Draft formula: κ ratio",
+   "what": "line",
+   "at": {
+    "0.975": 0.45661433121784395,
+    "0.929": 1.5192910600601004
+   }
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.975 within 2×",
+   "what": "band",
+   "low": 0.49902547975582107,
+   "high": 1.9961019190232843
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.929 within 2×",
+   "what": "band",
+   "low": 0.5101570497397561,
+   "high": 2.0406281989590243
+  },
+  {
+   "panel": "D",
+   "item": "MuonW β 0.975 measured",
+   "what": "point",
+   "x": 0.02250000000000002,
+   "y": 0.9899669457219035,
+   "low": 0.9018409398230591,
+   "high": 1.0788618269470336,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "MuonW β 0.975 s1_d0",
+   "what": "point",
+   "x": 0.02250000000000002,
+   "y": 1.2213366746106245,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "MuonW β 0.929 measured",
+   "what": "point",
+   "x": 0.06389999999999996,
+   "y": 0.9685748174847484,
+   "low": 0.8810032132964796,
+   "high": 1.0578224279449462,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "MuonW β 0.929 s1_d0",
+   "what": "point",
+   "x": 0.06389999999999996,
+   "y": 0.8815928152018395,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.975 measured",
+   "what": "point",
+   "x": 0.02375000000000002,
+   "y": 0.9646445530311877,
+   "low": 0.8786490104840443,
+   "high": 1.0538621142901705,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.975 s1_d0",
+   "what": "point",
+   "x": 0.02375000000000002,
+   "y": 1.1323577668700477,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.929 measured",
+   "what": "point",
+   "x": 0.06744999999999995,
+   "y": 0.9206503318986451,
+   "low": 0.8305556954423552,
+   "high": 1.0086453103188993,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.929 s1_d0",
+   "what": "point",
+   "x": 0.06744999999999995,
+   "y": 0.9388339052110524,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#eb6834",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.975 measured",
+   "what": "point",
+   "x": 0.026250000000000023,
+   "y": 0.9980509595116421,
+   "low": 0.9274106410491426,
+   "high": 1.0706569310063836,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.975 muonh_up",
+   "what": "point",
+   "x": 0.026250000000000023,
+   "y": 0.5257381657994845,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "^",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "estimate",
+   "estimator": "muonh_up"
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.975 s1_d0",
+   "what": "point",
+   "x": 0.026250000000000023,
+   "y": 1.2129898677821886,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.929 measured",
+   "what": "point",
+   "x": 0.07454999999999995,
+   "y": 1.0203140994795121,
+   "low": 0.9544365783879063,
+   "high": 1.0910654200881431,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.929 muonh_up",
+   "what": "point",
+   "x": 0.07454999999999995,
+   "y": 1.5392340706522327,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "^",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "estimate",
+   "estimator": "muonh_up"
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.929 s1_d0",
+   "what": "point",
+   "x": 0.07454999999999995,
+   "y": 1.0156155593260918,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.975 measured",
+   "what": "point",
+   "x": 0.027500000000000028,
+   "y": 0.9673548282030388,
+   "low": 0.8923102303935307,
+   "high": 1.0433930455541838,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.975 s1_d0",
+   "what": "point",
+   "x": 0.027500000000000028,
+   "y": 1.2432201138600418,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.929 measured",
+   "what": "point",
+   "x": 0.07809999999999995,
+   "y": 0.9021595507146748,
+   "low": 0.8019547815854831,
+   "high": 1.0058246648077291,
+   "how": null,
+   "marker": "_",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "measured"
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.929 s1_d0",
+   "what": "point",
+   "x": 0.07809999999999995,
+   "y": 1.053191154851476,
+   "low": null,
+   "high": null,
+   "how": null,
+   "marker": "x",
+   "fillstyle": "full",
+   "facecolor": "#2a78d6",
+   "kind": "estimate",
+   "estimator": "s1_d0"
+  }
+ ],
+ "not_drawn": [],
+ "rule_results": [],
+ "marks": [
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.975 measured",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.975 measured",
+   "symbol": "‡",
+   "texts": [
+    "4×のLRがβから移した値"
+   ],
+   "texts_en": [
+    "4× LR taken from another β"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "Muon1 β 0.929 measured",
+   "symbol": "‡",
+   "texts": [
+    "4×のLRがβから移した値"
+   ],
+   "texts_en": [
+    "4× LR taken from another β"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.975 measured",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.975 measured",
+   "symbol": "‡",
+   "texts": [
+    "4×のLRがβから移した値"
+   ],
+   "texts_en": [
+    "4× LR taken from another β"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.929 measured",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "Muon2 β 0.929 measured",
+   "symbol": "‡",
+   "texts": [
+    "4×のLRがβから移した値"
+   ],
+   "texts_en": [
+    "4× LR taken from another β"
+   ],
+   "in_figure": false
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.975 measured",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.975 muonh_up",
+   "symbol": "¶",
+   "texts": [
+    "集め方によって判定が変わる（頑健でない）"
+   ],
+   "texts_en": [
+    "verdict depends on aggregation (not robust)"
+   ]
+  },
+  {
+   "panel": "D",
+   "item": "MuonH β 0.929 measured",
+   "symbol": "†",
+   "texts": [
+    "案Cの注記（Anvilで広げた）"
+   ],
+   "texts_en": [
+    "extended on Anvil (case C)"
+   ]
+  }
+ ],
+ "axes": {
+  "D": {
+   "x": [
+    0.0125,
+    0.1
+   ],
+   "y": [
+    0.25,
+    4.0
+   ],
+   "xscale": "log2",
+   "yscale": "log2",
+   "yticks": [
+    0.25,
+    0.5,
+    1.0,
+    2.0,
+    4.0
+   ]
+  }
+ },
+ "notes": [],
+ "note_lines": [
+  {
+   "panel": "D",
+   "text": "Bold: MuonH, the pre-registered main test. Not drawn: none · † (2) · ¶ (1), see caption",
+   "lines": 1
+  }
+ ],
+ "caption_notes": [
+  "Effects of β include the learning rate chosen for each β (same learning rate as β 0.95 only: MuonW, Muon1/2 β 0.929).",
+  "One seed per estimate (MuonH β 0.95: seeds 1–3).",
+  "𝔅_MuonH vs spectral noise scale: compared, no statement (rule not met).",
+  "Main-test notes: verdict depends on aggregation (not robust).",
+  "Draft: smaller critical batch size at larger β."
+ ],
+ "figure_words": {
+  "table": [
+   {
+    "old": "MuonW",
+    "new": "MuonW (with weight decay)",
+    "form": "full"
+   },
+   {
+    "old": "Muon1",
+    "new": "Muon1 (MuonW without matrix weight decay)",
+    "form": "full"
+   },
+   {
+    "old": "MuonH",
+    "new": "MuonH (with Hyperball)",
+    "form": "full"
+   },
+   {
+    "old": "Muon2",
+    "new": "Muon2 (MuonH without Hyperball)",
+    "form": "full"
+   },
+   {
+    "old": "Does the estimate predict how the CBS changes with β? (ratio to β = 0.95)",
+    "new": "Does the estimate predict how the critical batch size changes with β? (ratio to β = 0.95)",
+    "form": "full"
+   },
+   {
+    "old": "Draft formula: κ ratio (other factors fixed)",
+    "new": "draft formula: ratio of the momentum factor κ (other factors fixed)",
+    "form": "full"
+   },
+   {
+    "old": "1 (no change)",
+    "new": "no change (ratio 1)",
+    "form": "full"
+   },
+   {
+    "old": "Measured (95% CI)",
+    "new": "measured: ratio of B̂ (95% confidence interval)",
+    "form": "full"
+   },
+   {
+    "old": "𝔅MuonH as implemented (muonh_up)",
+    "new": "𝔅_MuonH as implemented",
+    "form": "full"
+   },
+   {
+    "old": "S1 GNS (baseline; no κ)",
+    "new": "spectral noise scale (baseline; no momentum factor κ)",
+    "form": "full"
+   },
+   {
+    "old": "Within 2× of MuonH measured",
+    "new": "within a factor of 2 of MuonH's measured ratio",
+    "form": "full"
+   },
+   {
+    "old": "Compared: WD pair (orange) and Hyperball pair (blue) only.",
+    "new": "Pairs compared: weight decay (orange: Muon1 vs MuonW) and Hyperball (blue: Muon2 vs MuonH) only.",
+    "form": "full"
+   },
+   {
+    "old": "1 − β ← larger β",
+    "new": "1 − β (larger momentum β to the left)",
+    "form": "full"
+   },
+   {
+    "old": "Bold: main test (MuonH)",
+    "new": "Bold: MuonH, the pre-registered main test",
+    "form": "full"
+   },
+   {
+    "old": "[D's marks drawn]",
+    "new": "drawn only on the bold points",
+    "form": "full"
+   },
+   {
+    "old": "† extended on Anvil (case C)",
+    "new": "† learning-rate search widened on a second cluster",
+    "form": "full"
+   },
+   {
+    "old": "‡ 4× LR taken from another β",
+    "new": "‡ learning rate at 4× carried over from β = 0.95",
+    "form": "full"
+   },
+   {
+    "old": "Inputs: …",
+    "new": "Inputs: outputs at commit {head}; file hashes in the figure's record (JSON).",
+    "form": "full"
+   }
+  ],
+  "word_steps": [
+   {
+    "rule": 1,
+    "old": "CBS",
+    "new": "critical batch size",
+    "count": 1
+   },
+   {
+    "rule": 4,
+    "old": "LR",
+    "new": "learning rate",
+    "count": 2
+   },
+   {
+    "rule": 7,
+    "old": "𝔅 vs S1",
+    "new": "𝔅_MuonH vs spectral noise scale",
+    "count": 1
+   },
+   {
+    "rule": 8,
+    "old": "muonh_up",
+    "new": "𝔅_MuonH as implemented",
+    "count": 1
+   }
+  ],
+  "compare": "How the estimates and the measured two-point conversion change with momentum β, as a ratio to β = 0.95, together with the draft formula's ratio of the momentum factor κ.",
+  "terms": [
+   "Noise scale",
+   "𝔅_MuonH as implemented",
+   "Spectral noise scale",
+   "κ",
+   "Average over checkpoints",
+   "B̂",
+   "Ratio to β = 0.95"
+  ]
+ },
+ "page_fit": {
+  "figure_height_in": 4.1389,
+  "caption_chars": 1751,
+  "caption_height_in": 3.1667,
+  "total_in": 7.6056,
+  "fits": true
+ },
+ "overlaps": [],
+ "unmapped": [],
+ "caption_japanese_replaced": 0,
+ "layout": {
+  "top_legend_rows": 2,
+  "axes_height": 121.5,
+  "height_in": 4.1389
+ },
+ "files": {
+  "t12_fig_D.pdf": "661ef3ea4bd14a86cc74a95f61cfd9e4f3441b735a4ad547c263a74141ee272c",
+  "t12_fig_D.png": "eb0900350279875d3a6ca71b1dfa3005ec296493f3ab8c201674fb1c63cca861",
+  "t12_fig_D_caption.tex": "a9d85a464c969804976a55cdb4b1fc4fdbb8e227b320bcdaed257da594b0a588"
+ }
+}
