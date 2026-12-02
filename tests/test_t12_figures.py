@@ -1110,7 +1110,8 @@ def note_figure(two=frozenset(), edge=None):
 
 
 def test_27_the_steps_of_the_note_line():
-    prefix = T.MAIN_TEST + ", § applies. "
+    bold = S.FIG_WORDS["Bold: main test (MuonH)"][0]  # revision 3's D note, a prefix as any
+    prefix = bold + ", § applies. "
     got = []
     with plt.rc_context(T.RC):
         for edge in (555, 350, 320, 268):  # pt; the four steps need about 547, 345, 314 and 261 (revision 3)
@@ -1126,7 +1127,7 @@ def test_27_the_steps_of_the_note_line():
         F = note_figure(two=frozenset({"note"}))
         F.note_line(4, 60, prefix, panel="p", edge=200)
         two = [t.get_text() for t in F.fig.texts]
-        assert F.note_lines[-1]["lines"] == 2 and two == [T.MAIN_TEST + ", § applies.", "Not drawn: 1 (see caption)"]
+        assert F.note_lines[-1]["lines"] == 2 and two == [bold + ", § applies.", "Not drawn: 1 (see caption)"]
         assert OV.find_overlaps(F.fig) == []
         plt.close(F.fig)
     head = "Bold: MuonH, the pre-registered main test, § applies. Not drawn: 1 (see caption)"
@@ -1288,15 +1289,19 @@ def caption_of(r, fig):
     return parts, face, (r["out"] / f"{fig}_caption.tex").read_text()
 
 
-def check_caption_text(fig, parts, face, cap, first, disclosures, always=()):
+def check_caption_text(fig, parts, face, cap, first, disclosures, always=(), fixed=None):
     """Tests 35 and 40 on a caption: (i) first; then "Terms:" with the short phrases of the Terms on the figure (or
     the caption outside the Terms) and "Full definitions: Table T9.", or without a Term only "Full definitions of
     terms: Table T9." (revision 3.4); then the disclosures of sec. 16-5 (by the strings decided); no one-liner of
-    sec. 16-4 (they are in T9); no Japanese."""
+    sec. 16-4 (they are in T9); no Japanese. fixed: (Terms, {Term: phrase}) of a figure whose Terms are a fixed
+    list with phrases of its own (D, revisions 4 and 4.2, sec. 16-14 (10), 16-16 (4))."""
     compare, terms, notes, rest_parts = parts
     head = T.latex(first, caption=True)
     assert compare == first and cap.startswith(head + " "), fig
     phrase = {t: x for t, x, *_ in S.TERMS}
+    if fixed:
+        assert terms == list(fixed[0]), fig
+        phrase.update(fixed[1])
     terms_part = ("Terms: " + " ".join(phrase[t] for t in terms) + " " + S.TERMS_END) if terms else S.TERMS_NONE
     want = T.latex(terms_part, caption=True)
     assert cap[len(head) + 1:].startswith(want + " "), (fig, cap[len(head) + 1:][:200])  # (ii) right after (i)
@@ -1305,6 +1310,8 @@ def check_caption_text(fig, parts, face, cap, first, disclosures, always=()):
         assert T.latex(s, caption=True) in rest, (fig, s)
     seen = "\n".join(face + [compare] + notes + rest_parts[:-1])
     for t, (keys, nocase, only) in TERM_KEYS.items():
+        if fixed:
+            break
         on = (only is None or fig in only) and any((k.lower() in seen.lower()) if nocase else (k in seen) for k in keys)
         assert (t in terms) == (on or t in always), (fig, t)
     for _, line in S.LONG_TERMS:
@@ -1356,19 +1363,24 @@ def test_41_table_t9_holds_the_fifteen_one_liners(ran):
 def check_marks_and_not_drawn(rec, cap):
     """Test 42 on a figure: each symbol as "<sym> <words> (<n>; list in Table T8)." with no list of its items; the
     not-drawn items listed up to three, from four their count and Table T8."""
+    base = re.match(r"t12_fig_[A-Za-z0-9]+", rec["figure"])[0]
+    once = base == "t12_fig_D"  # revision 4 (sec. 16-14 (10)): a point drawn in two of D's panels counted once
     by = {}
     for m in rec["marks"]:
         if m["symbol"] in T.SYMBOLS:
-            by[m["symbol"]] = by.get(m["symbol"], 0) + 1
+            by.setdefault(m["symbol"], []).append(m["item"])
+    by = {k: len(set(v)) if once else len(v) for k, v in by.items()}
     words = {"†": S.FIG_WORDS["† extended on Anvil (case C)"][0][2:], "‡": S.FIG_WORDS["‡ 4× LR taken from another β"][0][2:],
              "¶": T.SYMBOL_TEXT["¶"]}
     tex = {"†": "\\dag{}", "‡": "\\ddag{}", "¶": "\\P{}"}
-    base = re.match(r"t12_fig_[A-Za-z0-9]+", rec["figure"])[0]
-    drawn = ", " + S.FIG_WORDS[T.MARKS_DRAWN[base]][0] if base in T.MARKS_DRAWN else ""  # D and F7 (2026-12-01)
+    # F7 (2026-12-01); D says where its symbols are in a sentence of its own (test 42 of the part all)
+    drawn = ", " + S.FIG_WORDS[T.MARKS_DRAWN[base]][0] if base in T.MARKS_DRAWN else ""
     for sym in T.SYMBOLS:
         want = T.latex(f"{sym} {words[sym]} ({by[sym]}{drawn}; list in Table T8).", caption=True) if sym in by else None
         assert (want in cap) if want else (tex[sym] + " " not in cap), (rec["figure"], sym)
     nd = rec["not_drawn"]
+    if once:
+        nd = [x for i, x in enumerate(nd) if x["item"] not in [y["item"] for y in nd[:i]]]
     n = sum(x.get("points", 1) for x in nd)
     if not nd:
         assert "Not drawn: none." in cap

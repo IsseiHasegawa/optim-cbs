@@ -33,6 +33,10 @@ Revisions 3.2 to 3.4 (sec. 16-11 to 16-13): every figure is 6.5 in wide (TMLR's 
 page_fit; A, B, C and D are figures of their own; F1 is F1a (weight decay) and F1b (Hyperball); F4 has four rows by
 three columns; the Terms are short phrases, their full definitions in the table T9 that both parts write; the
 captions give the marks' counts and, from four items, the not-drawn count with a pointer to T8.
+
+Revisions 4 and 4.1 (sec. 16-14, 16-15): D in three panels ((a) MuonH, (b) the four optimizers' measured ratios,
+(c) MuonH's predicted ratio ÷ measured ratio) on a linear beta axis with fixed y ranges, widened only when a point
+is outside; written as SVG too. F7 stays as in revision 3.4.
 """
 import argparse
 import ast
@@ -70,7 +74,7 @@ from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator, NullForma
 
 REPO = HERE.parent
 TOOL = "scripts/track3_cmp_t12_figures.py"
-SPEC = "14-9 revision 3.1, implementation 3"
+SPEC = "14-9 revision 4.2"
 VERSIONS = dict(python=platform.python_version(), matplotlib=matplotlib.__version__, numpy=numpy.__version__,
                 platform=platform.platform())  # sec. 15-1 (4)
 LINE = "t12 figures:"
@@ -899,6 +903,10 @@ class Figure:
         self.q2_inputs = False  # the caption names aggregate's outputs too
         self.two = frozenset()  # the notes given two lines (sec. 4-5 (5), revision 2.1)
         self.wants_two = set()  # the notes that do not fit one line even without the symbols
+        # Revision 4 and 4.2 (sec. 16-14 (10), 16-16 (4)), D only: its Terms are a fixed list, two of them with
+        # phrases of its own, the sentences between the marks and the Inputs sentence, a function giving the sentence
+        # of where the symbols present are drawn (a point drawn in two panels is then counted once), and an SVG file
+        self.terms_fixed, self.term_phrase, self.parts_end, self.symbol_where, self.svg = None, {}, [], None, False
 
     # placing, in pt from the left and from the top of the figure
     def axes(self, left, top, width, height):
@@ -967,8 +975,7 @@ class Figure:
         counts only, "see caption" (revision 1), (3) the symbols only, "see caption", (4) no symbol (they are all in
         the caption), (5) the words of (4) on two lines, given to the notes in self.two (the figure is then drawn again
         with the room below the panel, sec. 8); a note that needs (5) and has not got it is added to self.wants_two.
-        What always stays, in this order: prefix (D's "Bold: main test (MuonH)", ", § applies"), "Not drawn: n
-        (caption)". edge: the x in pt the line must end before (else the figure's right side less right). Only the
+        What always stays, in this order: prefix (D's "§ applies", revision 4), "Not drawn: n (caption)". edge: the x in pt the line must end before (else the figure's right side less right). Only the
         symbols put on points are counted here."""
         used = {}
         for m in self.marks:
@@ -2073,8 +2080,6 @@ YLABEL_B = "Estimated noise scale (tokens)"
 YLABEL_C = "Estimated noise scale, level mean (tokens)"
 YLABEL_D = "Ratio to β = 0.95"
 XLABEL_D = "1 − β ← larger β"
-MAIN_TEST_OLD = "Bold: main test (MuonH)"  # D's note (sec. 5 D)
-MAIN_TEST = S.FIG_WORDS[MAIN_TEST_OLD][0]  # revision 3 (sec. 16-3.2 D)
 D_TICKS = (0.0125, 0.025, 0.05, 0.071, 0.1)
 OFFSET_D = {"muonw": 0.90, "muon1": 0.95, "muonh": 1.05, "muon2": 1.10}
 BETA_COLOR = {"95": BLACK, "975": GREEN, "929": PURPLE}  # F5 and F6 (sec. 4-6's exception)
@@ -2484,10 +2489,10 @@ AXES_A = 3.75 * 72 - 7 * LH - 15 - HB - TICK2 - XL  # pt: the height of A's fram
 
 
 def fig_panel(d, q, tr, p, two=frozenset()):
-    """Revision 3.2 (sec. 16-11 (1)): B, C or D as one figure of its own, its contents those of revision 2.1's main
+    """Revision 3.2 (sec. 16-11 (1)): B or C as one figure of its own, its contents those of revision 2.1's main
     figure's panel: on top the optimizers' legend by pair and the "Pairs compared" line (no learning rate's row: these
     panels have no K* point), the panel's heading band and question, its frame as high as A's, its legend under the x
-    axis and its note line. The height follows (sec. 16-11 (2))."""
+    axis and its note line. The height follows (sec. 16-11 (2)). D has its own figure since revision 4 (fig_D)."""
     wd = Words()
     W = W_IN * 72
     grow = LH if "note" in two else 0.0  # sec. 4-5 (5)
@@ -2498,7 +2503,7 @@ def fig_panel(d, q, tr, p, two=frozenset()):
     xlab = wrap_lines(XLABEL_BHAT, W - left_in - right_in) if p == "C" else []
     seeds_n = sum(1 for x in (q.doc["seeds"].get("muonh_up") or {}).get("seeds", {}).values()
                   if isinstance(x, dict) and x.get("value_tokens") is not None)
-    plan = plan_legend(W - 8, [(None, {"B": b_legend, "D": d_legend}[p](wd) if p != "C" else c_legend(wd, seeds_n))])
+    plan = plan_legend(W - 8, [(None, b_legend(wd) if p == "B" else c_legend(wd, seeds_n))])
     head = 3.0 + legend_height(top_rows) + 2 + LH + 4  # where the heading band begins
     y = head + HB + 2 + len(qlines) * LH + 2 + 4
     h = AXES_A
@@ -2515,31 +2520,19 @@ def fig_panel(d, q, tr, p, two=frozenset()):
     ax = F.axes(left_in, y, W - left_in - right_in, h)
     if p == "B":
         panel_B(F, q, ax, panel="B")
-    elif p == "C":
+    else:
         panel_C(F, d, q, ax, panel="C")
         ax.set_xlabel("\n".join(xlab))
-    else:
-        panel_D(F, d, q, ax, panel="D")
     fit_ylabel(ax, h)
     draw_legend(F, 7, below, plan)
     prefix = "No value to draw. " if any(n["panel"] == p for n in F.notes) else ""
-    if p == "D":
-        wd.w(MAIN_TEST_OLD)
-        prefix += MAIN_TEST + (", § applies" if F.sections else "") + ". "
     F.note_line(4, below + legend_height(plan), prefix, panel=p, points=p == "B")
     F.compare = COMPARE[p]
     if p == "B":
         F.caption = note_words(wd, "B")
-    elif p == "C":
+    else:
         F.terms_always = ("Average over checkpoints",)  # sec. 16-11 (3)
         F.caption = note_words(wd, "C_F6", "Q3", "C")
-    else:
-        F.terms_always = ("Average over checkpoints",)  # sec. 16-11 (3), for the main-test notes
-        main_notes = [tr(n) for n in q.doc["main_judgment"].get("notes") or []]
-        main_has = any(row.startswith("MuonH β") and "muonh_up" in row for row, _ in F.sections)
-        F.caption = (note_words(wd, "LR", "seeds") + [s1_sentence(q, tr)]
-                     + (["Main-test notes: " + "; ".join(main_notes) + (" (§)" if main_has else "") + "."]
-                        if main_notes or main_has else []) + note_words(wd, "draft"))
     return F
 
 
@@ -2549,10 +2542,6 @@ def fig_B(d, q, tr, two=frozenset()):
 
 def fig_C(d, q, tr, two=frozenset()):
     return fig_panel(d, q, tr, "C", two)
-
-
-def fig_D(d, q, tr, two=frozenset()):
-    return fig_panel(d, q, tr, "D", two)
 
 
 def fig_F5(d, q, tr, two=frozenset()):
@@ -2702,6 +2691,501 @@ def fig_F7(d, q, tr, two=frozenset()):
     return F
 
 
+# ----------------------------------------------------------------------------- D, revision 4 (sec. 16-14, 16-15)
+
+D_PANELS = ("D(a)", "D(b)", "D(c)")
+# revision 4.2 (sec. 16-16 (1)): (b) on (c)'s range, so that its four marks in a column stand apart
+D_XLIM = {"D(a)": (0.90, 0.99), "D(b)": (0.915, 0.99), "D(c)": (0.915, 0.99)}
+D_XTICKS = {"D(a)": ("0.90", "0.929", "0.95", "0.975", "0.99"), "D(b)": ("0.929", "0.95", "0.975"),
+            "D(c)": ("0.929", "0.975")}
+D_YLIM = {"D(a)": (0.2, 4.5), "D(b)": (0.5, 2.0), "D(c)": (0.25, 4.0)}  # fixed unless a point is outside (16-15 (1))
+D_YTICKS = {"D(a)": (0.25, 0.5, 1.0, 2.0, 4.0), "D(b)": (0.5, 1.0, 2.0), "D(c)": (0.25, 0.5, 1.0, 2.0, 4.0)}
+D_SHIFT_B = {"muonw": -0.009, "muon1": -0.003, "muonh": 0.003, "muon2": 0.009}  # beta units, sec. 16-16 (1)
+D_SHIFT_C = {"muonh_up": -0.003, "s1_d0": 0.003}  # sec. 16-16 (1)
+D_KAPPA_BETA = (0.9, 0.9875)  # the draft formula's line, revision 3.4's beta range
+D_BAND_C = (0.5, 2.0)
+D_TITLE = "D. Effect of Momentum Parameter (β)"
+D_PANEL_TITLE = {"D(a)": "(a) MuonH: measured change with β not resolved (95% intervals include 1)",
+                 "D(b)": "(b) Measured ratio for the four Muon variants",
+                 "D(c)": "(c) MuonH: predicted ratio ÷ measured ratio"}
+D_TITLE_A_PLAIN = "(a) MuonH: measured and predicted change with β"  # any other main judgment (sec. 16-14 (1))
+D_XLABEL = "Momentum parameter β"
+D_YLABEL = {"D(a)": "Ratio to β = 0.95", "D(b)": "Ratio to β = 0.95", "D(c)": "Predicted ratio ÷ measured ratio"}
+D_YLABEL_BREAK = {"Ratio to β = 0.95": "Ratio to\nβ = 0.95", "Predicted ratio ÷ measured ratio":
+                  "Predicted ratio ÷\nmeasured ratio"}  # where a y name too long for its frame is broken
+D_LABEL = dict(measured="measured: ratio of B̂ (two-point conversion), 95% interval",
+               muonh_up="𝔅_MuonH as implemented: ratio of averages",
+               kappa="draft formula: ratio of κ (other factors fixed)",
+               s1_d0="spectral noise scale (baseline): ratio of averages",
+               star="β = 0.95 (reference)", one="no change (ratio 1)",
+               band="factor-of-2 range (pre-registered; not a confidence interval)",
+               bar="measured-side 95% interval (estimate held fixed)")
+D_CAPTION = dict(  # revision 4.2 (sec. 16-16 (2)-(7)): shorter, of the same meaning
+    compare="How the estimates and the measured two-point conversion change with momentum β, as a ratio to β = 0.95 "
+            "within each optimizer (1 at β = 0.95 by construction), together with the draft formula's ratio of the "
+            "momentum factor κ.",
+    panels="(a) MuonH, the pre-registered main test. (b) Points in a β column are offset horizontally (weight-decay "
+           "pair left, Hyperball pair right). (c) 1 is perfect agreement; shaded: factor-of-2 range used by the "
+           "pre-registered test (not a confidence interval); bars: measured-side 95% interval, estimate held fixed "
+           "(excludes checkpoint-averaging and seed variation; the test used point values); absolute values: Fig. C.",
+    spectral="in (c) it is a baseline, not part of the main test.",
+    noise=("plotted as estimated (not converted to the bound-based critical batch size)",
+           "not converted to the bound-based critical batch size"),  # (old, new) in the Noise scale phrase
+    both="{word} at both β",
+    undetermined=", so the test does not support the statement that 𝔅_MuonH predicted the direction of the change",
+    s1="𝔅_MuonH vs spectral noise scale: compared, no statement (rule not met: direction undetermined).",
+    pairs="Differences between optimizers and between pairs in the change with β are not tested.",
+    reference="Marks on the β = 0.95 reference settings: Fig. A and Table T8.",
+    drawn="Symbols are drawn only on MuonH's points in (a) and (c)",
+    drawn_b=", and {syms} on all measured points in (b)",
+)
+D_TERMS = ("Noise scale", "𝔅_MuonH as implemented", "Spectral noise scale", "κ", "Average over checkpoints", "B̂")
+D_SERIES = {"muonh_up": "𝔅_MuonH", "kappa": "the draft formula", "s1_d0": "the spectral noise scale"}
+# pt: the figure's title line, a panel's title line, the gap from a frame to its names, (a)'s frame's left side,
+# the width of (a)'s names, (b)'s and (c)'s frames' left sides (their y names; (c)'s on two lines), the width of
+# their frames (wide enough for a gap between the tick labels 0.975 and 0.99), the least heights of the frames
+D_HEAD, D_PHEAD, D_GAP, D_LEFT_A, D_NAMES_A, D_LEFT_B, D_LEFT_C, D_W_BC = 13.0, 11.0, 6.0, 56.0, 160.0, 38.0, 50.0, 106.0
+D_MIN_H = {"D(a)": 44.0, "D(b)": 56.0, "D(c)": 56.0}
+D_TICK_PAD = 2.0  # pt: the x tick labels' distance from their ticks (D's rows are low)
+D_NAME_LINES = 1.0  # the line spacing of a name broken into lines (the names' column decides the frames' height)
+D_HANDLE = 17.0  # pt: a name's marker sample and the space before its words
+D_LW = dict(main=1.6, other=1.0)  # (a)'s measured point is the thickest (sec. 16-14 (4))
+# the start of a panel's note line: no value in the panel, § on a point of it (D has no "Bold: main test", 16-14 (9))
+D_NOTE = {"none": "No value to draw. ", "section": "§ applies. "}
+
+
+def d_main_undetermined(q):
+    """Sec. 16-15 (3) 1: the main judgment's direction is exactly 実測の向きが決まらない at both levels (the word with
+    （区間がない） is another word)."""
+    rows = q.doc["main_judgment"].get("rows") or {}
+    return all((rows.get(BETA_TEXT[b]) or {}).get("direction") == AGG["UNDETERMINED"] for b in AGG["LEVELS"])
+
+
+def d_s1_undetermined(q):
+    """Sec. 16-15 (3) 2: s1_comparison written, without a text, and every direction at both levels is
+    実測の向きが決まらない."""
+    s1 = q.doc["s1_comparison"]
+    dirs = {x.get("beta"): x.get("direction") or {} for x in s1.get("levels") or [] if isinstance(x, dict)}
+    return s1.get("written") is True and s1.get("text") is None and all(
+        dirs.get(b) and all(v == AGG["UNDETERMINED"] for v in dirs[b].values()) for b in AGG["LEVELS"])
+
+
+def d_two(v):
+    """Sec. 16-14 (10): a number with two decimals; an unbounded end +∞."""
+    return "+∞" if math.isinf(v) else f"{v:.2f}"
+
+
+def d_measured(F, d, q, panel, m, b, x, look, on):
+    """The measured ratio of (m, b) at x as a circle or a square with its 95% interval (sec. 16-14 (7)); its marks
+    are those of the measured bar of revision 3.4 (marks_14_8 of the main forms' rows of comparison 3), the symbols
+    in on put on the point, the others in the caption and T8 only. None if it has no value (not drawn)."""
+    src = d.q2cond[(m, b)].get("rho_meas") or {}
+    v, word = value_of(src, "rho_meas")
+    name = f"{cond_label((m, b))} measured"
+    if v is None or not finite_pos(v):
+        F.miss(panel, name, word or AGG["NA"], src.get("reason"))
+        return None
+    lo, hi = interval_of(src, "rho_meas")
+    texts = []
+    for f in main_forms(m):
+        r = q.comp(3, m, b, f, "rho_meas")
+        texts += [t for t in (r["marks_14_8"] if r else []) if t not in texts]
+    syms = symbols_of(texts)
+    for s in SYMBOLS:
+        if s in syms and s not in on:
+            F.mark(panel, name, s, syms[s], in_figure=False)
+    return dict(panel=panel, name=name, x=x, y=v, lo=lo, hi=hi, color=COLOR[m], marker=MARKER[m],
+                record=dict(kind="measured"), syms=[s for s in SYMBOLS if s in syms and s in on], sym_texts=syms,
+                **look)
+
+
+def d_section(F, q, panel, it, r, rings, row):
+    """§ (sec. 4-9): a ring on the point; the row counted once in the caption however many panels draw it."""
+    n_null = q.section(r)
+    if not n_null:
+        return
+    rings.append(it)
+    if row not in [x for x, _ in F.sections]:
+        F.sections.append((row, n_null))
+    F.mark(panel, it["name"], "§", [f"n_null: {n_null}"])
+
+
+def d_items_a(F, d, q):
+    """Sec. 16-14 (4): MuonH's measured ratio (the thickest) and 𝔅_MuonH's ratio (comparison 3, G0, muonh_up) at
+    each beta, with the marks of revision 3.4's main-test points (16-15 (3) 4)."""
+    items, rings = [], []
+    for b in AGG["LEVELS"]:
+        x = Q.BETA_VALUE[b]
+        it = d_measured(F, d, q, "D(a)", "muonh", b, x, dict(lw=D_LW["main"], ms=5.0, mew=1.0, z=5), SYMBOLS)
+        if it:
+            items.append(it)
+        r = q.comp(3, "muonh", b, "muonh_up", "rho_meas")
+        name = f"MuonH β {BETA_TEXT[b]} muonh_up"
+        if r is None or not finite_pos(r["value"]):
+            F.miss("D(a)", name, AGG["NA"], (r or {}).get("reason") or None)
+            continue
+        syms = symbols_of(r["marks"])
+        it = dict(panel="D(a)", name=name, x=x, y=r["value"], color=BLUE, marker="^", ms=MS + 1, mew=1.0, z=6,
+                  record=dict(kind="estimate", estimator="muonh_up"), syms=[s for s in SYMBOLS if s in syms],
+                  sym_texts=syms)
+        d_section(F, q, "D(a)", it, r, rings, name)
+        items.append(it)
+    return items, rings
+
+
+def d_items_b(F, d, q):
+    """Sec. 16-14 (5): the four optimizers' measured ratios, offset by optimizer; † and ‡ on every point that has
+    them, ¶ in the caption and T8 only (16-15 (3) 4)."""
+    items = []
+    for m in METHODS:
+        for b in AGG["LEVELS"]:
+            it = d_measured(F, d, q, "D(b)", m, b, Q.BETA_VALUE[b] + D_SHIFT_B[m],
+                            dict(lw=D_LW["other"], ms=MS, mew=0.8, z=4), ("†", "‡"))
+            if it:
+                items.append(it)
+    return items
+
+
+def d_items_c(F, q):
+    """Sec. 16-14 (6): MuonH's factor (comparison 3, measured rho_meas, G0) of muonh_up and s1_d0; the bar is the
+    estimate's ratio divided by the ends of the measured ratio's 95% interval (an end +inf gives 0, an end 0 gives
+    +inf: the arrows of sec. 4-10); the symbols of the row as in T7a (16-15 (3) 4)."""
+    items, rings = [], []
+    for b in AGG["LEVELS"]:
+        for f in MAIN_FORMS:
+            r = q.comp(3, "muonh", b, f, "rho_meas")
+            name = f"MuonH β {BETA_TEXT[b]} {f} ÷ measured"
+            if r is None or not finite_pos(r["factor"]):
+                F.miss("D(c)", name, AGG["NA"], (r or {}).get("reason") or None)
+                continue
+            est, iv = r["value"], r["reference_interval"]
+            lo = hi = None
+            if finite_pos(est) and iv is not None and None not in iv:
+                lo = est / iv[1]
+                hi = math.inf if iv[0] == 0 else est / iv[0]
+            syms = symbols_of(r["marks"] + [t for t in r["marks_14_8"] if t not in r["marks"]])
+            it = dict(panel="D(c)", name=name, x=Q.BETA_VALUE[b] + D_SHIFT_C[f], y=r["factor"], lo=lo, hi=hi,
+                      color=BLUE, marker="^" if f == "muonh_up" else "x", ms=MS + 0.5, mew=1.0, lw=1.0, z=5,
+                      record=dict(kind="factor", estimator=f, estimate=est, measured_interval=iv),
+                      syms=[s for s in SYMBOLS if s in syms], sym_texts=syms)
+            d_section(F, q, "D(c)", it, r, rings, f"MuonH β {BETA_TEXT[b]} {f}")
+            items.append(it)
+    return items, rings
+
+
+def d4_range(F, panel, items):
+    """Sec. 16-15 (1): the fixed range if every point and every positive, finite interval end is inside it; else
+    sec. 4-10's range (min ÷1.2 to max ×1.2 widened to powers of 2), never narrower than the fixed one, recorded in
+    the layout as "range widened". Returns (range, widened)."""
+    lo_f, hi_f = D_YLIM[panel]
+    vals = [it["y"] for it in items] + [e for it in items for e in (it.get("lo"), it.get("hi")) if finite_pos(e)]
+    if all(lo_f <= v <= hi_f for v in vals):
+        return (lo_f, hi_f), False
+    lo = 2.0 ** math.floor(math.log2(min(vals) / 1.2))
+    hi = 2.0 ** math.ceil(math.log2(max(vals) * 1.2))
+    got = (min(lo, lo_f), max(hi, hi_f))
+    F.layout["range widened"][panel] = dict(fixed=[lo_f, hi_f], widened=list(got))
+    return got, True
+
+
+def d_axes(F, ax, panel, items):
+    """Sec. 16-14 (2), (3): beta on a linear x axis, the ratio on a log y axis with its fixed ticks (×), or
+    power2_ticks on a widened range; a white frame with a light grid at the y ticks only."""
+    ylim, widened = d4_range(F, panel, items)
+    ax.set_xlim(*D_XLIM[panel])
+    ax.set_xticks([float(t) for t in D_XTICKS[panel]])
+    ax.set_xticklabels(list(D_XTICKS[panel]))
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.tick_params(axis="x", pad=D_TICK_PAD)
+    ax.set_yscale("log", base=2)
+    ax.set_ylim(*ylim)
+    if widened:
+        yt = d_clear_ticks(F, ax, power2_ticks(F, ax, ylim))
+    else:
+        yt = list(D_YTICKS[panel])
+        ax.yaxis.set_major_locator(FixedLocator(yt))
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, pos: f"{v:g}×"))
+    ax.yaxis.set_minor_locator(NullLocator())
+    ax.set_axisbelow(True)
+    ax.grid(True, axis="y", which="major", color="#e6e6e6", lw=0.5)
+    ax.set_xlabel(D_XLABEL, labelpad=2.0)
+    ax.set_ylabel(D_YLABEL[panel])
+    F.ranges[panel] = dict(x=list(D_XLIM[panel]), y=list(ylim), xscale="linear", yscale="log2",
+                           xticks=[float(t) for t in D_XTICKS[panel]], yticks=yt, widened=widened)
+    if not items:
+        no_value(F, panel)
+    return ylim
+
+
+def d_clear_ticks(F, ax, yt):
+    """A widened range's y ticks less those whose label overlaps an x tick label (an end of the range sits at the
+    frame's corner; power2_ticks's rule, with the x labels counted as kept)."""
+    F.fig.canvas.draw()
+    rend = F.fig.canvas.get_renderer()
+    eps = OV.EPS_PT * F.fig.dpi / 72.0
+    xs = [lab.get_window_extent(renderer=rend) for lab in ax.get_xticklabels() if lab.get_text()]
+    kept = [v for v, lab in zip(ax.yaxis.get_ticklocs(), ax.get_yticklabels())
+            if not any(OV._overlap(lab.get_window_extent(renderer=rend), b, eps) for b in xs)]
+    ax.yaxis.set_major_locator(FixedLocator(kept))
+    return [float(v) for v in kept]
+
+
+def d_rings(ax, rings):
+    for it in rings:
+        ax.plot([it["x"]], [it["y"]], linestyle="none", marker="o", ms=it.get("ms", MS) * 2.2, mfc="none",
+                mec=it["color"], mew=0.7, zorder=it.get("z", 3) + 1, label=it["name"])
+
+
+D_STAR = (Q.BETA_VALUE[AGG["BASE"]], 1.0)
+
+
+def d_reference(F, ax, panel, star=True):
+    """The thin gray dotted line at 1 and (a), (b) the star of beta = 0.95."""
+    ax.axhline(1.0, color=GRAY, ls=":", lw=0.6, zorder=1, label="no change (ratio 1)")
+    if star:
+        ax.plot([D_STAR[0]], [D_STAR[1]], linestyle="none", marker="*", ms=6, color=BLACK, zorder=5,
+                label="β = 0.95 reference")
+
+
+def d_panel_a(F, d, q, ax):
+    items, rings = d_items_a(F, d, q)
+    ylim = d_axes(F, ax, "D(a)", items)
+    xs = [D_KAPPA_BETA[0] + (D_KAPPA_BETA[1] - D_KAPPA_BETA[0]) * i / 200 for i in range(201)]
+    ax.plot(xs, [kappa(x) / kappa(Q.BETA_VALUE[AGG["BASE"]]) for x in xs], color=PURPLE, lw=1.0, zorder=2,
+            label="Draft formula")
+    F.drawn.append(dict(panel="D(a)", item="Draft formula: κ ratio", what="line",
+                        at={BETA_TEXT[b]: kappa_ratio(1 - Q.BETA_VALUE[b]) for b in AGG["LEVELS"]}))
+    d_reference(F, ax, "D(a)")
+    draw_items(F, ax, items, ylim)
+    d_rings(ax, rings)
+    place_symbols(F, ax, items, ylim, extra=[("β = 0.95 reference", *D_STAR)])
+    return items, rings
+
+
+def d_panel_b(F, d, q, ax):
+    items = d_items_b(F, d, q)
+    ylim = d_axes(F, ax, "D(b)", items)
+    d_reference(F, ax, "D(b)")
+    draw_items(F, ax, items, ylim)
+    place_symbols(F, ax, items, ylim, extra=[("β = 0.95 reference", *D_STAR)])
+    return items
+
+
+def d_panel_c(F, q, ax):
+    items, rings = d_items_c(F, q)
+    ylim = d_axes(F, ax, "D(c)", items)
+    ax.axhspan(*D_BAND_C, facecolor=GRAY, alpha=0.18, lw=0, zorder=0)
+    F.drawn.append(dict(panel="D(c)", item="factor-of-2 range", what="band", low=D_BAND_C[0], high=D_BAND_C[1]))
+    d_reference(F, ax, "D(c)", star=False)
+    draw_items(F, ax, items, ylim)
+    d_rings(ax, rings)
+    place_symbols(F, ax, items, ylim)
+    return items, rings
+
+
+def d_marker(color, marker, bar=True, ms=MS):
+    """A marker sample of a name: the marker, over a short vertical bar for a point with an interval."""
+    dot = Line2D([], [], color=color, marker=marker, ls="none", ms=ms, mew=0.8)
+    return (Line2D([], [], color=color, marker="|", ls="none", ms=9, mew=0.8), dot) if bar else dot
+
+
+def d_names(wd, panel, width):
+    """Sec. 16-14 (8): a panel's series names with their marker samples, in the panel's order ((b): MuonW, Muon1,
+    MuonH, Muon2, the order of the offsets); an optimizer's long form, or its short form when the long one does not
+    fit one line."""
+    one = (Line2D([], [], color=GRAY, ls=":", lw=0.8), D_LABEL["one"])
+    star = (Line2D([], [], color=BLACK, marker="*", ls="none", ms=6), D_LABEL["star"])
+    tri = (d_marker(BLUE, "^", bar=False, ms=MS + 0.5), D_LABEL["muonh_up"])
+    if panel == "D(a)":
+        return [(d_marker(BLUE, "o", ms=5.0), D_LABEL["measured"]), tri,
+                (Line2D([], [], color=PURPLE, lw=1.0), D_LABEL["kappa"]), star, one]
+    if panel == "D(b)":
+        out = []
+        for m in METHODS:
+            long = text_width(S.FIG_WORDS[NAME[m]][0]) + D_HANDLE <= width
+            out.append((d_marker(COLOR[m], MARKER[m]), wd.w(NAME[m], short=not long)))
+        return out + [star, one]
+    return [tri, (d_marker(BLUE, "x", bar=False, ms=MS + 0.5), D_LABEL["s1_d0"]),
+            (Line2D([], [], color=BLUE, marker="|", ls="none", ms=9, mew=1.0), D_LABEL["bar"]),
+            (Patch(facecolor=GRAY, alpha=0.18, lw=0), D_LABEL["band"]), one]
+
+
+def d_split(total):
+    """The widths of (b)'s and (c)'s names out of total pt: the split, in steps of 2 pt, at which the taller of the
+    two columns is the lowest (the first such; a placement only)."""
+    probe = Words()
+    best = None
+    for nb in range(56, int(total) - 56 + 1, 2):
+        nc = total - nb
+        tall = max(d_names_height(d_names(probe, "D(b)", nb), nb), d_names_height(d_names(probe, "D(c)", nc), nc))
+        if best is None or tall < best[0] - 1e-9:
+            best = (tall, float(nb), nc)
+    return best[1], best[2]
+
+
+def d_draw_names(fig, left, top, W, H, entries, width):
+    """The names in one column from (left, top) in pt, each broken into lines that fit width pt. Returns the
+    legend."""
+    labs = ["\n".join(wrap_lines(lab, width - D_HANDLE)) for _, lab in entries]
+    leg = fig.legend(handles=[h for h, _ in entries], labels=[math_text(x) for x in labs], loc="upper left",
+                     bbox_to_anchor=(left / W, 1 - top / H), ncol=1, frameon=False, handlelength=1.6,
+                     handleheight=0.8, handletextpad=0.4, labelspacing=0.12, borderaxespad=0, borderpad=0,
+                     handler_map={tuple: HandlerTuple(ndivide=1, pad=0)})
+    for t in leg.get_texts():
+        t.set_linespacing(D_NAME_LINES)
+    return leg
+
+
+def d_names_height(entries, width):
+    """The height in pt of d_draw_names's column, measured on a figure of its own."""
+    with plt.rc_context(RC):
+        fig = plt.figure(figsize=(W_IN, 4.0), dpi=DPI)
+        leg = d_draw_names(fig, 0.0, 0.0, W_IN * 72, 4.0 * 72, entries, width)
+        fig.canvas.draw()
+        h = float(leg.get_window_extent(renderer=fig.canvas.get_renderer()).height) * 72.0 / DPI
+        plt.close(fig)
+    return h
+
+
+def d_caption(F, d, q, tr, wd):
+    """Sec. 16-14 (10) with 16-15 (3): the caption's sentences after the Terms, in their order."""
+    mj = q.doc["main_judgment"]
+    rows = mj.get("rows") or {}
+    factors = [(b, num((rows.get(BETA_TEXT[b]) or {}).get("factor"), "main_judgment")) for b in AGG["LEVELS"]]
+    result = "Pre-registered result (MuonH): " + d_judgment(q, tr)
+    got = [f"{d_two(v)} at β = {BETA_TEXT[b]}" for b, v in factors if v is not None]
+    if got:
+        result += "; predicted ÷ measured: " + ", ".join(got)
+    out = [result + "."]
+    main_notes = [tr(n) for n in mj.get("notes") or []]
+    main_has = any(row.startswith("MuonH β") and "muonh_up" in row for row, _ in F.sections)
+    if main_notes or main_has:
+        out.append("Main-test notes: " + "; ".join(main_notes) + (" (§)" if main_has else "") + ".")
+    kap = {b: q.comp(3, "muonh", b, AGG["KAPPA"], "rho_meas", agg=AGG["KAPPA"]) for b in AGG["LEVELS"]}
+    out.append("Draft formula ÷ measured: " + ", ".join(
+        f"{d_two(kap[b]['factor']) if kap[b] and finite_pos(kap[b]['factor']) else 'not available'} at β = "
+        f"{BETA_TEXT[b]}" for b in AGG["LEVELS"]) + " (Table T7a).")
+    clauses = []
+    for b in AGG["LEVELS"]:
+        iv = interval_of(d.q2cond[("muonh", b)].get("rho_meas"), "rho_meas")
+        if None in iv:
+            continue  # 16-15 (3) 5: no measured interval, nothing at this beta
+        vals = {f: (q.comp(3, "muonh", b, f, "rho_meas") or {}).get("value") for f in MAIN_FORMS}
+        vals["kappa"] = (kap[b] or {}).get("value")
+        named = [(f"{D_SERIES[k]} ({d_two(vals[k])})", iv[0] <= vals[k] <= iv[1])
+                 for k in ("muonh_up", "kappa", "s1_d0") if vals[k] is not None and finite_pos(vals[k])]
+        if not named:
+            continue
+        span = f"[{d_two(iv[0])}, {d_two(iv[1])}]"
+        where = f"the measured 95% interval {span}" if not clauses else f"it ({span})"  # the plan's form
+        groups = [([n for n, inside in named if inside is side]) for side in (False, True)]
+        said = [f"{d_and(g)} {'lies' if len(g) == 1 else 'lie'} {'inside' if side else 'outside'}"
+                for g, side in zip(groups, (False, True)) if g]
+        clauses.append(f"at β = {BETA_TEXT[b]}, {said[0]} {where}" + (f" and {said[1]}" if len(said) > 1 else ""))
+    if clauses:
+        out.append("Descriptive, not part of the pre-registered test: " + "; ".join(clauses) + ".")
+    out.append(D_CAPTION["s1"] if d_s1_undetermined(q) else s1_sentence(q, tr))
+    return out + note_words(wd, "draft", "LR") + [D_CAPTION["pairs"]] + note_words(wd, "seeds")
+
+
+def d_judgment(q, tr):
+    """Sec. 16-16 (5), (6): aggregate's judgment per level ("向き：β0.975 …（counts）。倍率：…") written from its rows
+    without the counts, a word the same at both levels once, and after an undetermined direction at both levels what
+    the test does not support (16-15 (3) 1). Its other forms (not judged; both directions agree) as translated."""
+    mj = q.doc["main_judgment"]
+    if mj.get("counts") is None:
+        return tr(mj.get("text") or AGG["NA"])
+    rows = mj.get("rows") or {}
+    said = []
+    for key, name in (("direction", "direction"), ("magnification", "factor")):
+        words = [tr(rows[BETA_TEXT[b]][key]) for b in AGG["LEVELS"]]
+        if len(set(words)) == 1:
+            text = D_CAPTION["both"].format(word=words[0])
+        else:
+            text = ", ".join(f"β {BETA_TEXT[b]} {w}" for b, w in zip(AGG["LEVELS"], words))
+        if key == "direction" and d_main_undetermined(q):
+            text += D_CAPTION["undetermined"]
+        said.append(f"{name}: {text}")
+    return "; ".join(said)
+
+
+def d_terms():
+    """Sec. 16-14 (10), 16-16 (4): D's own phrases of two Terms (the others are revision 3.3's)."""
+    phrase = {t: line for t, line, *_ in S.TERMS}
+    old, new = D_CAPTION["noise"]
+    if old not in phrase["Noise scale"]:
+        raise ValueError("the Noise scale phrase lacks the words revision 4.2 shortens")
+    return {"Noise scale": phrase["Noise scale"].replace(old, new),
+            "Spectral noise scale": phrase["Spectral noise scale"].rstrip(".") + "; " + D_CAPTION["spectral"]}
+
+
+def d_symbol_where(syms):
+    """Sec. 16-14 (10) with 16-15 (3) 4: where D's symbols are drawn, once for all of them: (a) and (c) MuonH's points,
+    (b) † and ‡ on every measured point."""
+    shown = [s for s in syms if s in ("†", "‡")]
+    return D_CAPTION["drawn"] + (D_CAPTION["drawn_b"].format(syms=d_and(shown)) if shown else "") + "."
+
+
+def d_and(names):
+    """"A", "A and B", "A, B and C"."""
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def fig_D(d, q, tr, two=frozenset()):
+    """Revision 4 (sec. 16-14, 16-15): D in three panels: (a) MuonH, the main test, the figure's width on top; (b) the
+    four optimizers' measured ratios and (c) MuonH's predicted ratio ÷ measured ratio, side by side below, of one
+    size; each with its title above, its names outside its frame on the right and its note line below; no heading
+    band, no legend box, no top legend. The frames are as high as their names need (a placement only)."""
+    wd = Words()
+    W = W_IN * 72
+    nb, nc = d_split(W - D_LEFT_B - D_LEFT_C - 2 * D_W_BC - 3 * D_GAP - 2.0)
+    # per panel: the left side of its block (its y name), of its frame, the frame's width, the names' width; a gap
+    # between (b)'s names and (c)'s y name
+    c0 = D_LEFT_B + D_W_BC + 2 * D_GAP + nb
+    place = {"D(a)": (0.0, D_LEFT_A, W - D_LEFT_A - D_GAP - D_NAMES_A - 2.0, D_NAMES_A),
+             "D(b)": (0.0, D_LEFT_B, D_W_BC, nb), "D(c)": (c0, c0 + D_LEFT_C, D_W_BC, nc)}
+    names = {p: d_names(wd, p, place[p][3]) for p in D_PANELS}
+    grow = {p: LH if f"note {p}" in two else 0.0 for p in D_PANELS}
+    below = TICK1 + XL - 2.0 - (3.5 - D_TICK_PAD)  # the tick labels and the axis name under a frame
+    # the names may reach down to the end of a one-line note, which ends before them; a second line makes the figure
+    # taller, not the frames lower (sec. 4-5 (5))
+    room = {p: d_names_height(names[p], place[p][3]) - below - LH for p in D_PANELS}
+    h = {"D(a)": max(D_MIN_H["D(a)"], room["D(a)"])}
+    h["D(b)"] = h["D(c)"] = max(D_MIN_H["D(b)"], room["D(b)"], room["D(c)"])
+    tops = {"D(a)": 3.0 + D_HEAD + D_PHEAD}
+    tops["D(b)"] = tops["D(c)"] = tops["D(a)"] + h["D(a)"] + below + LH + grow["D(a)"] + 3.0 + D_PHEAD
+    H = tops["D(b)"] + h["D(b)"] + below + LH + max(grow["D(b)"], grow["D(c)"]) + 2.0
+    F = Figure("t12_fig_D", W_IN, H, tr, wd)
+    F.two, F.svg = two, True
+    F.layout = {"height_in": round(H / 72, 4), "axes_height": dict(h), "names_width": {p: place[p][3] for p in D_PANELS},
+                "range widened": {}}
+    F.heading(4, 3.0, 0, D_TITLE)
+    title_a = D_PANEL_TITLE["D(a)"] if d_main_undetermined(q) else D_TITLE_A_PLAIN
+    for p in D_PANELS:
+        block, left, width, nw = place[p]
+        F.text(left, tops[p] - D_PHEAD, title_a if p == "D(a)" else D_PANEL_TITLE[p])  # clear of the y ticks
+        ax = F.axes(left, tops[p], width, h[p])
+        if p == "D(a)":
+            d_panel_a(F, d, q, ax)
+        elif p == "D(b)":
+            d_panel_b(F, d, q, ax)
+        else:
+            d_panel_c(F, q, ax)
+        if text_width(D_YLABEL[p]) > h[p] - 4:
+            ax.set_ylabel(D_YLABEL_BREAK[D_YLABEL[p]], labelpad=2.0)
+        d_draw_names(F.fig, left + width + D_GAP, tops[p], F.W, F.H, names[p], nw)
+        prefix = (D_NOTE["none"] if any(n["panel"] == p for n in F.notes) else "") + (
+            D_NOTE["section"] if any(m["panel"] == p and m["symbol"] == "§" for m in F.marks) else "")
+        F.note_line(block + 4, tops[p] + h[p] + below, prefix, panel=p, edge=left + width + D_GAP - 2.0,
+                    key=f"note {p}")
+    F.compare = D_CAPTION["compare"] + " " + D_CAPTION["panels"]
+    F.terms_fixed, F.term_phrase = D_TERMS, d_terms()
+    F.symbol_where = d_symbol_where
+    F.parts_end = [D_CAPTION["reference"]]
+    F.caption = d_caption(F, d, q, tr, wd)
+    return F
+
+
 # ----------------------------------------------------------------------------- the files of a figure (sec. 4-4)
 
 def n_points(n):
@@ -2736,6 +3220,9 @@ def caption_parts(F, head, face):
     notes = [wd.ws(safe(c)) for c in F.caption]
     parts = []
     nd = F.not_drawn
+    if F.symbol_where:  # revision 4: D's panels (a) and (b) share MuonH's measured points; each is listed once
+        seen = set()
+        nd = [x for x in nd if not (x["item"] in seen or seen.add(x["item"]))]
     if len(nd) >= NOT_DRAWN_TO_T8:  # revision 3.3 (sec. 16-12 (4)): the list goes to T8
         parts.append(f"Not drawn: {sum(x.get('points', 1) for x in nd)} (list with reasons in Table T8).")
     elif nd:
@@ -2752,24 +3239,33 @@ def caption_parts(F, head, face):
     for mk in F.marks:
         if mk["symbol"] in SYMBOLS:
             by.setdefault(mk["symbol"], []).append(f"{item(mk['item'])}")
-    drawn = MARKS_DRAWN.get(F.name)  # D and F7: where the symbols are put (sec. 15-3); § is on every estimate
+    drawn = MARKS_DRAWN.get(F.name)  # F7: where the symbols are put (sec. 15-3); § is on every estimate
     for sym in ("†", "‡", "¶"):  # revision 3.3 (sec. 16-12 (3)): the count and where the list is
         if sym in by:
-            where = f", {wd.w(drawn)}" if drawn else ""
-            parts.append(f"{sym} {F.symbol_words(sym, record=True)} ({len(by[sym])}{where}; list in Table T8).")
+            if F.symbol_where:  # revision 4 (sec. 16-14 (10)): D counts a point drawn in two panels once
+                n, where = len(set(by[sym])), ""
+            else:
+                n, where = len(by[sym]), f", {wd.w(drawn)}" if drawn else ""
+            parts.append(f"{sym} {F.symbol_words(sym, record=True)} ({n}{where}; list in Table T8).")
+    if F.symbol_where and any(sym in by for sym in SYMBOLS):
+        parts.append(F.symbol_where([sym for sym in SYMBOLS if sym in by]))
     if F.sections:
         parts.append(f"§ null points (bound vacuous) excluded ({len(F.sections)}; list in Table T8).")
+    parts += F.parts_end
     parts.append(wd.w("Inputs: …", head=head[:7]))
+    if F.terms_fixed is not None:
+        return compare, list(F.terms_fixed), notes, parts
     found = set(S.terms_in(list(face) + [compare] + notes + parts[:-1], F.name)) | set(F.terms_always)
     terms = [t for t, *_ in S.TERMS if t in found]
     return compare, terms, notes, parts
 
 
-def caption_text(compare, terms, notes, parts):
+def caption_text(compare, terms, notes, parts, own=None):
     """The caption (.tex): (i) the sentence of what the figure compares, (ii) "Terms:", the short phrases of the
     Terms on the figure and "Full definitions: Table T9." (revision 3.3, sec. 16-12 (1)), (iii) the disclosures
-    (sec. 16-2 P5)."""
+    (sec. 16-2 P5). own: {Term: phrase} of a figure's own (D, revisions 4 and 4.2)."""
     phrase = {t: line for t, line, *_ in S.TERMS}
+    phrase.update(own or {})
     # revision 3.4 (sec. 16-13 (4)): a figure without a Term has no "Terms:"
     terms_part = ("Terms: " + " ".join(phrase[t] for t in terms) + " " + S.TERMS_END) if terms else S.TERMS_NONE
     text = [compare, terms_part] + notes + parts
@@ -2777,7 +3273,7 @@ def caption_text(compare, terms, notes, parts):
 
 
 NOT_DRAWN_TO_T8 = 4  # revision 3.3 (sec. 16-12 (4)): from this many items the Not drawn list is in T8 only
-MARKS_DRAWN = {"t12_fig_D": "[D's marks drawn]", "t12_fig_F7": "[F7's marks drawn]"}  # FIG_WORDS's keys
+MARKS_DRAWN = {"t12_fig_F7": "[F7's marks drawn]"}  # FIG_WORDS's keys (D says where its symbols are in its own way)
 
 
 PAGE_IN, PAGE_CHARS, PAGE_LINE_PT, PAGE_GAP_IN = 9.0, 95, 12.0, 0.3  # sec. 16-11 (4): TMLR's text height
@@ -2809,13 +3305,21 @@ def save_figure(F, out, suffix, head, inputs, gate_checks, extra):
     buf = io.BytesIO()
     F.fig.savefig(buf, format="png", dpi=DPI)
     png = buf.getvalue()
+    svg = {}
+    if F.svg:  # revision 4 (sec. 16-14 (11)): no date and fixed ids, so that the same input gives the same bytes
+        buf = io.BytesIO()
+        with plt.rc_context({"svg.hashsalt": F.name}):
+            F.fig.savefig(buf, format="svg", metadata={"Date": None})
+        svg = {f"{base}.svg": buf.getvalue()}
     face = [plain(t.get_text()) for t, _ in OV.texts_of(F.fig)]
     plt.close(F.fig)
     compare, terms, notes, parts = caption_parts(F, head, face)
-    cap = caption_text(compare, terms, notes, parts).encode()
+    cap = caption_text(compare, terms, notes, parts, F.term_phrase).encode()
     fit = page_fit(F.H / 72.0, cap.decode())
     write_bytes(out / f"{base}.pdf", pdf)
     write_bytes(out / f"{base}.png", png)
+    for name, data in svg.items():
+        write_bytes(out / name, data)
     write_bytes(out / f"{base}_caption.tex", cap)
     rec = dict(figure=base, tool=TOOL, spec=SPEC, tool_sha256=TOOL_SHA256, head=head, inputs_sha256=inputs,
                gate=dict(result="passed", checks=gate_checks), **extra, drawn=F.drawn, not_drawn=F.not_drawn,
@@ -2823,10 +3327,12 @@ def save_figure(F, out, suffix, head, inputs, gate_checks, extra):
                caption_notes=notes, figure_words=dict(F.wd.record(), compare=compare, terms=terms), page_fit=fit,
                overlaps=overlaps, unmapped=sorted(F.unmapped),
                caption_japanese_replaced=F.caption_japanese, **({"layout": F.layout} if F.layout else {}),
-               files={f"{base}.pdf": sha256(pdf), f"{base}.png": sha256(png), f"{base}_caption.tex": sha256(cap)})
+               files={f"{base}.pdf": sha256(pdf), f"{base}.png": sha256(png),
+                      **{k: sha256(v) for k, v in svg.items()}, f"{base}_caption.tex": sha256(cap)})
     data = (json.dumps(clean(rec), indent=1, ensure_ascii=False, allow_nan=False) + "\n").encode()
     write_bytes(out / f"{base}.json", data)
-    return base, overlaps, {f"{base}.pdf": pdf, f"{base}.png": png, f"{base}_caption.tex": cap, f"{base}.json": data}
+    return base, overlaps, {f"{base}.pdf": pdf, f"{base}.png": png, **svg, f"{base}_caption.tex": cap,
+                            f"{base}.json": data}
 
 
 def clean(x):

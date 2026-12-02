@@ -516,7 +516,6 @@ FIG_WORDS = {
     # 16-3.3 F1 (with 16-9 (4))
     "[F1a's title]": ("Weight decay comparison (β = 0.95)", None),  # revision 3.4 (sec. 16-13 (1)): F1 in two
     # revision 3 (2026-12-01): D and F7 put †, ‡ and ¶ on some points only (sec. 15-3), so their captions say where
-    "[D's marks drawn]": ("drawn only on the bold points", None),
     "[F7's marks drawn]": ("drawn only on MuonH's 𝔅_MuonH and measured points", None),
     "[F1b's title]": ("Hyperball comparison (β = 0.95)", None),
     "WD: K* ratio": ("Weight decay: steps ratio Muon1 ÷ MuonW", None),
