@@ -895,6 +895,17 @@
    - 50（足す）：テスト45の「2水準とも実測の向きが決まらない」の場合の図Dで、`page_fit`の`fits`が真。
    - 43・44・46・48は今のまま。
 
+### 17. 改訂4.3の細部（図Bの題の帯を、縦軸の量に合わせる。2026-12-02 18:37 ESTユーザー承認。3-2・3-3・Q2の値を見た後。言葉だけ）
+
+- 理由：図Bの題の帯「B. Evolution of Estimated Critical Batch Size」は、メンターのイメージ図の題を使ったもの。図Bが描くのはnoise scaleで、critical batch sizeに換算していない（縦軸「Estimated noise scale (tokens)」、問いの行「How does the estimated noise scale change during training?」、説明の文「not converted to the bound-based critical batch size」）。題だけがcritical batch sizeと言い、縦軸・問いの行・説明の文と食い違う。図Cの題を改訂3で「C. Estimated Noise Scale vs. Two-Point Conversion」にしたのと同じ扱いにする。
+- 8節との関係：値を見た後の言葉の変更で、8節の例外としてユーザーが承認した。範囲は下の1と2だけ。データ、点、線、色、印、軸、凡例、問いの行、説明の文、記録の訳した文、表T1〜T9、図B以外の図は変えない。図Aの題「A. Observation of Critical Batch Size」は、実測のcritical batch sizeを描くので変えない。
+
+1. 図Bの題の帯の文を「B. Evolution of Estimated Noise Scale」にする。図Cの題と同じ形で、FIG_WORDSに1つの項目（元の文「B. Evolution of Estimated Critical Batch Size」から新しい文へ）を足す。道具の`TITLE`の元の文と、specの過去の節の見出しは変えない。
+2. 記録の`spec`の欄を「14-9 revision 4.3」にする。
+3. テスト（11節に足す・直す。CPUだけ）：
+   - 43（直す）：「改訂3.4の道具の出力と同じ」図から、図Bの`.pdf`・`.png`を外す。図Bの記録の`drawn`は、今のまま改訂3.4と同じであること。
+   - 51（足す）：模した4つの組で、図Bの記録の`figure_words`に新しい題があり、元の題「B. Evolution of Estimated Critical Batch Size」が図Bに描かれる文字にない。図A・C・Dの題は今のまま。
+
 ## 経緯：下書き4・5の変更（独立レビュー3の指摘。2026-11-24 16:49 ESTユーザー承認）
 1. 出し直しの規則（10節、1節の`--s33-run`・`--q2-run`）。
 2. commitの順と分担と日程（12節）。todo12.mdの版は改定16の後。
@@ -988,3 +999,7 @@
 ## 改訂4.2の変更（2026-12-02 ユーザー承認。3-2・3-3・Q2の値を見た後。置き方と言葉だけ）
 
 1. 16節に16（改訂4.2の細部）を足した：図Dの(b)の横軸を0.915〜0.99にし、(b)と(c)の横のずらしを広げる（同じβの印の重なりをなくす）。図Dの説明の文を、意味を変えずに短くする（本物の値で9 inに入るように）。記録の`spec`の欄を4.2にし、使われていない定数を消す。テスト45と47を直し、49と50を足す。
+
+## 改訂4.3の変更（2026-12-02 18:37 ESTユーザー承認。3-2・3-3・Q2の値を見た後。言葉だけ）
+
+1. 16節に17（改訂4.3の細部）を足した：図Bの題の帯を「B. Evolution of Estimated Noise Scale」にし、縦軸・問いの行・説明の文と合わせる。記録の`spec`の欄を4.3にする。テスト43を直し、51を足す。

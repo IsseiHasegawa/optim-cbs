@@ -490,6 +490,7 @@ FIG_WORDS = {
         None),
     "[A's dotted lines]": ("perfect scaling (steps halve when the batch doubles)", None),
     # B
+    "B. Evolution of Estimated Critical Batch Size": ("B. Evolution of Estimated Noise Scale", None),  # 16-17 (1)
     "Training progress (fraction of K)": ("Training progress (fraction of total steps)", None),
     "𝔅MuonH as implemented (muonh_up)": ("𝔅_MuonH as implemented", None),
     "S1 GNS (baseline; no κ)": ("spectral noise scale (baseline; no momentum factor κ)", None),

@@ -74,7 +74,7 @@ from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator, NullForma
 
 REPO = HERE.parent
 TOOL = "scripts/track3_cmp_t12_figures.py"
-SPEC = "14-9 revision 4.2"
+SPEC = "14-9 revision 4.3"
 VERSIONS = dict(python=platform.python_version(), matplotlib=matplotlib.__version__, numpy=numpy.__version__,
                 platform=platform.platform())  # sec. 15-1 (4)
 LINE = "t12 figures:"
