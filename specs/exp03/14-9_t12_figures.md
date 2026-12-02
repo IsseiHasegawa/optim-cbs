@@ -859,6 +859,42 @@
    4. 記号：(a)の実測の点は今のDの実測の棒と同じ印、三角は今のDの三角と同じ印。(c)の2点は、それぞれ表T7aの行の`symbols`（spectralの点にも付く）。(b)は†と‡だけを、記号のあるすべての実測の点に付ける（¶は付けない）。
    5. 記述の文で値のない系列は書かない。実測の区間がないβは、そのβごと書かない。
 
+### 16. 改訂4.2の細部（改訂4の模した図Dの確かめで見つけた2つの問題を直す。2026-12-02 ユーザー承認。3-2・3-3・Q2の値を見た後。置き方と言葉だけ）
+
+- 理由：
+  1. (b)の印の重なり：改訂4の模した組（普通）の図Dの`.svg`で、(b)の枠は幅106 pt、横軸0.90〜0.99で、βの0.001あたり1.18 pt。同じβの列の4つの印の中心の間は2.4 pt・3.5 pt・2.4 pt、印の幅（大きさ4 pt＋線0.8 pt）は4.8 ptで、隣どうしが重なる【計算】。本物の(b)の区間は0.802〜1.091（15の1）で、4つの点が近い高さに来るので、本物の図でも重なる【推論】。
+  2. ページ：改訂4の模した組（普通）の説明の文は3,030字・32行で、図と合わせて8.85 in。本物の値では、主の判定の文（2水準とも実測の向きが決まらない）、記述の文（外と中が混じる）、¶の数の文が入り、約3,290字・35行・9.35 inになり、14の13（9 in以内）を満たさない【推測：模した組の説明の文の該当する部分を、`d284d38`の図Dの記録の値と表T7cの判定で置き換えて数えた。字数は模した組の比（`page_fit`の3,030字／`.tex`の3,415字）で換算した】。下の2〜7で削ると、約2,950字・32行・8.85 inになる【推測：同じ数え方】。
+- 8節との関係：1は置き方（8節の中）。2〜7は言葉の変更で、8節の例外としてユーザーが承認した。意味・数・判定・印の中身・表T1〜T9・訳の表・図D以外の図は変えない。
+
+1. 横軸と横のずらし（置き方）：
+   - (b)の横軸の範囲を0.915〜0.99、目盛りを0.929・0.95・0.975にする（(c)と同じ範囲。0.90と0.99の目盛りはやめる）。(a)は今のまま。
+   - (b)のずらし（βの単位）：MuonW −0.009、Muon1 −0.003、MuonH ＋0.003、Muon2 ＋0.009（並びは今のまま）。
+   - (c)のずらし：𝔅_MuonH as implemented −0.003、spectral noise scale ＋0.003。
+   - 理由：βの0.001あたり1.41 ptになり、(b)の中心の間は8.5 pt、印の幅4.8 ptとの間に約3.7 ptあく。列の端の印の中心（0.920と0.984）に印の半分を足しても（0.918と0.986）、枠の中に入る【計算】。(c)の中心の間も8.5 ptになる。下の2つの面の横軸がそろい、「0.975」と「0.99」の目盛りの字が近すぎる問題もなくなる。
+2. (i)の文：「as a ratio to β = 0.95 (each series is normalized within one optimizer and equals 1 at β = 0.95 by construction),」を「as a ratio to β = 0.95 within each optimizer (1 at β = 0.95 by construction),」にする。
+3. 面の文：(b)と(c)で、面の題と同じ句を消し、(c)の幅の句を短くする。
+   - 「(b) Measured ratio for the four Muon variants; points in a β column are offset horizontally (weight-decay pair left, Hyperball pair right).」を「(b) Points in a β column are offset horizontally (weight-decay pair left, Hyperball pair right).」にする。
+   - 「(c) MuonH: predicted ratio ÷ measured ratio; 1 is perfect agreement;」を「(c) 1 is perfect agreement;」にする。
+   - 「bars: measured-side 95% interval with the estimate held fixed (it excludes variation from how checkpoints are averaged and from seeds; the test used the point values)」を「bars: measured-side 95% interval, estimate held fixed (excludes checkpoint-averaging and seed variation; the test used point values)」にする。
+   - (a)の文「(a) MuonH, the pre-registered main test.」と「absolute values: Fig. C.」は今のまま。
+4. Terms（図Dだけ）：Noise scaleの句の「plotted as estimated (not converted to the bound-based critical batch size)」を「not converted to the bound-based critical batch size」にする。ほかの図のTermsは今のまま。
+5. 主の判定の文（14の10の主の判定）：表T7cから訳す向きと倍率の句で、
+   - 数を数えた括弧（例「(measured direction undetermined 2)」「(within 2× 2)」「(direction opposite 1, measured direction undetermined 1)」）を書かない。
+   - 2水準の語が同じときは、βごとに並べず「<語> at both β」と1回書く（例「direction: measured direction undetermined at both β」「factor: within 2× at both β」）。語が違うときは、今のとおりβごとに書く。
+   - 「predicted ÷ measured: <値> at β = 0.975, <値> at β = 0.929」と「Main-test notes: <…>.」は今のまま。
+6. 2水準とも実測の向きが決まらないときの句（15の3の3）：今の「; the measured direction is undetermined at both β, so the test does not support the statement that 𝔅_MuonH predicted the direction of the change」をやめ、5の「direction: measured direction undetermined at both β」の直後に「, so the test does not support the statement that 𝔅_MuonH predicted the direction of the change」を置く（「the measured direction is undetermined at both β」の繰り返しを消す）。書く条件は15の3の1のまま。
+   - 結果の形：「Pre-registered result (MuonH): direction: measured direction undetermined at both β, so the test does not support the statement that 𝔅_MuonH predicted the direction of the change; factor: within 2× at both β; predicted ÷ measured: <値> at β = 0.975, <値> at β = 0.929. Main-test notes: <…>.」
+7. 𝔅とspectralの文（15の3の2）：「(rule not met: the measured direction is undetermined)」を「(rule not met: direction undetermined)」にする。書く条件は今のまま。
+8. 記録と定数：
+   - すべての図と表の記録の`spec`の欄を「14-9 revision 4.2」にする（今は「14-9 revision 3.1, implementation 3」のまま）。
+   - 使われていない定数（FIG_WORDSの「[D's marks drawn]」、MAIN_TEST、note_lineの古いdocstring）を消す。テスト43が通り、図D以外の記録の`figure_words`が変わらないときだけ消す。変わるときは消さずに報告する。
+9. テスト（11節に足す・直す。CPUだけ）：
+   - 45（直す）：(b)の範囲・目盛り・ずらしと(c)のずらしが1のとおり。
+   - 47（直す）：2〜7の新しい文字列があり、消した文字列（2〜7の「を」の前の文字列）が図Dの説明の文にない。主の判定の句は、2水準が同じ語の場合と違う語の場合の両方を確かめる。図D以外の説明の文が改訂3.4と同じ（43のとおり）。
+   - 49（足す）：模した4つの組で、図Dの(b)と(c)の同じβの列の隣り合う印の中心の横の間が、印の幅（大きさ＋線の太さ）＋1 pt以上。図の座標をptで測る（縦の値によらない、いちばん悪い場合）。
+   - 50（足す）：テスト45の「2水準とも実測の向きが決まらない」の場合の図Dで、`page_fit`の`fits`が真。
+   - 43・44・46・48は今のまま。
+
 ## 経緯：下書き4・5の変更（独立レビュー3の指摘。2026-11-24 16:49 ESTユーザー承認）
 1. 出し直しの規則（10節、1節の`--s33-run`・`--q2-run`）。
 2. commitの順と分担と日程（12節）。todo12.mdの版は改定16の後。
@@ -948,3 +984,7 @@
 ## 改訂4.1の変更（2026-12-02 ユーザー承認。3-2・3-3・Q2の値を見た後。置き方と言葉だけ）
 
 1. 16節に15（改訂4.1の細部）を足した：縦軸の範囲の外の点は、入らない面だけ4節の10の規則で広げる。F7は改訂3.4の作りのまま（14の12を取り下げ）。(a)の題・𝔅とspectralの文・記号・記述の文の読み方。
+
+## 改訂4.2の変更（2026-12-02 ユーザー承認。3-2・3-3・Q2の値を見た後。置き方と言葉だけ）
+
+1. 16節に16（改訂4.2の細部）を足した：図Dの(b)の横軸を0.915〜0.99にし、(b)と(c)の横のずらしを広げる（同じβの印の重なりをなくす）。図Dの説明の文を、意味を変えずに短くする（本物の値で9 inに入るように）。記録の`spec`の欄を4.2にし、使われていない定数を消す。テスト45と47を直し、49と50を足す。

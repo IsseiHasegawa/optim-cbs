@@ -74,7 +74,7 @@ from matplotlib.ticker import FixedLocator, FuncFormatter, LogLocator, NullForma
 
 REPO = HERE.parent
 TOOL = "scripts/track3_cmp_t12_figures.py"
-SPEC = "14-9 revision 3.1, implementation 3"
+SPEC = "14-9 revision 4.2"
 VERSIONS = dict(python=platform.python_version(), matplotlib=matplotlib.__version__, numpy=numpy.__version__,
                 platform=platform.platform())  # sec. 15-1 (4)
 LINE = "t12 figures:"
@@ -903,10 +903,10 @@ class Figure:
         self.q2_inputs = False  # the caption names aggregate's outputs too
         self.two = frozenset()  # the notes given two lines (sec. 4-5 (5), revision 2.1)
         self.wants_two = set()  # the notes that do not fit one line even without the symbols
-        # Revision 4 (sec. 16-14 (10)), D only: its Terms are a fixed list, one Term's phrase has words added, the
-        # sentences between the marks and the Inputs sentence, a function giving the sentence of where the symbols
-        # present are drawn (a point drawn in two panels is then counted once), and an SVG file too
-        self.terms_fixed, self.term_extra, self.parts_end, self.symbol_where, self.svg = None, {}, [], None, False
+        # Revision 4 and 4.2 (sec. 16-14 (10), 16-16 (4)), D only: its Terms are a fixed list, two of them with
+        # phrases of its own, the sentences between the marks and the Inputs sentence, a function giving the sentence
+        # of where the symbols present are drawn (a point drawn in two panels is then counted once), and an SVG file
+        self.terms_fixed, self.term_phrase, self.parts_end, self.symbol_where, self.svg = None, {}, [], None, False
 
     # placing, in pt from the left and from the top of the figure
     def axes(self, left, top, width, height):
@@ -975,8 +975,7 @@ class Figure:
         counts only, "see caption" (revision 1), (3) the symbols only, "see caption", (4) no symbol (they are all in
         the caption), (5) the words of (4) on two lines, given to the notes in self.two (the figure is then drawn again
         with the room below the panel, sec. 8); a note that needs (5) and has not got it is added to self.wants_two.
-        What always stays, in this order: prefix (D's "Bold: main test (MuonH)", ", § applies"), "Not drawn: n
-        (caption)". edge: the x in pt the line must end before (else the figure's right side less right). Only the
+        What always stays, in this order: prefix (D's "§ applies", revision 4), "Not drawn: n (caption)". edge: the x in pt the line must end before (else the figure's right side less right). Only the
         symbols put on points are counted here."""
         used = {}
         for m in self.marks:
@@ -2081,8 +2080,6 @@ YLABEL_B = "Estimated noise scale (tokens)"
 YLABEL_C = "Estimated noise scale, level mean (tokens)"
 YLABEL_D = "Ratio to β = 0.95"
 XLABEL_D = "1 − β ← larger β"
-MAIN_TEST_OLD = "Bold: main test (MuonH)"  # D's note (sec. 5 D)
-MAIN_TEST = S.FIG_WORDS[MAIN_TEST_OLD][0]  # revision 3 (sec. 16-3.2 D)
 D_TICKS = (0.0125, 0.025, 0.05, 0.071, 0.1)
 OFFSET_D = {"muonw": 0.90, "muon1": 0.95, "muonh": 1.05, "muon2": 1.10}
 BETA_COLOR = {"95": BLACK, "975": GREEN, "929": PURPLE}  # F5 and F6 (sec. 4-6's exception)
@@ -2697,13 +2694,14 @@ def fig_F7(d, q, tr, two=frozenset()):
 # ----------------------------------------------------------------------------- D, revision 4 (sec. 16-14, 16-15)
 
 D_PANELS = ("D(a)", "D(b)", "D(c)")
-D_XLIM = {"D(a)": (0.90, 0.99), "D(b)": (0.90, 0.99), "D(c)": (0.915, 0.99)}
-D_XTICKS = {"D(a)": ("0.90", "0.929", "0.95", "0.975", "0.99"), "D(b)": ("0.90", "0.929", "0.95", "0.975", "0.99"),
+# revision 4.2 (sec. 16-16 (1)): (b) on (c)'s range, so that its four marks in a column stand apart
+D_XLIM = {"D(a)": (0.90, 0.99), "D(b)": (0.915, 0.99), "D(c)": (0.915, 0.99)}
+D_XTICKS = {"D(a)": ("0.90", "0.929", "0.95", "0.975", "0.99"), "D(b)": ("0.929", "0.95", "0.975"),
             "D(c)": ("0.929", "0.975")}
 D_YLIM = {"D(a)": (0.2, 4.5), "D(b)": (0.5, 2.0), "D(c)": (0.25, 4.0)}  # fixed unless a point is outside (16-15 (1))
 D_YTICKS = {"D(a)": (0.25, 0.5, 1.0, 2.0, 4.0), "D(b)": (0.5, 1.0, 2.0), "D(c)": (0.25, 0.5, 1.0, 2.0, 4.0)}
-D_SHIFT_B = {"muonw": -0.0035, "muon1": -0.0015, "muonh": 0.0015, "muon2": 0.0035}  # beta units, sec. 16-14 (5)
-D_SHIFT_C = {"muonh_up": -0.0015, "s1_d0": 0.0015}  # sec. 16-14 (6)
+D_SHIFT_B = {"muonw": -0.009, "muon1": -0.003, "muonh": 0.003, "muon2": 0.009}  # beta units, sec. 16-16 (1)
+D_SHIFT_C = {"muonh_up": -0.003, "s1_d0": 0.003}  # sec. 16-16 (1)
 D_KAPPA_BETA = (0.9, 0.9875)  # the draft formula's line, revision 3.4's beta range
 D_BAND_C = (0.5, 2.0)
 D_TITLE = "D. Effect of Momentum Parameter (β)"
@@ -2722,21 +2720,20 @@ D_LABEL = dict(measured="measured: ratio of B̂ (two-point conversion), 95% inte
                star="β = 0.95 (reference)", one="no change (ratio 1)",
                band="factor-of-2 range (pre-registered; not a confidence interval)",
                bar="measured-side 95% interval (estimate held fixed)")
-D_CAPTION = dict(
+D_CAPTION = dict(  # revision 4.2 (sec. 16-16 (2)-(7)): shorter, of the same meaning
     compare="How the estimates and the measured two-point conversion change with momentum β, as a ratio to β = 0.95 "
-            "(each series is normalized within one optimizer and equals 1 at β = 0.95 by construction), together "
-            "with the draft formula's ratio of the momentum factor κ.",
-    panels="(a) MuonH, the pre-registered main test. (b) Measured ratio for the four Muon variants; points in a β "
-           "column are offset horizontally (weight-decay pair left, Hyperball pair right). (c) MuonH: predicted ratio "
-           "÷ measured ratio; 1 is perfect agreement; shaded: factor-of-2 range used by the pre-registered test (not a "
-           "confidence interval); bars: measured-side 95% interval with the estimate held fixed (it excludes "
-           "variation from how checkpoints are averaged and from seeds; the test used the point values); absolute "
-           "values: Fig. C.",
+            "within each optimizer (1 at β = 0.95 by construction), together with the draft formula's ratio of the "
+            "momentum factor κ.",
+    panels="(a) MuonH, the pre-registered main test. (b) Points in a β column are offset horizontally (weight-decay "
+           "pair left, Hyperball pair right). (c) 1 is perfect agreement; shaded: factor-of-2 range used by the "
+           "pre-registered test (not a confidence interval); bars: measured-side 95% interval, estimate held fixed "
+           "(excludes checkpoint-averaging and seed variation; the test used point values); absolute values: Fig. C.",
     spectral="in (c) it is a baseline, not part of the main test.",
-    undetermined="the measured direction is undetermined at both β, so the test does not support the statement that "
-                 "𝔅_MuonH predicted the direction of the change",
-    s1="𝔅_MuonH vs spectral noise scale: compared, no statement (rule not met: the measured direction is "
-       "undetermined).",
+    noise=("plotted as estimated (not converted to the bound-based critical batch size)",
+           "not converted to the bound-based critical batch size"),  # (old, new) in the Noise scale phrase
+    both="{word} at both β",
+    undetermined=", so the test does not support the statement that 𝔅_MuonH predicted the direction of the change",
+    s1="𝔅_MuonH vs spectral noise scale: compared, no statement (rule not met: direction undetermined).",
     pairs="Differences between optimizers and between pairs in the change with β are not tested.",
     reference="Marks on the β = 0.95 reference settings: Fig. A and Table T8.",
     drawn="Symbols are drawn only on MuonH's points in (a) and (c)",
@@ -3055,12 +3052,10 @@ def d_caption(F, d, q, tr, wd):
     mj = q.doc["main_judgment"]
     rows = mj.get("rows") or {}
     factors = [(b, num((rows.get(BETA_TEXT[b]) or {}).get("factor"), "main_judgment")) for b in AGG["LEVELS"]]
-    result = "Pre-registered result (MuonH): " + tr(mj.get("text") or AGG["NA"])
+    result = "Pre-registered result (MuonH): " + d_judgment(q, tr)
     got = [f"{d_two(v)} at β = {BETA_TEXT[b]}" for b, v in factors if v is not None]
     if got:
         result += "; predicted ÷ measured: " + ", ".join(got)
-    if d_main_undetermined(q):
-        result += "; " + D_CAPTION["undetermined"]
     out = [result + "."]
     main_notes = [tr(n) for n in mj.get("notes") or []]
     main_has = any(row.startswith("MuonH β") and "muonh_up" in row for row, _ in F.sections)
@@ -3091,6 +3086,37 @@ def d_caption(F, d, q, tr, wd):
         out.append("Descriptive, not part of the pre-registered test: " + "; ".join(clauses) + ".")
     out.append(D_CAPTION["s1"] if d_s1_undetermined(q) else s1_sentence(q, tr))
     return out + note_words(wd, "draft", "LR") + [D_CAPTION["pairs"]] + note_words(wd, "seeds")
+
+
+def d_judgment(q, tr):
+    """Sec. 16-16 (5), (6): aggregate's judgment per level ("向き：β0.975 …（counts）。倍率：…") written from its rows
+    without the counts, a word the same at both levels once, and after an undetermined direction at both levels what
+    the test does not support (16-15 (3) 1). Its other forms (not judged; both directions agree) as translated."""
+    mj = q.doc["main_judgment"]
+    if mj.get("counts") is None:
+        return tr(mj.get("text") or AGG["NA"])
+    rows = mj.get("rows") or {}
+    said = []
+    for key, name in (("direction", "direction"), ("magnification", "factor")):
+        words = [tr(rows[BETA_TEXT[b]][key]) for b in AGG["LEVELS"]]
+        if len(set(words)) == 1:
+            text = D_CAPTION["both"].format(word=words[0])
+        else:
+            text = ", ".join(f"β {BETA_TEXT[b]} {w}" for b, w in zip(AGG["LEVELS"], words))
+        if key == "direction" and d_main_undetermined(q):
+            text += D_CAPTION["undetermined"]
+        said.append(f"{name}: {text}")
+    return "; ".join(said)
+
+
+def d_terms():
+    """Sec. 16-14 (10), 16-16 (4): D's own phrases of two Terms (the others are revision 3.3's)."""
+    phrase = {t: line for t, line, *_ in S.TERMS}
+    old, new = D_CAPTION["noise"]
+    if old not in phrase["Noise scale"]:
+        raise ValueError("the Noise scale phrase lacks the words revision 4.2 shortens")
+    return {"Noise scale": phrase["Noise scale"].replace(old, new),
+            "Spectral noise scale": phrase["Spectral noise scale"].rstrip(".") + "; " + D_CAPTION["spectral"]}
 
 
 def d_symbol_where(syms):
@@ -3153,7 +3179,7 @@ def fig_D(d, q, tr, two=frozenset()):
         F.note_line(block + 4, tops[p] + h[p] + below, prefix, panel=p, edge=left + width + D_GAP - 2.0,
                     key=f"note {p}")
     F.compare = D_CAPTION["compare"] + " " + D_CAPTION["panels"]
-    F.terms_fixed, F.term_extra = D_TERMS, {"Spectral noise scale": D_CAPTION["spectral"]}
+    F.terms_fixed, F.term_phrase = D_TERMS, d_terms()
     F.symbol_where = d_symbol_where
     F.parts_end = [D_CAPTION["reference"]]
     F.caption = d_caption(F, d, q, tr, wd)
@@ -3234,13 +3260,12 @@ def caption_parts(F, head, face):
     return compare, terms, notes, parts
 
 
-def caption_text(compare, terms, notes, parts, extra=None):
+def caption_text(compare, terms, notes, parts, own=None):
     """The caption (.tex): (i) the sentence of what the figure compares, (ii) "Terms:", the short phrases of the
     Terms on the figure and "Full definitions: Table T9." (revision 3.3, sec. 16-12 (1)), (iii) the disclosures
-    (sec. 16-2 P5). extra: {Term: words} added to the end of a Term's phrase after "; " (revision 4, D)."""
+    (sec. 16-2 P5). own: {Term: phrase} of a figure's own (D, revisions 4 and 4.2)."""
     phrase = {t: line for t, line, *_ in S.TERMS}
-    for t, words in (extra or {}).items():
-        phrase[t] = phrase[t].rstrip(".") + "; " + words
+    phrase.update(own or {})
     # revision 3.4 (sec. 16-13 (4)): a figure without a Term has no "Terms:"
     terms_part = ("Terms: " + " ".join(phrase[t] for t in terms) + " " + S.TERMS_END) if terms else S.TERMS_NONE
     text = [compare, terms_part] + notes + parts
@@ -3289,7 +3314,7 @@ def save_figure(F, out, suffix, head, inputs, gate_checks, extra):
     face = [plain(t.get_text()) for t, _ in OV.texts_of(F.fig)]
     plt.close(F.fig)
     compare, terms, notes, parts = caption_parts(F, head, face)
-    cap = caption_text(compare, terms, notes, parts, F.term_extra).encode()
+    cap = caption_text(compare, terms, notes, parts, F.term_phrase).encode()
     fit = page_fit(F.H / 72.0, cap.decode())
     write_bytes(out / f"{base}.pdf", pdf)
     write_bytes(out / f"{base}.png", png)

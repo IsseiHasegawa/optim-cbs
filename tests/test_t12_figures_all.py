@@ -52,6 +52,7 @@ FIGS = TT.FIGS + ("t12_fig_B", "t12_fig_C", "t12_fig_D", "t12_fig_F5", "t12_fig_
 TABLES = TT.TABLES[:6] + ("t12_table_T7a", "t12_table_T7b", "t12_table_T7c", "t12_table_T7d", "t12_table_T8",
                           "t12_table_T9")  # revision 3.3: T9
 UNKNOWN_MARK = "模したデータの印（表にない文）"
+BOLD = S.FIG_WORDS["Bold: main test (MuonH)"][0]  # revision 3's D note, gone from D and F7
 
 
 @pytest.fixture(autouse=True)
@@ -373,7 +374,7 @@ def test_6_section_mark_follows_the_n_null_of_the_two_groups(ran):
     rec = record(r, "t12_fig_D")
     # revision 4 (sec. 16-14 (9)): no "Bold: main test"; the two panels that draw the main row say § applies
     assert {t["panel"] for t in rec["note_lines"] if t["text"].startswith("§ applies. Not drawn: ")} == {"D(a)", "D(c)"}
-    assert not any("Bold" in t["text"] or T.MAIN_TEST in t["text"] for t in rec["note_lines"])
+    assert not any("Bold" in t["text"] or BOLD in t["text"] for t in rec["note_lines"])
     cap = (r["out"] / "t12_fig_D_caption.tex").read_text()
     assert "(\\S{}). Draft" in cap  # the main row has §: "(§)" after the main test's notes
     (figs, _), _, _ = built(r)
@@ -592,7 +593,7 @@ def test_24_f7_says_sigma_from_the_sweep_plan_and_is_not_bold(ran):
     res = json.loads(r["files"]["first"]["s33"]["t12s33_result.json"])
     assert res["sigma"]["value"] != SP.SIGMA and f"{res['sigma']['value']:g}" not in cap.split("(Fig. D)")[0]
     rec = record(r, "t12_fig_F7")
-    assert not any("Bold: main test" in t["text"] or T.MAIN_TEST in t["text"] for t in rec["note_lines"])
+    assert not any("Bold: main test" in t["text"] or BOLD in t["text"] for t in rec["note_lines"])
     sig = {(x["method"], x["beta"]): x for x in res["sigma_hat_tables"]["r14"]}
     for x in rec["drawn"]:
         if x.get("kind") == "measured":
@@ -904,7 +905,7 @@ def caption_check(r, fig):
     fixed = None
     if fig == "t12_fig_D":  # revision 4 (sec. 16-14 (10)): (i) with the panels' sentence, the Terms a fixed list
         first = D_SPEC["compare"] + " " + D_SPEC["panels"]
-        fixed = (D_SPEC["terms"], {"Spectral noise scale": D_SPEC["spectral"]})
+        fixed = (D_SPEC["terms"], d_phrases())
     TT.check_caption_text(fig, parts, face, cap, first, DISCLOSURES_ALL[fig],
                           always=("Average over checkpoints",) if fig in ALWAYS else (), fixed=fixed)
 
@@ -1038,27 +1039,27 @@ BASELINE_34 = REPO / "tests" / "data" / "t12_figures_rev3_4_baseline.json"  # re
 INPUTS_SENTENCE = re.compile(r"Inputs: outputs at commit [0-9a-f]{7};")
 D_PANELS = ("D(a)", "D(b)", "D(c)")
 # the spec's values (sec. 16-14 (1)-(3), (5), (6), (8), (10)), written here so that the tool is checked against them
-D_FIXED_X = {"D(a)": (0.90, 0.99), "D(b)": (0.90, 0.99), "D(c)": (0.915, 0.99)}
+D_FIXED_X = {"D(a)": (0.90, 0.99), "D(b)": (0.915, 0.99), "D(c)": (0.915, 0.99)}  # (b): revision 4.2
 D_FIXED_Y = {"D(a)": (0.2, 4.5), "D(b)": (0.5, 2.0), "D(c)": (0.25, 4.0)}
-D_TICKS_X = {"D(a)": ["0.90", "0.929", "0.95", "0.975", "0.99"], "D(b)": ["0.90", "0.929", "0.95", "0.975", "0.99"],
+D_TICKS_X = {"D(a)": ["0.90", "0.929", "0.95", "0.975", "0.99"], "D(b)": ["0.929", "0.95", "0.975"],
              "D(c)": ["0.929", "0.975"]}
 D_TICKS_Y = {"D(a)": ["0.25×", "0.5×", "1×", "2×", "4×"], "D(b)": ["0.5×", "1×", "2×"],
              "D(c)": ["0.25×", "0.5×", "1×", "2×", "4×"]}
-D_SHIFT = {"MuonW": -0.0035, "Muon1": -0.0015, "MuonH": 0.0015, "Muon2": 0.0035, "muonh_up": -0.0015, "s1_d0": 0.0015}
+D_SHIFT = {"MuonW": -0.009, "Muon1": -0.003, "MuonH": 0.003, "Muon2": 0.009, "muonh_up": -0.003, "s1_d0": 0.003}
 D_SPEC = dict(
     compare="How the estimates and the measured two-point conversion change with momentum β, as a ratio to β = 0.95 "
-            "(each series is normalized within one optimizer and equals 1 at β = 0.95 by construction), together with "
-            "the draft formula's ratio of the momentum factor κ.",
-    panels="(a) MuonH, the pre-registered main test. (b) Measured ratio for the four Muon variants; points in a β column "
-           "are offset horizontally (weight-decay pair left, Hyperball pair right). (c) MuonH: predicted ratio ÷ "
-           "measured ratio; 1 is perfect agreement; shaded: factor-of-2 range used by the pre-registered test (not a "
-           "confidence interval); bars: measured-side 95% interval with the estimate held fixed (it excludes variation "
-           "from how checkpoints are averaged and from seeds; the test used the point values); absolute values: Fig. C.",
+            "within each optimizer (1 at β = 0.95 by construction), together with the draft formula's ratio of the "
+            "momentum factor κ.",  # revision 4.2 (sec. 16-16 (2), (3))
+    panels="(a) MuonH, the pre-registered main test. (b) Points in a β column are offset horizontally (weight-decay pair "
+           "left, Hyperball pair right). (c) 1 is perfect agreement; shaded: factor-of-2 range used by the "
+           "pre-registered test (not a confidence interval); bars: measured-side 95% interval, estimate held fixed "
+           "(excludes checkpoint-averaging and seed variation; the test used point values); absolute values: Fig. C.",
+    noise=("plotted as estimated (not converted to the bound-based critical batch size)",
+           "not converted to the bound-based critical batch size"),  # sec. 16-16 (4)
     terms=("Noise scale", "𝔅_MuonH as implemented", "Spectral noise scale", "κ", "Average over checkpoints", "B̂"),
     spectral="in (c) it is a baseline, not part of the main test.",
-    undetermined="the measured direction is undetermined at both β, so the test does not support the statement that "
-                 "𝔅_MuonH predicted the direction of the change.",
-    s1="𝔅_MuonH vs spectral noise scale: compared, no statement (rule not met: the measured direction is undetermined).",
+    undetermined=", so the test does not support the statement that 𝔅_MuonH predicted the direction of the change",
+    s1="𝔅_MuonH vs spectral noise scale: compared, no statement (rule not met: direction undetermined).",  # 16-16 (7)
     draft="Draft: smaller critical batch size at larger β.",
     pairs="Differences between optimizers and between pairs in the change with β are not tested.",
     seeds="One seed per estimate (MuonH β 0.95: seeds 1–3).",
@@ -1075,11 +1076,32 @@ D_SPEC = dict(
     bar="measured-side 95% interval (estimate held fixed)",
 )
 D_FORBIDDEN = ("proposed", "Measured CBS", "Relative critical batch size", "accuracy")  # sec. 16-14 (14) 47
+D_REMOVED = (  # sec. 16-16 (2)-(7): the words replaced, in none of D's captions
+    "as a ratio to β = 0.95 (each series is normalized within one optimizer and equals 1 at β = 0.95 by construction),",
+    "(b) Measured ratio for the four Muon variants; points in a β column are offset horizontally (weight-decay pair "
+    "left, Hyperball pair right).",
+    "(c) MuonH: predicted ratio ÷ measured ratio; 1 is perfect agreement;",
+    "bars: measured-side 95% interval with the estimate held fixed (it excludes variation from how checkpoints are "
+    "averaged and from seeds; the test used the point values)",
+    "plotted as estimated (not converted to the bound-based critical batch size)",
+    "; the measured direction is undetermined at both β, so the test does not support the statement that 𝔅_MuonH "
+    "predicted the direction of the change",
+    "(rule not met: the measured direction is undetermined)",
+)
+COUNTS = re.compile(r"\((?:direction|measured|no estimated|within|off by)[^()]* [0-9]+(?:, [^()]* [0-9]+)?\)")  # 16-16 (5)
 UNDETERMINED = "実測の向きが決まらない"
 
 
 def suffix(name):
     return T.suffix_of("all", 1, 1) if name == "r1" else ""
+
+
+def d_phrases():
+    """D's own phrases of two Terms (sec. 16-14 (10), 16-16 (4)) from revision 3.3's."""
+    phrase = {t: x for t, x, *_ in S.TERMS}
+    assert D_SPEC["noise"][0] in phrase["Noise scale"]
+    return {"Noise scale": phrase["Noise scale"].replace(*D_SPEC["noise"]),
+            "Spectral noise scale": phrase["Spectral noise scale"].rstrip(".") + "; " + D_SPEC["spectral"]}
 
 
 def d_record(r, name):
@@ -1230,7 +1252,7 @@ def test_45_d_axes_offsets_and_titles(ran, ran_r1):
             texts = [t.get_text() for t in F.fig.texts]
             plt.close(F.fig)
         assert texts[1] == title and texts.count(D_SPEC["title_a"]) == (title == D_SPEC["title_a"])
-        assert (T.latex(D_SPEC["undetermined"]) in T.latex(" ".join(F.caption))) == (title == D_SPEC["title_a"])
+        assert (D_SPEC["undetermined"] in " ".join(F.caption)) == (title == D_SPEC["title_a"])
 
 
 def test_46_d_marks(ran, ran_r1):
@@ -1296,12 +1318,14 @@ def descriptive(rec_drawn, t7a):
 
 
 def test_47_d_caption(ran, ran_r1):
-    """Sec. 16-14 (14) 47: the decided strings in their order; the descriptive sentence's outside and inside from the
-    values and intervals; the two sentences of the readings 2 and 3 exactly when their conditions hold; no forbidden
-    word on D's face or in its caption."""
+    """Sec. 16-14 (14) 47 with 16-16 (9): the decided strings in their order and none of the replaced ones; the main
+    judgment without counts, a word the same at both levels once (both cases); the descriptive sentence's outside and
+    inside from the values and intervals; the sentences of the readings 2 and 3 exactly when their conditions hold;
+    no forbidden word on D's face or in its caption (the other figures' captions: test 43)."""
     phrase = {t: x for t, x, *_ in S.TERMS}
-    terms = "Terms: " + " ".join((phrase[t].rstrip(".") + "; " + D_SPEC["spectral"]) if t == "Spectral noise scale"
-                                 else phrase[t] for t in D_SPEC["terms"]) + " Full definitions: Table T9."
+    phrase.update(d_phrases())
+    terms = "Terms: " + " ".join(phrase[t] for t in D_SPEC["terms"]) + " Full definitions: Table T9."
+    seen = set()
     for name, r in sets(ran, ran_r1).items():
         cap = (r["out"] / f"t12_fig_D{suffix(name)}_caption.tex").read_text()
         rec = d_record(r, name)
@@ -1311,6 +1335,20 @@ def test_47_d_caption(ran, ran_r1):
                  D_SPEC["reference"], "Inputs: outputs at commit "]
         at = [cap.find(T.latex(s, caption=True)) for s in order]
         assert -1 not in at and at == sorted(at), (name, at)
+        for w in D_REMOVED:
+            assert T.latex(w, caption=True) not in cap, (name, w)
+        _, q = d_inputs(r, name)
+        mj = q.doc["main_judgment"]
+        result = cap[at[0]:cap.index(". ", at[0])]
+        assert not COUNTS.search(result), (name, result)
+        if mj["counts"] is not None:  # aggregate's judgment per level
+            tr = S.Translator()
+            for key, word in (("direction", "direction"), ("magnification", "factor")):
+                ws = [tr(mj["rows"][b][key]) for b in ("0.975", "0.929")]
+                want = (f"{word}: {ws[0]} at both β" if ws[0] == ws[1]
+                        else f"{word}: β 0.975 {ws[0]}, β 0.929 {ws[1]}")
+                assert T.latex(want, caption=True) in result, (name, want)
+                seen.add("same" if ws[0] == ws[1] else "different")
         t7a = t7a_rows(r, name)
         kap = [t7a.get(("3", "muonh", b, "kappa", "rho_meas", "kappa")) for b in ("975", "929")]
         two = [f"{float(x['factor']):.2f}" if x and x["factor"] else "not available" for x in kap]
@@ -1325,6 +1363,7 @@ def test_47_d_caption(ran, ran_r1):
         close(figs)
         for w in D_FORBIDDEN:
             assert w.lower() not in face.lower() and w.lower() not in cap.lower(), (name, w)
+    assert seen == {"same", "different"}  # extreme: the same words; normal: different ones
     # made here: an interval with a series at each end (both inside), and both readings' conditions
     r = ran["normal"]
     d, q = d_inputs(r, "normal")
@@ -1340,8 +1379,16 @@ def test_47_d_caption(ran, ran_r1):
     text = " ".join(F.caption)
     assert f"{s1:.2f}" == "1.36" and ("at β = 0.929, the draft formula (1.52) lies outside it ([1.36, 1.50]) and "
                                        "𝔅_MuonH (1.50) and the spectral noise scale (1.36) lie inside.") in text
-    assert "; " + D_SPEC["undetermined"][:-1] + ". Main-test notes" not in text  # notes only when there are some
-    assert ("; " + D_SPEC["undetermined"]) in text and D_SPEC["s1"] in text
+    # sec. 16-16 (6): the result's form; no main-test notes when there are none
+    assert text.startswith("Pre-registered result (MuonH): direction: measured direction undetermined at both β"
+                           + D_SPEC["undetermined"] + "; factor: β 0.975 off by more than 2×, β 0.929 within 2×; "
+                           "predicted ÷ measured: 0.34 at β = 0.975, 1.50 at β = 0.929. Draft formula")
+    assert D_SPEC["s1"] in text and not any(w in text for w in D_REMOVED)
+    rows["0.975"]["magnification"] = rows["0.929"]["magnification"]
+    with plt.rc_context(T.RC):
+        F = T.fig_D(d, q, S.Translator())
+        plt.close(F.fig)
+    assert "; factor: within 2× at both β; predicted ÷ measured: " in " ".join(F.caption)
     q.doc["s1_comparison"]["text"] = "x"  # reading 2: only without a text
     with plt.rc_context(T.RC):
         F = T.fig_D(d, q, S.Translator())
@@ -1362,3 +1409,48 @@ def test_48_d_writes_svg_and_fits_a_page(ran, ran_r1):
         assert rec["files"][svgs[0]] == hashlib.sha256(data).hexdigest()
         if name != "missing":
             assert rec["page_fit"]["fits"] is True, (name, rec["page_fit"])
+
+
+def test_49_d_marks_in_a_beta_column_stand_apart(ran, ran_r1):
+    """Sec. 16-16 (9) 49: in (b) and (c), marks next to each other in a beta column are at least a mark's width
+    (size + edge width) + 1 pt apart, measured in pt on the figure at every offset of the column, whether its point
+    is drawn or not (the worst case, whatever the values); the points drawn are at those offsets."""
+    offsets = {"D(b)": sorted(D_SHIFT[n] for n in ("MuonW", "Muon1", "MuonH", "Muon2")),
+               "D(c)": sorted(D_SHIFT[n] for n in ("muonh_up", "s1_d0"))}
+    for name, r in sets(ran, ran_r1).items():
+        rec = d_record(r, name)
+        figs, _ = built_any(r, 1 if name == "r1" else None)
+        F = next(x for x in figs if x.name == "t12_fig_D")
+        F.fig.canvas.draw()
+        for p, ax in zip(D_PANELS[1:], F.fig.axes[1:]):
+            items = {x["item"]: x for x in rec["drawn"] if x["panel"] == p and x["what"] == "point"}
+            marks = [ln for ln in ax.lines if ln.get_label() in items and ln.get_markerfacecolor() != "none"]
+            assert {ln.get_label() for ln in marks} == set(items), (name, p)
+            width = max(ln.get_markersize() + ln.get_markeredgewidth() for ln in marks)
+            for b in (0.929, 0.975):
+                xs = [b + o for o in offsets[p]]
+                pt = [ax.transData.transform((x, 1.0))[0] * 72.0 / F.fig.dpi for x in xs]
+                gaps = [v - u for u, v in zip(pt, pt[1:])]
+                assert min(gaps) >= width + 1.0, (name, p, b, gaps, width)
+            for x in items.values():
+                b = float(x["item"].split()[2])
+                assert any(abs(x["x"] - (b + o)) < 1e-12 for o in offsets[p]), (name, x["item"])
+        close(figs)
+
+
+def test_50_d_fits_a_page_when_both_levels_are_undetermined(ran):
+    """Sec. 16-16 (9) 50: D of test 45's case "both levels 実測の向きが決まらない" fits a page (page_fit)."""
+    r = ran["normal"]
+    d, q = d_inputs(r, "normal")
+    rows = q.doc["main_judgment"]["rows"]
+    rows["0.975"]["direction"] = rows["0.929"]["direction"] = UNDETERMINED
+    with plt.rc_context(T.RC):
+        F = T.fig_D(d, q, S.Translator())
+        texts = [t.get_text() for t in F.fig.texts]
+        compare, terms, notes, parts = T.caption_parts(F, "0" * 40, TT.face_texts(F))
+        plt.close(F.fig)
+    assert D_SPEC["title_a"] in texts
+    tex = T.caption_text(compare, terms, notes, parts, F.term_phrase)
+    assert T.latex(D_SPEC["undetermined"], caption=True) in tex
+    fit = T.page_fit(F.H / 72.0, tex)
+    assert fit["fits"] is True, fit

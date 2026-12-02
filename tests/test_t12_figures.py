@@ -1110,7 +1110,8 @@ def note_figure(two=frozenset(), edge=None):
 
 
 def test_27_the_steps_of_the_note_line():
-    prefix = T.MAIN_TEST + ", § applies. "
+    bold = S.FIG_WORDS["Bold: main test (MuonH)"][0]  # revision 3's D note, a prefix as any
+    prefix = bold + ", § applies. "
     got = []
     with plt.rc_context(T.RC):
         for edge in (555, 350, 320, 268):  # pt; the four steps need about 547, 345, 314 and 261 (revision 3)
@@ -1126,7 +1127,7 @@ def test_27_the_steps_of_the_note_line():
         F = note_figure(two=frozenset({"note"}))
         F.note_line(4, 60, prefix, panel="p", edge=200)
         two = [t.get_text() for t in F.fig.texts]
-        assert F.note_lines[-1]["lines"] == 2 and two == [T.MAIN_TEST + ", § applies.", "Not drawn: 1 (see caption)"]
+        assert F.note_lines[-1]["lines"] == 2 and two == [bold + ", § applies.", "Not drawn: 1 (see caption)"]
         assert OV.find_overlaps(F.fig) == []
         plt.close(F.fig)
     head = "Bold: MuonH, the pre-registered main test, § applies. Not drawn: 1 (see caption)"
@@ -1292,16 +1293,15 @@ def check_caption_text(fig, parts, face, cap, first, disclosures, always=(), fix
     """Tests 35 and 40 on a caption: (i) first; then "Terms:" with the short phrases of the Terms on the figure (or
     the caption outside the Terms) and "Full definitions: Table T9.", or without a Term only "Full definitions of
     terms: Table T9." (revision 3.4); then the disclosures of sec. 16-5 (by the strings decided); no one-liner of
-    sec. 16-4 (they are in T9); no Japanese. fixed: (Terms, {Term: words added}) of a figure whose Terms are a fixed
-    list (D, revision 4, sec. 16-14 (10))."""
+    sec. 16-4 (they are in T9); no Japanese. fixed: (Terms, {Term: phrase}) of a figure whose Terms are a fixed
+    list with phrases of its own (D, revisions 4 and 4.2, sec. 16-14 (10), 16-16 (4))."""
     compare, terms, notes, rest_parts = parts
     head = T.latex(first, caption=True)
     assert compare == first and cap.startswith(head + " "), fig
     phrase = {t: x for t, x, *_ in S.TERMS}
     if fixed:
         assert terms == list(fixed[0]), fig
-        for t, words in fixed[1].items():
-            phrase[t] = phrase[t].rstrip(".") + "; " + words
+        phrase.update(fixed[1])
     terms_part = ("Terms: " + " ".join(phrase[t] for t in terms) + " " + S.TERMS_END) if terms else S.TERMS_NONE
     want = T.latex(terms_part, caption=True)
     assert cap[len(head) + 1:].startswith(want + " "), (fig, cap[len(head) + 1:][:200])  # (ii) right after (i)
