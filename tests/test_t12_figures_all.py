@@ -1128,9 +1128,10 @@ def d_inputs(r, name):
 
 
 def test_43_every_output_but_d_is_revision_3_4s(ran, ran_r1):
-    """Sec. 16-14 (14) 43 with 16-15 (2): every figure but D (F7 included) and every table, PDF, PNG, CSV and LaTeX,
-    byte for byte as revision 3.4's tool wrote them on the four sets; their records' drawn alike; their captions alike
-    but for the commit in the Inputs sentence (the records' head, tool hash and times are not compared)."""
+    """Sec. 16-14 (14) 43 with 16-15 (2) and 16-17 (3): every figure but D (F7 included) and every table, PDF, PNG, CSV
+    and LaTeX, byte for byte as revision 3.4's tool wrote them on the four sets, but B's PDF and PNG (its title,
+    revision 4.3); their records' drawn alike (B's too); their captions alike but for the commit in the Inputs
+    sentence (the records' head, tool hash and times are not compared)."""
     base = json.loads(BASELINE_34.read_text())
     assert base["tool_head"].startswith("901f185")  # main before revision 4
     keep = ("python", "matplotlib", "numpy")
@@ -1142,11 +1143,14 @@ def test_43_every_output_but_d_is_revision_3_4s(ran, ran_r1):
         figs = sorted(p.stem for p in r["out"].glob("t12_fig_*.json") if p.stem != f"t12_fig_D{sfx}")
         assert figs == want["figures"], name
         f7 += [name for f in figs if f == f"t12_fig_F7{sfx}"]
-        files = sorted(p.name for p in r["out"].iterdir() if p.name.startswith("t12_table_") or (
-            p.stem in figs and p.suffix in (".pdf", ".png")))
-        assert files == sorted(want["files"]), name
+        title_b = {f"t12_fig_B{sfx}{e}" for e in (".pdf", ".png")}  # revision 4.3: B's title band
+        assert title_b <= set(want["files"]), name
+        files = sorted(p.name for p in r["out"].iterdir() if p.name not in title_b and (
+            p.name.startswith("t12_table_") or (p.stem in figs and p.suffix in (".pdf", ".png"))))
+        assert files == sorted(set(want["files"]) - title_b), name
         got = {n: hashlib.sha256((r["out"] / n).read_bytes()).hexdigest() for n in files}
-        assert got == want["files"], (name, [n for n in files if got[n] != want["files"][n]])
+        assert got == {n: h for n, h in want["files"].items() if n not in title_b}, (
+            name, [n for n in files if got[n] != want["files"][n]])
         for f in figs:
             cap = (r["out"] / f"{f}_caption.tex").read_text()
             assert len(INPUTS_SENTENCE.findall(cap)) == 1, (name, f)
@@ -1454,3 +1458,23 @@ def test_50_d_fits_a_page_when_both_levels_are_undetermined(ran):
     assert T.latex(D_SPEC["undetermined"], caption=True) in tex
     fit = T.page_fit(F.H / 72.0, tex)
     assert fit["fits"] is True, fit
+
+
+TITLES = {"t12_fig_A": "A. Observation of Critical Batch Size", "t12_fig_B": "B. Evolution of Estimated Noise Scale",
+          "t12_fig_C": "C. Estimated Noise Scale vs. Two-Point Conversion", "t12_fig_D": "D. Effect of Momentum Parameter (β)"}
+TITLE_B_OLD = "B. Evolution of Estimated Critical Batch Size"
+
+
+def test_51_b_title_names_the_noise_scale(ran, ran_r1):
+    """Sec. 16-17 (3) 51: on the four sets, B's record has its new title in figure_words and the old title is in none
+    of the words drawn on B; A's, C's and D's titles as before."""
+    for name, r in sets(ran, ran_r1).items():
+        sfx = suffix(name)
+        rec = record(r, f"t12_fig_B{sfx}")
+        assert dict(old=TITLE_B_OLD, new=TITLES["t12_fig_B"], form="full") in rec["figure_words"]["table"], name
+        figs, _ = built_any(r, 1 if name == "r1" else None)
+        faces = {F.name: TT.face_texts(F) for F in figs}
+        close(figs)
+        assert not [t for t in faces["t12_fig_B"] if TITLE_B_OLD in t], name
+        for f, title in TITLES.items():
+            assert title in faces[f], (name, f)
