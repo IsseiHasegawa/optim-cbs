@@ -796,6 +796,69 @@
 4. Termsに当たる用語が1つもない図の説明の文は、「Terms:」を書かず、「Full definitions of terms: Table T9.」とだけ書く。
 5. テスト33：F1aとF1bの記録の`drawn`を合わせた多重集合が、改訂2.1の`t12_fig_F1`の`drawn`の多重集合と同じ。テスト39：part `all`と`t12s33`の出力に`t12_fig_F1`がなく、`t12_fig_F1a`・`t12_fig_F1b`がある。
 
+### 14. 改訂4の細部（図Dを3つの面に作り直す。2026-12-02 13:13 ESTユーザー承認。3-2・3-3・Q2の値を見た後。置き方と言葉だけ）
+
+- 理由：ユーザーが図Dの作り直しの依頼文（「Figure Redesign: Effect of Momentum Parameter (β)」、2026-12-02 12:54 EST）を渡した。図のチャットが計画を作り（`figD_redesign_plan_draft2_2026-12-02.md`、独立レビュー1回、条件付き賛成、指摘をすべて入れた）、ユーザーが計画の6節の1〜7を承認した。6節の8（題の色の帯をA〜Dすべてで外す）は承認していないので、この改訂は図D（とF7）だけを変える。
+- 8節の例外：値を見た後の改訂で、8節（置き方だけ）の例外として、ユーザーが承認した。例外の範囲は下の1〜10。データ、判定、印の中身、表T1〜T9、訳の表、記録の訳した文、図D・F7のほかの図は変えない。
+
+1. 面の構成：図D（`t12_fig_D`）を3つの面にする。上に(a)を図の幅いっぱいに置き、下に(b)と(c)を同じ大きさで並べる。図Dの題の色の帯を外し、白い背景と最小のグリッドにする（ほかの図の帯は今のまま）。面の題：
+   - (a)「(a) MuonH: measured change with β not resolved (95% intervals include 1)」
+   - (b)「(b) Measured ratio for the four Muon variants」
+   - (c)「(c) MuonH: predicted ratio ÷ measured ratio」
+   - 図の題（帯の代わりの1行）は今の「D. Effect of Momentum Parameter (β)」のまま。
+   - (a)の題の文は、表T7cの主の判定が「2水準とも実測の向きが決まらない」のときだけ使う。そのほかの判定では、判定を言わない題「(a) MuonH: measured and predicted change with β」にする（模したデータのほかの判定でも描けるようにし、判定に合わない題を出さないため）。
+2. 横軸（3つの面とも）：β（線形）。(a)・(b)は範囲0.90〜0.99、目盛り0.90・0.929・0.95・0.975・0.99。(c)は0.975と0.929の2列で、範囲0.915〜0.99、目盛り0.929・0.975（β＝0.95は正規化で常に1なので描かない）。軸の名前「Momentum parameter β」。
+3. 縦軸（対数）：
+   - (a)：「Ratio to β = 0.95」、範囲0.2〜4.5、目盛り0.25×・0.5×・1×・2×・4×（下端を0.2にするのは、κの線がβ 0.9875で0.217まで下がるため）。
+   - (b)：「Ratio to β = 0.95」、範囲0.5〜2、目盛り0.5×・1×・2×（事前登録の2倍の境と同じ幅。今の「少なくとも1/4〜4」の規則を(b)だけ外す）。
+   - (c)：「Predicted ratio ÷ measured ratio」、範囲0.25〜4、目盛り0.25×〜4×。
+4. (a)の系列（MuonHだけ）：実測の比（`rho_meas.value`、95%区間。青い丸と区間、いちばん太く）、𝔅_MuonH as implementedの比（比べ方3のG0の`muonh_up`の`value`。青い三角）、ドラフトの式（κの比の線。今のDと同じ式とβの範囲0.9〜0.9875。紫の実線）、β＝0.95の基準の星、1の灰色の細い点線。ほかのoptimizer、spectral noise scale、2倍の帯は描かない。
+5. (b)の系列：4つのoptimizerの実測の比と95%区間（MuonW オレンジ丸、Muon1 オレンジ四角、MuonH 青丸、Muon2 青四角）、β＝0.95の星、1の点線。横のずらし（βの単位）：MuonW −0.0035、Muon1 −0.0015、MuonH ＋0.0015、Muon2 ＋0.0035（weight decayの組を左、Hyperballの組を右）。目盛りはβの値の位置だけ。推定量・式・2倍の帯は描かない。今のDの5節の×0.90〜1.10のずらしは、図Dでは使わない。
+6. (c)の系列（MuonHだけ）：𝔅_MuonH as implemented（青い三角、ずらし−0.0015）とspectral noise scale（青い×、ずらし＋0.0015）。値は比べ方3の行の`factor`のうち、`measured`が`rho_meas`の行（G0）のもの。幅：推定の比÷実測の比の95%区間の上端 〜 推定の比÷下端（推定は固定。spec 283行の道具が作る量に、この1つを足す）。1の灰色の点線と、0.5〜2の薄い灰色の帯。ドラフトの式の倍率は描かない（説明の文に値を書く）。
+7. 実測の印：今のDの`_`（太い横棒）を、○・□と縦の区間に替える。
+8. ラベル：凡例の箱をやめ、各面の枠の右の外に、系列の名前を印の見本と一緒に置く（枠の中には文字を置かない。286行のまま）。(b)は左から MuonW、Muon1、MuonH、Muon2 の順（ずらしの順と同じ）。系列の名前：
+   - 「measured: ratio of B̂ (two-point conversion), 95% interval」
+   - 「𝔅_MuonH as implemented: ratio of averages」
+   - 「draft formula: ratio of κ (other factors fixed)」
+   - 「spectral noise scale (baseline): ratio of averages」（(c)だけ）
+   - 「β = 0.95 (reference)」「no change (ratio 1)」「factor-of-2 range (pre-registered; not a confidence interval)」（(c)）
+   - 「measured-side 95% interval (estimate held fixed)」（(c)の幅）
+   - (b)の4つのoptimizerは、改訂3の名前（例「MuonW (with weight decay)」）。
+9. 印：(a)と(c)は表T7aの`symbols`の欄のとおり（今のDの主の判定の点の印と同じ）。(b)は、記号のあるすべての実測の点のそばに†・‡を描く（530行の「主の判定の点だけ」は(a)・(c)に残す）。各面の下の注記の1行は「Not drawn: n」と記号の数（「Bold: main test」は書かない）。
+10. 説明の文（`t12_fig_D_caption.tex`）は次の順。`<…>`は道具が記録の値から書く（手で書かない）。数は小数2桁、区間は［a, b］。
+    - (i)：「How the estimates and the measured two-point conversion change with momentum β, as a ratio to β = 0.95 (each series is normalized within one optimizer and equals 1 at β = 0.95 by construction), together with the draft formula's ratio of the momentum factor κ.」
+    - 面：「(a) MuonH, the pre-registered main test. (b) Measured ratio for the four Muon variants; points in a β column are offset horizontally (weight-decay pair left, Hyperball pair right). (c) MuonH: predicted ratio ÷ measured ratio; 1 is perfect agreement; shaded: factor-of-2 range used by the pre-registered test (not a confidence interval); bars: measured-side 95% interval with the estimate held fixed (it excludes variation from how checkpoints are averaged and from seeds; the test used the point values); absolute values: Fig. C.」
+    - Terms：改訂3.3の短い句のうち、Noise scale、𝔅_MuonH as implemented、Spectral noise scale（後ろに「in (c) it is a baseline, not part of the main test.」を足す）、κ、Average over checkpoints、B̂。そのあと「Full definitions: Table T9.」。
+    - 主の判定：「Pre-registered result (MuonH): <主の判定の向きと倍率を、表T7cから訳して書く。倍率の値を添える>. Main-test notes: <表T7cの注記の訳>.」。2水準とも「実測の向きが決まらない」なら、続けて「the measured direction is undetermined at both β, so the test does not support the statement that 𝔅_MuonH predicted the direction of the change.」。
+    - 「Draft formula ÷ measured: <β0.975の値> at β = 0.975, <β0.929の値> at β = 0.929 (Table T7a).」
+    - 記述の文：「Descriptive, not part of the pre-registered test: 」の後に、βごとに、𝔅_MuonH・ドラフトの式・spectral noise scaleの比が、実測の95%区間の外か中かを書く（例：「at β = 0.975, 𝔅_MuonH (0.53), the draft formula (0.46) and the spectral noise scale (1.21) lie outside the measured 95% interval [0.93, 1.07]」）。外か中かは道具が値と区間から決める（区間の端を含めて中）。
+    - 「𝔅_MuonH vs spectral noise scale: compared, no statement (rule not met: the measured direction is undetermined).」（`s1_comparison`が「書かない」で、理由が向きのとき。ほかの場合は今の訳のまま）
+    - 今のDの開示（言い換えは改訂3のまま）：「Draft: smaller critical batch size at larger β.」、学習率の文、「Differences between optimizers and between pairs in the change with β are not tested.」、「One seed per estimate (MuonH β 0.95: seeds 1–3).」、Not drawnの一覧、†‡¶の数と表T8への指し（(a)・(c)は「drawn only on MuonH's points」、(b)は全部）、「Marks on the β = 0.95 reference settings: Fig. A and Table T8.」、Inputsの1文。
+11. 出力：図Dは`.pdf`・`.png`（300 dpi以上）・`.svg`・`_caption.tex`・`.json`。ほかの図の出力は今のまま。
+12. F7（σ̂の版のD）：描かれるときは、図Dと同じ3つの面にする。(a)の題に判定の文を書かず「(a) MuonH (σ̂ sensitivity)」とし、「main test」と書かず、太字にもしない（15節の5）。
+13. ページ：`page_fit`（図と説明の文で9 in以内）は今の規則のまま。図Dが満たさなければ、本物の値ではcommitせずに報告する。模した組の普通・極端・`_r1`では満たすこと。
+14. テスト（11節に足す。CPUだけ）：
+    43. 図D・F7以外の図（A、B、C、F1a、F1b、F2〜F6）と表T1〜T9の`.pdf`・`.png`と記録の`drawn`が、改訂3.4の道具の出力と同じ。`_caption.tex`は、Inputsの1文のcommitを除いて同じ（模した4つの組。記録のhead・道具のSHA-256・日時の欄は比べない）。
+    44. 図Dの(a)・(b)の点と区間と線の値、(c)の点の値が、改訂3.4の図Dの記録の値、表T7aの値と同じ。(c)の幅が6の定義どおり。
+    45. 軸の変数・範囲・目盛り（2・3）、ずらし（5・6）、面の題（1）。(a)の題は、主の判定が2水準とも「実測の向きが決まらない」のときに判定の題、そのほかのときに判定を言わない題になる（両方の場合を確かめる）。
+    46. 印（9）：(a)・(c)は`symbols`のとおり、(b)は記号のあるすべての実測の点。
+    47. 説明の文（10）：決めた文字列がすべてある。記述の文の外・中が、値と区間から正しく決まる。「proposed」「Measured CBS」「Relative critical batch size」「accuracy」が図Dの面と説明の文にない。
+    48. 図Dの`.svg`が出る。普通・極端・`_r1`の組で図Dの`page_fit`の`fits`が真。
+
+### 15. 改訂4.1の細部（実装の前の決め。2026-12-02 ユーザー承認。図のチャットが、Claude Codeの挙げた2つの決めと5つの読み方に答えたもの）
+
+1. 縦軸の範囲の外の点：14の3の固定の範囲は、すべての点と有限の区間の端が入るときに使う。入らない面だけ、4節の10の規則（÷1.2・×1.2を2のべき乗に広げる）で、固定の範囲より狭くならないように広げ、目盛りは今の`power2_ticks`を使う。区間の端が0か＋∞のときは、今の矢印の規則のまま。広げた面は、記録の`layout`に「range widened」と元の範囲・広げた範囲を書く。
+   - 理由：値のある点を隠さず、承認済みの規則だけを使う。本物の値（`d284d38`の図Dの記録）では、(a)〜(c)のすべての点と区間が固定の範囲に入る【計算：(a) 点0.526〜1.539、区間0.927〜1.091、κの線はβ 0.9875で0.217、β 0.90で約2.3（今の図Dから読んだ概数）。(b) 区間0.802〜1.091。(c) 幅の端0.491〜1.613】ので、本物の図は14の3の範囲で描かれる。
+2. F7：14の12を取り下げ、F7は改訂3.4の作り（1つの面）のまま変えない。
+   - 理由：本物の入力の14-8の出力は`sigma_hat_tables`がNoneで、F7は描かれない。σ̂を実測とする倍率は入力になく、3つの面にすると道具が新しい量を作ることになるが、模した組でもその値を試せない（欠けの多い組のσ̂の行に`rho_meas`がない）。試せない描き方を足さない。σ̂の表が出るときに、改めて決める。
+   - これにより、テスト43の「同じ」の図にF7を入れる（欠けの多い組のF7が改訂3.4と同じ）。
+3. 読み方（Claude Codeの提案をそのまま採る）：
+   1. (a)の判定の題は、2水準とも「実測の向きが決まらない」とちょうど同じ語のときだけ使う。「（区間がない）」の付く語は含めない。
+   2. 「𝔅_MuonH vs spectral noise scale: compared, no statement (rule not met: the measured direction is undetermined).」は、`s1_comparison`の`written`が真、`text`がNone、2水準とも向きが「実測の向きが決まらない」の3つがそろうときだけ書く。そのほかは今の訳のまま。
+   3. 「the measured direction is undetermined at both β, …」は、Pre-registered resultの文に「; 」でつなぎ、その後にMain-test notesを置く。
+   4. 記号：(a)の実測の点は今のDの実測の棒と同じ印、三角は今のDの三角と同じ印。(c)の2点は、それぞれ表T7aの行の`symbols`（spectralの点にも付く）。(b)は†と‡だけを、記号のあるすべての実測の点に付ける（¶は付けない）。
+   5. 記述の文で値のない系列は書かない。実測の区間がないβは、そのβごと書かない。
+
 ## 経緯：下書き4・5の変更（独立レビュー3の指摘。2026-11-24 16:49 ESTユーザー承認）
 1. 出し直しの規則（10節、1節の`--s33-run`・`--q2-run`）。
 2. commitの順と分担と日程（12節）。todo12.mdの版は改定16の後。
@@ -877,3 +940,11 @@
 ## 改訂3.4の変更（2026-11-30 ユーザー承認。3-2・3-3・Q2の値を見た後。置き方だけ）
 
 1. 16節に13（改訂3.4の細部）を足した：F1をF1a（weight decay）とF1b（Hyperball）の2枚に分ける。テスト38の`fits`は、模した組の普通・極端・`_r1`に求め、欠けの多い組には求めない。12の5の枠を下げる仕組みは実装しない。Termsのない図の文。
+
+## 改訂4の変更（2026-12-02 13:13 ESTユーザー承認。3-2・3-3・Q2の値を見た後。置き方と言葉だけ）
+
+1. 16節に14（改訂4の細部）を足した：図Dを(a) MuonH、(b) 4つのoptimizerの実測、(c) 予測の比÷実測の比の3つの面に作り直す。横軸をβの線形にし、縦軸の範囲を面ごとに決め、(c)に実測の側の幅を足し、図Dの題の色の帯を外す。F7は描かれるときに同じ作りにする。テスト43〜48。
+
+## 改訂4.1の変更（2026-12-02 ユーザー承認。3-2・3-3・Q2の値を見た後。置き方と言葉だけ）
+
+1. 16節に15（改訂4.1の細部）を足した：縦軸の範囲の外の点は、入らない面だけ4節の10の規則で広げる。F7は改訂3.4の作りのまま（14の12を取り下げ）。(a)の題・𝔅とspectralの文・記号・記述の文の読み方。
