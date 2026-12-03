@@ -1,13 +1,13 @@
 {
  "figure": "t12_fig_B",
  "tool": "scripts/track3_cmp_t12_figures.py",
- "spec": "14-9 revision 4.2",
+ "spec": "14-9 revision 4.3",
  "tool_sha256": {
-  "scripts/track3_cmp_t12_figures.py": "7e964eab82014f75441de52c3053f02f7391102b233bca4d797391215d2f89a2",
-  "scripts/track3_cmp_t12_strings.py": "f413ca17c212311f5f1b5f9233371d95ec8a465218c413063d6373c8bd6d70e7",
+  "scripts/track3_cmp_t12_figures.py": "7e187387f767b41443fbf1342f650f102614a17ce47f93b844253747f65aa7f6",
+  "scripts/track3_cmp_t12_strings.py": "1961d8a1d90100a3da90020001a487d432142b7e71f9068eb815e25bd7d3f4ca",
   "scripts/track3_fig_overlap.py": "026ee84753eb6e21d9badad44d03495ea01ecc4c1096d67ec6ab9a19c4b65f58"
  },
- "head": "af2bab7ee6cf55e01bc6ae440717b49009d04c50",
+ "head": "49c93a537b74dd5e7be1501efb1f8560bd7ef930",
  "inputs_sha256": {
   "experiments/exp03_track3_baseline/results/t12s33_runs.csv": "6fc9ee5396d43ee97a2fb203e5cf0d42bc0532b3741f877cb196ec9ccecda449",
   "experiments/exp03_track3_baseline/results/t12s33_kstar.csv": "0c5ac0fd3ab052881448038f71c1f3c84c832f71ade02cae8ea2dd1aac08c64d",
@@ -1014,6 +1014,11 @@
     "form": "full"
    },
    {
+    "old": "B. Evolution of Estimated Critical Batch Size",
+    "new": "B. Evolution of Estimated Noise Scale",
+    "form": "full"
+   },
+   {
     "old": "𝔅MuonH as implemented (muonh_up)",
     "new": "𝔅_MuonH as implemented",
     "form": "full"
@@ -1069,8 +1074,8 @@
   "height_in": 3.9722
  },
  "files": {
-  "t12_fig_B.pdf": "ab65fa8468e77db5c1a7eb90a35343a45d8c8ac1e8624dab8d3e0bfc88874193",
-  "t12_fig_B.png": "5374ed4b59881f14699d509c0486c075cb7d6918065acfeb1da03e09a348030d",
-  "t12_fig_B_caption.tex": "79c872eaf2aaa43401726bb031e97051ed9520b88a896e0e8ed3ad082481cae2"
+  "t12_fig_B.pdf": "1243694f410ad7ae2d6a130ce930485c548b1b5bcfe808c9a651d953db0371c7",
+  "t12_fig_B.png": "41db2ed7f8e60ff94444d01b5005f3dfe5e52b0add807e1345ce117091c203ea",
+  "t12_fig_B_caption.tex": "871b8c8a381443a88ed8674e1e4148ee6b98bc394dc9ba9cf564094e1530d4a5"
  }
 }
