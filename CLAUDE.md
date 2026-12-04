@@ -135,6 +135,8 @@ Exception for stream K (KL-SOAP-H, todo10, decided 2026-10-30, spec 12-2): the W
 
 Exception for exp03 TODO13 (E1: MuonH's momentum β widened, decided 2026-12-01, `experiments/exp03_track3_baseline/todo/todo13.md`): the W&B group is `exp03-step7-e1beta`; runs are named `exp03-step7-e1beta_<test>_muonh_B<batch tokens>_K<steps>_s<seed>_j<jobid>`; jobs are named `exp03-todo13-<test>`; `job_type` and the ledger role are `step7_e1beta_<test>`; ledger `method` is `muonh_dang`; branches are `feat/15-<n>-<short-name>`. The form of `<test>` (the codes of β and of the LR point) is fixed in spec 15-1.
 
+Exception for exp03 TODO14 (Figure C, adaptive-batch training curves with seeds, decided 2026-12-04, `experiments/exp03_track3_baseline/todo/todo14.md`): the W&B group is `exp03-step8-figc`; runs are named `exp03-step8-figc_<cond>_mu<level>_s<seed>[_k<shift>]_B<batch tokens>_K<steps>_j<jobid>` (`<cond>`: adapt, q, x1, big4, big2, bbar, ramp, replay); jobs are named `exp03-todo14-<unit>`; `job_type` and the ledger role are `step8_figc_<cond>`, and the shifted-data-order set adds `_shift` and the ledger field `start_shard`; branches are `feat/16-<n>-<short-name>`. The ledger `method`, `<unit>` and the remaining details are fixed in spec 16-x.
+
 ## 6. Files and folders
 
 ```
@@ -219,3 +221,4 @@ hypothesis is not a reason to stop.
   kiwisolver 1.5.1, pillow 12.3.0, pyparsing 3.3.3), added 2026-10-15 for the analysis jobs; no other package changed
   (`pip freeze` before/after in `$PROJECT/envs/`). Training does not import it.
 - NCSA DeltaAI (GH200, account `bjyc-dtai-gh`): TODO13 (E1) runs only on DeltaAI, from `~/soap-cbs-e1` (a separate clone, pull only; do not pull while an E1 job is running or waiting). On the Mac, E1 is edited in `~/Documents/soap-cbs-e1` (decided 2026-12-01, todo/todo13.md).
+- Figure C (TODO14) runs on Anvil from `~/soap-cbs-figc` and its check jobs run on DeltaAI from `~/soap-cbs-figc` (separate clones, pull only; do not pull while a Figure C job is running or waiting). Stage 3's clone `~/soap-cbs-s3` is not used. The Mac working tree is fixed in spec 16-x (decided 2026-12-04, todo/todo14.md).
