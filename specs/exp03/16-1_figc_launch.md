@@ -1,6 +1,6 @@
 # spec 16-1：TODO14（Figure C）起動の道具とCPUのテスト（2026-12-04）
 
-- 状態：承認（ユーザー、2026-12-04 21:55 EST）。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-1_decisions_2026-12-04.md`。
+- 状態：承認（ユーザー、2026-12-04 21:55 EST）。改め1（11節）を2026-12-04 23:46 ESTに承認。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-1_decisions_2026-12-04.md`。
 - 背景：TODO14（Figure C）の事前登録（`experiments/exp03_track3_baseline/todo/todo14.md`、commit `1d6c1c2`、2026-12-04 13:11:02 EST）の20節は、起動の道具・投入の道具・記録と状態の道具・確かめの道具をspec 16-xで作るとした。このspecは、その最初の部分で、写しを変えずに包んで起動する道具（以下「起動の道具」）と、そのCPUのテストを作る。決めたことは、決めることの下書き（`spec16-1_decisions_draft_2026-12-04.md`、A1〜A8・B1〜B8、2026-12-04 14:15〜21:42 ESTにユーザーが承認）による。
 - 読者：Claude Code（実装）、チャットのClaude（コードのレビュー、CLAUDE.md 2節の手順4）、ユーザー。
 - 使われる場面：DeltaAIの確かめのjob（16-2）と、Anvilの本番のjob（16-3・16-4）が、1本のrunを走らせるたびにこの道具を呼ぶ。
@@ -88,7 +88,8 @@
 | `patches_off` | 文字列の並び | `"eval"`（評価の点の差し替えを外す）、`"lr"`（`bbar`・`replay`のLR・βの上書きを外す。ほかのcondでは拒む）の部分集合 |
 | `deterministic` | bool | `true`なら決定論のモード（6節の5） |
 
-- `bbar`では、b̄＝`tokens`÷`steps`から作るb_loが131,072以上で、b_hi（`n_hi`＞0のとき）が2,097,152以下であること。
+- `bbar`では、b̄＝`tokens`÷`steps`から作る並びのすべてのbatchが131,072以上2,097,152以下であること（b_loが131,072以上、かつ`n_hi`＞0ならb_hi、`n_hi`＝0ならb_loが2,097,152以下）。（改め1）
+- 段階2の4つのcondでは、`track3_muonh_hparams.STAGE2`の`s2_mu<level>_x<mult>`の表に、そのcondのbatchの行があること（水準0.950・倍率1.000の組は、Dangらの設定そのものなので、表にその行がない）。（改め1）
 - 検査の誤りは、どの欄が何の規則に合わないかだけを言って止まる（終了コード2、何も作らない）。
 
 ## 4. 式（`scripts/track3_figc_common.py`）
@@ -194,7 +195,7 @@
 5. 学習の始めのshard（4-5、6-2）：作り物のshardで、`shard_count`が全体の並びで`S3.shard_bound`と同じ。`shift_k`の式。k＋n_T(k)＞95で止まる。置き換えた`TokenLoader`の最初のbatchがshard kの先頭のtoken、記録（`used`の`index`）が全体の番号、k＝0なら置き換えないこと。
 6. 再生の点の列（4-4）：作り物のAの`s3_steps.jsonl`の行（batchが数回変わり、最後のstepが端数）から点の列を作り、4-4の確かめで、step数とstepごとの`B_actual`が元の行と同じになる。step数が合わない点の列は拒む。
 7. ハッシュ（4-6）：同じテンソルなら同じ、値を1つ変えると変わる、名前の順を変えると変わる、bfloat16と0次元のテンソルを扱える。
-8. run file（3節、4-7）：condごとの正しい例が通り、要る欄の欠け・余計な欄・型の誤り・`production`での`check`・`patches_off`の`"lr"`を`bbar`・`replay`以外で使うこと、を拒む。`copy_env`の結果を、写しの`load_config`（段階3は`S3.load_config(env, argv=[…])`、段階2は`sweep.load_config`と`cbs.load_config`）に通すと、モード・水準・倍率・T・batch・step数が意図どおりになる（作り物の計画のJSONと、まだない`SWEEP_OUT`を使う）。`adapt`・`ramp`・段階2の`copy_env`が、段階3のledgerの`run_env`＋`path_env`（`adapt_up`・`simple`・`fixed`）と、pathの違いを除いて同じ。
+8. run file（3節、4-7）：condごとの正しい例が通り、改め1の2つの規則（`bbar`の`n_hi`＝0でb_lo＞2,097,152を拒む。段階2のcondで`s2_mu0950_x1000`のように表にbatchの行がない組を拒み、どちらも終了コード2で何も作らない）を確かめ、要る欄の欠け・余計な欄・型の誤り・`production`での`check`・`patches_off`の`"lr"`を`bbar`・`replay`以外で使うこと、を拒む。`copy_env`の結果を、写しの`load_config`（段階3は`S3.load_config(env, argv=[…])`、段階2は`sweep.load_config`と`cbs.load_config`）に通すと、モード・水準・倍率・T・batch・step数が意図どおりになる（作り物の計画のJSONと、まだない`SWEEP_OUT`を使う）。`adapt`・`ramp`・段階2の`copy_env`が、段階3のledgerの`run_env`＋`path_env`（`adapt_up`・`simple`・`fixed`）と、pathの違いを除いて同じ。
 9. 環境の確かめ（6-1の3）：`MUONH_*`・`SWEEP_*`があれば止まる、本番で`CUBLAS_WORKSPACE_CONFIG`があれば止まる、`deterministic`で`:4096:8`でなければ止まる。
 10. 有限でないloss（6-2）：段階3の`FigcRecorder.eval`と段階2の包みに、NaNとInfを渡すと`FigcNonFinite`になり、`figc_launch.json`の内容にlossの値が入らない。有限なら止まらない。
 11. lossを書かない守り（4-8）：鍵に`loss`を含むdictを書こうとすると止まる。`figc_launch.json`・`figc_lr.jsonl`・`figc_evals.json`の作り物の内容に、`loss`を含む鍵がない。
@@ -207,3 +208,12 @@
 
 ## 10. このspecで決めないこと
 - 確かめのjobの中身と合否の許容（16-2）。jobごとの短い確かめのstep数N、記録の道具、状態の道具、Anvilのjob、lossを閉じる方法（16-3）。投入の道具、run fileの書き手、A・`s3_steps.jsonl`からの点の列の取り出し、ずらしの値kの計算、`plan_path`の確かめ（16-4）。照らし合わせ・判定の表・図（16-5）。
+
+## 11. 改め
+### 改め1（2026-12-04 23:46 EST、ユーザーが承認）
+- 何を：3節のrun fileの検査に2つの規則を足し、8節のテストの8に足した。
+  1. `bbar`：並びのすべてのbatchが131,072以上2,097,152以下（`n_hi`＝0のときのb_loの上限が書き落ちていた）。
+  2. 段階2のcond：`STAGE2`の`s2_mu<level>_x<mult>`の表に、そのbatchの行があること。
+- なぜ：どちらも、検査を通っても写しが起動した後に止まる（`S3._forced`の範囲の規則、`track3_muonh_hparams.hparams`）。起動の前に止め、GPUの時間を使わないため。実装（`63fc8e7`）のレビューでClaude Codeが挙げた問い。
+- 影響：予定のrun（水準0.929・0.975、b̄は約13万〜65万tokens）は、どちらの規則にも当たらない。変えるのは`load_run`の検査とテストだけで、起動の道具の動きと記録は変わらない。
+
