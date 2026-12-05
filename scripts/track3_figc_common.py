@@ -11,8 +11,8 @@ launcher scripts/track3_figc_launch.py uses them, and so will the submission too
     4-8  no key holding "loss" in what the launcher writes (B6)
     5    load_run: the rules of the run file (sec. 3)
 
-Importing this module does not import torch (track3_muonh_s3 imports the standard library only); the functions of
-4-6 import it when they are called.
+Importing this module does not import torch (track3_muonh_s3 and track3_muonh_hparams import the standard library
+only); the functions of 4-6 import it when they are called.
 """
 import hashlib
 import json
@@ -23,6 +23,7 @@ from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import track3_muonh_hparams as HP  # noqa: E402
 import track3_muonh_s3 as S3  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
@@ -457,6 +458,10 @@ def load_run(path):
     B = d["batch_tokens"]
     if stage == 2:
         _need(_is_int(B) and B == STAGE2_BATCH[cond], "batch_tokens", "must be the batch of the cond (sec. 2)")
+        # revision 1: else the copy's hparams() stops it after the start; s2_mu0950_x1000 (Dang et al.'s own setting)
+        # has no row inside 1/4x-4x
+        _need(B in HP.STAGE2.get(setting_s2(d["level"], d["mult"]), {}), "level, mult",
+              "s2_mu<level>_x<mult> must have a row for the batch of the cond in track3_muonh_hparams.STAGE2")
     else:
         _need(B is None, "batch_tokens", "must be null with a stage-3 cond")
     plan_path, plan_key = d["plan_path"], d["plan_key"]
@@ -492,8 +497,9 @@ def load_run(path):
         values = bbar_values(T, steps)
         if cond == "bbar":
             _need(values["b_lo"] >= B_LO_MIN, "steps", f"b_lo of tokens / steps must be at least {B_LO_MIN}")
-            _need(values["n_hi"] == 0 or values["b_hi"] <= B_HI_MAX, "steps",
-                  f"b_hi of tokens / steps must be at most {B_HI_MAX}")
+            # revision 1: with n_hi 0 every batch is b_lo, which S3._forced would refuse above B_HI_MAX
+            top = values["b_hi"] if values["n_hi"] > 0 else values["b_lo"]
+            _need(top <= B_HI_MAX, "steps", f"b_hi of tokens / steps (b_lo when n_hi is 0) must be at most {B_HI_MAX}")
     run_dir = d["run_dir"]
     _need(isinstance(run_dir, str) and os.path.isabs(run_dir), "run_dir", "must be an absolute path")
     _need(os.path.isdir(run_dir), "run_dir", "must be an existing folder")

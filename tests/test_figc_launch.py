@@ -164,6 +164,38 @@ def test_1_run_file_bounds_of_bbar(tmp_path, steps, ok):
             F.load_run(write_run(tmp_path, d))
 
 
+def refused_by_main(tmp, d, field):
+    """load_run refuses d with the field's rule, and the launcher's main returns 2 with nothing made in run_dir."""
+    path = write_run(tmp, d)
+    with pytest.raises(F.RunFileError, match=f"^{field}: "):
+        F.load_run(path)
+    assert L.main(["--run-file", str(path)], ENV_OK) == 2 and os.listdir(d["run_dir"]) == []
+
+
+@pytest.mark.parametrize("T, steps, ok", [
+    (13_107_200, 5, False),  # N 200, n_hi 0: every batch 2,621,440
+    (52_428_800, 25, True),  # N 800, n_hi 0: every batch 2,097,152, the bound itself
+    (52_428_800, 24, False),  # N 800, n_hi 8: b_hi 2,162,688
+    (13_107_200, 7, True),  # N 200, n_hi 4: b_lo 1,835,008, b_hi 1,900,544
+])
+def test_1_revision_1_every_bbar_batch_at_most_the_max(tmp_path, T, steps, ok):
+    """Revision 1: with n_hi 0 b_lo is the batch of every step and must not pass 2,097,152 either."""
+    b = F.bbar(T, steps)
+    top = b.b_hi if b.n_hi else b.b_lo
+    assert ok == (F.B_LO_MIN <= b.b_lo and top <= F.B_HI_MAX)
+    d = run_dict(tmp_path, "bbar", tokens=T, steps=steps)
+    if ok:
+        run = F.load_run(write_run(tmp_path, d))
+        assert set(F.bbar_batches(b)) <= set(range(F.B_LO_MIN, F.B_HI_MAX + 1, F.UNIT))
+        assert run.bbar_info["b_hi" if b.n_hi else "b_lo"] == top
+        cfg = S3.load_config(F.copy_env(run), ["copy"])  # the copy's own rule takes it
+        assert cfg.forced == ((0, F.bbar_batch(b, 0)),)
+    else:
+        with pytest.raises(SystemExit):  # what the copy would have done after the start
+            S3._forced(f"0:{top}", T)
+        refused_by_main(tmp_path, d, "steps")
+
+
 # ----------------------------------------------------------------------------- 2. bbar_int (4-2)
 
 @pytest.mark.parametrize("T, S_A, want", [
@@ -672,6 +704,19 @@ def test_8_refused_fields(tmp_path, change, field):
 def test_8_refused_per_cond(tmp_path, cond, change, field):
     with pytest.raises(F.RunFileError, match=f"^{field}: "):
         load(tmp_path, cond, **change)
+
+
+@pytest.mark.parametrize("cond", list(F.STAGE2_BATCH))
+def test_8_revision_1_stage_2_refuses_a_setting_without_the_batchs_row(tmp_path, cond):
+    """Revision 1: level 0950 with mult 1000 is Dang et al.'s setting itself, which STAGE2 leaves out inside
+    1/4x-4x; the copy's hparams() would stop after the start. The planned pairs pass."""
+    with pytest.raises(SystemExit):
+        HP.hparams(F.setting_s2("0950", "1000"), F.STAGE2_BATCH[cond])
+    refused_by_main(tmp_path, run_dict(tmp_path, cond, level="0950", mult="1000"), "level, mult")
+    for level, mult in (("0929", "1000"), ("0975", "0707")):
+        run = load(tmp_path, cond, level=level, mult=mult)
+        row = HP.hparams(F.copy_env(run)["MUONH_SETTING"], run.batch_tokens)
+        assert row.muon_mu == S3.LEVELS[level]
 
 
 def test_8_missing_and_extra_fields_and_the_file(tmp_path):
