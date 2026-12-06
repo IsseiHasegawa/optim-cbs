@@ -1,6 +1,6 @@
 # spec 16-2：TODO14（Figure C）DeltaAIの確かめのjob（2026-12-05）
 
-- 状態：承認（ユーザー、2026-12-05 22:12 EST）。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-2_decisions_2026-12-05.md`（D1〜D7、独立レビューr1への対応R1-M1〜M3・R1-S1〜S7・C1〜C7、N1。2026-12-05 00:52〜21:37 ESTにユーザーが承認）。独立レビューは同じフォルダの`review_spec16-2_r1.md`。13節の項目（E1〜E17）は、このspecを書くときにチャットのClaudeが決め、specの承認とともにユーザーが承認した【決定】。
+- 状態：承認（ユーザー、2026-12-05 22:12 EST）。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-2_decisions_2026-12-05.md`（D1〜D7、独立レビューr1への対応R1-M1〜M3・R1-S1〜S7・C1〜C7、N1。2026-12-05 00:52〜21:37 ESTにユーザーが承認）。独立レビューは同じフォルダの`review_spec16-2_r1.md`。13節の項目（E1〜E17）は、このspecを書くときにチャットのClaudeが決め、specの承認とともにユーザーが承認した【決定】。改め1（15節）を2026-12-06 00:27 ESTに承認。
 - 背景：TODO14（Figure C）の事前登録（`experiments/exp03_track3_baseline/todo/todo14.md`、commit `1d6c1c2`）11節の「DeltaAIの確かめのjob」（確かめ1〜6）を作り、走らせる。合格は、Anvilへの投入の門（11節の出来事(1)「走らせる前の準備が済んだ」）の一部。起動の道具はspec 16-1（改め1・2）。
 - 前提：spec 16-1の改め2（枝`feat/16-1r2-plan-sha-closed`、HEAD `217fb0d`）がmainにmergeされていること。このspecの作業はそのmainから枝を切る。
 - 読者：Claude Code（実装）、チャットのClaude（コードのレビュー、CLAUDE.md 2節の手順4）、ユーザー（投入と記録）。
@@ -217,7 +217,7 @@
 ## 6. jobのscript（`experiments/exp03_track3_baseline/todo14_deltaai_check.sbatch`、D1）
 - E1のjob（1節）と同じ形：`#SBATCH --partition=ghx4`、`--account=bjyc-dtai-gh`、`--gpus-per-node=1`、`--cpus-per-task=16`、`--mem=100g`、`--output=logs/%x-%j.out`、`--no-requeue`、`--signal=B:USR1@1500`。期待の値のまとまりは、E1のjobと同じ値（テストで照らす）。`module purge`、`CONDA_*`・`PIP_*`・`VIRTUAL_ENV`を外す、WANT_PYのbinをPATHの先頭に、`PYTHONNOUSERSITE=1`、`LD_LIBRARY_PATH`・`CC`・`CXX`を外す、を同じ順で行う。
 - 入力（`--export`）：`SUBMIT_COMMIT`（40桁）、`CAP_MIN`（分）、`DCHECK_SET`（`main`か`rerun_a`）、`DCHECK_SEED`（`main`は0、`rerun_a`は1）。job名は`main`で`exp03-todo14-dcheck`、`rerun_a`で`exp03-todo14-dcheck-r1`でなければ止まる。
-- 拒む変数（E1のR7と同じ）：`TORCHDYNAMO_*`・`TORCH_COMPILE_*`・`TORCHINDUCTOR_*`・`NVIDIA_TF32_OVERRIDE`・`WANDB_MODE`・`PYTHONPATH`。外す変数：投入した端末から来た`SWEEP_*`・`MUONH_*`・`PROBE_*`・`CMP_*`・`CUBLAS_WORKSPACE_CONFIG`。
+- 拒む変数（E1のR7と同じ）：`TORCHDYNAMO_*`・`TORCH_COMPILE_*`・`TORCHINDUCTOR_*`・`NVIDIA_TF32_OVERRIDE`・`WANDB_MODE`・`PYTHONPATH`。外す変数：投入した端末から来た`SWEEP_*`・`MUONH_*`・`PROBE_*`・`CMP_*`・`CUBLAS_WORKSPACE_CONFIG`・`TRITON_CACHE_DIR`（`TRITON_CACHE_DIR`は改め1。外したときは、外したことと元の値をSlurmの標準出力に1行で書く）。
 - 走らせる前の確かめ（どれかが外れたら何も作らずに止まる）：
   1. 木：`$HOME/soap-cbs-figc`の根、clean、HEAD＝`SUBMIT_COMMIT`。
   2. `third_party/modded_nanogpt/SHA256SUMS`、`$PROJECT/data/track3/manifest_103.json`のSHA-256、データのフォルダ。
@@ -236,7 +236,7 @@
 
 ## 7. 投入の道具（`experiments/exp03_track3_baseline/todo14_deltaai_check_submit.sh`）と予算（D6）
 - 呼び方：DeltaAIのログインノードで、`~/soap-cbs-figc`の根から`[DRY_RUN=1] bash experiments/exp03_track3_baseline/todo14_deltaai_check_submit.sh main|rerun_a`。
-- 拒む（何も出さずに終了コード2）：今のフォルダが`$HOME/soap-cbs-figc`の根でない・cleanでない・HEADが`origin/main`にない、`uname -m`が`aarch64`でない、`PROJECT`がない、端末に拒む変数（6節のR7の変数と`SWEEP_*`・`MUONH_*`・`PROBE_*`・`CMP_*`・`CUBLAS_WORKSPACE_CONFIG`・`SUBMIT_COMMIT`・`CAP_MIN`・`DCHECK_*`）がある、同じjob名のjobが待ち行列にある、WANT_PYが走らない。
+- 拒む（何も出さずに終了コード2）：今のフォルダが`$HOME/soap-cbs-figc`の根でない・cleanでない・HEADが`origin/main`にない、`uname -m`が`aarch64`でない、`PROJECT`がない、端末に拒む変数（6節のR7の変数と`SWEEP_*`・`MUONH_*`・`PROBE_*`・`CMP_*`・`CUBLAS_WORKSPACE_CONFIG`・`TRITON_CACHE_DIR`〔改め1〕・`SUBMIT_COMMIT`・`CAP_MIN`・`DCHECK_*`）がある、同じjob名のjobが待ち行列にある、WANT_PYが走らない。
 - `--time`と`CAP_MIN`：`main`は`12:45:00`・765、`rerun_a`は`03:15:00`・195（11節）。
 - 出すもの（答えを聞く前）：HEAD、`squeue --me`、`accounts`の`bjyc-dtai-gh`の行、E1の使った量（`sacct -X -n -P -S 2026-12-01 -o JobName,ElapsedRaw`で、名前が`exp03-todo13-`で始まるjobの経過時間の和、GPU時間）、Figure CのDeltaAIの使った量（同じく`-S 2026-12-05`で`exp03-todo14-`）、Figure Cの走っている・待っているjobの時間の上限の和（`squeue --me -h -o "%j %l"`の`exp03-todo14-`）、このjobの`--time`、D6の左辺L＝max(0, 300−E1の使った量)＋Figure Cの使った量＋Figure Cの走っている・待っているjobの上限＋このjobの`--time`（GPU時間）、`sbatch`の行。lossの値は出さない。
 - 比べ（D6、C3）：`accounts`の出力の形を確かめていないので【未確認】、道具はLと`accounts`の行を並べて出すだけにし、L≦残りの比べは、ユーザーが`DRY_RUN=1`の出力をチャットに貼り、チャットのClaudeが確かめる（13節のE16）。成り立たないときは出さずにユーザーに聞く。E1の取り置きは減らさない。左辺の「Figure Cの使った量」は`accounts`の残りからすでに引かれているので二重に数える（安全側）。`accounts`の表示が遅れるなら、基準の時点の残り−基準の後のこのaccountの全jobのsacctの和で残りを数える（C3）。
@@ -262,8 +262,8 @@
 6. 確かめ2の部品：倍率を正しく掛けたmomentが合格、1 ulp違うと不合格、正規の数の下の要素は別に数える。AdamWのepsの範囲の規則。D4の模擬：float32で200万通りの乱数（sを10⁻⁶〜10⁻⁰·⁵の対数一様、mを正規分布）で、fused AdamWのstep 1の更新を、段階2の側（勾配g）と段階3の側（勾配c×g）で計算し、食い違う要素の√v̂がすべて閾値の中にあること（c＝1/2・1/4と、前例のc＝4）。
 7. 評価したstepの並び（5-2）：段階2と段階3（作り物の`s3_steps.jsonl`、止めたrunと最後まで走ったrun）。
 8. 目印の値（R1-M3の4、前例spec 11-4aの8節の11）：閉じるファイルに目印の値（例：`val_loss`に3.14159265、推定値の欄に2.71828182、`plan_sha256`に作り物のSHA-256）を入れた作り物のjob dirで、`make-runs`・`list`・`status`・`verify`の画面の出力・`dcheck.json`・例外の文に、目印が現れない。確かめ6の(3)で`val_loss`が違うとき、不合格の理由に値が入らない。
-9. jobのscript：期待の値のまとまりがE1のjobと同じ値。`DRY_RUN`が計算ノードとログインノードで通り、最後の行が`DRY_RUN: nothing was run`。違うarch・クラスタ名・`$PROJECT`・CPUの数・版・manifest・job名と組の食い違い・組とseedの食い違いで止まる。torchrunのコマンドが`console.txt`へ流す形であること（出力の行で確かめる）。
-10. 投入の道具：`DRY_RUN`の出力（D6の数、`sbatch`の行1本、`DRY_RUN: nothing was submitted`）、拒むもの、`yes`でないときに何も出さないこと。
+9. jobのscript：期待の値のまとまりがE1のjobと同じ値。`DRY_RUN`が計算ノードとログインノードで通り、最後の行が`DRY_RUN: nothing was run`。違うarch・クラスタ名・`$PROJECT`・CPUの数・版・manifest・job名と組の食い違い・組とseedの食い違いで止まる。torchrunのコマンドが`console.txt`へ流す形であること（出力の行で確かめる）。jobの環境に`TRITON_CACHE_DIR`があると、外したことの行を出して先へ進み、sub-runのコマンドの環境に残らないこと（改め1）。
+10. 投入の道具：`DRY_RUN`の出力（D6の数、`sbatch`の行1本、`DRY_RUN: nothing was submitted`）、拒むもの（端末の`TRITON_CACHE_DIR`を含む。改め1）、`yes`でないときに何も出さないこと。
 
 ## 10. 受け入れの条件と報告
 1. `pytest tests/test_figc_dcheck.py`がすべて通る。既存の`tests/test_figc_launch.py`・`tests/test_muonh_s3.py`・`tests/test_sweep37_adapt.py`・`tests/test_sweep37.py`・`tests/test_e1_deltaai.py`も通る。
@@ -311,4 +311,8 @@
 - 不合格のときの直し方（そのときにspecの改めとして決める）。
 
 ## 15. 改め
-- （なし）
+### 改め1（2026-12-06 00:27 EST、ユーザーが承認）
+- 何を：`TRITON_CACHE_DIR`を、jobの外す変数（6節）と、投入の道具が拒む端末の変数（7節）に足す。jobは外したとき、外したことと元の値をSlurmの標準出力に1行で書く。9節のテストの9・10に足す。
+- なぜ：起動の道具とplainは、`TRITON_CACHE_DIR`が環境にあると終了コード2で止まる（spec 16-1の6-1の3、このspecの4節の手順2）。承認した形（`a97637d5…`）の6節・7節はこの変数を扱っておらず、端末か計算ノードで置かれていると、最初のsub-runから止まり、最初のsub-runの規則（3-2）で残りも走らず、DeltaAIの待ちが無駄になる。DeltaAIで置かれているかは【未確認】。実装（`fb66baf`）でClaude Codeが挙げた問い。
+- 外す（拒まない）理由：sub-runは、run fileから自分のrunのフォルダの中のcache（`<run dir>/triton_cache`）を受け取るので、引き継いだ値を外しても計算は変わらない。誰も選んでいない設定でrunが走ることにはならず、E1のR7の趣旨に反しない。端末で置かれていれば投入の道具が投入の前に止めるので、計算ノードだけで置かれた場合にも待ちを無駄にしない。`TORCHINDUCTOR_*`はE1のR7のとおり拒むまま。
+- 影響：jobのscriptと投入の道具とテストだけ。sub-run、合否の道具、合否の形は変わらない。
