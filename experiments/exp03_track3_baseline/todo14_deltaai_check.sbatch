@@ -32,8 +32,10 @@ WANT_ARCH=aarch64
 # --comment="<HEAD> figc dcheck <set>" and --export=ALL,SUBMIT_COMMIT=..,CAP_MIN=..,DCHECK_SET=..,DCHECK_SEED=..
 # (main seed 0, rerun_a seed 1). A missing or wrong value stops the job before anything is made, and so does
 # TORCHDYNAMO_*, TORCH_COMPILE_*, TORCHINDUCTOR_*, NVIDIA_TF32_OVERRIDE, WANDB_MODE or PYTHONPATH in the environment
-# the job got (E1's R7). SWEEP_*, MUONH_*, PROBE_*, CMP_* and CUBLAS_WORKSPACE_CONFIG of the submitting shell are
-# dropped: the run files are the sub-runs' only source of the copies' variables.
+# the job got (E1's R7). SWEEP_*, MUONH_*, PROBE_*, CMP_*, CUBLAS_WORKSPACE_CONFIG and TRITON_CACHE_DIR of the
+# submitting shell are dropped: the run files are the sub-runs' only source of the copies' variables, and each sub-run
+# gets its own Triton cache <run dir>/triton_cache from its run file (spec 16-2 revision 1; a TRITON_CACHE_DIR found
+# here is written with its value in one line, then unset, also in DRY_RUN).
 # Checks before anything is made: the tree is $HOME/soap-cbs-figc, clean, at SUBMIT_COMMIT; third_party's SHA256SUMS,
 # the manifest and the data; $PROJECT, uname -m, SLURM_CLUSTER_NAME, SLURM_CPUS_ON_NODE; the time limit is CAP_MIN
 # minutes; the job directory $PROJECT/runs/exp03/figc/<job name>_j<jobid>/ does not exist and df shows more free space
@@ -114,8 +116,13 @@ esac
 LEFT=$(compgen -e | grep -E '^(TORCHDYNAMO_|TORCH_COMPILE_|TORCHINDUCTOR_|NVIDIA_TF32_OVERRIDE$|WANDB_MODE$|PYTHONPATH$)' \
     || true)
 [ -z "$LEFT" ] || fail "the job's environment has $(echo $LEFT); unset them in the submitting shell (E1's R7)"
+# revision 1: the launcher and plain refuse an inherited TRITON_CACHE_DIR (exit 2), so it is dropped, not refused, to
+# keep a value set on the compute node alone from stopping the first sub-run and with it the whole job
+if [ -n "${TRITON_CACHE_DIR+set}" ]; then
+    echo "environment: TRITON_CACHE_DIR=$TRITON_CACHE_DIR unset (spec 16-2 revision 1)"
+fi
 for v in $(compgen -e); do  # the sub-runs get the copies' variables from their run files only
-    case "$v" in SWEEP_* | MUONH_* | PROBE_* | CMP_* | CUBLAS_WORKSPACE_CONFIG) unset "$v" ;; esac
+    case "$v" in SWEEP_* | MUONH_* | PROBE_* | CMP_* | CUBLAS_WORKSPACE_CONFIG | TRITON_CACHE_DIR) unset "$v" ;; esac
 done
 [ "${PROJECT-}" = "$WANT_PROJECT" ] || fail "PROJECT is '${PROJECT-}', not $WANT_PROJECT"
 # A login node in DRY_RUN, with no SLURM_JOB_ID, has no SLURM_CLUSTER_NAME; only then is the name not checked (as the

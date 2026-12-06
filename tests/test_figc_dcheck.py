@@ -1345,15 +1345,15 @@ class FigcTree(T2.Tree):
         self.tmpdir = tmp / "tmpdir"
         self.tmpdir.mkdir()
 
-    def job(self, **kw):
+    def job(self, dry=True, **kw):
         env = {k: None for k in os.environ if k.startswith(("CONDA_", "PIP_", "MUONH_", "DCHECK_"))
-               or k == "VIRTUAL_ENV"}
+               or k in ("VIRTUAL_ENV", "TRITON_CACHE_DIR")}
         env.update(DCHECK_SET="main", DCHECK_SEED="0", CAP_MIN="765", SUBMIT_COMMIT=self.head,
                    SLURM_CLUSTER_NAME="delta-gh", SLURM_CPUS_ON_NODE="16", FAKE_LIMIT="12:45:00",
                    TMPDIR=str(self.tmpdir), LD_LIBRARY_PATH="/sw/lib", CC="cc1", CXX="cxx1", CONDA_PREFIX="/c",
                    PIP_INDEX_URL="u", VIRTUAL_ENV="/v")
         env.update(kw)
-        return self.run(JOB_REL.split("/")[-1], **env)
+        return self.run(JOB_REL.split("/")[-1], dry=dry, **env)
 
 
 RUN_LINE = re.compile(r"DRY_RUN: run (\S+): \(cd (\S+) && exec (.*)\) > (\S+) 2>&1")
@@ -1454,6 +1454,61 @@ def test_9_the_manifest_the_job_dir_and_the_plan(tmp_path):
     assert res.returncode == 1 and "working tree is not clean" in res.stderr
 
 
+R1_LINE = "environment: TRITON_CACHE_DIR={} unset (spec 16-2 revision 1)"
+
+
+@pytest.mark.parametrize("value", ["/inherited/triton cache", ""])
+def test_9_r1_an_inherited_triton_cache_dir_is_dropped_in_dry_run(tmp_path, value):
+    """Revision 1: TRITON_CACHE_DIR in the job's environment is written with its value in one line and unset; DRY_RUN
+    goes on, and no sub-run's command carries it."""
+    t = FigcTree(tmp_path)
+    res = t.job(TRITON_CACHE_DIR=value)
+    assert res.returncode == 0, res.stderr
+    lines = res.stdout.splitlines()
+    assert lines.count(R1_LINE.format(value)) == 1 and lines[-1] == "DRY_RUN: nothing was run"
+    assert len(run_lines(res.stdout)) == 19 and all("TRITON" not in m[3] for m in run_lines(res.stdout))
+    if value:
+        assert res.stdout.count(value) == 1
+    res = t.job()  # not set: no line
+    assert res.returncode == 0 and "environment: TRITON_CACHE_DIR" not in res.stdout
+
+
+# nvidia-smi as on the node: a query of the name alone gives the name alone
+FAKE_NVIDIA_SMI_NAME = """#!/bin/sh
+case "$*" in
+    -L) echo "GPU 0: NVIDIA GH200 120GB (UUID: GPU-x)" ;;
+    *"-l "*) exec sleep 60 ;;
+    *"--query-gpu=name --format=csv,noheader"*) echo "NVIDIA GH200 120GB" ;;
+    *noheader*) echo "NVIDIA GH200 120GB, 97871 MiB, 595.71.05" ;;
+    *) echo "name, memory.total [MiB], driver_version"; echo "NVIDIA GH200 120GB, 97871 MiB, 595.71.05" ;;
+esac
+"""
+# torchrun that only writes the two variables of its environment (to <run dir>/console.txt) and trains nothing
+FAKE_TORCHRUN_ENV = """#!/bin/sh
+echo "TRITON_CACHE_DIR=${TRITON_CACHE_DIR-<unset>} CUBLAS_WORKSPACE_CONFIG=${CUBLAS_WORKSPACE_CONFIG-<unset>}"
+exit 0
+"""
+
+
+def test_9_r1_the_sub_runs_do_not_inherit_it(tmp_path):
+    """Revision 1, the job without DRY_RUN: the first sub-run's torchrun has no TRITON_CACHE_DIR (the stand-in writes
+    no record, so by E6 the others are not run and verify finds nothing confirmed: exit 2)."""
+    t = FigcTree(tmp_path)
+    for path, body in ((t.bin / "nvidia-smi", FAKE_NVIDIA_SMI_NAME),
+                       (t.project / "envs" / "soap" / "bin" / "torchrun", FAKE_TORCHRUN_ENV)):
+        path.write_text(body)
+        path.chmod(0o755)
+    res = t.job(dry=False, TRITON_CACHE_DIR="/inherited/triton")
+    assert res.returncode == 2, res.stderr
+    assert R1_LINE.format("/inherited/triton") in res.stdout.splitlines()
+    work = t.project / "runs" / "exp03" / "figc" / "exp03-todo14-dcheck_j4321"
+    assert (work / "a_300" / "console.txt").read_text() == \
+        "TRITON_CACHE_DIR=<unset> CUBLAS_WORKSPACE_CONFIG=:4096:8\n"
+    assert re.search(r"^subrun a_300 start .* torchrun exit 0 status none$", res.stdout, re.M)
+    assert "subrun a_300_plain not run (the first sub-run a_300 did not end as planned)" in res.stdout
+    assert not (work / "a_300_plain" / "console.txt").exists() and (work / "dcheck.json").exists()
+
+
 def test_9_another_tree_is_refused(tmp_path):
     t = FigcTree(tmp_path)
     other = t.home / "soap-cbs-e1"
@@ -1480,7 +1535,7 @@ class Submit(FigcTree):
             (self.sbin / name).chmod(0o755)
 
     def submit(self, *args, dry=True, stdin="", **extra):
-        env = {k: None for k in os.environ if k.startswith(("MUONH_", "DCHECK_"))}
+        env = {k: None for k in os.environ if k.startswith(("MUONH_", "DCHECK_")) or k == "TRITON_CACHE_DIR"}
         env.update(SLURM_SUBMIT_DIR=None, SLURM_JOB_ID=None, SLURM_CLUSTER_NAME=None, FAKE_SACCT=SACCT_ROWS,
                    PATH=f"{self.sbin}:{self.bin}:{os.environ['PATH']}")
         env.update(extra)
@@ -1568,6 +1623,15 @@ def test_10_refused(tmp_path, case, err):
     res = s.submit(*args, **extra)
     assert res.returncode == 2 and err in res.stderr and not sbatch_lines(res.stdout), res.stderr
     assert not s.calls()
+
+
+@pytest.mark.parametrize("dry", [True, False])
+def test_10_r1_triton_cache_dir_in_the_shell_is_refused(tmp_path, dry):
+    s = Submit(tmp_path)
+    res = s.submit("main", dry=dry, stdin="yes\n", TRITON_CACHE_DIR="/x/triton")
+    assert res.returncode == 2 and not sbatch_lines(res.stdout) and not s.calls()
+    assert "this shell has TRITON_CACHE_DIR, which --export=ALL would pass on to the job; unset it" in res.stderr
+    assert "D6:" not in res.stdout
 
 
 def test_10_only_yes_submits(tmp_path):

@@ -9,7 +9,8 @@
 # HEAD is not in origin/main; uname -m is not aarch64; PROJECT is not set; this shell has a variable the job refuses
 # (E1's R7: TORCHDYNAMO_*, TORCH_COMPILE_*, TORCHINDUCTOR_*, NVIDIA_TF32_OVERRIDE, WANDB_MODE, PYTHONPATH) or one the
 # job would read as its input through --export=ALL (SWEEP_*, MUONH_*, PROBE_*, CMP_*, CUBLAS_WORKSPACE_CONFIG,
-# SUBMIT_COMMIT, CAP_MIN, DCHECK_*); a job of the same name is in the queue; WANT_PY does not run.
+# TRITON_CACHE_DIR (spec 16-2 revision 1), SUBMIT_COMMIT, CAP_MIN, DCHECK_*); a job of the same name is in the queue;
+# WANT_PY does not run.
 # Shown before the answer (D6): HEAD, squeue --me, the bjyc-dtai-gh line of accounts, the GPU hours E1 used (sacct from
 # 2026-12-01, jobs named exp03-todo13-*), the GPU hours Figure C used on DeltaAI (sacct from 2026-12-05, jobs named
 # exp03-todo14-*), the sum of the time limits of Figure C's running and waiting jobs, this job's --time, the left side
@@ -62,7 +63,7 @@ say "uname -m $GOT_ARCH"
 [ -n "${PROJECT:-}" ] || fail "PROJECT is not set"
 # 3. the variables of this shell that --export=ALL would pass on
 REFUSED='^(TORCHDYNAMO_|TORCH_COMPILE_|TORCHINDUCTOR_|NVIDIA_TF32_OVERRIDE$|WANDB_MODE$|PYTHONPATH$'
-REFUSED+='|SWEEP_|MUONH_|PROBE_|CMP_|CUBLAS_WORKSPACE_CONFIG$|SUBMIT_COMMIT$|CAP_MIN$|DCHECK_)'
+REFUSED+='|SWEEP_|MUONH_|PROBE_|CMP_|CUBLAS_WORKSPACE_CONFIG$|TRITON_CACHE_DIR$|SUBMIT_COMMIT$|CAP_MIN$|DCHECK_)'
 LEFT=$(compgen -e | grep -E "$REFUSED" || true)
 [ -z "$LEFT" ] || fail "this shell has $(echo $LEFT), which --export=ALL would pass on to the job; unset it"
 say "the variables the job refuses or reads: none in this shell"
