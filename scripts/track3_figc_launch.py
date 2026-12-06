@@ -11,7 +11,9 @@ Exit codes (sec. 6-3): 0 finished, or stopped at check.stop_at; 2 a run file or 
 (nothing is written); 3 a val loss not finite at an eval point; 4 a check of the launcher failed; on the copy's
 SystemExit its code (1 if not an integer); 1 any other exception, raised again after the record. The launcher writes
 <run_dir>/figc_launch.json, figc_lr.jsonl (bbar and replay with the LR override) and figc_evals.json, never a loss,
-and prints status, steps, SHA-256 and paths only. torch is not imported before the copy's variables are set.
+and prints status, steps, SHA-256 and paths only. For adapt and ramp the plan file's SHA-256 goes only to the closed
+<run_dir>/figc_closed.json (mode 600), never to those files or the screen (revision 2). torch is not imported before
+the copy's variables are set.
 """
 import datetime
 import functools
@@ -31,6 +33,7 @@ import track3_figc_common as F  # noqa: E402
 CODE_FILES = ("track3_figc_launch.py", "track3_figc_common.py", "track3_muonh_s3.py", "track3_sweep_common.py",
               "track3_sweep37_cbs.py", "track3_muonh_hparams.py", "track3_muonh_composite.py")
 LAUNCH_FILE, LR_FILE, EVALS_FILE, SAVES_DIR = "figc_launch.json", "figc_lr.jsonl", "figc_evals.json", "figc_saves"
+CLOSED_FILE = "figc_closed.json"
 ENV_REFUSED = ("TORCHINDUCTOR_CACHE_DIR", "TRITON_CACHE_DIR")
 
 
@@ -120,13 +123,8 @@ class State:
         self.model = self.optimizers = None
         self.eval_steps = []
         self.lr_file = None
-        plan = None
-        if run.plan_path is not None:
-            try:
-                plan_sha = F.sha256_file(run.plan_path)
-            except OSError:
-                plan_sha = None  # the copy's load_config stops on it
-            plan = dict(plan_path=run.plan_path, plan_key=run.plan_key, plan_sha256=plan_sha)
+        # revision 2: the plan file's SHA-256 is not here but in figc_closed.json (create_closed)
+        plan = None if run.plan_path is None else dict(plan_path=run.plan_path, plan_key=run.plan_key)
         self.record = dict(
             schema=F.LAUNCH_SCHEMA, run_file=run.path, run_file_sha256=run.sha256, run=run.data,
             copy_file=str(self.copy_path), copy_sha256=F.sha256_file(self.copy_path),
@@ -145,6 +143,25 @@ class State:
         text = F.dumps_guarded(self.record, indent=1) + "\n"
         with open(self.dir / LAUNCH_FILE, "x") as f:
             f.write(text)
+
+    def create_closed(self):
+        """Revision 2, adapt and ramp: figc_closed.json, a new file of mode 600 holding only the plan file's SHA-256
+        (null if the file cannot be read: the copy's load_config stops on it). Its content never goes to the screen."""
+        if self.run.plan_path is None:
+            return
+        try:
+            plan_sha = F.sha256_file(self.run.plan_path)
+        except OSError:
+            plan_sha = None
+        text = F.dumps_closed(dict(schema=F.CLOSED_SCHEMA, plan_sha256=plan_sha)) + "\n"
+        path = self.dir / CLOSED_FILE
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            os.fchmod(f.fileno(), 0o600)  # a umask could have taken the owner's write bit
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        say(f"closed record {path} (mode 600)")
 
     def _rewrite_record(self):
         text = F.dumps_guarded(self.record, indent=1) + "\n"
@@ -429,8 +446,8 @@ def install(st, patch=setattr):
 # ----------------------------------------------------------------------------- sec. 6-1
 
 def prepare(argv, env):
-    """Steps 1 to 5: the State, with figc_launch.json created (status running). Refused or F.RunFileError before
-    anything is written."""
+    """Steps 1 to 5 up to figc_launch.json (status running): the State. Refused or F.RunFileError before anything
+    is written. figc_closed.json, the rest of step 5, is made by main."""
     run = F.load_run(parse_args(argv))
     check_env(run, env)
     n_T = None
@@ -474,6 +491,8 @@ def main(argv=None, env=None):
         print(f"figc_launch: refused, nothing written: {e}", file=sys.stderr)
         return 2
     try:
+        # inside the guard, as figc_launch.json exists already: a failure here is recorded as an error
+        st.create_closed()
         launch(st)
     except BaseException as e:  # noqa: BLE001 - every ending is recorded (sec. 6-3)
         code, again = st.finish(e)

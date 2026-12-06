@@ -8,7 +8,8 @@ launcher scripts/track3_figc_launch.py uses them, and so will the submission too
     4-5  the shards T tokens use from a given first shard, and the shift k_j (A4, R2-S4)
     4-6  the SHA-256 of the initial weights and of the state (A3, B4)
     4-7  the copy's environment (B5)
-    4-8  no key holding "loss" in what the launcher writes (B6)
+    4-8  no key holding "loss" in what the launcher writes (B6), and no plan_sha256 in a file that may be opened
+         (revision 2)
     5    load_run: the rules of the run file (sec. 3)
 
 Importing this module does not import torch (track3_muonh_s3 and track3_muonh_hparams import the standard library
@@ -45,7 +46,11 @@ ADAPT_PLAN_KEY = "theta_muonh_up"
 SEED_LIMIT = 2 ** 63
 CUBLAS = ":4096:8"
 AUX_GROUPS = ("embed", "head", "scalar")  # the AdamW groups in the copy's order
-RUN_DIR_NAMES = ("sweep", "figc_launch.json", "figc_lr.jsonl", "figc_evals.json", "figc_saves")
+RUN_DIR_NAMES = ("sweep", "figc_launch.json", "figc_closed.json", "figc_lr.jsonl", "figc_evals.json", "figc_saves")
+CLOSED_SCHEMA = "figc-closed/1"
+# Revision 2: the plan holds theta as a short decimal string, so its SHA-256 could give theta away by trying
+# candidates; like stage 3 (decision 108) it goes only to the closed figc_closed.json
+CLOSED_KEYS = ("plan_sha256",)
 RUN_FIELDS = ("schema", "purpose", "run_id", "cond", "level", "mult", "seed", "tokens", "steps", "batch_tokens",
               "plan_path", "plan_key", "replay_points", "start_shard", "run_dir", "check")
 CHECK_FIELDS = ("stop_at", "state_hash", "save_at", "patches_off", "deterministic")
@@ -321,27 +326,49 @@ class LossKeyError(RuntimeError):
     """A dict the launcher was about to write has a key holding "loss": an error of the implementation."""
 
 
-def loss_keys(obj, where="$"):
-    """The paths of the keys (nested ones too) that hold "loss" in any case."""
+class ClosedKeyError(RuntimeError):
+    """A dict for a file that may be opened has a key of CLOSED_KEYS (revision 2): an error of the implementation."""
+
+
+def _keys(obj, hit, where):
     out = []
     if isinstance(obj, dict):
         for k, v in obj.items():
             here = f"{where}.{k}"
-            if "loss" in str(k).lower():
+            if hit(k):
                 out.append(here)
-            out.extend(loss_keys(v, here))
+            out.extend(_keys(v, hit, here))
     elif isinstance(obj, (list, tuple)):
         for i, v in enumerate(obj):
-            out.extend(loss_keys(v, f"{where}[{i}]"))
+            out.extend(_keys(v, hit, f"{where}[{i}]"))
     return out
 
 
-def dumps_guarded(obj, **kw):
-    """json.dumps after checking that no key holds "loss"; LossKeyError (nothing returned) otherwise."""
+def loss_keys(obj, where="$"):
+    """The paths of the keys (nested ones too) that hold "loss" in any case."""
+    return _keys(obj, lambda k: "loss" in str(k).lower(), where)
+
+
+def closed_keys(obj, where="$"):
+    """The paths of the keys (nested ones too) of CLOSED_KEYS."""
+    return _keys(obj, lambda k: k in CLOSED_KEYS, where)
+
+
+def dumps_closed(obj, **kw):
+    """json.dumps for figc_closed.json, after checking that no key holds "loss"; LossKeyError otherwise."""
     bad = loss_keys(obj)
     if bad:
         raise LossKeyError(f"a key holding 'loss' was about to be written: {bad}")
     return json.dumps(obj, **kw)
+
+
+def dumps_guarded(obj, **kw):
+    """json.dumps for a file that may be opened (figc_launch.json, figc_lr.jsonl, figc_evals.json): no key holding
+    "loss" (LossKeyError) and no key of CLOSED_KEYS (ClosedKeyError); nothing is returned otherwise."""
+    bad = closed_keys(obj)
+    if bad:
+        raise ClosedKeyError(f"a key of the closed file was about to be written to a file that may be opened: {bad}")
+    return dumps_closed(obj, **kw)
 
 
 # ----------------------------------------------------------------------------- 5: the run file

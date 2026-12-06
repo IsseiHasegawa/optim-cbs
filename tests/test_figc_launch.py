@@ -921,6 +921,114 @@ def test_11_the_made_up_records_hold_no_loss_key(tmp_path):
     assert not any("loss" in k.lower() for k in rec)
 
 
+# ----------------------------------------------------------------------------- 12. the plan file's SHA-256 (revision 2)
+
+def run_main(tmp, monkeypatch, capsys, cond, launch=None, **change):
+    """The launcher's main on a run of cond with the copy not run (launch replaced): (run file dict, exit code, out)."""
+    d = run_dict(tmp, cond, **change)
+    path = write_run(tmp, d)
+    monkeypatch.setattr(L, "launch", launch or (lambda st: st.eval_steps.extend([0, 125])))
+    code = L.main(["--run-file", str(path)], ENV_OK)
+    out = capsys.readouterr()
+    return d, code, out.out + out.err
+
+
+@pytest.mark.parametrize("cond", ["adapt", "ramp"])
+@pytest.mark.parametrize("umask", [0o022, 0o277])  # 0o277 would leave the owner without write by os.open alone
+def test_12_the_plan_hash_only_in_the_closed_file(tmp_path, monkeypatch, capsys, cond, umask):
+    plan = plan_json(tmp_path)
+    sha = F.sha256_file(plan)
+    real = L.prepare
+
+    def prepare_then_umask(argv, env):  # the umask from just before figc_closed.json, so that run_dir stays writable
+        st = real(argv, env)
+        os.umask(umask)
+        return st
+
+    monkeypatch.setattr(L, "prepare", prepare_then_umask)
+    old = os.umask(0o022)
+    try:
+        d, code, screen = run_main(tmp_path, monkeypatch, capsys, cond)
+    finally:
+        os.umask(old)
+    run_dir = Path(d["run_dir"])
+    assert code == 0, screen
+    assert sha not in screen
+    assert sorted(os.listdir(run_dir)) == [L.CLOSED_FILE, L.EVALS_FILE, L.LAUNCH_FILE]
+    closed = run_dir / L.CLOSED_FILE
+    assert json.loads(closed.read_text()) == {"schema": "figc-closed/1", "plan_sha256": sha}
+    assert os.stat(closed).st_mode & 0o777 == 0o600
+    for name in (L.LAUNCH_FILE, L.EVALS_FILE):
+        text = (run_dir / name).read_text()
+        assert sha not in text, name
+        assert F.closed_keys(json.loads(text)) == [] and '"plan_sha256"' not in text, name
+    rec = json.loads((run_dir / L.LAUNCH_FILE).read_text())
+    assert rec["plan"] == dict(plan_path=plan, plan_key=d["plan_key"]) and rec["status"] == "finished"
+
+
+def test_12_a_plan_that_cannot_be_read(tmp_path, monkeypatch, capsys):
+    d, code, _ = run_main(tmp_path, monkeypatch, capsys, "adapt", plan_path=str(tmp_path / "no_plan.json"))
+    assert code == 0  # with the copy run, its load_config stops on the missing plan
+    assert json.loads((Path(d["run_dir"]) / L.CLOSED_FILE).read_text()) == {"schema": "figc-closed/1",
+                                                                             "plan_sha256": None}
+
+
+@pytest.mark.parametrize("cond", ["bbar", "replay", "q", "x1", "big2", "big4"])
+def test_12_no_closed_file_for_the_other_conds(tmp_path, monkeypatch, capsys, cond):
+    d, code, _ = run_main(tmp_path, monkeypatch, capsys, cond)
+    assert code == 0 and not (Path(d["run_dir"]) / L.CLOSED_FILE).exists()
+    assert json.loads((Path(d["run_dir"]) / L.LAUNCH_FILE).read_text())["plan"] is None
+
+
+def test_12_the_plan_hash_key_never_in_an_open_file(tmp_path):
+    for obj in ({"plan_sha256": "x"}, {"plan": {"plan_path": "/p", "plan_sha256": None}},
+                [{"a": [{"plan_sha256": 1}]}]):
+        assert F.closed_keys(obj)
+        with pytest.raises(F.ClosedKeyError):
+            F.dumps_guarded(obj)
+    assert F.dumps_guarded({"a": "plan_sha256"}) == '{"a": "plan_sha256"}'  # a value, not a key
+    assert json.loads(F.dumps_closed({"schema": "figc-closed/1", "plan_sha256": "x"}))["plan_sha256"] == "x"
+    with pytest.raises(F.LossKeyError):  # the closed file has the loss guard too
+        F.dumps_closed({"schema": "figc-closed/1", "val_loss": 1.0})
+    st = L.prepare(["--run-file", str(write_run(tmp_path, run_dict(tmp_path, "bbar")))], ENV_OK)
+    first = (st.dir / L.LAUNCH_FILE).read_text()
+    with pytest.raises(F.ClosedKeyError):
+        st.lr_row(dict(step=0, plan_sha256="x"))
+    assert not (st.dir / L.LR_FILE).exists()
+    st.record["plan"] = dict(plan_path="/p", plan_key="t0", plan_sha256="x")
+    with pytest.raises(F.ClosedKeyError):
+        st._rewrite_record()
+    assert (st.dir / L.LAUNCH_FILE).read_text() == first
+
+
+def test_12_the_closed_file_is_made_only_new(tmp_path, monkeypatch, capsys):
+    """A figc_closed.json in run_dir refuses the run file (exit 2); one that appears after the check is not written
+    over, and the run ends as an error recorded in figc_launch.json."""
+    assert "figc_closed.json" in F.RUN_DIR_NAMES
+    d = run_dict(tmp_path, "ramp")
+    (Path(d["run_dir"]) / L.CLOSED_FILE).write_text("there")
+    path = write_run(tmp_path, d)
+    assert L.main(["--run-file", str(path)], ENV_OK) == 2
+    assert sorted(os.listdir(d["run_dir"])) == [L.CLOSED_FILE]
+    real = L.prepare
+
+    def prepare_then_race(argv, env):
+        st = real(argv, env)
+        (st.dir / L.CLOSED_FILE).write_text("there")
+        return st
+
+    d = run_dict(tmp_path, "ramp")
+    path = write_run(tmp_path, d)
+    monkeypatch.setattr(L, "prepare", prepare_then_race)
+    monkeypatch.setattr(L, "launch", lambda st: None)
+    with pytest.raises(FileExistsError):
+        L.main(["--run-file", str(path)], ENV_OK)
+    run_dir = Path(d["run_dir"])
+    assert (run_dir / L.CLOSED_FILE).read_text() == "there"
+    rec = json.loads((run_dir / L.LAUNCH_FILE).read_text())
+    assert (rec["status"], rec["error"], rec["exit_code"]) == ("error", "FileExistsError", 1)
+
+
 # ----------------------------------------------------------------------------- 6-1 and 6-3: the endings and the record
 
 @pytest.mark.parametrize("exc, status, code, field, value", [
@@ -979,8 +1087,8 @@ def test_the_first_record(tmp_path):
     with pytest.raises(FileExistsError):
         st.create_record()
     ra = L.prepare(["--run-file", str(write_run(tmp_path, run_dict(tmp_path, "adapt")))], ENV_OK)
-    assert ra.record["plan"] == dict(plan_path=plan_json(tmp_path), plan_key="theta_muonh_up",
-                                     plan_sha256=F.sha256_file(plan_json(tmp_path)))
+    # revision 2: the plan file's SHA-256 is in figc_closed.json only (test_12_*)
+    assert ra.record["plan"] == dict(plan_path=plan_json(tmp_path), plan_key="theta_muonh_up")
     assert ra.record["bbar"] is None and ra.record["replay"] is None
 
 
