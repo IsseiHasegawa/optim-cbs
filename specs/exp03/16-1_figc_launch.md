@@ -1,6 +1,6 @@
 # spec 16-1：TODO14（Figure C）起動の道具とCPUのテスト（2026-12-04）
 
-- 状態：承認（ユーザー、2026-12-04 21:55 EST）。改め1（11節）を2026-12-04 23:46 ESTに承認。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-1_decisions_2026-12-04.md`。
+- 状態：承認（ユーザー、2026-12-04 21:55 EST）。改め1（11節）を2026-12-04 23:46 ESTに承認。改め2（11節）を2026-12-05 21:34 ESTに承認。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-1_decisions_2026-12-04.md`。
 - 背景：TODO14（Figure C）の事前登録（`experiments/exp03_track3_baseline/todo/todo14.md`、commit `1d6c1c2`、2026-12-04 13:11:02 EST）の20節は、起動の道具・投入の道具・記録と状態の道具・確かめの道具をspec 16-xで作るとした。このspecは、その最初の部分で、写しを変えずに包んで起動する道具（以下「起動の道具」）と、そのCPUのテストを作る。決めたことは、決めることの下書き（`spec16-1_decisions_draft_2026-12-04.md`、A1〜A8・B1〜B8、2026-12-04 14:15〜21:42 ESTにユーザーが承認）による。
 - 読者：Claude Code（実装）、チャットのClaude（コードのレビュー、CLAUDE.md 2節の手順4）、ユーザー。
 - 使われる場面：DeltaAIの確かめのjob（16-2）と、Anvilの本番のjob（16-3・16-4）が、1本のrunを走らせるたびにこの道具を呼ぶ。
@@ -75,7 +75,7 @@
 | `plan_key` | 文字列か`null` | `adapt`・`ramp`だけ文字列 | `adapt`は`"theta_muonh_up"`、`ramp`は空でない文字列 |
 | `replay_points` | 文字列か`null` | `replay`だけ文字列 | `MUONH_S3_FORCED`の形（`S3.load_config`の`_forced`の規則）。4-4の確かめを通る |
 | `start_shard` | 整数 | すべて | 0以上。0でないのは`adapt`・`bbar`・`replay`だけ |
-| `run_dir` | 文字列 | すべて | 絶対path。起動の時点であるフォルダで、その中に`sweep`・`figc_launch.json`・`figc_lr.jsonl`・`figc_evals.json`・`figc_saves`がないこと |
+| `run_dir` | 文字列 | すべて | 絶対path。起動の時点であるフォルダで、その中に`sweep`・`figc_launch.json`・`figc_closed.json`・`figc_lr.jsonl`・`figc_evals.json`・`figc_saves`がないこと（`figc_closed.json`は改め2） |
 | `check` | objectか`null` | `purpose`が`"check"`のときだけobject。`"production"`なら`null` | 下の表 |
 
 - `check`の欄（B4。ほかの欄は拒む）：
@@ -132,6 +132,7 @@
 
 ### 4-8. lossを書かない守り（B6）
 - 起動の道具がファイルに書くdictは、書く前に、鍵（入れ子も含む）に文字列`loss`（大文字小文字を問わない）を含むものがないことを確かめ、あれば書かずに止まる（実装の誤り）。
+- 開いてよいファイル（`figc_launch.json`・`figc_lr.jsonl`・`figc_evals.json`）に書くdictは、鍵`plan_sha256`を含まないことも確かめる（改め2。計画のファイルのSHA-256は`figc_closed.json`にだけ書く）。
 
 ## 5. run fileの検査の関数
 - `load_run(path)`：3節の規則をすべて確かめ、SHA-256と、検査済みの設定を返す。b̄の値（b_lo・b_hi・n_hi・b̄_int・並びのSHA-256）と、`replay`の4-4の結果も、このとき計算して返す。
@@ -142,7 +143,7 @@
 2. `load_run`。誤りなら止まる（終了コード2）。
 3. 環境の確かめ：`MUONH_*`・`SWEEP_*`・`TORCHINDUCTOR_CACHE_DIR`・`TRITON_CACHE_DIR`が環境にあれば拒む（B5）。`WORLD_SIZE`が`1`でなければ拒む。`check.deterministic`が`true`なら`CUBLAS_WORKSPACE_CONFIG`が`:4096:8`であること、そうでなければ（本番を含む）`CUBLAS_WORKSPACE_CONFIG`がないこと（B2）。違えば止まる（終了コード2）。
 4. `start_shard`＞0なら4-5の確かめ。
-5. `<run_dir>/figc_launch.json`を新しく作り（`"x"`）、7節の最初の内容（`status: "running"`）を書く。
+5. `<run_dir>/figc_launch.json`を新しく作り（`"x"`）、7節の最初の内容（`status: "running"`）を書く。`adapt`・`ramp`では、続けて`<run_dir>/figc_closed.json`を新しく作り（`"x"`、権限600）、計画のファイルのSHA-256を書く（改め2）。
 6. `copy_env`の変数を`os.environ`に入れる。ここまでtorchを読み込まない。
 7. torchを読み込む。`check.deterministic`なら`torch.use_deterministic_algorithms(True, warn_only=False)`。`torch.manual_seed(seed)`（B2：本番は決定論のモードにせず、seedだけを置く）。
 8. `scripts/`をpathの先頭に入れ、`track3_muonh_s3`・`track3_sweep_common`・`track3_sweep37_cbs`を読み込む。段階3の写しなら、`S3.TokenLoader`・`S3.AdaptRecorder`・`S3.ProbeDriver`を一度参照して作らせる。
@@ -181,9 +182,10 @@
 
 ## 7. 記録（B6）
 - 置き場所の補い：B6は「runのフォルダ（`SWEEP_OUT`の中）」としたが、写しは`SWEEP_OUT`がすでにあると止まる（1節）ので、起動の道具のファイルは`run_dir`（`SWEEP_OUT`の親）に置く。
-- `figc_launch.json`：`schema`（`"figc-launch/1"`）、run fileのpathとSHA-256、run fileの中身（そのまま）、写しのpathとSHA-256、`track3_figc_launch.py`・`track3_figc_common.py`・`track3_muonh_s3.py`・`track3_sweep_common.py`・`track3_sweep37_cbs.py`・`track3_muonh_hparams.py`・`track3_muonh_composite.py`のSHA-256、`copy_env`で入れた変数、入れた差し替えの一覧、seed、`torch.initial_seed()`、決定論のモード、b̄の値（`bbar`・`replay`：b_lo・b_hi・n_hi・b̄_int・並びのSHA-256）、再生の点の列とstep数（`replay`）、`start_shard`とn_T(k)、計画の`plan_path`・`plan_key`・計画のファイルのSHA-256（`adapt`・`ramp`。値は読まない）、初期重みのハッシュ、状態のハッシュ（`state_hash`のとき）、保存のpathとSHA-256、`status`、`stop_step`・`nonfinite_step`・`mismatch`の中身、終了コード、torchの版、hostname、始めと終わりの時刻。
+- `figc_launch.json`：`schema`（`"figc-launch/1"`）、run fileのpathとSHA-256、run fileの中身（そのまま）、写しのpathとSHA-256、`track3_figc_launch.py`・`track3_figc_common.py`・`track3_muonh_s3.py`・`track3_sweep_common.py`・`track3_sweep37_cbs.py`・`track3_muonh_hparams.py`・`track3_muonh_composite.py`のSHA-256、`copy_env`で入れた変数、入れた差し替えの一覧、seed、`torch.initial_seed()`、決定論のモード、b̄の値（`bbar`・`replay`：b_lo・b_hi・n_hi・b̄_int・並びのSHA-256）、再生の点の列とstep数（`replay`）、`start_shard`とn_T(k)、計画の`plan_path`・`plan_key`（`adapt`・`ramp`。計画の値もファイルのSHA-256も書かない。改め2）、初期重みのハッシュ、状態のハッシュ（`state_hash`のとき）、保存のpathとSHA-256、`status`、`stop_step`・`nonfinite_step`・`mismatch`の中身、終了コード、torchの版、hostname、始めと終わりの時刻。
 - `figc_lr.jsonl`（`bbar`・`replay`で上書きを入れたとき）：1行＝`{"step": k, "read_bbar": read_b̄(k), "lr": {"embed": …, "head": …, "scalar": …, "matrix": …}, "betas": [β1, β2]}`。
 - `figc_evals.json`：`{"eval_steps": [評価したstep, …], "n": 数}`（値は書かない）。
+- `figc_closed.json`（閉じる。改め2。`adapt`・`ramp`だけ）：`{"schema": "figc-closed/1", "plan_sha256": …}`。新しいファイルにだけ書き、権限は600。中身を画面に出さない。runのあいだで計画が同じかの照らし合わせ（決定の記録R2-S2）は、このファイルを読む道具（16-4か16-5）が「同じ・違う」だけを出す形で行う。
 - どれも4-8の守りを通してから書く。
 
 ## 8. CPUのテスト（`tests/test_figc_launch.py`、B8）
@@ -199,6 +201,7 @@
 9. 環境の確かめ（6-1の3）：`MUONH_*`・`SWEEP_*`があれば止まる、本番で`CUBLAS_WORKSPACE_CONFIG`があれば止まる、`deterministic`で`:4096:8`でなければ止まる。
 10. 有限でないloss（6-2）：段階3の`FigcRecorder.eval`と段階2の包みに、NaNとInfを渡すと`FigcNonFinite`になり、`figc_launch.json`の内容にlossの値が入らない。有限なら止まらない。
 11. lossを書かない守り（4-8）：鍵に`loss`を含むdictを書こうとすると止まる。`figc_launch.json`・`figc_lr.jsonl`・`figc_evals.json`の作り物の内容に、`loss`を含む鍵がない。
+12. 計画のファイルのSHA-256（改め2）：`adapt`・`ramp`で、`figc_launch.json`の中身と起動の道具の画面の出力に、計画のファイルのSHA-256の値（作り物の計画で計算した値）が現れず、`figc_closed.json`にだけあり、その権限が600であること。`plan_sha256`の鍵を開くファイルに書こうとすると止まること。ほかのcondでは`figc_closed.json`を作らないこと。
 
 ## 9. 受け入れの条件と報告
 1. `pytest tests/test_figc_launch.py`がすべて通る。既存の`tests/test_muonh_s3.py`・`tests/test_sweep37_adapt.py`・`tests/test_sweep37.py`も通る（変えていないことの確かめ）。
@@ -216,4 +219,9 @@
   2. 段階2のcond：`STAGE2`の`s2_mu<level>_x<mult>`の表に、そのbatchの行があること。
 - なぜ：どちらも、検査を通っても写しが起動した後に止まる（`S3._forced`の範囲の規則、`track3_muonh_hparams.hparams`）。起動の前に止め、GPUの時間を使わないため。実装（`63fc8e7`）のレビューでClaude Codeが挙げた問い。
 - 影響：予定のrun（水準0.929・0.975、b̄は約13万〜65万tokens）は、どちらの規則にも当たらない。変えるのは`load_run`の検査とテストだけで、起動の道具の動きと記録は変わらない。
+
+### 改め2（2026-12-05 21:34 EST、ユーザーが承認）
+- 何を：計画のファイルのSHA-256を、開いてよい`figc_launch.json`に書かず、閉じたファイル`figc_closed.json`（権限600）にだけ書く（3節の`run_dir`の規則、4-8、6-1の5、7節、8節の12）。
+- なぜ：段階3は、θの入った計画のJSONのSHA-256を開くファイルに書かないと決めていた（決定108。spec 11-4a 62行、11-4c 61行、`track3_muonh_s3.py` 91〜93行）。計画のファイルは短いJSONで、θは小数の文字列なので、SHA-256からθの候補を当てはめて割り出せる恐れがある【推論】。このspecの下書き1は、それを`figc_launch.json`に書くとしていた（spec 16-2の決めることを詰める途中でチャットのClaudeが見つけた。16-2の決めることの記録のN1）。まだどのrunも走っていないので、漏れは起きていない。
+- 影響：`figc_launch.json`の計画の欄は`plan_path`と`plan_key`だけになる。学習の計算、ほかの記録、終了コードは変わらない。
 
