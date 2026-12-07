@@ -229,9 +229,9 @@ def closed_files(run_dir):
 
 
 def write_production(ctx, status="finished", exit_code=0, n_rows=None, train_steps=None, last_eval=None,
-                     finished=True, launch=True, nonfinite_step=None, **launch_over):
+                     finished=True, launch=True, nonfinite_step=None, summary=True, **launch_over):
     """The production's records: the launcher's, the copy's summary (and stage 3's hparams, s3_summary and rows), the
-    closed files with markers."""
+    closed files with markers. summary=False leaves out stage 2's summary.json."""
     rd = ctx.jd / "run"
     S = ctx.run["steps"]
     if launch:
@@ -250,7 +250,7 @@ def write_production(ctx, status="finished", exit_code=0, n_rows=None, train_ste
                                                 plan_key=ctx.run["plan_key"], theta=EST_MARK))
         write_json(sweep / S3.SUMMARY_FILE, dict(n_probes=2, probe_status=dict(ok=2), n_usable=2, n_batch_changes=1,
                                                  batch_change_steps=[1000], estimates=[EST_MARK]))
-    else:
+    elif summary:
         write_json(sweep / "summary.json", dict(
             finished=finished, b=ctx.run["batch_tokens"] // 1024, batch_tokens=ctx.run["batch_tokens"], train_steps=S,
             last_eval_step=S if last_eval is None else last_eval, n_eval_points=10, val_loss_all_finite=True,
@@ -757,6 +757,8 @@ STATUS_ROWS = [
     ("x1", dict(launch=False), 1, "failed", "no_record"),
     ("bbar", dict(n_rows=4449), 0, "failed", "steps_differ"),
     ("x1", dict(last_eval=4449), 0, "failed", "steps_differ"),
+    ("x1", dict(summary=False), 0, "failed", "record_mismatch"),  # finished by the launcher, no summary.json (sec. 14)
+    ("x1", dict(finished=False), 0, "failed", "record_mismatch"),
     ("replay", dict(n_rows=1750), 0, "complete", None),
 ]
 
@@ -1104,6 +1106,32 @@ def test_8_status(tmp_path, capsys, guard):
     code, _, err = lg(capsys, "status", "--ledger-dir", done.ledger, "--jobs-dir", done.jobs, "--queue-file", queue,
                       "--sacct-file", sacct, "--json", tmp_path / "status.json")
     assert code == 1  # --json writes a new file only
+
+
+FAKE_SACCT = """#!/bin/sh
+printf '%s\\n' "$@" > "$FAKE_SACCT_ARGS"
+echo "5001|exp03-todo14-x1-mu0929-s211|COMPLETED|0:0|01:00:00|s|e"
+"""
+
+
+def test_8_status_asks_sacct_as_7_9_says(tmp_path, capsys, monkeypatch):
+    ctx = Ctx(tmp_path, make_run("x1"))
+    ctx.start(capsys)
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "sacct").write_text(FAKE_SACCT)
+    (bin_ / "sacct").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_}:{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_SACCT_ARGS", str(tmp_path / "sacct_args.txt"))
+    queue = tmp_path / "queue.txt"
+    queue.write_text("")
+    code, out, err = lg(capsys, "status", "--ledger-dir", ctx.ledger, "--jobs-dir", ctx.jobs, "--queue-file", queue)
+    assert code == 0, err
+    # revision 2: from 2026-12-06 (without -S sacct returns only the jobs since midnight), JobName%100
+    assert (tmp_path / "sacct_args.txt").read_text().splitlines() == [
+        "-X", "-n", "-P", "-S", "2026-12-06T00:00:00", "-o", "JobID,JobName%100,State,ExitCode,Elapsed,Start,End"]
+    assert "summary gpu_hours 1.0 (sacct elapsed x 1 GPU, 1 Figure C jobs)" in out
+    assert f"job {JOB_ID} slurm COMPLETED status running" in out
 
 
 def test_8_slurm_times():

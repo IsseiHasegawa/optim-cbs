@@ -807,7 +807,9 @@ def judge(rec, fields, launch, summary, rows_ok, torchrun_exit):
             return "failed", "record_mismatch"
     elif not rows_ok:
         return "failed", "record_mismatch"
-    elif done != rec["steps"]:
+    elif rec["cond"] in F.STAGE2_BATCH and done is None:  # the copy's summary.json missing or not finished (sec. 14)
+        return "failed", "record_mismatch"
+    elif done != rec["steps"]:  # a step count that is known and is not S_A
         return "failed", "steps_differ"
     if launch.get("exit_code") != 0 or torchrun_exit != 0 or not (summary and summary.get("finished") is True):
         return "failed", "record_mismatch"  # finished by the launcher's record, not by the others
@@ -923,8 +925,14 @@ def parse_queue(text):
     return out
 
 
+# Without -S, sacct returns only the jobs since midnight; no Figure C job on Anvil is older than this day (revision 2).
+# %100 keeps a long job name whole, in case -P cuts it.
+SACCT = ["sacct", "-X", "-n", "-P", "-S", "2026-12-06T00:00:00", "-o",
+         "JobID,JobName%100,State,ExitCode,Elapsed,Start,End"]
+
+
 def parse_sacct(text):
-    """{job id: row} of sacct -X -n -P -o JobID,JobName,State,ExitCode,Elapsed,Start,End, Figure C's jobs only."""
+    """{job id: row} of SACCT (7-9, revision 2), Figure C's jobs only."""
     out = {}
     for line in (text or "").splitlines():
         w = line.split("|")
@@ -1036,8 +1044,7 @@ def cmd_status(a):
     if a.sacct_file is not None:
         sacct = read_text_file(a.sacct_file, "--sacct-file")
     else:
-        sacct = read_command(["sacct", "-X", "-n", "-P", "-o", "JobID,JobName,State,ExitCode,Elapsed,Start,End"],
-                             "sacct")
+        sacct = read_command(SACCT, "sacct")
     out = status_rows(a.ledger_dir, a.jobs_dir, queue, sacct)
     for r in out["rows"]:
         say(f"run {_v(r['unit'])} {_v(r['run_id'])} cond {_v(r['cond'])} mu {_v(r['level'])} seed {_v(r['seed'])} "
