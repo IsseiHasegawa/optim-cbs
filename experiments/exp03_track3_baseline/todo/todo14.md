@@ -78,7 +78,7 @@
 - 段階3の判定の正本：すべての`snapshot`を通して最初に書かれた`out/`（spec 11-4d-2a 14節の規則）で、2026-12-01のnotebook（`notebook/2026-12-01.md`）に記録されたもの。具体的なpathは、実装のとき（spec 16-x）に投入の道具がnotebookの記録と照らして確かめる（このチャットはnotebookを開いていない）。
 - T（「S10」）：その水準の`configs["adapt_up_mu0929"]`・`configs["adapt_up_mu0975"]`の`state`が`identified`で`ln_T_star`がnullでないとき、T＝13,107,200×ceil(exp(ln_T_star)÷13,107,200−10⁻⁹)。上限5,439,488,000を超えたら上限。それ以外の状態（`next`・`censored_above`・`censored_below`・`unidentified`・`unfittable`・`cannot_plan`・`no_points`）またはnullなら、T＝1,703,936,000。
 - σ_A（「M4」「R2-S1」）：正本の`out/summary.json`の`sigma_a`（＝max(0.0013, σ̂)）。nullなら、そろった組だけの値（spec 11-4d-2a 87行）でσ_A＝max(0.0013, その値)。組が1つもないときだけ0.0013にし、表に書く。σ_C＝0.0013。
-- Aのθ（「R2-S2」）：その水準の`adapt_up_mu<ℓ>`のrunの記録の`plan_path`・`plan_key`が指す計画のJSONの値をそのまま使う。runが複数なら、全runで`plan_path`・`plan_key`・SHA-256が同じことを確かめ、違えば止めてユーザーに聞く。値は表示しない。較正の確かめと較正し直しをしない。
+- Aのθ（「R2-S2」）：その水準の`adapt_up_mu<ℓ>`のrunの記録の`plan_path`・`plan_key`が指す計画のJSONの値をそのまま使う。runが複数なら、全runで`plan_path`・`plan_key`・SHA-256が同じことを確かめ、違えば止めてユーザーに聞く。値は表示しない。較正の確かめと較正し直しをしない。（改定1で改めた。最後の節「改定の記録」）
 - LRの倍率：その水準の段階3の適応runと同じ（記録の欄を指す）。
 - 設定（「S2」）：
 
@@ -239,3 +239,11 @@
 - 独立レビュー：`todo14_design/review_design_r1.md`、`todo14_design/review_design_r2.md`（SHA-256は冒頭の根拠の資料）。
 - todo9.md（段階3）、spec 11-4a・11-4c・11-4d-2a、`scripts/track3_muonh_s3.py`・`track3_sweep37_adapt.py`・`track3_sweep37_tuned.py`・`track3_sweep_common.py`・`track3_muonh_hparams.py`・`track3_muonh_s3_ledger.py`（main 8f5f0fa）。
 - protocol（`paper/GPU_EXPERIMENT_PROTOCOL_JA.md`）4.2・6・7.1・7.2・12・13節。
+
+## 改定の記録
+- 改定1（Figure Cのrunを1本も出す前・θを誰も見ていない時点。spec 16-4の13節の3の`inputs`が5節の「Aのθ（R2-S2）」の文で止まった後）：5節の「Aのθ（R2-S2）」を次のとおり改める。ユーザーが2026-12-06 23:20 ESTに改め方（チャットのClaudeの推薦）を承認し、この文を2026-12-06 23:24 ESTに承認した。節を最後に置いたのは、ほかの文書が指すこのファイルの行の番号を動かさないため。
+  - 起きたこと【確認：2026-12-06 23:08〜23:14 ESTのAnvilの出力。値（θ・計画のファイルのSHA-256・段階3のT）は出していない】：段階3の`adapt_up`のrunは、Figure Cの2水準（0929・0975）それぞれに3本あり、どれにも無効の印がない。3本はそれぞれ別の計画のファイルを指す：版1（較正のjobが作った`s3_plan_v1.json`）、版2（`muonh_up`の確かめが外れて作った`s3_plan_v2.json`）、版3（S1の確かめが外れて作った`s3_plan_v3.json`）。3つのファイルのSHA-256は互いに違う。版1のrun（job 22365875）には、ledgerに較正のrunの記録（`calibration_run`）があり、版2・版3のrunにはない。`theta_muonh_up`の文字列は版2と版3で同じで、版1だけが違う（同じか違うかだけを出した）。5節の文の「全runで`plan_path`・`plan_key`・SHA-256が同じ」は満たされないので、文のとおり止めてユーザーに聞いた。
+  - 根拠：(1) 段階3の適応runが計画のファイルから読むのは、`plan_key`の値1つだけである【確認：`scripts/track3_muonh_s3.py` 662行】。(2) 較正のrunは、段階3のTの当てはめにも繰り返しにも使わない。較正のrunかどうかは推定量ごとに決まり、S1の較正し直しは`adapt_up`のrunを較正のrunにしない【確認：spec 11-4c 69行・186行。この区別はspec 11-4c（2026-11-18承認）が決め、記録は段階3のledgerに11月に書かれた。Figure Cの事前登録より前で、Figure Cの値とは関わらない】。(3) 5節のTは、較正のrunを除いた適応runから当てはめた値である【推論：spec 11-4c 12行・69行】。そのため、Aのθは段階3が数えた適応runが使ったθと同じであるべきで、5節がSHA-256を照らした目的（runが同じθを使ったこと）は、`plan_key`の値を照らすことで直接確かめられる。
+  - 改めた規則：その水準の`adapt_up_mu<ℓ>`のrunのうち、無効の印のないものを集め、ledgerに較正のrunの記録があるrunを外す（外したrunの数を記録する）。残ったrun（数えるrun。1本もなければ止める）について、`plan_key`と`lr_mult`が全runで同じこと、各runの計画のファイルの今のSHA-256がそのrun自身の`s3_plan_ref.json`の記録と同じこと、各ファイルの`plan_key`の値の文字列が全runで同じことを確かめる。Aは、数えるrunのうち`plan_version`が最も大きいrunの`plan_path`・`plan_key`の値をそのまま使う（その版のrunが2本以上なら、`plan_path`が全部同じこと。外したrunの`plan_version`は、どれもその版より小さいこと）。どれかが違えば止めてユーザーに聞く。値は表示しない（同じか違うかと本数・版の番号だけを出す）。較正の確かめと較正し直しをしない（元の文のまま）。
+  - 選ばなかった道：(a) 最新の版のrunだけを使う（今の記録では同じθになるが、版のあいだの照らしがなくなる）。(b) 版1のrunも含めて全runが同じことを求め続ける（Aが出せない。版1のθは段階3の確かめで外れたもので、Tを当てはめたrunのθとも違う）。
+  - 影響：Figure Cのrunの設定・判定・予算・順は変わらない。投入の道具の`inputs`を、spec 16-4の改め2で直す。
