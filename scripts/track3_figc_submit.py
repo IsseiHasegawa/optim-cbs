@@ -75,7 +75,7 @@ KINDS = ("listed", "submitted", "stopped", "cancelled", "recovered", "orphan", "
 SQUEUE_FORMAT = "JobID:20,Name:100,State:20,TimeLimit:20,tres-alloc:300"
 SACCT_FORMAT = "JobID,JobName%100,User,State,Elapsed,AllocTRES,Start,End"
 RECOVER_FORMAT = "JobID,JobName%100,Comment%200,State"
-# The spec names State and ExitCode for record-noledger but no command; this is record-recover's form with ExitCode
+# record-noledger's sacct (11-5, revision 1): sacct -X -P -n -j J --format=NOLEDGER_FORMAT
 NOLEDGER_FORMAT = "JobID,JobName%100,State,ExitCode"
 UTC_FORM = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -1555,10 +1555,14 @@ def cmd_submit(a):
         if spec["plan_file"] is not None:
             p, content = spec["plan_file"]
             p.parent.mkdir(exist_ok=True)
+            plan_text = text_of(content)
             try:
-                write_text_new(p, text_of(content))
-            except FileExistsError:
-                return stopped(ctx, head, list_id, spec, "job_check", f"{p} exists", rest)
+                write_text_new(p, plan_text)
+            except FileExistsError:  # left by an attempt that job-check or sbatch stopped (8-3, revision 1)
+                why = plan_file_differs(p, plan_text)
+                if why is not None:
+                    return stopped(ctx, head, list_id, spec, "job_check", why, rest)
+                say(f"{spec['unit']}: {p} exists and holds t0 {content['t0']}; used as it is, not written again")
         jobs = ctx.root / "jobs"
         jobs.mkdir(exist_ok=True)
         path = jobs / f"{spec['unit']}.json"
@@ -1592,6 +1596,16 @@ def cmd_submit(a):
     return 0
 
 
+def plan_file_differs(path, text):
+    """8-3 (revision 1): None if the plan file at path holds exactly text (the bytes this tool writes for the t0
+    solved now), else what differs."""
+    found = path.read_bytes()
+    if found == text.encode("utf-8"):
+        return None
+    shown = found[:200].decode("utf-8", errors="replace")
+    return f"{path} exists and holds {shown!r}, not {text!r} (the t0 solved now)"
+
+
 def stopped(ctx, head, list_id, spec, reason, detail, rest):
     append_row(ctx.submissions, dict(common("stopped", head, list_id), unit=spec["unit"], reason=reason,
                                      detail=detail, not_submitted=rest))
@@ -1616,7 +1630,16 @@ def dry_run(st, specs, head):
             spec["job"]["submission"]["budget"] = budget(st, [(spec["key"], spec["limit_s"])])
             if spec["plan_file"] is not None:
                 p, content = spec["plan_file"]
-                write_text_new(p, text_of(content))
+                plan_text = text_of(content)
+                real = st.ctx.root / "plans" / p.name
+                if real.exists():  # what submit would do with it (8-3, revision 1)
+                    why = plan_file_differs(real, plan_text)
+                    if why is not None:
+                        say(f"DRY_RUN: {spec['unit']}: {why}; submit would stop here")
+                        return 1
+                    say(f"DRY_RUN: {spec['unit']}: {real} exists and holds t0 {content['t0']}; submit would use it "
+                        "as it is")
+                write_text_new(p, plan_text)
             path = tmp / "jobs" / f"{spec['unit']}.json"
             text = text_of(spec["job"])
             write_text_new(path, text)
@@ -1763,20 +1786,32 @@ def cmd_record_orphan(a):
 
 # ----------------------------------------------------------------------------- the command line
 
+class Once(argparse.Action):
+    """3-2 (revision 1): a path the wrapper gives may not be given again, so the user's arguments after the wrapper's
+    cannot replace it."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest, None) is not None:
+            raise argparse.ArgumentError(self, "given twice")
+        setattr(namespace, self.dest, values)
+
+
 def parser():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawTextHelpFormatter)
+    # allow_abbrev=False everywhere (3-2, revision 1): --ro must not be read as --root
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawTextHelpFormatter,
+                                allow_abbrev=False)
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def add(name, data=False):
-        s = sub.add_parser(name)
-        s.add_argument("--root", required=True)
-        s.add_argument("--ledger-dir", required=True)
+        s = sub.add_parser(name, allow_abbrev=False)
+        s.add_argument("--root", required=True, action=Once)
+        s.add_argument("--ledger-dir", required=True, action=Once)
         s.add_argument("--now")
         if data:
-            s.add_argument("--data", required=True)
+            s.add_argument("--data", required=True, action=Once)
         return s
 
-    add("inputs").add_argument("--canon", required=True)
+    add("inputs").add_argument("--canon", required=True, action=Once)
     s = add("stage", True)
     s.add_argument("--mybalance-file", required=True)
     s.add_argument("--balance", required=True)

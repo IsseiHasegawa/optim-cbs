@@ -209,6 +209,12 @@ class World:
         assert os.listdir(self.tt) == [], "a temporary folder was left"
         return code, out, err
 
+    def run_argv(self, argv, stdin=""):
+        self.mp.setattr(sys, "stdin", io.StringIO(stdin))
+        code = S.main([str(x) for x in argv])
+        out, err = self.capsys.readouterr()
+        return code, out, err
+
     def ok(self, cmd, *extra, stdin=""):
         code, out, err = self.run(cmd, *extra, stdin=stdin)
         assert code == 0, out + err
@@ -998,11 +1004,11 @@ def test_6_plan_file_new_only_and_kept_for_a_rerun(world):
     plan.parent.mkdir(parents=True)
     plan.write_text('{"t0": "0.5"}\n')
     code, out, err = w.run("submit", stdin="yes\n")
-    assert code == 1 and w.rows[-1]["reason"] == "job_check" and "exists" in w.rows[-1]["detail"]
+    assert code == 1 and w.rows[-1]["reason"] == "job_check" and "exists and holds" in w.rows[-1]["detail"]
     assert plan.read_text() == '{"t0": "0.5"}\n' and not (w.root / "jobs" / "ramp-mu0929-s211.json").exists()
     plan.unlink()
     w.submit()
-    assert json.loads(plan.read_text()) == {"t0": "0.272451"}
+    assert json.loads(plan.read_text()) == {"t0": "0.272451"} and plan.read_text() == PLAN_TEXT
     before = plan.read_bytes()
     fail_infra(w, "ramp-mu0929-s211")
     w.submit()
@@ -1387,6 +1393,7 @@ def test_9_record_cancel_and_noledger(world):
     w.leave_queue(u2, state="FAILED", exit_code="1:0")
     w.ok("record-noledger", "--job-id", jid2, "--failure-class", "our_setting", "--note", "a bad path",
          stdin="yes\n")
+    assert w.slurm["log"][-1] == ["sacct", "-X", "-P", "-n", "-j", jid2, "--format=JobID,JobName%100,State,ExitCode"]
     r = w.rows[-1]
     assert (r["kind"], r["unit"], r["state"], r["exit_code"], r["failure_class"], r["note"]) == (
         "no_ledger", u2, "FAILED", "1:0", "our_setting", "a bad path")
@@ -1407,6 +1414,98 @@ def test_9_submit_runs_only_from_the_wrapper(world, monkeypatch):
         for extra in ((), ("--dry-run",)):
             code, out, err = w.run("submit", *extra, stdin="yes\n")
             assert code == 2 and "runs only from" in err and w.rows == [] and w.slurm["log"] == []
+
+
+# the plan file of ramp-mu0929-s211 (S_A 9,000 at T1: reference t0 0.272451) as the tool writes it (indent 1)
+PLAN_TEXT = '{\n "t0": "0.272451"\n}\n'
+
+
+def ramp_world(world):
+    w = world(stage="3")
+    keep_only(w, {("adapt", "0929", 211, 0), ("ramp", "0929", 211, 0)}, stage3_keys())
+    w.submit()
+    w.finish("adapt-mu0929-s211", S_A=9000)
+    return w, w.root / "plans" / "ramp_mu0929_s211.json"
+
+
+def same_file(path, before):
+    after = path.stat()
+    return path.read_text() == PLAN_TEXT and (after.st_ino, after.st_mtime_ns) == (before.st_ino, before.st_mtime_ns)
+
+
+def test_9_ramp_plan_file_there_and_the_same_is_used(world):
+    w, plan = ramp_world(world)
+    plan.parent.mkdir(parents=True)
+    plan.write_text(PLAN_TEXT)
+    before = plan.stat()
+    out = w.submit()
+    assert f"ramp-mu0929-s211: {plan} exists and holds t0 0.272451; used as it is, not written again" in out
+    path = w.root / "jobs" / "ramp-mu0929-s211.json"
+    r, job = w.rows[-1], w.job("ramp-mu0929-s211")
+    assert (r["kind"], r["unit"], r["job_name"], r["rerun"], r["retry_of"], r["retry_reason"]) == (
+        "submitted", "ramp-mu0929-s211", "exp03-todo14-ramp-mu0929-s211", 0, None, None)
+    assert r["job_file"] == str(path) and r["job_file_sha256"] == sha256(path) and r["job_id"] == "7002"
+    assert (job["run"]["plan_path"], job["run"]["plan_key"], job["submission"]["t0"]) == (str(plan), "t0", "0.272451")
+    assert same_file(plan, before)
+
+
+@pytest.mark.parametrize("text", ['{"t0": "0.5"}\n', '{\n "t0": "0.272450"\n}\n',
+                                  '{"t0": "0.272451"}\n'])  # the last: the same t0 in other bytes
+def test_9_ramp_plan_file_there_and_different_stops(world, text):
+    w, plan = ramp_world(world)
+    plan.parent.mkdir(parents=True)
+    plan.write_text(text)
+    code, out, err = w.run("submit", stdin="yes\n")
+    stop = w.rows[-1]
+    assert code == 1 and (stop["kind"], stop["unit"], stop["reason"]) == ("stopped", "ramp-mu0929-s211", "job_check")
+    assert stop["detail"] == f"{plan} exists and holds {text!r}, not {PLAN_TEXT!r} (the t0 solved now)"
+    assert stop["not_submitted"] == ["ramp-mu0929-s211"] and plan.read_text() == text
+    assert not (w.root / "jobs" / "ramp-mu0929-s211.json").exists() and w.slurm["calls"][-1]["args"][1] == \
+        "--job-name=exp03-todo14-adapt-mu0929-s211"
+
+
+@pytest.mark.parametrize("failure", ["job_check", "sbatch_failed"])
+def test_9_ramp_goes_on_after_a_failure_and_record_orphan(world, monkeypatch, failure):
+    w, plan = ramp_world(world)
+    real = L.main
+    if failure == "job_check":
+        monkeypatch.setattr(S.L, "main", lambda argv: 1 if argv[0] == "job-check" else real(argv))
+    else:
+        w.set_slurm(sbatch_mode="fail")
+    code, out, err = w.run("submit", stdin="yes\n")
+    assert code == 1 and (w.rows[-1]["kind"], w.rows[-1]["reason"]) == ("stopped", failure)
+    assert plan.read_text() == PLAN_TEXT and (w.root / "jobs" / "ramp-mu0929-s211.json").exists()
+    before = plan.stat()
+    monkeypatch.setattr(S.L, "main", real)
+    w.set_slurm(sbatch_mode=None)
+    code, out, err = w.run("submit", stdin="yes\n")
+    assert code == 2 and "record-orphan" in err
+    w.ok("record-orphan", "--unit", "ramp-mu0929-s211", stdin="yes\n")
+    out = w.submit()
+    assert "used as it is, not written again" in out
+    r = w.rows[-1]
+    assert (r["kind"], r["unit"], r["rerun"], r["job_id"]) == ("submitted", "ramp-mu0929-s211", 0, "7002")
+    assert r["job_file_sha256"] == sha256(w.root / "jobs" / "ramp-mu0929-s211.json") and same_file(plan, before)
+
+
+def test_9_dry_run_compares_a_plan_file_there(world, monkeypatch, tmp_path):
+    w, plan = ramp_world(world)
+    stub = tmp_path / "job_stub.sh"  # the job script's DRY_RUN is test 10's; here only what comes before it
+    stub.write_text("exit 0\n")
+    monkeypatch.setattr(S, "JOB_SCRIPT", str(stub))
+    plan.parent.mkdir(parents=True)
+    plan.write_text(PLAN_TEXT)
+    before, rows = plan.stat(), w.rows
+    out = w.ok("submit", "--dry-run")
+    assert f"DRY_RUN: ramp-mu0929-s211: {plan} exists and holds t0 0.272451; submit would use it as it is" in out
+    assert "DRY_RUN: the job script exited 0" in out and same_file(plan, before)
+    plan.write_text('{"t0": "0.5"}\n')
+    code, out, err = w.run("submit", "--dry-run")
+    assert code == 1 and f"DRY_RUN: ramp-mu0929-s211: {plan} exists and holds " in out
+    assert "submit would stop here" in out and "the job script" not in out
+    assert plan.read_text() == '{"t0": "0.5"}\n' and w.rows == rows
+    assert sorted(os.listdir(w.root / "jobs")) == ["adapt-mu0929-s211.json"]
+    assert sorted(os.listdir(w.root / "plans")) == ["ramp_mu0929_s211.json"]
 
 
 # ----------------------------------------------------------------------------- 10. the wrapper (sec. 12)
@@ -1558,6 +1657,77 @@ def test_10_the_wrappers_block():
                               "WANT_TREE=soap-cbs-figc"]
     assert subprocess.run(["/bin/bash", "-n", str(REPO / WRAPPER_REL)]).returncode == 0
     assert "#SBATCH --output=logs/%x-%j.out" in (REPO / JOB_REL_SH).read_text().splitlines()
+
+
+def full_argv(w, cmd):
+    argv = [cmd, "--root", w.root, "--ledger-dir", w.ledger, "--now", NOW]
+    return argv + (["--data", w.data] if cmd in ("submit", "next", "stage", "plan-status", "settle", "remove") else [])
+
+
+# a required name abbreviated is missing to argparse; an optional one is not known
+@pytest.mark.parametrize("cmd, name, short, why", [
+    ("next", "--root", "--ro", "the following arguments are required: --root"),
+    ("next", "--ledger-dir", "--ledger", "the following arguments are required: --ledger-dir"),
+    ("plan-status", "--data", "--da", "the following arguments are required: --data"),
+    ("next", "--now", "--no", f"unrecognized arguments: --no {NOW}")])
+def test_10_the_tool_refuses_abbreviations(world, cmd, name, short, why):
+    w = world(stage="4-6")
+    full = full_argv(w, cmd)
+    assert w.run_argv(full)[0] == 0
+    n = len(w.slurm["log"])
+    code, out, err = w.run_argv([short if a == name else a for a in full])
+    assert code == 2 and why in err and out == ""
+    assert w.rows == [] and len(w.slurm["log"]) == n
+
+
+@pytest.mark.parametrize("extra", [("--lim", "1"), ("--dry",), ("--fix", "x")])
+def test_10_the_tool_refuses_abbreviations_of_submit(world, monkeypatch, tmp_path, extra):
+    w = world(stage="4-6")
+    stub = tmp_path / "job_stub.sh"  # were --dry read as --dry-run, the job script's DRY_RUN would run
+    stub.write_text("exit 0\n")
+    monkeypatch.setattr(S, "JOB_SCRIPT", str(stub))
+    code, out, err = w.run_argv(full_argv(w, "submit") + list(extra), stdin="yes\n")
+    assert code == 2 and f"unrecognized arguments: {' '.join(extra)}" in err
+    assert w.rows == [] and w.slurm["log"] == []
+
+
+@pytest.mark.parametrize("cmd, extra", [
+    ("next", ("--root", "{root}")), ("next", ("--root={root}",)), ("next", ("--root", "{other}")),
+    ("plan-status", ("--ledger-dir", "{ledger}")), ("next", ("--data", "{data}")),
+    ("submit", ("--data", "{data}")), ("submit", ("--ledger-dir={ledger}",)), ("record-orphan", ("--root", "{root}"))])
+def test_10_the_tool_refuses_a_path_given_twice(world, cmd, extra):
+    w = world(stage="4-6")
+    values = dict(root=w.root, other=w.tmp / "other", ledger=w.ledger, data=w.data)
+    extra = [x.format(**values) for x in extra] + (["--unit", "adapt-mu0929-s211"] if cmd == "record-orphan" else [])
+    code, out, err = w.run(cmd, *extra, stdin="yes\n")
+    name = extra[0].split("=")[0]
+    assert code == 2 and f"argument {name}: given twice" in err and out == ""
+    assert w.rows == [] and w.slurm["log"] == []
+
+
+def test_10_the_tool_refuses_canon_given_twice(world):
+    w = world(inputs=False, stage=None, T=(T1, T1))
+    canon = stage3(w, states={"0929": ("identified", math.log(T1)), "0975": ("identified", math.log(T1))})
+    for extra in (("--canon", canon), (f"--canon={canon}",)):
+        code, out, err = w.run("inputs", "--canon", canon, *extra, stdin="yes\n", data=False)
+        assert code == 2 and "argument --canon: given twice" in err and out == ""
+        assert not (w.inp / "figc_inputs.json").exists()
+    w.ok("inputs", "--canon", canon, stdin="yes\n")  # once is enough
+    assert (w.inp / "figc_inputs.json").exists()
+
+
+@pytest.mark.parametrize("cmd, args, bad", [
+    ("next", ("--now", NOW), "--now"), ("plan-status", (f"--now={NOW}",), f"--now={NOW}"),
+    ("submit", ("--dry-run",), "--dry-run"), ("submit", ("--dry-run=1",), "--dry-run=1"),
+    ("submit", ("--limit", "1", "--now", NOW), "--now"), ("record-cancel", ("--job-id", "1", "--now=x"), "--now=x")])
+def test_10_the_wrapper_refuses_now_and_dry_run(tmp_path, cmd, args, bad):
+    t = SubmitTree(tmp_path)
+    res = t.wrap(cmd, *args, stdin="yes\n")
+    assert res.returncode == 2, res.stdout + res.stderr
+    assert res.stderr == (f"figc submit wrapper: ERROR: the argument {bad} is not given by hand (--now is for the "
+                          "tests; --dry-run comes from DRY_RUN=1); nothing is run\n")
+    assert res.stdout == ""
+    t.untouched()
 
 
 # ----------------------------------------------------------------------------- 11. what stays closed

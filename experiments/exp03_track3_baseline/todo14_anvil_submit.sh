@@ -10,7 +10,9 @@ WANT_TREE=soap-cbs-figc
 #   [DRY_RUN=1] bash experiments/exp03_track3_baseline/todo14_anvil_submit.sh <command> [arguments]
 # <command> is one of the tool's (inputs, stage, plan-status, next, settle, remove, release, submit, record-cancel,
 # record-recover, record-orphan, record-noledger); DRY_RUN=1 goes with submit only and adds --dry-run.
-# Refused (exit 2, nothing run): DRY_RUN with another command; scontrol's ClusterName is not anvil; the current folder
+# Refused (exit 2, nothing run): DRY_RUN with another command; --now, --now=..., --dry-run or --dry-run=... among the
+# user's arguments (--now is the tests' clock and would put a false time in the records; --dry-run comes from DRY_RUN=1;
+# spec 16-4 revision 1); scontrol's ClusterName is not anvil; the current folder
 # is not the root of $HOME/soap-cbs-figc, or not clean, or HEAD is not in origin/main; PROJECT is not ANVIL_PROJECT or
 # has no envs/soap/bin/python; this shell has a variable the job refuses or would read through --export=ALL
 # (SWEEP_*, MUONH_*, PROBE_*, CMP_*, S3_*, DCHECK_*, FIGC_*, CUBLAS_WORKSPACE_CONFIG, TORCHINDUCTOR_*, TORCHDYNAMO_*,
@@ -43,6 +45,12 @@ if [ -n "${DRY_RUN:-}" ]; then
     [ "$CMD" = submit ] || fail "DRY_RUN goes with submit only, not with $CMD"
     DRY=1
 fi
+for ARG in ${1+"$@"}; do
+    case "$ARG" in
+        --now | --now=* | --dry-run | --dry-run=*)
+            fail "the argument $ARG is not given by hand (--now is for the tests; --dry-run comes from DRY_RUN=1)" ;;
+    esac
+done
 
 # 1. the cluster
 CONFIG=$(scontrol show config 2> /dev/null) || fail "scontrol show config fails"
