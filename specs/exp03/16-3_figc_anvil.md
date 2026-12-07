@@ -1,6 +1,6 @@
 # spec 16-3：TODO14（Figure C）Anvilの本番のjob・記録の道具・状態の道具（2026-12-06）
 
-- 状態：承認（ユーザー、2026-12-06 14:40 EST）。改め1（17節。`ramp`のstep数の扱い）はユーザーが2026-12-06 18:20 ESTに承認した。改め2（17節。状態の道具のsacctの範囲）はユーザーが2026-12-06 20:12 ESTに承認した。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-3_decisions_2026-12-06.md`（D1〜D11。2026-12-06 14:08〜14:32 ESTにユーザーが承認）。15節の項目（E1〜E13）は、このspecを書くときにチャットのClaudeが決め、specの承認とともにユーザーが承認した【決定】。E3はD4の4の最後の条件を改める。
+- 状態：承認（ユーザー、2026-12-06 14:40 EST）。改め1（17節。`ramp`のstep数の扱い）はユーザーが2026-12-06 18:20 ESTに承認した。改め2（17節。状態の道具のsacctの範囲）はユーザーが2026-12-06 20:12 ESTに承認した。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-3_decisions_2026-12-06.md`（D1〜D11。2026-12-06 14:08〜14:32 ESTにユーザーが承認）。15節の項目（E1〜E13）は、このspecを書くときにチャットのClaudeが決め、specの承認とともにユーザーが承認した【決定】。E3はD4の4の最後の条件を改める。改め3（17節。`row_1x`の2つの鍵を写さない、`run-finish --recover`）はユーザーが2026-12-07 17:30 ESTに承認した。
 - 背景：TODO14（Figure C）の事前登録（`experiments/exp03_track3_baseline/todo/todo14.md`、commit `1d6c1c2`）の20節は、本番の道具をspec 16-xで作るとした。起動の道具（spec 16-1）とDeltaAIの確かめのjob（spec 16-2。job 3734929で確かめ1〜6がすべて合格）はmainにある。このspecは、spec 16-1の10節が16-3に回したもの（jobごとの短い確かめのstep数、記録の道具、状態の道具、Anvilのjob、lossを閉じる方法）を作る。
 - 前提：main `61130ed`（または、その後のnotebookだけのcommitを足したmain）から枝を切る。
 - 読者：Claude Code（実装）、チャットのClaude（コードのレビュー、CLAUDE.md 2節の手順4）、ユーザー（投入と記録）。
@@ -177,12 +177,28 @@
 ### 7-6. `run-phase --ledger-dir L --run-id R --phase production --remaining-s X`
 - ledgerの`phase`を`production`にし、本番の前の残り秒を`remaining_before_production_s`に書く。
 
-### 7-7. `run-finish --ledger-dir L --run-id R --job-dir D --closed-dir CD [--torchrun-exit N] [--usr1] [--reason short_check|time_left|job_error] | --lost`
+### 7-7. `run-finish --ledger-dir L --run-id R --job-dir D --closed-dir CD [--torchrun-exit N] [--usr1] [--reason short_check|time_left|job_error] | --lost | --recover --slurm-log P [--dry-run]`
 - 状態の決め方（8-3）でledgerの`status`・`failure_reason`と本番の結果の欄を書く。
 - `--reason short_check`は`short_check.json`の`verdict`で`failure_reason`を決める（`short_check.json`がなければ`short_check_error`）。
 - 本番が始まったとき（`phase`が`production`）は、9-1の閉じた記録を書く。
 - 同じledgerに2回目の`run-finish`が来たら（`status`が`running`でない）、何も変えずに止まる。
 - `--lost`：ledgerが`running`で、そのjob idが`squeue -h -j <id>`に出ないことを確かめてから、`failed`・`lost`にする（job dirは読まない）。
+- `--recover`（改め3、事前登録todo14.mdの改定2）：本番が終わった後の`run-finish`が、改め3の前の`copy_open`の確かめ（`row_1x`の2つの鍵）で何も書かずに止まったrunの記録だけを書き直す。人がAnvilのログインノードで、jobのclone `~/soap-cbs-figc`から走らせる。
+  - 条件（どれかが外れたら何も書かずに終了コード1。理由の文に値を入れない）：
+    1. ledgerの`status`が`running`、`phase`が`production`、`production_start_epoch`が整数。
+    2. `--job-dir`がledgerの`job_dir`と同じ。閉じた記録（`<CD>/<run_id>.json`）がない。
+    3. そのjob idが`squeue -h -j <id>`に出ない（`--lost`と同じ関数）。
+    4. `sacct -X -n -P -j <job id> -o JobID,State,ExitCode,End`がちょうど1行で、`State`が`FAILED`、`ExitCode`が`1:0`、`End`が読める時刻。
+    5. `--slurm-log`のファイル名が`<job名>-<job id>.out`（job名は、ledgerの`job_file`が指すjobファイルの`run`・`rerun`から、`job-check`と同じ関数`names`で作る名前。2節）。中に次の4行が、この順にちょうど1つずつある：`<時刻> stage production end exit 0`、`<時刻> stage run-finish start (--torchrun-exit 0)`、`figc_ledger: stopped: a key holding 'loss' was about to be written: ['$.copy_open.hparams.row_1x.ref_val_loss', '$.copy_open.hparams.row_1x.ref_val_loss_alt']`、`<時刻> stage run-finish end exit 1`。`run-finish end`の行の後に`stage`の行がない。
+    6. job dirの中のすべての普通のファイル（linkは追わない。9-1の`closed_files`と同じ歩き方）の更新時刻が、sacctの`End`＋1秒より前。jobの後にファイルが変わっていないことの確かめ。
+    7. 道具のrepo（このファイルのあるclone）がcleanで、HEADを読める。
+  - 書くもの：普通の`run-finish`で本番の後（`--torchrun-exit 0`）に書くものと同じ。8-3の判定、本番の結果の欄、9-1の閉じた記録、ledger。違いは次のとおり。
+    - `end_time`は、ログの`production end`の行の時刻を、道具の時刻の形（秒まで、時差つき）にしたもの。
+    - `production_seconds`は、その時刻のepochから`production_start_epoch`を引いた値。
+    - ledgerに`finish_recovered`を足す：`commit`（道具のrepoのHEAD）、`time`（書き直した時刻）、`user`、`host`、`slurm_log`（pathとSHA-256）、`sacct`（`State`・`ExitCode`・`End`）、`production_end`（ログの時刻）、`reason`（「改め3の前の`copy_open`の確かめ（`row_1x.ref_val_loss`・`ref_val_loss_alt`）で止まった。spec 16-3 改め3、todo14.md 改定2」）。
+    - 判定が`failed`（`record_mismatch`など）になれば、そのまま`failed`と書く（事前登録9節の普通の規則で扱う）。
+  - `--dry-run`：条件をすべて確かめ、判定・閉じた記録のファイルの一覧・`dumps_guarded`の確かめまでを行い、何も書かずに「would write」の1行を出す（`run_id`、`status`、`failure_reason`、閉じた記録のファイルの数）。lossの値は出さない。
+  - `--recover`は、`--torchrun-exit`・`--usr1`・`--reason`・`--lost`と一緒には使えない。
 - 終了コード：ledgerが`complete`か`diverged`なら0、ほかは1（jobの終了コードにそのまま使う）。
 
 ### 7-8. `run-mark --ledger-dir L --run-id R [--failure-class infrastructure|our_setting] [--invalid --invalid-reason TEXT]`
@@ -266,7 +282,7 @@
 - job dirのほかのファイルはすべて閉じる（写しの`sweep/`のほかのファイル、`console.txt`、`logs/`、`figc_closed.json`、inductorとtritonのcache）。写しの`summary.json`・`hparams.json`・`s3_summary.json`は、記録の道具だけが読む。
 
 ### 9-3. ledgerに写す写しの欄（`copy_open`）
-- 段階3の写し：`hparams.json`・`summary.json`・`s3_summary.json`のうち`OPEN_KEYS_S3`にある欄から`final_val_loss`を除いたもの。`val_loss_all_finite`は`evals_all_finite`という名前で写す。
+- 段階3の写し：`hparams.json`・`summary.json`・`s3_summary.json`のうち`OPEN_KEYS_S3`にある欄から`final_val_loss`を除いたもの。`val_loss_all_finite`は`evals_all_finite`という名前で写す。`hparams.json`の`row_1x`は、`ref_val_loss`と`ref_val_loss_alt`を除いて写す（改め3。どちらも`track3_muonh_hparams.py`の定数で、元の記録#37の値。Figure Cの結果ではない）。ほかの欄に`loss`の鍵があれば、これまでどおり止まる。
 - 段階2の写し：`summary.json`の`finished`・`b`・`batch_tokens`・`train_steps`・`last_eval_step`・`n_eval_points`・`torch`・`hostname`・`start_time`・`end_time`と、`val_loss_all_finite`を`evals_all_finite`という名前で。
 - 写す値の中に、名前に`loss`を含む鍵があれば（入れ子を含む）止まる（`dumps_guarded`）。
 
@@ -320,11 +336,18 @@
 9. W&B（10節）：記録の道具とjobのscriptの中に`wandb`の語がない。記録の道具がtorchと`track3_sweep_common`を読み込まない（別のprocessで読み込み、`sys.modules`を見る）。
 10. jobのscript（11節）：偽のコマンドで`DRY_RUN`が通る。jobファイルのSHA-256・`SUBMIT_COMMIT`・作業ツリー・環境変数（消すもの・止まるもの）・`PROJECT`・期待値・job名・時間の上限の食い違いで止まる。短い確かめの2本のコマンドにだけ`CUBLAS_WORKSPACE_CONFIG`がある。偽の`torchrun`で7の順に進み、`check_launch`が失敗すれば`check_partner`を走らせず、`check-compare`が落ちれば本番を走らせない。jobの終了コードが`run-finish`の終了コードと同じ。Slurmの標準出力にtorchrunの出力が出ない。
 11. 既存のledgerの読み込み（1節の5つの関数）が、作り物のFigure Cのledgerを読まない。
+12. 改め3：
+   1. `copy_open`：段階3の写しを使う4つのcond（`adapt`・`ramp`・`bbar`・`replay`）の`hparams.json`を、写しと同じ関数`S3.hparams_record`で作る（`row_1x`は`S3.ROW_1X._asdict()`から。作り物のdictを使わない）。`run-finish`がledgerを書き、ledgerの`copy_open.hparams.row_1x`に`ref_val_loss`と`ref_val_loss_alt`がなく、残りの欄が`S3.ROW_1X._asdict()`と同じ。ledgerのどの鍵にも`loss`がない。12の6・7の作り物の`hparams.json`も、この関数で作るものに替える。
+   2. 守りが残る：`row_1x`かほかの写す欄に別の`loss`の鍵を足した`hparams.json`では、`run-finish`が止まり、何も書かない。
+   3. `--recover`の合格：偽の`squeue`（出ない）と偽の`sacct`（`FAILED|1:0|End`）、4行のあるSlurmの標準出力、更新時刻が`End`より前のjob dirで、`complete`（終了コード0）、`diverged`（起動の道具が`nonfinite`、終了コード0）、`failed`・`record_mismatch`（終了コード1、書く）の3つ。`end_time`と`production_seconds`がログの時刻から計算され、`finish_recovered`の欄がそろい、閉じた記録が権限600で書かれる。
+   4. `--recover`の拒み（終了コード1、閉じた記録がなく、ledgerのファイルのバイト列が変わらない）：`status`が`running`でない、`phase`が`production`でない、jobがsqueueに出る、sacctの`State`・`ExitCode`が違う・行が2つ、ログのファイル名が違う、4行のどれかがない・2つある・順が違う・止まった文が違う（別の鍵）、`run-finish end`の後に`stage`の行がある、job dirのファイルの更新時刻が`End`＋1秒より後、閉じた記録がある、repoがcleanでない、ほかの選択肢と一緒に使った。
+   5. `--dry-run`は何も書かない。`--recover`のすべての出力に、12の7の目印の値が出ない。
+   6. わざと入れる誤り（Claude Codeが1つずつ入れて落ちることを確かめ、元に戻して報告）：`row_1x`の2つの鍵を外さない、更新時刻の確かめを飛ばす、止まった文の照らしを「`loss`を含む」だけにする、`end_time`を今の時刻にする、sacctの`State`を照らさない。
 - 既存のテスト`tests/test_figc_launch.py`・`tests/test_figc_dcheck.py`・`tests/test_muonh_s3.py`・`tests/test_sweep37_adapt.py`・`tests/test_sweep37.py`がすべて通ること。
 
 ## 13. 受け入れの条件と報告
 - Claude Codeが報告し、チャットのClaudeが手順4で確かめる：
-  1. 12節のテストの出力（件数・通った数・所要時間）と、既存のテストの出力。
+  1. 12節のテストの出力（件数・通った数・所要時間）と、既存のテストの出力。改め3では、12の12の出力と、わざと入れた誤りのそれぞれで落ちたテスト。
   2. `git diff --stat main`：変わったのが0節の新しいファイルとCLAUDE.mdだけ。CLAUDE.mdの差分は2-4の1文だけ。`scripts/track3_figc_launch.py`・`track3_figc_common.py`・`track3_figc_plain.py`・`track3_figc_dcheck.py`のSHA-256が`61130ed`と同じ。
   3. specの節（2〜11節）ごとに、実装の場所（関数名か行）の表。
   4. 実装のときに決めた細部の一覧（specが決めていないこと）。
@@ -361,3 +384,4 @@
 ## 17. 改め
 - 改め1（ユーザーの承認 2026-12-06 18:20 EST）：8-3の「決まった値」で、`ramp`を`adapt`と同じ扱い（写しの`summary.json`の`train_steps`と同じこと）にし、S_Aとの差を`steps_minus_target`として書く。12節の6に`ramp`の場合を足す。理由：spec 16-4の決めごとD7（t0の解き方）を考える中で、単純な増加は事前登録どおり「S_Aに最も近いstep数」で終わり、S_Aと同じとは限らないと分かった（todo14.md 5節、決定の記録C3「残ったstepの差を表に出す」、spec 16-1 2節の表「写しが決める」）。改め1の前の規則では、S_Aと1 stepでも違う`ramp`が`failed`・`steps_differ`になり、誤りのないrunを失敗と記録してしまう。
 - 改め2（ユーザーの承認 2026-12-06 20:12 EST）：7-9の状態の道具の`sacct`に`-S 2026-12-06T00:00:00`を足し、`JobName`を`JobName%100`にする。12節の8に、命令の引数の確かめを足す。理由：`-S`がないと、sacctはその日の0時から後のjobしか返さない（Slurmの説明。`-s`・`-j`がないとき）。日をまたぐと、状態の道具のGPU時間の合計と、終わったjobのSlurmの状態が、前の日の分を落とす。始めの時刻は、Figure CのAnvilのjobがこの日より前にありえないことによる（問い合わせる範囲で、日時の門ではない。CLAUDE.md 4.6）。`%100`は、`-P`で名前が切られるかがSlurmの説明に書かれていないための用心【未確認】。16-4の予算の確かめは、自分の`-S`つきのsacctを使うので、この改めの影響を受けない。実装の確かめ（手順4）の中でチャットのClaudeが見つけた。
+- 改め3（ユーザーの承認 2026-12-07 17:30 EST）：9-3で、`hparams.json`の`row_1x`から`ref_val_loss`と`ref_val_loss_alt`を除いて写す。7-7に`run-finish --recover`を足す。12節に12を足す。理由：最初の4本のA（job 22587451〜22587454）で、本番は終了コード0で終わったが、`run-finish`が`row_1x`のこの2つの鍵（repoの定数で、Figure Cの結果ではない）で`dumps_guarded`に止められ、何も書かなかった。12の6・7のテストは作り物の`hparams.json`を使い、その`row_1x`にこの2つの鍵がなかったため、見つからなかった。4本の扱いは事前登録todo14.mdの改定2（記録だけを書き直す）による。チャットのClaudeが、Slurmの標準出力（9-2で開いてよいもの）と道具のコードから原因を切り分けた。
