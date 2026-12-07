@@ -1,6 +1,6 @@
 # spec 16-3：TODO14（Figure C）Anvilの本番のjob・記録の道具・状態の道具（2026-12-06）
 
-- 状態：承認（ユーザー、2026-12-06 14:40 EST）。改め1（17節。`ramp`のstep数の扱い）はユーザーが2026-12-06 18:20 ESTに承認した。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-3_decisions_2026-12-06.md`（D1〜D11。2026-12-06 14:08〜14:32 ESTにユーザーが承認）。15節の項目（E1〜E13）は、このspecを書くときにチャットのClaudeが決め、specの承認とともにユーザーが承認した【決定】。E3はD4の4の最後の条件を改める。
+- 状態：承認（ユーザー、2026-12-06 14:40 EST）。改め1（17節。`ramp`のstep数の扱い）はユーザーが2026-12-06 18:20 ESTに承認した。改め2（17節。状態の道具のsacctの範囲）はユーザーが2026-12-06 20:12 ESTに承認した。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-3_decisions_2026-12-06.md`（D1〜D11。2026-12-06 14:08〜14:32 ESTにユーザーが承認）。15節の項目（E1〜E13）は、このspecを書くときにチャットのClaudeが決め、specの承認とともにユーザーが承認した【決定】。E3はD4の4の最後の条件を改める。
 - 背景：TODO14（Figure C）の事前登録（`experiments/exp03_track3_baseline/todo/todo14.md`、commit `1d6c1c2`）の20節は、本番の道具をspec 16-xで作るとした。起動の道具（spec 16-1）とDeltaAIの確かめのjob（spec 16-2。job 3734929で確かめ1〜6がすべて合格）はmainにある。このspecは、spec 16-1の10節が16-3に回したもの（jobごとの短い確かめのstep数、記録の道具、状態の道具、Anvilのjob、lossを閉じる方法）を作る。
 - 前提：main `61130ed`（または、その後のnotebookだけのcommitを足したmain）から枝を切る。
 - 読者：Claude Code（実装）、チャットのClaude（コードのレビュー、CLAUDE.md 2節の手順4）、ユーザー（投入と記録）。
@@ -189,7 +189,7 @@
 - 印を足すだけで、ほかの欄は変えない。`failure_class`は`status`が`failed`か`stopped_cap`のときだけ。印を付けた時刻を`marks`（並び）に足す。
 
 ### 7-9. `status --ledger-dir L --jobs-dir JD [--queue-file Q] [--sacct-file S] [--json OUT]`（D8）
-- 読むもの：`<L>/exp03-step8-figc_*.json`のうち`experiment`・`todo`・`stage`が`exp03`・`todo14`・`step8`のもの、`<JD>/*.json`（jobファイル）、`squeue -h -u $USER -o "%i %j %T %M %l"`、`sacct -X -n -P -o JobID,JobName,State,ExitCode,Elapsed,Start,End`（job名が`exp03-todo14-`で始まるものだけ）。`--queue-file`・`--sacct-file`があれば、コマンドの代わりにそのファイルを読む（テスト用）。
+- 読むもの：`<L>/exp03-step8-figc_*.json`のうち`experiment`・`todo`・`stage`が`exp03`・`todo14`・`step8`のもの、`<JD>/*.json`（jobファイル）、`squeue -h -u $USER -o "%i %j %T %M %l"`、`sacct -X -n -P -S 2026-12-06T00:00:00 -o JobID,JobName%100,State,ExitCode,Elapsed,Start,End`（job名が`exp03-todo14-`で始まるものだけ。改め2）。`--queue-file`・`--sacct-file`があれば、コマンドの代わりにそのファイルを読む（テスト用）。
 - 読まないもの：閉じた記録のフォルダと、job dirの中のファイル。
 - runごとに1行：`unit`、`run_id`、cond・水準・seed・ずらし、job idとSlurmの状態、`status`・`phase`・`failure_reason`・`failure_class`・`invalid`、短い確かめの合否、S_A、b̄_int、t0、`nonfinite_step`、経過とGPU時間（sacct）、`retry_of`。
 - まとめ：状態ごとの本数、Figure CのjobのGPU時間の合計（sacctの経過×1）、走っている・待っているjobの`--time`の合計、`stale`（ledgerが`running`で、そのjobがqueueにない）の一覧、jobファイルはあるのにledgerがない投入の一覧。
@@ -316,7 +316,7 @@
 5. `check-compare`（5-3）：合格の例（`plain`と`eval_off`）。`state_sha256.all`の違い・`init_weights_sha256`の違い（`eval_off`）・step 125の評価がない・相手の評価の点が含まれない→`short_check_mismatch`（終了コード1）。記録がない・終了コードが0でない・`stop_step`がNでない・相手を走らせなかった・`plain`の段階3で`s3_steps.jsonl`のstep 124か125の行がない→`short_check_error`（終了コード2）。`added_eval_125`が、足した評価のとき（`eval_off`・`plain`の段階3・`q`）true、元の点と重なったとき（作り物の`read`の例と、相手の評価の点にstep 125がある`eval_off`の例）falseで、どちらも合格。
 6. ledger（8節）：`run-start`の後、19の必要な欄がどれもnullでない。8-3の表のすべての行（作り物の`figc_launch.json`・`summary.json`・`s3_steps.jsonl`と、`--usr1`・`--reason`・`--lost`）で、表のとおりの`status`と`failure_reason`。`ramp`で`steps_done`が`steps`と違っても`complete`になり、`steps_minus_target`が書かれる（改め1）。`run-mark`。`retry_of`。既にあるledgerで`run-start`が止まる。
 7. 閉じる（9節）：作り物の閉じるファイル（`summary.json`・`metrics.jsonl`・`console.txt`・`figc_closed.json`・`s3_alg1.jsonl`）に目印の値（`final_val_loss`と`val_loss`に3.14159265、`train_loss_batch`に2.71828182、偽の計画のSHA-256）を入れる。ledger・`short_check.json`・`--json`の出力・すべての命令の画面の出力・jobのscriptの標準出力のどこにも、目印の値が出ない。閉じた記録には`final_val_loss`の目印があり、権限600、2回目は上書きせずに止まる。ledgerのどの鍵にも`loss`がない。
-8. 状態の道具（7-9）：作り物のledger・jobファイル・`--queue-file`・`--sacct-file`から、行・合計・`stale`・ledgerのない投入。job dirと閉じた記録のフォルダの中のファイルを開かない（`open`と`Path.read_text`・`read_bytes`を包み、開いたpathを集めて確かめる）。
+8. 状態の道具（7-9）：作り物のledger・jobファイル・`--queue-file`・`--sacct-file`から、行・合計・`stale`・ledgerのない投入。`--sacct-file`がないとき、偽の`sacct`が受け取る引数が7-9の命令と同じ（改め2）。job dirと閉じた記録のフォルダの中のファイルを開かない（`open`と`Path.read_text`・`read_bytes`を包み、開いたpathを集めて確かめる）。
 9. W&B（10節）：記録の道具とjobのscriptの中に`wandb`の語がない。記録の道具がtorchと`track3_sweep_common`を読み込まない（別のprocessで読み込み、`sys.modules`を見る）。
 10. jobのscript（11節）：偽のコマンドで`DRY_RUN`が通る。jobファイルのSHA-256・`SUBMIT_COMMIT`・作業ツリー・環境変数（消すもの・止まるもの）・`PROJECT`・期待値・job名・時間の上限の食い違いで止まる。短い確かめの2本のコマンドにだけ`CUBLAS_WORKSPACE_CONFIG`がある。偽の`torchrun`で7の順に進み、`check_launch`が失敗すれば`check_partner`を走らせず、`check-compare`が落ちれば本番を走らせない。jobの終了コードが`run-finish`の終了コードと同じ。Slurmの標準出力にtorchrunの出力が出ない。
 11. 既存のledgerの読み込み（1節の5つの関数）が、作り物のFigure Cのledgerを読まない。
@@ -360,3 +360,4 @@
 
 ## 17. 改め
 - 改め1（ユーザーの承認 2026-12-06 18:20 EST）：8-3の「決まった値」で、`ramp`を`adapt`と同じ扱い（写しの`summary.json`の`train_steps`と同じこと）にし、S_Aとの差を`steps_minus_target`として書く。12節の6に`ramp`の場合を足す。理由：spec 16-4の決めごとD7（t0の解き方）を考える中で、単純な増加は事前登録どおり「S_Aに最も近いstep数」で終わり、S_Aと同じとは限らないと分かった（todo14.md 5節、決定の記録C3「残ったstepの差を表に出す」、spec 16-1 2節の表「写しが決める」）。改め1の前の規則では、S_Aと1 stepでも違う`ramp`が`failed`・`steps_differ`になり、誤りのないrunを失敗と記録してしまう。
+- 改め2（ユーザーの承認 2026-12-06 20:12 EST）：7-9の状態の道具の`sacct`に`-S 2026-12-06T00:00:00`を足し、`JobName`を`JobName%100`にする。12節の8に、命令の引数の確かめを足す。理由：`-S`がないと、sacctはその日の0時から後のjobしか返さない（Slurmの説明。`-s`・`-j`がないとき）。日をまたぐと、状態の道具のGPU時間の合計と、終わったjobのSlurmの状態が、前の日の分を落とす。始めの時刻は、Figure CのAnvilのjobがこの日より前にありえないことによる（問い合わせる範囲で、日時の門ではない。CLAUDE.md 4.6）。`%100`は、`-P`で名前が切られるかがSlurmの説明に書かれていないための用心【未確認】。16-4の予算の確かめは、自分の`-S`つきのsacctを使うので、この改めの影響を受けない。実装の確かめ（手順4）の中でチャットのClaudeが見つけた。
