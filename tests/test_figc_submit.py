@@ -48,7 +48,12 @@ N_T1, K_T1 = 27, {809: 22, 907: 44, 1009: 66}
 A_LIMIT_T1 = 17100
 PLAN_SHA_MARK = "5eed" * 16
 THETA, LN_MARK, SIGMA = 0.73205081, 21.987654321, 0.41421356
-MARKS = ("3.14159265", "2.71828182", PLAN_SHA_MARK, "0.73205081", "21.987654321", "0.41421356")
+# revision 2: the counted runs' files hold the same theta string; the calibration run's file another; the other keys
+# of the counted files differ (so do their SHA-256s)
+THETA_TEXT, CAL_THETA = "0.73205081", "0.61803398"
+OTHER_MARK = {2: "0.57721566", 3: "0.69314718"}
+MARKS = ("3.14159265", "2.71828182", PLAN_SHA_MARK, "0.73205081", "21.987654321", "0.41421356", CAL_THETA,
+         *OTHER_MARK.values())
 REFUSED_STAGE2 = ("q", "x1", "big2", "big4")
 
 FAKE_SLURM = r'''#!PYTHON
@@ -331,9 +336,19 @@ def all_a_world(world, stage="0", **kw):
 
 # ----------------------------------------------------------------------------- 1. inputs (sec. 4)
 
-def stage3(w, states=None, plan_key=F.ADAPT_PLAN_KEY, n=2, edit=None):
+# stage 3's adapt_up runs a level as on Anvil (spec 16-4 sec. 1, revision 2): (plan_version, a calibration run?)
+LAYOUT = ((1, True), (2, False), (3, False))
+
+
+def plan_file(w, lv, v):
+    return str(w.tmp / "s3" / f"plan_mu{lv}_v{v}.json")
+
+
+def stage3(w, states=None, plan_key=F.ADAPT_PLAN_KEY, layout=LAYOUT, edit=None, value=None):
     """Stage 3's records: s3_out_summary.json (markers in every other field), the canonical record with its SHA-256,
-    two adapt_up runs a level with their plan file and s3_plan_ref.json, a simple run that is not read."""
+    the adapt_up runs of layout a level (run i is job 900 + i), each with the plan file of its version and its
+    s3_plan_ref.json, and a simple run that is not read. A calibration run's file holds CAL_THETA, the others
+    THETA_TEXT (value(lv, v) replaces it). w.plans[lv] becomes A's file (the counted runs' highest version)."""
     states = states or {"0929": ("identified", math.log(2_000_000_000)), "0975": ("identified", math.log(T1))}
     configs = {f"adapt_up_mu{lv}": dict(state=s, ln_T_star=ln, sigma_a=SIGMA, theta_hat=THETA)
                for lv, (s, ln) in states.items()}
@@ -342,16 +357,25 @@ def stage3(w, states=None, plan_key=F.ADAPT_PLAN_KEY, n=2, edit=None):
     canon = w.tmp / "canon.txt"
     canon.write_text("".join(f"{'ab' * 32}  {x}\n" for x in ("out/plan.json", "out/table.csv", "out/fig.pdf")) +
                      f"{sha256(w.inp / 's3_out_summary.json')}  out/summary.json\n")
+    cal_versions = {v for v, cal in layout if cal}
     for lv in LEVELS:
-        write_json(w.plans[lv], {plan_key: THETA, "ln_T_star": LN_MARK, "sigma_a": SIGMA, "loss": 3.14159265})
-        for i in range(n):
+        for v in sorted({v for v, _ in layout}):
+            theta = CAL_THETA if v in cal_versions else THETA_TEXT
+            write_json(plan_file(w, lv, v), {plan_key: value(lv, v) if value else theta, "ln_T_star": LN_MARK,
+                                             "sigma_a": SIGMA, "loss": 3.14159265,
+                                             "other": OTHER_MARK.get(v, "0.91596559")})
+        counted = [v for v, cal in layout if not cal]
+        if counted:
+            w.plans[lv] = plan_file(w, lv, max(counted))
+        for i, (v, cal) in enumerate(layout):
             out = w.tmp / "s3" / f"out_{lv}_{i}"
             rec = dict(run_id=f"exp03-step5-muonh-s3_adapt_up_mu{lv}_T{T1}_j{900 + i}", experiment="exp03",
                        todo="todo9", stage="s3", role_name="adapt_up", level=lv, lr_mult={"0929": "1000",
                                                                                           "0975": "0707"}[lv],
-                       plan_path=w.plans[lv], plan_key=plan_key, sweep_out=str(out), invalid=False,
-                       final_val_loss=3.14159265)
-            ref = dict(plan_path=w.plans[lv], plan_key=plan_key, plan_sha256=sha256(w.plans[lv]))
+                       plan_path=plan_file(w, lv, v), plan_key=plan_key, plan_version=v,
+                       calibration_run=dict(path=str(w.tmp / "s3" / "recheck_open.json"), sha256="cd" * 32)
+                       if cal else None, sweep_out=str(out), invalid=False, final_val_loss=3.14159265)
+            ref = dict(plan_path=plan_file(w, lv, v), plan_key=plan_key, plan_sha256=sha256(plan_file(w, lv, v)))
             if edit:
                 edit(lv, i, rec, ref)
             write_json(w.ledger / f"{rec['run_id']}.json", rec)
@@ -362,6 +386,10 @@ def stage3(w, states=None, plan_key=F.ADAPT_PLAN_KEY, n=2, edit=None):
                   plan_key="t0", sweep_out=str(w.tmp / "s3" / "simple"), invalid=False)
     write_json(w.ledger / f"{simple['run_id']}.json", simple)
     return canon
+
+
+def run_ids(lv, idx):
+    return [f"exp03-step5-muonh-s3_adapt_up_mu{lv}_T{T1}_j{900 + i}" for i in idx]
 
 
 def test_1_inputs_writes_after_yes_only_and_once(world):
@@ -375,16 +403,17 @@ def test_1_inputs_writes_after_yes_only_and_once(world):
     d = json.loads(out_file.read_text())
     # by hand: exp(ln 2e9) / 13,107,200 = 152.587... -> 153 x 13,107,200 = 2,005,401,600; T1 is 200 x 13,107,200
     assert d["levels"]["0929"] == dict(tokens=2_005_401_600, tokens_rule="identified", mult="1000",
-                                       plan_path=w.plans["0929"], plan_key="theta_muonh_up", n_runs_compared=2)
+                                       plan_path=plan_file(w, "0929", 3), plan_key="theta_muonh_up", plan_version=3,
+                                       n_runs_compared=2, n_calibration_runs_excluded=1, n_plan_files=2)
     assert d["levels"]["0975"]["tokens"] == T1 and d["levels"]["0975"]["mult"] == "0707"
     assert d["schema"] == "figc-inputs/1" and d["made_utc"] == NOW
     assert d["s3_out_summary_sha256"] == sha256(w.inp / "s3_out_summary.json")
     assert d["canon_sha256"] == sha256(canon) and d["tool_sha256"] == sha256(REPO / TOOL_REL)
     assert re.fullmatch(r"[0-9a-f]{40}", d["tool_commit"])
-    assert sorted(d["runs_compared"]) == sorted(f"exp03-step5-muonh-s3_adapt_up_mu{lv}_T{T1}_j{900 + i}"
-                                                for lv in LEVELS for i in range(2))
+    assert d["runs_compared"] == run_ids("0929", (1, 2)) + run_ids("0975", (1, 2))
+    assert d["calibration_runs_excluded"] == run_ids("0929", (0,)) + run_ids("0975", (0,))
     text = out_file.read_text() + out
-    for m in MARKS + (sha256(w.plans["0929"]), sha256(w.plans["0975"])):
+    for m in MARKS + tuple(sha256(plan_file(w, lv, v)) for lv in LEVELS for v in (1, 2, 3)):
         assert m not in text, m
     assert "same, 0 differ" in out
     before = out_file.read_bytes()
@@ -427,12 +456,13 @@ def _set(field, value, lv="0929", i=1, where="rec"):
 
 
 @pytest.mark.parametrize("edit, why", [
-    (_set("lr_mult", "0707"), "differ in plan_path, plan_key or lr_mult"),
-    (_set("plan_path", "/other/plan.json"), "differ in plan_path, plan_key or lr_mult"),
-    (_set("plan_key", "other"), "differ in plan_path, plan_key or lr_mult"),
-    (_set("plan_sha256", "ab" * 32, where="ref"), "not the one stage 3's runs used"),
-    (_set("plan_path", "/other/plan.json", where="ref"), "not the one stage 3's runs used"),
-    (_set("plan_key", "other", where="ref"), "not the one stage 3's runs used")])
+    (_set("lr_mult", "0707"), "the counted adapt_up runs differ in plan_key or lr_mult"),
+    (_set("plan_path", "other/plan.json"), "a plan_path that is not an absolute path"),
+    (_set("plan_path", "/other/plan.json"), "a plan file of a counted run cannot be read as JSON"),
+    (_set("plan_key", "other"), "the counted adapt_up runs differ in plan_key or lr_mult"),
+    (_set("plan_sha256", "ab" * 32, where="ref"), "is not the one its s3_plan_ref.json records"),
+    (_set("plan_path", "/other/plan.json", where="ref"), "is not the one its s3_plan_ref.json records"),
+    (_set("plan_key", "other", where="ref"), "is not the one its s3_plan_ref.json records")])
 def test_1_inputs_stops_on_a_plan_that_differs(world, edit, why):
     w = world(inputs=False, stage=None)
     canon = stage3(w, edit=edit)
@@ -457,10 +487,142 @@ def test_1_inputs_mult_and_key_and_no_runs(world):
 
 def test_1_inputs_ignores_an_invalid_run(world):
     w = world(inputs=False, stage=None)
-    canon = stage3(w, n=3, edit=lambda lv, i, rec, ref: rec.update(invalid=True, plan_path="/x") if i == 2 else None)
+    canon = stage3(w, layout=LAYOUT + ((4, False),),
+                   edit=lambda lv, i, rec, ref: rec.update(invalid=True, plan_path="/x") if i == 3 else None)
     out = w.ok("inputs", "--canon", canon, stdin="yes\n")
-    assert json.loads((w.inp / "figc_inputs.json").read_text())["levels"]["0929"]["n_runs_compared"] == 2
-    assert "of 2 runs: 2 same, 0 differ" in out
+    e = json.loads((w.inp / "figc_inputs.json").read_text())["levels"]["0929"]
+    assert (e["n_runs_compared"], e["plan_version"], e["plan_path"]) == (2, 3, plan_file(w, "0929", 3))
+    assert "adapt_up runs 3, calibration runs left out 1, runs counted 2; " in out
+
+
+# ----- revision 2 (sec. 14 item 1 (a) to (h); (i) is in the report)
+
+def r2_text(w, out, err=""):
+    """Nothing of the closed values in what inputs shows or writes."""
+    p = w.inp / "figc_inputs.json"
+    text = out + err + (p.read_text() if p.exists() else "")
+    for m in MARKS + tuple(sha256(f) for f in (w.tmp / "s3").glob("plan_mu*.json")):
+        assert m not in text, m
+
+
+def test_1_r2_a_calibration_run_left_out(world):
+    w = world(inputs=False, stage=None)
+    canon = stage3(w)
+    # the two counted files differ (other keys), so do their SHA-256s; the value's string is the same
+    assert sha256(plan_file(w, "0929", 2)) != sha256(plan_file(w, "0929", 3))
+    out = w.ok("inputs", "--canon", canon, stdin="yes\n")
+    for lv in LEVELS:
+        assert (f"level {lv}: adapt_up runs 3, calibration runs left out 1, runs counted 2; the plan file and "
+                f"s3_plan_ref.json of the counted runs: 2 same, 0 differ; plan files opened 2; plan values same; "
+                f"A's version 3") in out
+        assert re.search(rf"level {lv}: T [0-9]+ \(identified\) mult [0-9]{{4}} plan_path "
+                         rf"{re.escape(plan_file(w, lv, 3))} plan_key theta_muonh_up A's version 3 runs counted 2 "
+                         rf"calibration runs left out 1: pass", out)
+    d = json.loads((w.inp / "figc_inputs.json").read_text())
+    for lv in LEVELS:
+        e = d["levels"][lv]
+        assert (e["plan_path"], e["plan_key"], e["plan_version"], e["n_runs_compared"],
+                e["n_calibration_runs_excluded"], e["n_plan_files"]) == (plan_file(w, lv, 3), "theta_muonh_up", 3, 2,
+                                                                         1, 2)
+    assert d["runs_compared"] == run_ids("0929", (1, 2)) + run_ids("0975", (1, 2))
+    assert d["calibration_runs_excluded"] == sorted(run_ids("0929", (0,)) + run_ids("0975", (0,)))
+    assert "j900" not in out
+    r2_text(w, out)
+
+
+def test_1_r2_a_two_runs_of_As_version_on_one_file(world):
+    w = world(inputs=False, stage=None)
+    canon = stage3(w, layout=((1, True), (2, False), (3, False), (3, False)))
+    out = w.ok("inputs", "--canon", canon, stdin="yes\n")
+    e = json.loads((w.inp / "figc_inputs.json").read_text())["levels"]["0975"]
+    assert (e["plan_path"], e["plan_version"], e["n_runs_compared"], e["n_plan_files"]) == (
+        plan_file(w, "0975", 3), 3, 3, 2)
+    assert "runs counted 3; the plan file and s3_plan_ref.json of the counted runs: 3 same, 0 differ" in out
+    r2_text(w, out)
+
+
+@pytest.mark.parametrize("values", [("0.5", "0.50"), (THETA_TEXT, CAL_THETA), (THETA_TEXT, THETA_TEXT + " ")])
+def test_1_r2_b_values_that_differ_stop(world, values):
+    w = world(inputs=False, stage=None)
+    canon = stage3(w, value=lambda lv, v: dict(zip((2, 3), values)).get(v, CAL_THETA) if lv == "0975" else
+                   (CAL_THETA if v == 1 else THETA_TEXT))
+    code, out, err = w.run("inputs", "--canon", canon, stdin="yes\n")
+    assert code == 1 and "level 0975: the counted runs' theta_muonh_up values differ" in err
+    assert "level 0929" not in err and "plan values same" in out and "plan values differ" in out
+    assert not (w.inp / "figc_inputs.json").exists()
+    for v in values:
+        assert repr(v) not in out + err and f'"{v}"' not in out + err
+    assert "j901" not in out + err and "j902" not in out + err
+    r2_text(w, out, err)
+
+
+def test_1_r2_c_a_file_that_changed_after_its_run_stops(world):
+    w = world(inputs=False, stage=None)
+    canon = stage3(w)
+    p = Path(plan_file(w, "0929", 2))  # the same value, another byte: no longer the file the run used
+    p.write_text(p.read_text() + " ")
+    code, out, err = w.run("inputs", "--canon", canon, stdin="yes\n")
+    assert code == 1 and "level 0929: a counted run's plan file is not the one its s3_plan_ref.json records" in err
+    assert "runs counted 2; the plan file and s3_plan_ref.json of the counted runs: 1 same, 1 differ" in out
+    assert not (w.inp / "figc_inputs.json").exists()
+    r2_text(w, out, err)
+
+
+@pytest.mark.parametrize("layout, edit, why", [
+    ((((1, True), (2, True))), None, "level 0929: every adapt_up run is a calibration run; no run is counted"),
+    (((3, True), (2, False), (3, False)), None, "a calibration run's plan_version is not an integer below A's "
+     "version 3"),
+    (((4, True), (2, False), (3, False)), None, "a calibration run's plan_version is not an integer below A's "
+     "version 3"),
+    (LAYOUT, _set("plan_version", "1", i=0), "a calibration run's plan_version is not an integer below A's "
+     "version 3"),
+    (((1, True), (2, False), (3, False), (3, False)),
+     _set("plan_path", "/elsewhere/s3_plan_v3.json", i=3), "the counted runs of plan version 3 differ in plan_path"),
+    (LAYOUT, _set("plan_version", "3", i=2), "a counted adapt_up run has a plan_version that is not an integer"),
+    (LAYOUT, _set("plan_version", 3.0, i=2), "a counted adapt_up run has a plan_version that is not an integer"),
+    (LAYOUT, _set("plan_version", True, i=1), "a counted adapt_up run has a plan_version that is not an integer"),
+    (LAYOUT, _set("plan_version", None, i=1), "a counted adapt_up run has a plan_version that is not an integer"),
+    (LAYOUT, _set("calibration_run", "yes", i=0), "a calibration_run that is neither null nor a dict with path and "
+     "sha256"),
+    (LAYOUT, _set("calibration_run", {"path": "/x"}, i=0), "a calibration_run that is neither null nor a dict"),
+    (LAYOUT, _set("calibration_run", {"path": 1, "sha256": "cd" * 32}, i=0), "neither null nor a dict"),
+    (LAYOUT, _set("calibration_run", {}, i=0), "neither null nor a dict")])
+def test_1_r2_d_to_g_stop(world, layout, edit, why):
+    w = world(inputs=False, stage=None)
+    canon = stage3(w, layout=layout, edit=edit)
+    code, out, err = w.run("inputs", "--canon", canon, stdin="yes\n")
+    assert code == 1 and why in err, err
+    assert not (w.inp / "figc_inputs.json").exists()
+    r2_text(w, out, err)
+
+
+@pytest.mark.parametrize("theta", [0.73205081, 1, None, ["0.73205081"]])
+def test_1_r2_g_a_value_that_is_not_a_string_stops(world, theta):
+    w = world(inputs=False, stage=None)
+    canon = stage3(w, value=lambda lv, v: theta if (lv, v) == ("0929", 3) else (CAL_THETA if v == 1 else THETA_TEXT))
+    code, out, err = w.run("inputs", "--canon", canon, stdin="yes\n")
+    assert code == 1 and "level 0929: the value of theta_muonh_up in a plan file of a counted run is not a string" \
+        in err
+    assert not (w.inp / "figc_inputs.json").exists()
+
+
+def test_1_r2_h_the_calibration_runs_files_are_not_opened(world, guard):
+    w = world(inputs=False, stage=None)
+    canon = stage3(w)
+    for lv in LEVELS:  # were they opened, they could not be read
+        os.chmod(plan_file(w, lv, 1), 0)
+        os.chmod(w.tmp / "s3" / f"out_{lv}_0" / "s3_plan_ref.json", 0)
+    guard.opened.clear()  # what the test itself wrote and read above
+    w.ok("inputs", "--canon", canon, stdin="yes\n")
+    opened = set(guard.opened)
+    for lv in LEVELS:
+        assert Path(plan_file(w, lv, 1)).resolve() not in opened
+        assert (w.tmp / "s3" / f"out_{lv}_0" / "s3_plan_ref.json").resolve() not in opened
+        for v, i in ((2, 1), (3, 2)):
+            assert Path(plan_file(w, lv, v)).resolve() in opened
+            assert (w.tmp / "s3" / f"out_{lv}_{i}" / "s3_plan_ref.json").resolve() in opened
+    # each counted file once
+    assert sum(p == Path(plan_file(w, "0929", 3)).resolve() for p in guard.opened) == 1
 
 
 # ----------------------------------------------------------------------------- 2. stage (sec. 5)
@@ -1769,7 +1931,7 @@ def guard(monkeypatch, tmp_path):
 def test_11_closed_values_and_files(world, guard):
     w = world(inputs=False, stage=None, T=(T1, T1))
     canon = stage3(w, states={"0929": ("identified", math.log(T1)), "0975": ("identified", math.log(T1))})
-    plan_shas = {sha256(w.plans[lv]) for lv in LEVELS}
+    plan_shas = {sha256(plan_file(w, lv, v)) for lv in LEVELS for v in (1, 2, 3)}
     texts = []
 
     def step(cmd, *extra, stdin="yes\n", data=True, allowed_extra=()):
@@ -1784,10 +1946,11 @@ def test_11_closed_values_and_files(world, guard):
                   (rel.parts[0] == "runs" and rel.name == "s3_steps.jsonl") or p in allowed_extra)
             assert ok, (cmd, rel)
             assert rel.parts[0] != "ledger" or not rel.parts[1:2] == ("figc_closed",)
-    stage3_files = {Path(w.plans[lv]).resolve() for lv in LEVELS} | {
-        p.resolve() for p in (w.tmp / "s3").glob("out_*/s3_plan_ref.json")}
+    # the counted runs' (runs 1 and 2 of LAYOUT), not the calibration run's (run 0)
+    stage3_files = {Path(plan_file(w, lv, v)).resolve() for lv in LEVELS for v in (2, 3)} | {
+        (w.tmp / "s3" / f"out_{lv}_{i}" / "s3_plan_ref.json").resolve() for lv in LEVELS for i in (1, 2)}
     step("inputs", "--canon", canon, data=False, allowed_extra=stage3_files)
-    assert stage3_files & set(guard.opened)  # inputs alone opens them
+    assert stage3_files <= set(guard.opened)  # inputs alone opens them
     w.write_stage("3", 10 ** 9, "99999")
     step("submit")
     for s, S_A in zip(MAIN, (9000, 4400, 6000)):
