@@ -10,6 +10,7 @@
     run-finish    --ledger-dir L --run-id R --job-dir D --closed-dir CD [--torchrun-exit N]
                   [--usr1 | --reason short_check|time_left|job_error]
     run-finish    --ledger-dir L --run-id R --lost
+    run-finish    --ledger-dir L --run-id R --job-dir D --closed-dir CD --recover --slurm-log P [--dry-run]
     run-mark      --ledger-dir L --run-id R [--failure-class infrastructure|our_setting]
                   [--invalid --invalid-reason TEXT]
     status        --ledger-dir L --jobs-dir JD [--queue-file Q] [--sacct-file S] [--json OUT]
@@ -26,11 +27,13 @@ track3_sweep_common and the tracking service of sec. 10 are not imported (the to
 """
 import argparse
 import datetime
+import getpass
 import hashlib
 import json
 import math
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -82,6 +85,9 @@ S2_OPEN = ("finished", "b", "batch_tokens", "train_steps", "last_eval_step", "n_
            "start_time", "end_time")
 FINITE_KEY, FINITE_AS = "val_loss_all_finite", "evals_all_finite"
 S3_COPY_FILES = (("hparams", "hparams.json"), ("summary", "summary.json"), ("s3_summary", S3.SUMMARY_FILE))
+# Revision 3: hparams.json's row_1x (S3.ROW_1X._asdict()) holds two constants of track3_muonh_hparams.py, record #37's
+# losses, not a result of Figure C; they are left out of the copy, and any other key holding "loss" still stops it
+ROW_1X_DROPPED = ("ref_val_loss", "ref_val_loss_alt")
 # 8-2: the code recorded in every ledger (todo14.md sec. 20), by name
 CODE_FILES = {Path(rel).name: rel for rel in F.COPIES.values()}
 CODE_FILES.update({name: f"scripts/{name}" for name in (
@@ -697,7 +703,8 @@ def stage3_steps(rows):
 
 
 def copy_open(stage, run_dir):
-    """9-3: the copy's open fields for the ledger; final_val_loss is left out and val_loss_all_finite renamed."""
+    """9-3: the copy's open fields for the ledger; final_val_loss is left out and val_loss_all_finite renamed, and
+    stage 3's row_1x is copied without ROW_1X_DROPPED (revision 3)."""
     sweep = Path(run_dir) / "sweep"
 
     def pick(d, keys):
@@ -709,7 +716,11 @@ def copy_open(stage, run_dir):
         return out
 
     if stage == 3:
-        return {name: pick(read_json(sweep / fname), S3.OPEN_KEYS_S3) for name, fname in S3_COPY_FILES}
+        out = {name: pick(read_json(sweep / fname), S3.OPEN_KEYS_S3) for name, fname in S3_COPY_FILES}
+        hp = out["hparams"]
+        if isinstance(hp, dict) and isinstance(hp.get("row_1x"), dict):
+            hp["row_1x"] = {k: v for k, v in hp["row_1x"].items() if k not in ROW_1X_DROPPED}
+        return out
     return pick(read_json(sweep / "summary.json"), S2_OPEN + (FINITE_KEY,))
 
 
@@ -830,9 +841,34 @@ def job_in_queue(job_id):
     return res.stdout.strip() != ""
 
 
+def production_finish(rec, jd, closed_dir, run_id, torchrun_exit, status=None, reason=None):
+    """8-3 and 9-1 for a run whose production started: (status, failure_reason, the production's fields, what the
+    closed record holds). A status given (--usr1, --reason) is kept; otherwise judge decides it."""
+    fields, launch, summary, rows_ok = production_result(rec, jd / RUN_DIR, torchrun_exit)
+    if status is None:
+        status, reason = judge(rec, fields, launch, summary, rows_ok, torchrun_exit)
+    cpath = Path(closed_dir) / f"{run_id}.json"
+    _need(not os.path.lexists(cpath), "closed record", f"{cpath} exists; nothing is written")
+    fields.update(closed_path=str(cpath), closed_written=True)
+    return status, reason, fields, (summary.get("final_val_loss") if summary else None, closed_files(jd))
+
+
+def write_finish(lpath, rec, closed_dir, run_id, closed):
+    """9-3: a copied field with "loss" in a key stops at F.dumps_guarded, before anything is written; then the closed
+    record (if the production started) and the ledger."""
+    F.dumps_guarded(rec)
+    if closed is not None:
+        _write_closed_record(closed_dir, run_id, *closed)
+    replace_guarded(lpath, rec)
+
+
 def cmd_run_finish(a):
+    _need(a.recover or (a.slurm_log is None and not a.dry_run), "run-finish",
+          "--slurm-log and --dry-run go with --recover only")
     rec, lpath = read_ledger(a.ledger_dir, a.run_id)
     _need(rec.get("status") == "running", "ledger", f"status is {rec.get('status')}, not running; nothing is changed")
+    if a.recover:
+        return run_finish_recover(a, rec, lpath)
     if a.lost:
         _need(not (a.usr1 or a.reason or a.torchrun_exit is not None or a.job_dir or a.closed_dir), "--lost",
               "takes no other option (the job dir is not read)")
@@ -860,25 +896,191 @@ def cmd_run_finish(a):
         status = reason = None
     closed = None
     if production:
-        fields, launch, summary, rows_ok = production_result(rec, jd / RUN_DIR, a.torchrun_exit)
-        if status is None:
-            status, reason = judge(rec, fields, launch, summary, rows_ok, a.torchrun_exit)
-        cpath = Path(a.closed_dir) / f"{a.run_id}.json"
-        _need(not os.path.lexists(cpath), "closed record", f"{cpath} exists; nothing is written")
+        status, reason, fields, closed = production_finish(rec, jd, a.closed_dir, a.run_id, a.torchrun_exit, status,
+                                                           reason)
         start = rec.get("production_start_epoch")
-        fields.update(closed_path=str(cpath), closed_written=True,
-                      production_seconds=None if start is None else int(time.time()) - start)
+        fields["production_seconds"] = None if start is None else int(time.time()) - start
         rec.update(fields)
-        closed = (summary.get("final_val_loss") if summary else None, closed_files(jd))
     elif a.torchrun_exit is not None:
         rec["torchrun_exit"] = a.torchrun_exit
     rec.update(status=status, failure_reason=reason, end_time=now_text())
-    F.dumps_guarded(rec)  # 9-3: a copied field with "loss" in a key stops here, before anything is written
-    if closed is not None:
-        _write_closed_record(a.closed_dir, a.run_id, *closed)
-    replace_guarded(lpath, rec)
+    write_finish(lpath, rec, a.closed_dir, a.run_id, closed)
     extra = f" nonfinite_step {rec['nonfinite_step']}" if status == "diverged" else ""
     say(f"ledger {a.run_id} status {status} failure_reason {reason or 'none'}{extra}")
+    return 0 if status in ("complete", "diverged") else 1
+
+
+# ----------------------------------------------------------------------------- 7-7 revision 3: run-finish --recover
+
+# Condition 5: the line run-finish wrote before revision 3, word for word, and the job script's lines around it
+# (todo14_anvil_run.sbatch: "$(now) stage <name> ...", now being date +%Y-%m-%dT%H:%M:%S%z)
+RECOVER_STOPPED = ("figc_ledger: stopped: a key holding 'loss' was about to be written: "
+                   "['$.copy_open.hparams.row_1x.ref_val_loss', '$.copy_open.hparams.row_1x.ref_val_loss_alt']")
+STOPPED_PREFIX = "figc_ledger: stopped:"
+LOG_TIME = "%Y-%m-%dT%H:%M:%S%z"
+PRODUCTION_END = re.compile(r"(\S+) stage production end exit (.*)")
+FINISH_START = re.compile(r"(\S+) stage run-finish start (.*)")
+FINISH_END = re.compile(r"(\S+) stage run-finish end exit (.*)")
+ANY_STAGE = re.compile(r"\S+ stage .*")
+# Condition 4: End is the machine's local time, without a zone
+SACCT_RECOVER = ["sacct", "-X", "-n", "-P", "-j", None, "-o", "JobID,State,ExitCode,End"]
+SACCT_END = "%Y-%m-%dT%H:%M:%S"
+RECOVER_REASON = ("改め3の前のcopy_openの確かめ（row_1x.ref_val_loss・ref_val_loss_alt）で止まった。"
+                  "spec 16-3 改め3、todo14.md 改定2")
+
+
+def sacct_end(job_id):
+    """Condition 4: sacct's one line of the job, State FAILED, ExitCode 1:0 and End a time; (state, exit_code and end
+    as sacct wrote them, End as epoch seconds)."""
+    argv = [str(job_id) if x is None else x for x in SACCT_RECOVER]
+    try:
+        res = subprocess.run(argv, capture_output=True, text=True)
+    except OSError as e:
+        raise Rule(f"sacct cannot be run ({type(e).__name__})") from None
+    _need(res.returncode == 0, "sacct", f"-j {job_id} exited {res.returncode}")
+    rows = [x.strip() for x in res.stdout.splitlines() if x.strip()]
+    _need(len(rows) == 1, "sacct", f"-j {job_id} gave {len(rows)} lines, not 1")
+    w = rows[0].split("|")
+    _need(len(w) == 4 and w[0] == str(job_id), "sacct", f"its line is not {job_id}|State|ExitCode|End")
+    _, state, exit_code, end = w
+    _need(state == "FAILED", "sacct", f"State of job {job_id} is {state}, not FAILED")
+    _need(exit_code == "1:0", "sacct", f"ExitCode of job {job_id} is {exit_code}, not 1:0")
+    try:
+        end_epoch = datetime.datetime.strptime(end, SACCT_END).timestamp()
+    except ValueError:
+        raise Rule(f"sacct: End of job {job_id} is {end!r}, not a time of the form {SACCT_END}") from None
+    return dict(state=state, exit_code=exit_code, end=end), end_epoch
+
+
+def recover_job_name(rec):
+    """Condition 5: the job name, by names, of the run and rerun of the job file the ledger names (the file still the
+    one whose SHA-256 the ledger holds)."""
+    path = rec.get("job_file")
+    try:
+        raw = Path(path).read_bytes()
+    except (OSError, TypeError):
+        raise Rule(f"job file {path}: cannot be read") from None
+    _need(hashlib.sha256(raw).hexdigest() == rec.get("job_file_sha256"), "job file",
+          f"{path}: its SHA-256 is not the ledger's job_file_sha256")
+    try:
+        d = json.loads(raw)
+        return names(d["run"], d["rerun"])["job_name"]
+    except (ValueError, KeyError, TypeError):
+        raise Rule(f"job file {path}: its run and rerun cannot be read") from None
+
+
+def slurm_log_lines(path, job_name, job_id):
+    """Condition 5: the file named <job name>-<job id>.out holds the four lines once each and in this order, and no
+    stage line after the last: (the production end's time as written, as a datetime, the file's SHA-256)."""
+    p = Path(path)
+    want = f"{job_name}-{job_id}.out"
+    _need(p.name == want, "--slurm-log", f"its name is {p.name}, not {want}")
+    try:
+        raw = p.read_bytes()
+    except OSError:
+        raise Rule(f"--slurm-log {p} cannot be read") from None
+    lines = raw.decode("utf-8", errors="replace").splitlines()
+
+    def once(hit, what):
+        found = [i for i, x in enumerate(lines) if hit(x)]
+        _need(len(found) == 1, "--slurm-log", f"has {len(found)} lines of {what}, not 1")
+        return found[0]
+
+    def timed(pattern, i, tail, what):
+        m = pattern.fullmatch(lines[i])
+        _need(m[2] == tail, "--slurm-log", f"its {what} line ends with {m[2]!r}, not {tail!r}")
+        try:
+            return m[1], datetime.datetime.strptime(m[1], LOG_TIME)
+        except ValueError:
+            raise Rule(f"--slurm-log: the time of its {what} line is not of the form {LOG_TIME}") from None
+
+    i1 = once(PRODUCTION_END.fullmatch, "stage production end")
+    i2 = once(FINISH_START.fullmatch, "stage run-finish start")
+    i3 = once(lambda x: x.startswith(STOPPED_PREFIX), repr(STOPPED_PREFIX))
+    i4 = once(FINISH_END.fullmatch, "stage run-finish end")
+    text, end = timed(PRODUCTION_END, i1, "0", "production end")
+    timed(FINISH_START, i2, "(--torchrun-exit 0)", "run-finish start")
+    _need(lines[i3] == RECOVER_STOPPED, "--slurm-log",
+          "its figc_ledger stop is not the one of row_1x's two keys that revision 3 recovers")
+    timed(FINISH_END, i4, "1", "run-finish end")
+    _need(i1 < i2 < i3 < i4, "--slurm-log",
+          "its four lines are not in the order production end, run-finish start, the stop, run-finish end")
+    after = sum(1 for x in lines[i4 + 1:] if ANY_STAGE.fullmatch(x))
+    _need(after == 0, "--slurm-log", f"has {after} stage lines after run-finish's end")
+    return text, end, hashlib.sha256(raw).hexdigest()
+
+
+def changed_after(jd, end_epoch):
+    """Condition 6: the regular files of the job dir, walked as closed_files walks it (links not followed), whose
+    modification time is not before sacct's End + 1 s."""
+    out = []
+    for base, dirs, files in os.walk(jd):
+        dirs.sort()
+        for n in sorted(files):
+            p = Path(base) / n
+            if p.is_symlink() or not p.is_file():
+                continue
+            if not os.lstat(p).st_mtime < end_epoch + 1:
+                out.append(str(p))
+    return out
+
+
+def tool_head():
+    """Condition 7: the clone this tool runs from is clean (git status --porcelain empty); its HEAD."""
+    def git(*args):
+        try:
+            return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True)
+        except OSError as e:
+            raise Rule(f"git cannot be run ({type(e).__name__})") from None
+    st = git("status", "--porcelain")
+    _need(st.returncode == 0, "repo", f"git status in {REPO} exited {st.returncode}")
+    _need(st.stdout.strip() == "", "repo", f"{REPO} is not clean (git status --porcelain)")
+    head = git("rev-parse", "HEAD")
+    sha = head.stdout.strip()
+    _need(head.returncode == 0 and COMMIT.fullmatch(sha) is not None, "repo", f"the HEAD of {REPO} cannot be read")
+    return sha
+
+
+def run_finish_recover(a, rec, lpath):
+    """7-7 --recover (revision 3, todo14.md revision 2): conditions 1 to 7 (status running is checked by the caller),
+    then what run-finish --torchrun-exit 0 writes, with the end time from the Slurm log and finish_recovered added.
+    --dry-run goes as far as F.dumps_guarded and writes nothing."""
+    others = [name for name, given in (("--torchrun-exit", a.torchrun_exit is not None), ("--usr1", a.usr1),
+                                       ("--reason", a.reason is not None), ("--lost", a.lost)) if given]
+    _need(not others, "--recover", f"goes with none of {', '.join(others)}; nothing is changed")
+    _need(a.slurm_log is not None and a.job_dir is not None and a.closed_dir is not None, "--recover",
+          "needs --slurm-log, --job-dir and --closed-dir")
+    _need(rec.get("phase") == "production", "ledger", f"phase is {rec.get('phase')}, not production")  # 1
+    start = rec.get("production_start_epoch")
+    _need(_is_int(start), "ledger", "production_start_epoch is not an integer")
+    jd = Path(os.path.abspath(a.job_dir))  # 2
+    _need(str(jd) == rec.get("job_dir"), "--job-dir", f"is not the ledger's job dir {rec.get('job_dir')}")
+    cpath = Path(a.closed_dir) / f"{a.run_id}.json"
+    _need(not os.path.lexists(cpath), "closed record", f"{cpath} exists; nothing is written")
+    job_id = rec.get("job_id")
+    _need(not job_in_queue(job_id), "--recover", f"job {job_id} is in squeue; nothing is changed")  # 3
+    sacct, end_epoch = sacct_end(job_id)  # 4
+    log_time, end, log_sha = slurm_log_lines(a.slurm_log, recover_job_name(rec), job_id)  # 5
+    late = changed_after(jd, end_epoch)  # 6
+    if late:
+        raise Rule(f"job dir: {len(late)} files changed at or after sacct's End + 1 s, the first {late[0]}")
+    commit = tool_head()  # 7
+    status, reason, fields, closed = production_finish(rec, jd, a.closed_dir, a.run_id, 0)
+    fields["production_seconds"] = int(end.timestamp()) - start
+    rec.update(fields)
+    rec.update(status=status, failure_reason=reason, end_time=end.isoformat(timespec="seconds"))
+    rec["finish_recovered"] = dict(
+        commit=commit, time=now_text(), user=getpass.getuser(), host=socket.gethostname(),
+        slurm_log=dict(path=os.path.abspath(a.slurm_log), sha256=log_sha), sacct=sacct, production_end=log_time,
+        reason=RECOVER_REASON)
+    if a.dry_run:
+        F.dumps_guarded(rec)
+        say(f"run-finish --recover --dry-run: would write ledger {a.run_id} status {status} failure_reason "
+            f"{reason or 'none'} closed record files {len(closed[1])}; nothing was written")
+        return 0
+    write_finish(lpath, rec, a.closed_dir, a.run_id, closed)
+    extra = f" nonfinite_step {rec['nonfinite_step']}" if status == "diverged" else ""
+    say(f"ledger {a.run_id} status {status} failure_reason {reason or 'none'}{extra} (recovered, spec 16-3 revision 3)")
     return 0 if status in ("complete", "diverged") else 1
 
 
@@ -1104,6 +1306,9 @@ def parser():
     how.add_argument("--usr1", action="store_true")
     how.add_argument("--reason", choices=FINISH_REASONS)
     f.add_argument("--lost", action="store_true")
+    f.add_argument("--recover", action="store_true")
+    f.add_argument("--slurm-log")
+    f.add_argument("--dry-run", action="store_true")
     r = sub.add_parser("run-mark")
     r.add_argument("--ledger-dir", required=True)
     r.add_argument("--run-id", required=True)

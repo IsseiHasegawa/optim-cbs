@@ -4,6 +4,8 @@ outside tmp_path is written: the job runs in the tree of tests/test_cmp_s2.py wi
 stand-in writes the records of the launcher and plain, and every loss value, estimate and plan hash in a closed file is
 a marker that must not be shown."""
 import builtins
+import datetime
+import getpass
 import hashlib
 import io
 import json
@@ -11,6 +13,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -228,6 +231,24 @@ def closed_files(run_dir):
     (d / "inductor_cache" / "k.py").write_text("# cache\n")
 
 
+T0 = "0.25"  # ramp's t0 as the copy holds it: the plan's decimal string (S3.Config.t0)
+S3_GROUPS = [dict(name="hidden_matrix", params=1), dict(name="embed", params=1)]
+
+
+def s3_config(ctx):
+    """The copy's settings of a stage-3 run, from the variables F.copy_env gives it (spec 16-3 sec. 12-12-1:
+    hparams.json is made by S3.hparams_record, which writes row_1x and beta_rows itself)."""
+    run = ctx.run
+    env = F.copy_env(L.load_job_run(run))  # the run read as job-check reads it (its run dir a temporary one)
+    mode = env["MUONH_S3_MODE"]
+    return S3.Config(mode=mode, level=run["level"], mult=run["mult"], tokens=run["tokens"],
+                     estimator=env.get("MUONH_S3_ESTIMATOR"), plan=env.get("MUONH_S3_PLAN"),
+                     plan_key=env.get("MUONH_S3_PLAN_KEY"), t0=T0 if mode == "simple" else None, batch=None,
+                     forced=S3._forced(env["MUONH_S3_FORCED"], run["tokens"]) if mode == "forced" else (),
+                     probe=mode == "adapt", normalize=True, trace=False, determinism="keep", record=True,
+                     out=str(ctx.jd / "run" / "sweep"))
+
+
 def write_production(ctx, status="finished", exit_code=0, n_rows=None, train_steps=None, last_eval=None,
                      finished=True, launch=True, nonfinite_step=None, summary=True, **launch_over):
     """The production's records: the launcher's, the copy's summary (and stage 3's hparams, s3_summary and rows), the
@@ -245,9 +266,8 @@ def write_production(ctx, status="finished", exit_code=0, n_rows=None, train_ste
             finished=finished, tokens_planned=ctx.run["tokens"], train_steps=n if train_steps is None else train_steps,
             n_eval_points=3, val_loss_all_finite=True, final_val_loss=VAL_MARK, last_eval_tokens=n * 131072,
             torch="2.14.0+cu130", hostname="a001", start_time="s", end_time="e"))
-        write_json(sweep / "hparams.json", dict(mode="simple" if ctx.run["cond"] == "ramp" else "adapt",
-                                                level=ctx.run["level"], t0=0.25, plan_path=PLAN,
-                                                plan_key=ctx.run["plan_key"], theta=EST_MARK))
+        write_json(sweep / "hparams.json", dict(S3.hparams_record(s3_config(ctx), S3_GROUPS, S3.code_files()),
+                                                theta=EST_MARK))
         write_json(sweep / S3.SUMMARY_FILE, dict(n_probes=2, probe_status=dict(ok=2), n_usable=2, n_batch_changes=1,
                                                  batch_change_steps=[1000], estimates=[EST_MARK]))
     elif summary:
@@ -804,7 +824,7 @@ def test_6_ramp_t0_reaches_the_status(tmp_path, capsys):
     write_production(ctx, n_rows=4452)
     finish_ok(ctx, capsys, "--torchrun-exit", 0, code=0)
     rows = L.status_rows(ctx.ledger, ctx.jobs, "", "")["rows"]
-    assert rows[0]["t0"] == 0.25 and rows[0]["S_A"] == 4450 and ctx.rec["steps_minus_target"] == 2
+    assert rows[0]["t0"] == T0 and rows[0]["S_A"] == 4450 and ctx.rec["steps_minus_target"] == 2
 
 
 @pytest.mark.parametrize("phase", ["short_check", "production"])
@@ -1511,3 +1531,336 @@ def test_11_existing_loaders_do_not_read_figure_c_ledgers(tmp_path, capsys):
     assert len(list((tmp_path / "ledgers").glob("exp03-step8-figc_*.json"))) == 3
     for f in (SL.load_all, SL.load_all3, MH.load_all, MS3.load_all, MS3.load_runs):
         assert f(tmp_path / "ledgers") == [], f.__qualname__
+
+
+# ----------------------------------------------------------------------------- 12. revision 3 (sec. 12-12)
+
+DROPPED = ("ref_val_loss", "ref_val_loss_alt")
+
+
+def row_1x_open():
+    """S3.ROW_1X._asdict() without the two reference losses, as JSON gives it back."""
+    return json.loads(json.dumps({k: v for k, v in S3.ROW_1X._asdict().items() if k not in DROPPED}))
+
+
+@pytest.mark.parametrize("cond", ["adapt", "ramp", "bbar", "replay"])
+def test_12_1_row_1x_is_copied_without_the_reference_losses(tmp_path, capsys, cond):
+    ctx = Ctx(tmp_path, make_run(cond))
+    to_production(ctx, capsys)
+    write_production(ctx, n_rows=1300 if cond == "adapt" else None)
+    hp = json.loads((ctx.jd / "run" / "sweep" / "hparams.json").read_text())
+    assert set(DROPPED) <= set(hp["row_1x"])  # the keys that stopped the first four runs are in the copy's file
+    code, out, err = finish_ok(ctx, capsys, "--torchrun-exit", 0, code=0)
+    rec = ctx.rec
+    assert (rec["status"], rec["failure_reason"]) == ("complete", None), err
+    copied = rec["copy_open"]["hparams"]
+    assert not set(DROPPED) & set(copied["row_1x"]) and copied["row_1x"] == row_1x_open()
+    assert copied["beta_rows"] == hp["beta_rows"] and copied["mode"] == s3_config(ctx).mode
+    assert "theta" not in copied
+    assert not any("loss" in k for k in keys(rec))
+    no_marks(out, err, json.dumps(rec))
+
+
+@pytest.mark.parametrize("where, path", [
+    ("row_1x", "$.copy_open.hparams.row_1x.train_loss_ref"),
+    ("beta_rows", "$.copy_open.hparams.beta_rows.val_loss"),
+    ("groups", "$.copy_open.hparams.groups[0].loss_scale"),
+])
+def test_12_2_another_loss_key_still_stops(tmp_path, capsys, where, path):
+    ctx = Ctx(tmp_path, make_run("adapt"))
+    to_production(ctx, capsys)
+    write_production(ctx, n_rows=1300)
+    hp_path = ctx.jd / "run" / "sweep" / "hparams.json"
+    hp = json.loads(hp_path.read_text())
+    if where == "row_1x":
+        hp["row_1x"]["train_loss_ref"] = VAL_MARK
+    elif where == "beta_rows":
+        hp["beta_rows"]["val_loss"] = [VAL_MARK]
+    else:
+        hp["groups"][0]["loss_scale"] = VAL_MARK
+    write_json(hp_path, hp)
+    before = (ctx.ledger / f"{ctx.rid}.json").read_bytes()
+    code, out, err = ctx.finish(capsys, "--torchrun-exit", 0)
+    assert code == 1 and err == f"figc_ledger: stopped: a key holding 'loss' was about to be written: ['{path}']\n"
+    no_marks(out, err)
+    assert (ctx.ledger / f"{ctx.rid}.json").read_bytes() == before and not (ctx.closed / f"{ctx.rid}.json").exists()
+
+
+# The Slurm log of the first four runs, in its real form (the times are examples)
+STOPPED = ("figc_ledger: stopped: a key holding 'loss' was about to be written: "
+           "['$.copy_open.hparams.row_1x.ref_val_loss', '$.copy_open.hparams.row_1x.ref_val_loss_alt']")
+PROD_END_T = "2026-12-07T12:34:30-0500"
+LOG_HEAD = ["2026-12-07T10:20:00-0500 stage make-runs start", "make-runs short check N 150 partner plain",
+            "2026-12-07T10:20:01-0500 stage make-runs end exit 0",
+            "2026-12-07T10:29:58-0500 stage run-phase end exit 0",
+            "2026-12-07T10:30:00-0500 stage production start"]
+LOG_TAIL = [f"{PROD_END_T} stage production end exit 0",
+            "2026-12-07T12:34:30-0500 stage run-finish start (--torchrun-exit 0)",
+            STOPPED,
+            "2026-12-07T12:36:23-0500 stage run-finish end exit 1"]
+
+
+def epoch(text):
+    return datetime.datetime.strptime(text, "%Y-%m-%dT%H:%M:%S%z").timestamp()
+
+
+START_EPOCH = int(epoch("2026-12-07T10:30:00-0500"))
+END_EPOCH = epoch("2026-12-07T12:36:24-0500")
+END = datetime.datetime.fromtimestamp(END_EPOCH).strftime("%Y-%m-%dT%H:%M:%S")  # sacct's End: this machine's time
+FAKE_SACCT_ONE = """#!/bin/sh
+printf '%s\\n' "$@" > "$FAKE_SACCT_ARGS"
+[ -z "$FAKE_SACCT_OUT" ] || printf '%s\\n' "$FAKE_SACCT_OUT"
+exit 0
+"""
+
+
+def set_mtime(jd, t):
+    """Every regular file of the job dir (links not followed) to the modification time t."""
+    for base, _, files in os.walk(jd):
+        for n in files:
+            p = Path(base) / n
+            if not p.is_symlink() and p.is_file():
+                os.utime(p, (t, t))
+
+
+def clean_repo(path):
+    """A clone of the tool, clean, with one commit: its HEAD."""
+    path.mkdir()
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    (path / "x.txt").write_text("x\n")
+    git = ["git", "-C", str(path), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "x"], check=True, capture_output=True)
+    return subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+class Recovery:
+    """A run as the first four jobs left it (sec. 12-12-3): the production's records written and run-finish stopped
+    before writing (the ledger running in production), the job out of squeue, sacct FAILED 1:0, the Slurm log's four
+    lines, every file of the job dir older than End, the tool's clone clean."""
+
+    def __init__(self, tmp, capsys, monkeypatch, cond="adapt", **prod):
+        self.ctx = ctx = Ctx(tmp, make_run(cond))
+        self.monkeypatch = monkeypatch
+        to_production(ctx, capsys)
+        write_production(ctx, **prod)
+        rec = ctx.rec
+        rec["production_start_epoch"] = START_EPOCH
+        (ctx.ledger / f"{ctx.rid}.json").write_text(json.dumps(rec, indent=1) + "\n")
+        bin_ = tmp / "bin"
+        bin_.mkdir()
+        for name, body in (("squeue", T2.FAKE_SQUEUE), ("sacct", FAKE_SACCT_ONE)):
+            (bin_ / name).write_text(body)
+            (bin_ / name).chmod(0o755)
+        monkeypatch.setenv("PATH", f"{bin_}:{os.environ['PATH']}")
+        self.sacct_args = tmp / "sacct_args.txt"
+        monkeypatch.setenv("FAKE_SACCT_ARGS", str(self.sacct_args))
+        self.set(queue="", sacct=f"{JOB_ID}|FAILED|1:0|{END}")
+        self.repo = tmp / "tool_clone"
+        self.head = clean_repo(self.repo)
+        monkeypatch.setattr(L, "REPO", self.repo)
+        self.logs = tmp / "logs"
+        self.logs.mkdir()
+        self.log = self.write_log(LOG_HEAD + LOG_TAIL)
+        set_mtime(ctx.jd, END_EPOCH - 600)
+
+    def set(self, queue=None, sacct=None):
+        if queue is not None:
+            self.monkeypatch.setenv("FAKE_QUEUE", queue)
+        if sacct is not None:
+            self.monkeypatch.setenv("FAKE_SACCT_OUT", sacct)
+
+    def write_log(self, lines, name=None):
+        path = self.logs / (name or f"{self.ctx.job_name}-{JOB_ID}.out")
+        path.write_text("".join(x + "\n" for x in lines))
+        return path
+
+    @property
+    def ledger_bytes(self):
+        return (self.ctx.ledger / f"{self.ctx.rid}.json").read_bytes()
+
+    def recover(self, capsys, *extra, log=None):
+        c = self.ctx
+        return lg(capsys, "run-finish", "--ledger-dir", c.ledger, "--run-id", c.rid, "--job-dir", c.jd, "--closed-dir",
+                  c.closed, "--recover", "--slurm-log", log or self.log, *extra)
+
+
+def test_12_the_stop_before_revision_3_is_the_line_recover_looks_for(tmp_path, capsys, monkeypatch):
+    """With row_1x copied whole, as before revision 3, run-finish stops with the line --recover looks for, word for
+    word, and writes nothing."""
+    ctx = Ctx(tmp_path, make_run("adapt"))
+    to_production(ctx, capsys)
+    write_production(ctx, n_rows=1300)
+    monkeypatch.setattr(L, "ROW_1X_DROPPED", ())
+    before = (ctx.ledger / f"{ctx.rid}.json").read_bytes()
+    code, out, err = ctx.finish(capsys, "--torchrun-exit", 0)
+    assert (code, out, err) == (1, "", STOPPED + "\n") and L.RECOVER_STOPPED == STOPPED
+    assert (ctx.ledger / f"{ctx.rid}.json").read_bytes() == before and not (ctx.closed / f"{ctx.rid}.json").exists()
+
+
+@pytest.mark.parametrize("cond, prod, status, reason, want", [
+    ("adapt", dict(n_rows=1300), "complete", None, 0),
+    ("bbar", dict(status="nonfinite", exit_code=3, nonfinite_step=777), "diverged", None, 0),
+    ("adapt", dict(n_rows=1200, train_steps=1199), "failed", "record_mismatch", 1),
+], ids=["complete", "diverged", "record_mismatch"])
+def test_12_3_recover(tmp_path, capsys, monkeypatch, cond, prod, status, reason, want):
+    r = Recovery(tmp_path, capsys, monkeypatch, cond, **prod)
+    ctx = r.ctx
+    os.utime(ctx.jd / "run" / "figc_launch.json", (END_EPOCH + 0.5, END_EPOCH + 0.5))  # before End + 1 s
+    code, out, err = r.recover(capsys)
+    assert code == want, err
+    extra = " nonfinite_step 777" if status == "diverged" else ""
+    assert out == f"ledger {ctx.rid} status {status} failure_reason {reason or 'none'}{extra} (recovered, spec 16-3 " \
+                  "revision 3)\n" and err == ""
+    assert r.sacct_args.read_text().splitlines() == ["-X", "-n", "-P", "-j", JOB_ID, "-o", "JobID,State,ExitCode,End"]
+    rec = ctx.rec
+    assert (rec["status"], rec["failure_reason"], rec["torchrun_exit"]) == (status, reason, 0)
+    assert rec["end_time"] == "2026-12-07T12:34:30-05:00"
+    assert rec["production_seconds"] == int(epoch(PROD_END_T)) - START_EPOCH == 7470
+    fr = rec["finish_recovered"]
+    assert set(fr) == {"commit", "time", "user", "host", "slurm_log", "sacct", "production_end", "reason"}
+    assert (fr["commit"], fr["user"], fr["host"]) == (r.head, getpass.getuser(), socket.gethostname())
+    assert datetime.datetime.fromisoformat(fr["time"]).tzinfo is not None
+    assert fr["slurm_log"] == dict(path=str(r.log), sha256=sha256(r.log))
+    assert fr["sacct"] == dict(state="FAILED", exit_code="1:0", end=END) and fr["production_end"] == PROD_END_T
+    assert fr["reason"] == L.RECOVER_REASON and "ref_val_loss" in fr["reason"]  # a value, not a key: written
+    assert not set(DROPPED) & set(rec["copy_open"]["hparams"]["row_1x"])
+    assert rec["closed_written"] is True and rec["closed_path"] == str(ctx.closed / f"{ctx.rid}.json")
+    path = ctx.closed / f"{ctx.rid}.json"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600 and stat.S_IMODE(ctx.closed.stat().st_mode) == 0o700
+    closed = json.loads(path.read_text())
+    assert closed["final_val_loss"] == VAL_MARK and closed["files"] == L.closed_files(ctx.jd)
+    if status == "diverged":
+        assert rec["nonfinite_step"] == 777
+    assert not any("loss" in k for k in keys(rec))
+    no_marks(out, err, json.dumps(rec))
+    before = r.ledger_bytes  # a second --recover changes nothing
+    code, out, err = r.recover(capsys)
+    assert code == 1 and "not running; nothing is changed" in err and r.ledger_bytes == before
+
+
+def _ledger_field(**over):
+    def f(r):
+        rec = r.ctx.rec
+        rec.update(over)
+        (r.ctx.ledger / f"{r.ctx.rid}.json").write_text(json.dumps(rec, indent=1) + "\n")
+    return f
+
+
+def _log(lines):
+    return lambda r: r.write_log(lines)
+
+
+def _swap(i, j):
+    tail = list(LOG_TAIL)
+    tail[i], tail[j] = tail[j], tail[i]
+    return LOG_HEAD + tail
+
+
+def _without(i):
+    return LOG_HEAD + [x for k, x in enumerate(LOG_TAIL) if k != i]
+
+
+def _twice(i):
+    return LOG_HEAD + LOG_TAIL[:i + 1] + LOG_TAIL[i:]
+
+
+def _closed_there(r):
+    r.ctx.closed.mkdir(parents=True)
+    (r.ctx.closed / f"{r.ctx.rid}.json").write_text("{}\n")
+
+
+def _late_file(r):
+    os.utime(r.ctx.jd / "run" / "sweep" / "s3_steps.jsonl", (END_EPOCH + 1, END_EPOCH + 1))
+
+
+REFUSALS = [
+    ("status", _ledger_field(status="stopped_cap"), (), "status is stopped_cap, not running; nothing is changed"),
+    ("phase", _ledger_field(phase="short_check"), (), "phase is short_check, not production"),
+    ("start-epoch", _ledger_field(production_start_epoch=None), (), "production_start_epoch is not an integer"),
+    ("closed-record", _closed_there, (), "exists; nothing is written"),
+    ("squeue", lambda r: r.set(queue=f"{JOB_ID} exp03-todo14-adapt-mu0929-s211 RUNNING"), (), "is in squeue"),
+    ("sacct-state", lambda r: r.set(sacct=f"{JOB_ID}|COMPLETED|1:0|{END}"), (), "State of job 5001 is COMPLETED"),
+    ("sacct-exit", lambda r: r.set(sacct=f"{JOB_ID}|FAILED|0:0|{END}"), (), "ExitCode of job 5001 is 0:0, not 1:0"),
+    ("sacct-two-lines", lambda r: r.set(sacct=f"{JOB_ID}|FAILED|1:0|{END}\n{JOB_ID}|FAILED|1:0|{END}"), (),
+     "gave 2 lines, not 1"),
+    ("sacct-end", lambda r: r.set(sacct=f"{JOB_ID}|FAILED|1:0|Unknown"), (), "End of job 5001 is 'Unknown'"),
+    ("log-name",
+     lambda r: setattr(r, "log", r.write_log(LOG_HEAD + LOG_TAIL, "exp03-todo14-adapt-mu0929-s211-5002.out")), (),
+     "its name is exp03-todo14-adapt-mu0929-s211-5002.out, not exp03-todo14-adapt-mu0929-s211-5001.out"),
+    ("no-production-end", _log(_without(0)), (), "has 0 lines of stage production end, not 1"),
+    ("no-finish-start", _log(_without(1)), (), "has 0 lines of stage run-finish start, not 1"),
+    ("no-stop", _log(_without(2)), (), "has 0 lines of 'figc_ledger: stopped:', not 1"),
+    ("no-finish-end", _log(_without(3)), (), "has 0 lines of stage run-finish end, not 1"),
+    ("two-production-ends", _log(_twice(0)), (), "has 2 lines of stage production end, not 1"),
+    ("two-finish-starts", _log(_twice(1)), (), "has 2 lines of stage run-finish start, not 1"),
+    ("two-stops", _log(_twice(2)), (), "has 2 lines of 'figc_ledger: stopped:', not 1"),
+    ("two-finish-ends", _log(_twice(3)), (), "has 2 lines of stage run-finish end, not 1"),
+    ("order-start-stop", _log(_swap(1, 2)), (), "are not in the order"),
+    ("order-end-start", _log(_swap(0, 1)), (), "are not in the order"),
+    ("another-key", _log(LOG_HEAD + LOG_TAIL[:2] + [
+        "figc_ledger: stopped: a key holding 'loss' was about to be written: "
+        "['$.copy_open.hparams.groups[0].val_loss']"] + LOG_TAIL[3:]), (), "is not the one of row_1x's two keys"),
+    ("production-exit-3", _log(LOG_HEAD + ["2026-12-07T12:34:30-0500 stage production end exit 3"] + LOG_TAIL[1:]), (),
+     "its production end line ends with '3', not '0'"),
+    ("finish-start-other", _log(LOG_HEAD + [LOG_TAIL[0], "2026-12-07T12:34:30-0500 stage run-finish start "
+                                            "(--torchrun-exit 3)"] + LOG_TAIL[2:]), (),
+     "its run-finish start line ends with '(--torchrun-exit 3)', not '(--torchrun-exit 0)'"),
+    ("bad-time", _log(LOG_HEAD + ["2026-12-07T12:34:30 stage production end exit 0"] + LOG_TAIL[1:]), (),
+     "the time of its production end line is not of the form"),
+    ("stage-after", _log(LOG_HEAD + LOG_TAIL + ["2026-12-07T12:36:24-0500 stage make-runs start"]),
+     (), "has 1 stage lines after run-finish's end"),
+    ("late-file", _late_file, (), "1 files changed at or after sacct's End + 1 s, the first "),
+    ("repo-not-clean", lambda r: (r.repo / "y.txt").write_text("y\n"), (), "is not clean (git status --porcelain)"),
+    ("with-torchrun-exit", None, ("--torchrun-exit", 0), "--recover: goes with none of --torchrun-exit"),
+    ("with-usr1", None, ("--usr1",), "--recover: goes with none of --usr1"),
+    ("with-reason", None, ("--reason", "job_error"), "--recover: goes with none of --reason"),
+    ("with-lost", None, ("--lost",), "--recover: goes with none of --lost"),
+]
+
+
+@pytest.mark.parametrize("name, change, extra, msg", REFUSALS, ids=[x[0] for x in REFUSALS])
+def test_12_4_recover_refusals(tmp_path, capsys, monkeypatch, name, change, extra, msg):
+    r = Recovery(tmp_path, capsys, monkeypatch)
+    if change is not None:
+        change(r)
+    closed_before = (r.ctx.closed / f"{r.ctx.rid}.json").read_bytes() if name == "closed-record" else None
+    before = r.ledger_bytes
+    code, out, err = r.recover(capsys, *extra)
+    assert code == 1 and out == "" and msg in err, err
+    assert r.ledger_bytes == before
+    if closed_before is None:
+        assert not (r.ctx.closed / f"{r.ctx.rid}.json").exists()
+    else:
+        assert (r.ctx.closed / f"{r.ctx.rid}.json").read_bytes() == closed_before
+    assert [p.name for p in r.ctx.ledger.iterdir()] == [f"{r.ctx.rid}.json"]  # no temporary file left
+    no_marks(out, err)
+
+
+@pytest.mark.parametrize("extra", [("--dry-run",), ("--slurm-log", "x.out")], ids=["dry-run", "slurm-log"])
+def test_12_4_recover_options_go_with_recover_only(tmp_path, capsys, extra):
+    ctx = Ctx(tmp_path, make_run("adapt"))
+    to_production(ctx, capsys)
+    write_production(ctx, n_rows=1300)
+    before = (ctx.ledger / f"{ctx.rid}.json").read_bytes()
+    code, out, err = ctx.finish(capsys, "--torchrun-exit", 0, *extra)
+    assert code == 1 and "--slurm-log and --dry-run go with --recover only" in err
+    assert (ctx.ledger / f"{ctx.rid}.json").read_bytes() == before and not ctx.closed.exists()
+
+
+def test_12_5_dry_run_writes_nothing(tmp_path, capsys, monkeypatch):
+    r = Recovery(tmp_path, capsys, monkeypatch)
+    ctx = r.ctx
+    before = r.ledger_bytes
+    n = len(L.closed_files(ctx.jd))
+    code, out, err = r.recover(capsys, "--dry-run")
+    assert code == 0, err
+    assert out == (f"run-finish --recover --dry-run: would write ledger {ctx.rid} status complete failure_reason none "
+                   f"closed record files {n}; nothing was written\n") and err == ""
+    assert r.ledger_bytes == before and not ctx.closed.exists()
+    assert [p.name for p in ctx.ledger.iterdir()] == [f"{ctx.rid}.json"]
+    no_marks(out, err)
+    code, out, err = r.recover(capsys)  # the real one after it
+    assert code == 0 and ctx.rec["status"] == "complete" and "finish_recovered" in ctx.rec
+    no_marks(out, err)
