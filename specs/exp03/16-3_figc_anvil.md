@@ -1,6 +1,6 @@
 # spec 16-3：TODO14（Figure C）Anvilの本番のjob・記録の道具・状態の道具（2026-12-06）
 
-- 状態：承認（ユーザー、2026-12-06 14:40 EST）。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-3_decisions_2026-12-06.md`（D1〜D11。2026-12-06 14:08〜14:32 ESTにユーザーが承認）。15節の項目（E1〜E13）は、このspecを書くときにチャットのClaudeが決め、specの承認とともにユーザーが承認した【決定】。E3はD4の4の最後の条件を改める。
+- 状態：承認（ユーザー、2026-12-06 14:40 EST）。改め1（17節。`ramp`のstep数の扱い）はユーザーが2026-12-06 18:20 ESTに承認した。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-3_decisions_2026-12-06.md`（D1〜D11。2026-12-06 14:08〜14:32 ESTにユーザーが承認）。15節の項目（E1〜E13）は、このspecを書くときにチャットのClaudeが決め、specの承認とともにユーザーが承認した【決定】。E3はD4の4の最後の条件を改める。
 - 背景：TODO14（Figure C）の事前登録（`experiments/exp03_track3_baseline/todo/todo14.md`、commit `1d6c1c2`）の20節は、本番の道具をspec 16-xで作るとした。起動の道具（spec 16-1）とDeltaAIの確かめのjob（spec 16-2。job 3734929で確かめ1〜6がすべて合格）はmainにある。このspecは、spec 16-1の10節が16-3に回したもの（jobごとの短い確かめのstep数、記録の道具、状態の道具、Anvilのjob、lossを閉じる方法）を作る。
 - 前提：main `61130ed`（または、その後のnotebookだけのcommitを足したmain）から枝を切る。
 - 読者：Claude Code（実装）、チャットのClaude（コードのレビュー、CLAUDE.md 2節の手順4）、ユーザー（投入と記録）。
@@ -247,10 +247,10 @@
 | `failed` | `figc_launch.json`がなく、torchrunの終了コードが2 | `refused` |
 | `failed` | `figc_launch.json`がなく、ほかの終了コード | `no_record` |
 | `failed` | 起動の道具が`finished`だが、`steps_done`が決まった値と違う | `steps_differ` |
-| `failed` | `adapt`で、`s3_steps.jsonl`の行の数と`summary.json`の`train_steps`が違う | `record_mismatch` |
+| `failed` | `adapt`か`ramp`で、`s3_steps.jsonl`の行の数と`summary.json`の`train_steps`が違う（改め1） | `record_mismatch` |
 | `failed` | `--reason job_error`（jobのscriptが、11節の段の外で止まった） | `job_error` |
 | `failed` | `--lost` | `lost` |
-- `steps_done`：段階3の写しは`s3_steps.jsonl`の行の数（最後の行の`step`＋1と同じこと）。段階2の写しは、`summary.json`の`finished`がtrueのとき`last_eval_step`。決まった値は、`adapt`以外は`steps`（S_A）。`adapt`は`summary.json`の`train_steps`と同じこと（`record_mismatch`の行）。
+- `steps_done`：段階3の写しは`s3_steps.jsonl`の行の数（最後の行の`step`＋1と同じこと）。段階2の写しは、`summary.json`の`finished`がtrueのとき`last_eval_step`。決まった値は、`bbar`・`replay`・段階2の4つは`steps`（S_A）。`adapt`と`ramp`は、写しがstep数を決める（spec 16-1 2節の表、`ramp`は「写しが決める」）ので、`summary.json`の`train_steps`と同じこと（`record_mismatch`の行）。`ramp`では、run fileの`steps`（S_A）との差`steps_minus_target`（`steps_done`−`steps`）も書く。差は失敗にしない（todo14.md 5節・決定の記録C3：単純な増加はS_Aに最も近いstep数で、残った差は表に出す）。（改め1）
 - `tokens_read`：段階3の写しは最後の行の`read`＋`B_actual`、段階2の写しは`steps_done`×B。
 - 発散の判定は、起動の道具がval lossのNaN・Infで止めたこと（spec 16-1のB3）だけによる。記録の道具はlossの値を見て状態を決めない。
 
@@ -314,7 +314,7 @@
 3. `make-runs`（4節・5-1）：3つのファイルが`load_run`・`load_plain`を通る。Nと相手が5-1の表のとおり（ずらしの組は`eval_off`）。plainのファイルの`env`が`copy_env`と、pathの違いを除いて同じ。既にあるファイル・既にあるrun dirで止まり、何も作らない。`data/fineweb10B`のlink。
 4. 時間（6節）：e_run・cap_run・e_chk・cap_chk・`limit_s`が、手で計算した例（6節の例を含む）と同じ。段階2の足す評価の数の式が`track3_sweep_common.eval_steps`と同じ点を作る（いくつかのB・Kで照らす。テストはtorchを読み込んでよい）。
 5. `check-compare`（5-3）：合格の例（`plain`と`eval_off`）。`state_sha256.all`の違い・`init_weights_sha256`の違い（`eval_off`）・step 125の評価がない・相手の評価の点が含まれない→`short_check_mismatch`（終了コード1）。記録がない・終了コードが0でない・`stop_step`がNでない・相手を走らせなかった・`plain`の段階3で`s3_steps.jsonl`のstep 124か125の行がない→`short_check_error`（終了コード2）。`added_eval_125`が、足した評価のとき（`eval_off`・`plain`の段階3・`q`）true、元の点と重なったとき（作り物の`read`の例と、相手の評価の点にstep 125がある`eval_off`の例）falseで、どちらも合格。
-6. ledger（8節）：`run-start`の後、19の必要な欄がどれもnullでない。8-3の表のすべての行（作り物の`figc_launch.json`・`summary.json`・`s3_steps.jsonl`と、`--usr1`・`--reason`・`--lost`）で、表のとおりの`status`と`failure_reason`。`run-mark`。`retry_of`。既にあるledgerで`run-start`が止まる。
+6. ledger（8節）：`run-start`の後、19の必要な欄がどれもnullでない。8-3の表のすべての行（作り物の`figc_launch.json`・`summary.json`・`s3_steps.jsonl`と、`--usr1`・`--reason`・`--lost`）で、表のとおりの`status`と`failure_reason`。`ramp`で`steps_done`が`steps`と違っても`complete`になり、`steps_minus_target`が書かれる（改め1）。`run-mark`。`retry_of`。既にあるledgerで`run-start`が止まる。
 7. 閉じる（9節）：作り物の閉じるファイル（`summary.json`・`metrics.jsonl`・`console.txt`・`figc_closed.json`・`s3_alg1.jsonl`）に目印の値（`final_val_loss`と`val_loss`に3.14159265、`train_loss_batch`に2.71828182、偽の計画のSHA-256）を入れる。ledger・`short_check.json`・`--json`の出力・すべての命令の画面の出力・jobのscriptの標準出力のどこにも、目印の値が出ない。閉じた記録には`final_val_loss`の目印があり、権限600、2回目は上書きせずに止まる。ledgerのどの鍵にも`loss`がない。
 8. 状態の道具（7-9）：作り物のledger・jobファイル・`--queue-file`・`--sacct-file`から、行・合計・`stale`・ledgerのない投入。job dirと閉じた記録のフォルダの中のファイルを開かない（`open`と`Path.read_text`・`read_bytes`を包み、開いたpathを集めて確かめる）。
 9. W&B（10節）：記録の道具とjobのscriptの中に`wandb`の語がない。記録の道具がtorchと`track3_sweep_common`を読み込まない（別のprocessで読み込み、`sys.modules`を見る）。
@@ -359,4 +359,4 @@
 - 16-5：開く手順、閉じた記録とledgerの照らし合わせ、GPUを使わない照らし合わせ（初期重みのハッシュ、batchの並び、LR・β）、W&Bへの送信、判定の表、図。
 
 ## 17. 改め
-- なし。
+- 改め1（ユーザーの承認 2026-12-06 18:20 EST）：8-3の「決まった値」で、`ramp`を`adapt`と同じ扱い（写しの`summary.json`の`train_steps`と同じこと）にし、S_Aとの差を`steps_minus_target`として書く。12節の6に`ramp`の場合を足す。理由：spec 16-4の決めごとD7（t0の解き方）を考える中で、単純な増加は事前登録どおり「S_Aに最も近いstep数」で終わり、S_Aと同じとは限らないと分かった（todo14.md 5節、決定の記録C3「残ったstepの差を表に出す」、spec 16-1 2節の表「写しが決める」）。改め1の前の規則では、S_Aと1 stepでも違う`ramp`が`failed`・`steps_differ`になり、誤りのないrunを失敗と記録してしまう。
