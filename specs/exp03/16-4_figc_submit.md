@@ -1,6 +1,6 @@
 # spec 16-4：TODO14（Figure C）の投入の道具・包み・Anvilでの手順（2026-12-06）
 
-- 状態：承認（ユーザー、2026-12-06 18:56 EST）。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-4_decisions_2026-12-06.md`（D1〜D12。2026-12-06 15:02〜18:39 ESTにユーザーが承認）。参考の値は`experiments/exp03_track3_baseline/todo/todo14_design/16-4_reference_values_2026-12-06.md`（D12の2）。17節の項目（E1〜E15）は、このspecを書くときにチャットのClaudeが決め、specの承認とともにユーザーが承認した【決定】。承認版で足したのは、1節の最後の項（正本の`out/summary.json`のMacの場所とSHA-256の照らし、2026-12-06 18:55 EST）と、13節の3のその参照だけ（承認の前にユーザーに伝えた）。
+- 状態：承認（ユーザー、2026-12-06 18:56 EST）。決めることの記録は`experiments/exp03_track3_baseline/todo/todo14_design/spec16-4_decisions_2026-12-06.md`（D1〜D12。2026-12-06 15:02〜18:39 ESTにユーザーが承認）。参考の値は`experiments/exp03_track3_baseline/todo/todo14_design/16-4_reference_values_2026-12-06.md`（D12の2）。17節の項目（E1〜E15）は、このspecを書くときにチャットのClaudeが決め、specの承認とともにユーザーが承認した【決定】。承認版で足したのは、1節の最後の項（正本の`out/summary.json`のMacの場所とSHA-256の照らし、2026-12-06 18:55 EST）と、13節の3のその参照だけ（承認の前にユーザーに伝えた）。改め1（19節。pathと`--now`の上書きの拒み、`ramp`の計画のファイルの再利用、`record-noledger`のsacct、最初の投入の後のsqueueの確かめ）はユーザーが2026-12-06 22:26 ESTに承認した。
 - 背景：TODO14（Figure C）の事前登録（`experiments/exp03_track3_baseline/todo/todo14.md`、commit `1d6c1c2`）20節は、投入の道具をspec 16-xで作るとした。spec 16-3（2026-12-06 14:40 EST承認、改め1は18:20 EST承認）は、jobファイルの形（`figc-job/1`）、名前の関数、時間の式、記録の道具（`track3_figc_ledger.py`）と状態の道具、Anvilの本番のjob（`todo14_anvil_run.sbatch`）を決めた。このspecは、段階3の記録からTとAの計画を読み、最初の予算の確かめで段を決め、jobファイルを書いて`sbatch`を呼び、計画したrunがすべて終わったことを規則で判定する側を作る。
 - 前提：spec 16-3の実装（枝`feat/16-3-figc-anvil`、改め1を含む）が手順4を通ってmainにmergeされ、pushされた後のmainから枝を切る。
 - 読者：Claude Code（実装）、チャットのClaude（コードのレビュー、CLAUDE.md 2節の手順4）、ユーザー（Anvilでの操作と`yes`）。
@@ -71,6 +71,7 @@
 ### 3-2. 命令と終了コード
 - 命令：`inputs`（4節）、`stage`（5節）、`plan-status`（6-5）、`next`（7節）、`settle`（6-6）、`remove`（9-3）、`release`（10-4）、`submit`（11節）、`record-cancel`・`record-recover`・`record-orphan`・`record-noledger`（11-5）。
 - どの命令も、pathを引数で受け取る：`--root R`、`--ledger-dir L`、`--data D`（使う命令だけ）、`--repo`は持たない（`F.REPO`を使う）。試験用に`--now <ISO 8601 UTC>`（既定は今の時刻）。
+- 引数の名前の省略（`--ro`を`--root`と読むなど）を受け付けない（argparseの`allow_abbrev=False`）。`--root`・`--ledger-dir`・`--data`・`--canon`のどれかが2回あれば、終了コード2で拒む（改め1）。
 - 終了コード：0 成功、1 規則に当たって止まった（その時点までに書いた記録のほかは何も変えない）、2 拒んだ（入力・環境・記録の形が違う。何も書かない）。
 
 ### 3-3. 計画したrun
@@ -197,7 +198,7 @@
 - c(m)：t0の文字列`f"{m // 10**6}.{m % 10**6:06d}"`で、1節の写しの規則（`S3.simple_schedule`・`S3.simple_next`を呼ぶ）でstepを進め、readがTになるまでのstep数。
 - 二分探索で、c(m)≧S_Aの最小のm（m＝0〜999,999）と、その1つ前のmを見る。S_Aに最も近いstep数をc*とする（差が同じなら少ない方。c(999,999)＜S_Aならc*＝c(999,999)）。t0は、c(m)＝c*となる最小のm。
 - 確かめ：選んだmでc＝c*、1つ前のm（m＞0のとき）でc＜c*。違えば止まる（c(m)がmについて減らないという前提が崩れた）。
-- 計画のファイル：`R/plans/ramp_mu<level>_s<seed>.json`（`ramp`は主のseedだけ）、中身は`{"t0": "<小数6桁>"}`だけ。rerun 0のときに新しいファイルとして書く。走らせ直しでは同じファイルを使い（中身がt0と同じことを確かめる）、解き直さない。
+- 計画のファイル：`R/plans/ramp_mu<level>_s<seed>.json`（`ramp`は主のseedだけ）、中身は`{"t0": "<小数6桁>"}`だけ。rerun 0のときに新しいファイルとして書く。rerun 0でファイルがすでにあるとき（前の投入で計画のファイルを書いた後に`job-check`か`sbatch`で落ち、jobファイルを`record-orphan`で移した場合）は、中身が今解いたt0とちょうど同じならそのファイルを使い（書き直さない）、違えば止まる（改め1）。走らせ直しでは同じファイルを使い（中身がt0と同じことを確かめる）、解き直さない。
 - jobファイルの`submission`と画面：t0、c*、S_A、c*−S_A。
 - 参考の値（T＝2,621,440,000）：S_A 9,000→t0 `"0.272451"`・c* 9,000、13,690→`"0.516001"`・13,701、10,028（差が同じ）→`"0.323901"`・9,965、3,800→`"0.000000"`・3,890。
 ### 8-4. ずらしのk
@@ -265,7 +266,7 @@
 - `yes`の後、squeue・ledger・記録を読み直して一覧を作り直す。答えの前と違えば、何も出さずに`stopped`（`changed`）を書いて終了コード1。
 ### 11-3. 1本ごと
 1. 9-1の2つの確かめ（squeueは毎回読み直す）。通らなければ`stopped`（`budget_r`・`budget_b0`）。jobファイルは書かない。
-2. `ramp`でrerun 0なら計画のファイルを書く（8-3）。jobファイルを`O_EXCL`で書く。
+2. `ramp`でrerun 0なら計画のファイルを書く（8-3。すでにあり中身が同じなら使う。改め1）。jobファイルを`O_EXCL`で書く。
 3. `job-check`（8-6）。通らなければ`stopped`（`job_check`）。
 4. 包みの根（clone）を今のフォルダにして`sbatch --parsable --job-name=<job名> --time=<H:MM:SS> --comment="<HEAD> figc <unit>" --export=ALL,FIGC_JOB_FILE=<絶対path>,FIGC_JOB_SHA256=<SHA-256>,SUBMIT_COMMIT=<HEAD> experiments/exp03_track3_baseline/todo14_anvil_run.sbatch`。partition・account・GPU・CPUはjobのscriptの`#SBATCH`の行のまま（ここでは渡さない）。終了コードが0でない、またはjob idが読めなければ`stopped`（`sbatch_failed`、標準エラーの最後の10行）。
 5. `submitted`の行を書く。
@@ -281,14 +282,14 @@
 - `record-cancel --job-id J`：`submitted`・`recovered`の行にあるjobで、squeueにないこと。`cancelled`の行（job id、`unit`、sacctの`State`・`Start`）。
 - `record-recover --job-id J`：Slurmにあって記録にないjob。sacctの`Comment`（`<HEAD> figc <unit>`）とjob名から`unit`を取り、`R/jobs/<unit>.json`のSHA-256を求め、`recovered`の行（`submitted`と同じ欄、`budget`はnull）を書く。jobファイルがない・`Comment`が読めなければ終了コード2。sacctの命令は`sacct -X -P -n -j J --format=JobID,JobName%100,Comment%200,State`。
 - `record-orphan --unit U`：`R/jobs/<U>.json`に記録の行がなく、そのjob名のjobがsqueueにも、`figc_stage.json`の時刻から後のsacctにもないこと。jobファイルを`R/jobs_unused/<U>_<UTC>.json`へ移し（消さない。`os.rename`、同じファイルシステム）、`orphan`の行（元と先のpath、SHA-256）を書く。
-- `record-noledger --job-id J --failure-class infrastructure|our_setting --note TEXT`（E14）：`submitted`・`recovered`の行にあるjobで、squeueになく、ledgerがない（job が`run-start`の前に止まった）こと。`no_ledger`の行（job id、`unit`、sacctの`State`・`ExitCode`、`failure_class`、`note`）。これがその試みの印になる（10-1の(d)）。
+- `record-noledger --job-id J --failure-class infrastructure|our_setting --note TEXT`（E14）：`submitted`・`recovered`の行にあるjobで、squeueになく、ledgerがない（job が`run-start`の前に止まった）こと。`no_ledger`の行（job id、`unit`、sacctの`State`・`ExitCode`、`failure_class`、`note`）。これがその試みの印になる（10-1の(d)）。sacctの命令は`sacct -X -P -n -j J --format=JobID,JobName%100,State,ExitCode`（改め1）。
 ### 11-6. `DRY_RUN`（`submit --dry-run`。包みが`DRY_RUN=1`のときに付ける）
 - 11-1の拒みと11-2の画面まで行い、`yes`を求めない。
 - 一覧のすべてのjobファイル（`ramp`の計画のファイルを含む）を一時フォルダ（`tempfile.mkdtemp`）に書いて`job-check`を通し、最初のjobについて`DRY_RUN=1 bash experiments/exp03_track3_baseline/todo14_anvil_run.sbatch`を、そのjobファイルの`FIGC_JOB_FILE`・`FIGC_JOB_SHA256`・`SUBMIT_COMMIT`で走らせ、出力をそのまま出す。`sbatch`のコマンドを出す。
 - 記録・`jobs/`・`jobs_unused/`・`plans/`・`inputs/`に何も書かない。一時フォルダは最後に消す。
 
 ## 12. 包み（`experiments/exp03_track3_baseline/todo14_anvil_submit.sh`、D1・D10）
-- 呼び方：Anvilのログインnodeで、`~/soap-cbs-figc`の根から`[DRY_RUN=1] bash experiments/exp03_track3_baseline/todo14_anvil_submit.sh <命令> [引数]`。命令は3-2のどれでも。`DRY_RUN=1`は`submit`とだけ使える（ほかの命令では拒む）。
+- 呼び方：Anvilのログインnodeで、`~/soap-cbs-figc`の根から`[DRY_RUN=1] bash experiments/exp03_track3_baseline/todo14_anvil_submit.sh <命令> [引数]`。命令は3-2のどれでも。`DRY_RUN=1`は`submit`とだけ使える（ほかの命令では拒む）。ユーザーの引数に`--now`・`--now=…`・`--dry-run`・`--dry-run=…`があれば拒む（`--now`は試験用で、記録に偽の時刻が入るため。`--dry-run`は`DRY_RUN=1`で渡す。改め1）。
 - 拒む（何もせずに終了コード2）：
   1. `scontrol show config`の`ClusterName`が`anvil`でない。
   2. 今のフォルダが`$HOME/soap-cbs-figc`の根でない、`git status --porcelain`が空でない、`git merge-base --is-ancestor HEAD origin/main`が通らない。
@@ -310,7 +311,8 @@
 4. 段（D3、Terminal 3）：`F=$PROJECT/runs/exp03/figc/inputs/mybalance_$(date -u +%Y%m%dT%H%M%SZ).txt && mybalance > "$F" && cat "$F"`、`bash experiments/exp03_track3_baseline/todo14_anvil_submit.sh stage --mybalance-file "$F" --balance <cis261753-aiのBalance>`。段・R・B0をチャットに貼り、照らしてから`yes`。
 5. `DRY_RUN`（Terminal 3）：`DRY_RUN=1 bash experiments/exp03_track3_baseline/todo14_anvil_submit.sh submit`。出力をすべてチャットに貼る。チャットのClaudeが照らす：拒みに当たらない、一覧の順が7節どおり、`job-check`とjobのscriptの`DRY_RUN`が通る、`sbatch`の引数、見えたsacctの`User`。
 6. 最初の投入：`bash experiments/exp03_track3_baseline/todo14_anvil_submit.sh submit --limit 4`。最初の4本は、0.929のs211・s307・s419と0.975のs211のA。
-7. 残りのA：最初に始まったjobの短い確かめが`pass`で本番が始まった（16-3の状態の道具で`phase production`）ら、`submit`で残りのAを出す。最初に終わったjobで、job dirのファイルの数（`find <job dir> | wc -l`）と、経過時間とe_runの比を記録する。ファイルの数から見て100万の上限に届きうるなら、止めて諮る。
+6-2. squeueの確かめ（改め1）：最初の4本のうち少なくとも1本が待ち（PENDING）のうちに、`bash experiments/exp03_track3_baseline/todo14_anvil_submit.sh plan-status`を走らせ、終了コード0で、4本が`queued`か`running`と出ることを確かめる（道具が待ちのjobの`tres-alloc`を読めること）。拒まれたら、残りを出さずに止め、出力をチャットに貼る。
+7. 残りのA：6-2が通り、最初に始まったjobの短い確かめが`pass`で本番が始まった（16-3の状態の道具で`phase production`）ら、`submit`で残りのAを出す。最初に終わったjobで、job dirのファイルの数（`find <job dir> | wc -l`）と、経過時間とe_runの比を記録する。ファイルの数から見て100万の上限に届きうるなら、止めて諮る。
 8. 相手：Aが`complete`になるたびに、状態の道具→`next`→（`settle`）→`submit`。
 9. 記録：その日のnotebookに、cloneのHEAD、`s3_out_summary.json`・`figc_inputs.json`・`figc_stage.json`・`mybalance`の保存のpathとSHA-256、`DRY_RUN`の照らしの結果、最初の4本のjob idを書く。段階3の値とTは書かない。
 
@@ -324,8 +326,8 @@
 6. t0（8-3）：8-3の参考の値。小さな作り物のTで、すべてのmを数えた総当たりと二分探索が同じ答え。1つ前のmの確かめ。計画のファイルは新しいファイルだけ、走らせ直しでは同じファイル。
 7. 状態（6節）：「大」のファイルは1回だけ。`not_run`の各理由と同じ鍵の2行で止まる。`plan-status`の分けと、計画したrunが1本でも待ちなら`ALL PLANNED RUNS ARE DONE`を出さないこと。
 8. 走らせ直しと止め（10節）：候補(a)〜(d)、印のない`complete`・`diverged`を出さない、`retry_reason`の決め方、つながりの誤りで拒む、基盤の回数（1なら出す、2なら`failed_final`と`settle`の行）、`our_setting`に`--fix-note`が要る、`run`の食い違いで止まる、condの止め（発散と4つの理由）は止めたcondだけ、`release`の許す組と`--fix-commit`。
-9. 記録と`yes`（11節）：行の種類と欄。`listed`は答えによらず書く。`stopped`の理由。予算で落ちればjobファイルを書かない。`job-check`・`sbatch`で落ちたらjobファイルが残り、次の`submit`が拒み、`record-orphan`がSlurmを確かめてから移す（消さない）。`record-recover`（`Comment`とSHA-256、jobファイルがなければ止まる）。記録にないSlurmのjobで拒む。`yes`は標準入力だけ。答えの後に状態が変われば`changed`。`--limit`。`DRY_RUN`は何も書かず、jobのscriptの`DRY_RUN`を走らせる。`record-cancel`・`record-noledger`。
-10. 包み（12節）：拒む1〜5のそれぞれで何もせずに止まる。`DRY_RUN=1`を`submit`以外で拒む。包みを通さない`submit`を道具が拒む。
+9. 記録と`yes`（11節）：行の種類と欄。`listed`は答えによらず書く。`stopped`の理由。予算で落ちればjobファイルを書かない。`job-check`・`sbatch`で落ちたらjobファイルが残り、次の`submit`が拒み、`record-orphan`がSlurmを確かめてから移す（消さない）。`record-recover`（`Comment`とSHA-256、jobファイルがなければ止まる）。記録にないSlurmのjobで拒む。`yes`は標準入力だけ。答えの後に状態が変われば`changed`。`--limit`。`DRY_RUN`は何も書かず、jobのscriptの`DRY_RUN`を走らせる。`record-cancel`・`record-noledger`（sacctの命令の引数）。`ramp`のrerun 0で計画のファイルがすでにあるとき、中身が同じなら使って先へ進み、違えば止まる（改め1）。
+10. 包み（12節）：拒む1〜5のそれぞれで何もせずに止まる。`DRY_RUN=1`を`submit`以外で拒む。包みを通さない`submit`を道具が拒む。ユーザーの引数の`--now`・`--now=…`・`--dry-run`・`--dry-run=…`を拒む。道具が、pathの引数の2回目と、名前の省略を拒む（改め1）。
 11. 閉じる：作り物の閉じるファイル・段階3の`summary.json`のほかの欄・`s3_plan_ref.json`・計画のファイルに目印の値（lossに3.14159265と2.71828182、偽の計画のSHA-256、偽のθ、`ln_T_star`と`sigma_a`の目印）を入れる。画面・記録・jobファイル・`figc_inputs.json`・`figc_stage.json`のどこにも出ないこと。道具が開くファイルを集め（`open`と`Path.read_text`・`read_bytes`を包む）、開いてよいファイル（ledger、jobファイル、2節の記録、Aの`s3_steps.jsonl`、`s3_out_summary.json`、shardのヘッダ）と、`inputs`だけが開く`s3_plan_ref.json`・計画のファイルのほかを開かないこと。
 12. 読み込み：投入の道具がtorchと`track3_sweep_common`を読み込まない（別のprocessで`sys.modules`を見る）。道具と包みに`wandb`の語がない。
 - 既存のテスト（`tests/test_figc_launch.py`・`tests/test_figc_dcheck.py`・`tests/test_figc_ledger.py`・`tests/test_muonh_s3.py`・`tests/test_sweep37_adapt.py`・`tests/test_sweep37.py`）がすべて通ること。
@@ -366,3 +368,10 @@
 - 値を開く手順、走らせた後の照らし合わせ、判定、図と表、W&Bへの送信（16-5）。
 - `a_first`の後の段の決め直し（E6）。
 - Figure Cのjobが待っている間に直しが要るときの、新しいcloneの規則（13節の2。起きたらspecの改めで決める）。
+
+## 19. 改め
+- 改め1（ユーザーの承認 2026-12-06 22:26 EST）：実装の確かめ（手順4）でチャットのClaudeが見つけたことと、Claude Codeの問い3つへの答え。
+  1. pathと`--now`の上書き（3-2、12節、14節の10）：包みが渡すpathの後にユーザーの引数が続くので、同じ名前を書くと後の値が勝つ。argparseは名前の省略も受け付ける。試験用の`--now`をAnvilで付けると、記録に偽の時刻が入る。道具は名前の省略を受け付けず、pathの引数の2回目を拒む。包みは`--now`と`--dry-run`を拒む。
+  2. `ramp`の計画のファイル（8-3、11-3の2、14節の9）：`ramp`のrerun 0で計画のファイルを書いた後に`job-check`か`sbatch`で落ちると、jobファイルは`record-orphan`で移せるが計画のファイルは残り、出し直すたびに止まって先へ進めない。中身が今解いたt0とちょうど同じなら、そのファイルを使う。
+  3. `record-noledger`のsacct（11-5）：specに命令がなかったので、Claude Codeが決めた`sacct -X -P -n -j J --format=JobID,JobName%100,State,ExitCode`を書く。
+  4. squeueの確かめ（13節の6-2）：道具は`squeue -O`の固定幅を切り出して読む。段階3の道具は、同じ`tres-alloc`の欄を、待ちのjobがある間もAnvilで読めた【推論：2026-11の段階3の投入の記録】。読めない形なら道具は何も書かずに止まる。最初の4本を出した後、待ちのjobがあるうちに`plan-status`で確かめてから、残りを出す。
