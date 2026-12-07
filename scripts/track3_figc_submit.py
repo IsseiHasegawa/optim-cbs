@@ -21,8 +21,9 @@ Exit codes: 0 done; 1 stopped by a rule (the records written before the stop are
 2 refused (an input, the environment or a record of the wrong form; nothing written).
 
 Shown and written is only what todo14.md sec. 10 lets be seen, with T, the multiplier, plan_path, plan_key, the stage
-and the budget's terms (3-6). Stage 3's plan and its s3_plan_ref.json are opened by inputs alone, for a SHA-256 and
-keys; theta, the plan's SHA-256, ln_T_star, sigma_a and every loss are never shown or written. No closed file of
+and the budget's terms (3-6). The plan files and s3_plan_ref.json of stage 3's counted adapt_up runs (not its
+calibration runs, revision 2) are opened by inputs alone, to compare SHA-256s, keys and the plan value's string; theta,
+the plans' SHA-256, ln_T_star, sigma_a and every loss are never shown or written. No closed file of
 Figure C is opened. torch and the copies' track3_sweep_common are not imported.
 """
 import argparse
@@ -1125,52 +1126,93 @@ def cmd_inputs(a):
         runs = [r for r in MS3.load_runs(ctx.ledger_dir) if r.get("role_name") == "adapt_up" and not SL.is_invalid(r)]
     except (MS3.LedgerError, ValueError, OSError) as e:
         raise Refuse(f"stage 3's ledgers cannot be read ({type(e).__name__})") from None
-    compared, problems = [], []
+    compared, excluded, problems = [], [], []
     for lv in LEVELS:
         rs = [r for r in runs if r.get("level") == lv]
         if not rs:
             raise Stop(f"no adapt_up run of stage 3 at level {lv} without the invalid mark")
-        vals = {(r.get("plan_path"), r.get("plan_key"), r.get("lr_mult")) for r in rs}
-        if len(vals) != 1:
-            raise Stop(f"level {lv}: the adapt_up runs differ in plan_path, plan_key or lr_mult")
-        plan_path, plan_key, mult = vals.pop()
+        counted, calib = [], []
+        for r in rs:
+            cal = r.get("calibration_run")
+            if cal is None:
+                counted.append(r)
+            elif isinstance(cal, dict) and isinstance(cal.get("path"), str) and isinstance(cal.get("sha256"), str):
+                calib.append(r)
+            else:
+                raise Stop(f"level {lv}: an adapt_up run has a calibration_run that is neither null nor a dict with "
+                           "path and sha256")
+        if not counted:
+            raise Stop(f"level {lv}: every adapt_up run is a calibration run; no run is counted")
+        keys = {(r.get("plan_key"), r.get("lr_mult")) for r in counted}
+        if len(keys) != 1:
+            raise Stop(f"level {lv}: the counted adapt_up runs differ in plan_key or lr_mult")
+        plan_key, mult = keys.pop()
         if plan_key != F.ADAPT_PLAN_KEY or mult != MS3.MULT_OF[lv]:
             raise Stop(f"level {lv}: plan_key or lr_mult is not {F.ADAPT_PLAN_KEY} and {MS3.MULT_OF[lv]}")
-        if not isinstance(plan_path, str) or not os.path.isabs(plan_path):
-            raise Stop(f"level {lv}: plan_path is not an absolute path")
-        try:
-            with open(plan_path, "rb") as f:
-                raw = f.read()
-            plan = json.loads(raw)
-        except (OSError, ValueError):
-            raise Stop(f"level {lv}: the plan file cannot be read as JSON") from None
-        if not isinstance(plan, dict) or plan_key not in plan:
-            raise Stop(f"level {lv}: the plan file has no key {plan_key}")
-        plan_sha = sha256_bytes(raw)
+        for r in counted:
+            if not _is_int(r.get("plan_version")):
+                raise Stop(f"level {lv}: a counted adapt_up run has a plan_version that is not an integer")
+            if not isinstance(r.get("plan_path"), str) or not os.path.isabs(r["plan_path"]):
+                raise Stop(f"level {lv}: a counted adapt_up run has a plan_path that is not an absolute path")
+        version = max(r["plan_version"] for r in counted)
+        a_paths = {r["plan_path"] for r in counted if r["plan_version"] == version}
+        if len(a_paths) != 1:
+            raise Stop(f"level {lv}: the counted runs of plan version {version} differ in plan_path")
+        a_path = a_paths.pop()
+        for r in calib:
+            if not _is_int(r.get("plan_version")) or r["plan_version"] >= version:
+                raise Stop(f"level {lv}: a calibration run's plan_version is not an integer below A's version "
+                           f"{version}")
+        # 4: each plan file of a counted run once; the calibration runs' files and s3_plan_ref.json are not opened.
+        # The SHA-256 and the value stay in memory for the comparisons only.
+        sha_of, value_of = {}, {}
+        for path in sorted({r["plan_path"] for r in counted}):
+            try:
+                with open(path, "rb") as f:
+                    raw = f.read()
+                plan = json.loads(raw)
+            except (OSError, ValueError):
+                raise Stop(f"level {lv}: a plan file of a counted run cannot be read as JSON") from None
+            if not isinstance(plan, dict) or plan_key not in plan:
+                raise Stop(f"level {lv}: a plan file of a counted run has no key {plan_key}")
+            if not isinstance(plan[plan_key], str):
+                raise Stop(f"level {lv}: the value of {plan_key} in a plan file of a counted run is not a string")
+            sha_of[path], value_of[path] = sha256_bytes(raw), plan[plan_key]
         same = 0
-        for r in rs:
+        for r in counted:
             try:
                 with open(Path(r["sweep_out"]) / S3.PLAN_REF_FILE) as f:
                     ref = json.load(f)
             except (OSError, ValueError, KeyError, TypeError):
                 ref = None
-            if isinstance(ref, dict) and ref.get("plan_sha256") == plan_sha and ref.get("plan_path") == plan_path and \
-                    ref.get("plan_key") == plan_key:
+            if isinstance(ref, dict) and ref.get("plan_sha256") == sha_of[r["plan_path"]] and \
+                    ref.get("plan_path") == r["plan_path"] and ref.get("plan_key") == plan_key:
                 same += 1
-        say(f"level {lv}: the plan file and s3_plan_ref.json of {len(rs)} runs: {same} same, {len(rs) - same} differ")
-        if same != len(rs):
-            problems.append(lv)
-        levels[lv].update(mult=mult, plan_path=plan_path, plan_key=plan_key, n_runs_compared=len(rs))
-        compared += sorted(r["run_id"] for r in rs)
+        # the exact string: "0.5" and "0.50" differ
+        values = "same" if len({value_of[r["plan_path"]] for r in counted}) == 1 else "differ"
+        say(f"level {lv}: adapt_up runs {len(rs)}, calibration runs left out {len(calib)}, runs counted "
+            f"{len(counted)}; the plan file and s3_plan_ref.json of the counted runs: {same} same, "
+            f"{len(counted) - same} differ; plan files opened {len(sha_of)}; plan values {values}; A's version "
+            f"{version}")
+        if same != len(counted):
+            problems.append(f"level {lv}: a counted run's plan file is not the one its s3_plan_ref.json records")
+        if values != "same":
+            problems.append(f"level {lv}: the counted runs' {plan_key} values differ")
+        levels[lv].update(mult=mult, plan_path=a_path, plan_key=plan_key, plan_version=version,
+                          n_runs_compared=len(counted), n_calibration_runs_excluded=len(calib),
+                          n_plan_files=len(sha_of))
+        compared += sorted(r["run_id"] for r in counted)
+        excluded += [r["run_id"] for r in calib]
     if problems:
-        raise Stop(f"level {', '.join(problems)}: the plan file is not the one stage 3's runs used; ask")
+        raise Stop("; ".join(problems) + "; ask")
     for lv in LEVELS:
         e = levels[lv]
         say(f"level {lv}: T {e['tokens']} ({e['tokens_rule']}) mult {e['mult']} plan_path {e['plan_path']} plan_key "
-            f"{e['plan_key']} runs compared {e['n_runs_compared']}: pass")
+            f"{e['plan_key']} A's version {e['plan_version']} runs counted {e['n_runs_compared']} calibration runs "
+            f"left out {e['n_calibration_runs_excluded']}: pass")
     obj = dict(schema=INPUTS_SCHEMA, made_utc=utc_text(), tool_commit=head_commit(), tool_sha256=tool_sha256(),
                levels=levels, s3_out_summary_sha256=got, canon_file=str(a.canon), canon_sha256=sha256_file(a.canon),
-               runs_compared=compared)
+               runs_compared=compared, calibration_runs_excluded=sorted(excluded))
     if not confirm(f"write {out}"):
         return 1
     write_text_new(out, text_of(obj))
