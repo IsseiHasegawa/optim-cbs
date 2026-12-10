@@ -129,7 +129,7 @@ The tests that use KL-SOAP need `third_party/kl_opt.py`; fetch it first with
 and about 20 fail.
 
 On 2026-12-09 (commit `fafe48f`, macOS, Python 3.14), a full run collected 6,377
-tests in about 37 minutes: 6,368 passed and 9 were skipped. The 9 skipped tests
+tests in about 40 minutes: 6,368 passed and 9 were skipped. The 9 skipped tests
 are 8 that need the environment variable `TRACK3_REPO` and one that needs
 `torch.compile`, which is not available on the Mac. Until that commit, 29 tests
 of two submit scripts failed on any day after the scripts' deadlines
