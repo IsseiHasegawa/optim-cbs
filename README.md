@@ -217,8 +217,9 @@ git.
 - Every result comes from one model size and one data set.
 - GitHub Actions runs the CPU tests (`.github/workflows/tests.yml`) on each push
   to `main` that changes the code, the tests or the job scripts. The training
-  runs and the probes need the clusters and are not run there. It skips the 68
+  runs and the probes need the clusters and are not run there. It skips the 70
   tests listed in `.github/ci_deselect.txt`, which need a GPU's pinned memory,
   the macOS environment of the figures' baseline, or more free disk than the
-  runner has; each of them passed on the Mac on 2026-12-09.
+  runner has, or whose result depends on the last digits of a CPU computation
+  or on measured times; each of them passed on the Mac on 2026-12-09.
 - No license has been chosen for the code written in this repository.

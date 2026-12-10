@@ -1,4 +1,4 @@
-# Tests that GitHub Actions does not run (spec 14-11 revision 1). Every one of them passes on the Mac
+# Tests that GitHub Actions does not run (spec 14-11 revisions 1 and 2). Every one of them passes on the Mac
 # (2026-12-09, commit fafe48f). One node ID per line; lines that start with # are comments.
 
 # 1. Pinned memory (61): the probe reads its data with the copied _load_data_shard of Modded-NanoGPT,
@@ -78,3 +78,12 @@ tests/test_t12_figures_all.py::test_44_d_draws_revision_3_4s_values_and_t7a_fact
 tests/test_todo9_s0.py::test_9_det_and_recheck_sbatch_dry_runs
 tests/test_todo9_s0.py::test_9_train_sbatch_dry_run
 tests/test_todo9_s0.py::test_r1_16a_the_jobs_own_settings_start_all_five_roles
+
+# 4. A boundary value (1): the test sets two values whose difference is exactly the class-2 tolerance, so whether it
+#    passes depends on the last digits of a scale computed on the CPU; it failed on the runner in CI run 2. The test
+#    file is a record that other tests keep unchanged, so the test is not edited (spec 14-13 revision 1).
+tests/test_todo9_s0.py::test_7b_near_zero_relative_differences_and_sign_flips
+
+# 5. Measured times (1): the check K1 compares ratios of real timings with D-infinity within 1e-9, and a timing on the
+#    runner fell within it by chance in CI run 3.
+tests/test_probe_9a_jobs.py::test_j1_j4_real_baseline_times_and_the_costs_only_output
