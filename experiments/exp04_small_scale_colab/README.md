@@ -1,6 +1,6 @@
 # exp04 small-scale check on Colab (exploratory; not used in the paper)
 
-Status: folder created 2026-12-08. Nothing is pre-registered or run yet.
+Status: TODO1 pre-registered (2026-12-09); nothing has been run yet.
 
 ## Why this exists
 - The mentor said: when compute is the bottleneck, run quick checks in parallel on a small model
@@ -34,6 +34,10 @@ Status: folder created 2026-12-08. Nothing is pre-registered or run yet.
   version and commit of every run.
 - Large files (checkpoints, data) never enter git; keep them on Google Drive and log runs to W&B.
 - Pre-register (CLAUDE.md sec. 4.1) in `todo/todoN.md` and commit before each run.
+
+## TODO list
+- TODO1: reproduce Track 3 record #36 unchanged on Colab (A100 40GB), the base run for the later
+  small-model steps. Pre-registration: `todo/todo1.md` (approved 2026-12-09).
 
 ## Layout
 - `todo/` pre-registrations and results per step (todo1.md, ...)
