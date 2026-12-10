@@ -905,7 +905,9 @@ def test_7b_near_zero_relative_differences_and_sign_flips(real_rows):
     old, new = near_zero_pair(real_rows, 1e-9 * s, 3e-9 * s)  # 200% relative, far inside 1e-4 x the scale
     res = compared(new, old, real_rows)
     assert all(res["classes"].values()) and res["excused"] == [] and res["near_zero"] == []  # no exception applied
-    old, new = near_zero_pair(real_rows, 5e-5 * s, -5e-5 * s)  # the sign turns inside the tolerance: excused
+    # the sign turns inside the tolerance: excused. 4e-5, not 5e-5 (spec 14-13): with 5e-5 the difference is exactly
+    # 1e-4 x the scale, and rounding put |a - b| / s above 1e-4 for some scales (CI run 2, 2026-12-10)
+    old, new = near_zero_pair(real_rows, 4e-5 * s, -4e-5 * s)
     res = compared(new, old, real_rows)
     assert all(res["classes"].values()), res
     assert res["excused"] == ["alg1.muonh_up.reasons", "alg1.muonh_up.status", "alg1_terms.muonh_up.m",
