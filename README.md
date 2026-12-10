@@ -124,17 +124,17 @@ tables, the rules of each analysis, the job and submit scripts, and that each
 training copy differs from the record code only in the documented lines. They
 need no GPU.
 
-On 2026-12-09 (commit `c3335fc`, macOS, Python 3.14), a full run collected 6,377
-tests in about 38 minutes: 6,339 passed, 9 were skipped, and 29 failed.
+The tests that use KL-SOAP need `third_party/kl_opt.py`; fetch it first with
+`python scripts/fetch_kl_opt.py`. Without it, about 150 more tests are skipped
+and about 20 fail.
 
-- The 9 skipped tests are 8 that need the environment variable `TRACK3_REPO`
-  and one that needs `torch.compile`, which is not available on the Mac.
-- The 29 failures come from the date. Fifteen tests in `tests/test_cmp_s31.py`
-  check the submit script of stage 3-1, which refuses to submit after
-  2026-11-07 23:59 EST, and fourteen tests (J4) in `tests/test_t12s33_jobs.py`
-  check the submit script of stage 3-3, which refuses to submit after
-  2026-11-25 23:59 EST. These tests read the real clock, so they fail on any
-  day after those deadlines.
+On 2026-12-09 (commit `fafe48f`, macOS, Python 3.14), a full run collected 6,377
+tests in about 37 minutes: 6,368 passed and 9 were skipped. The 9 skipped tests
+are 8 that need the environment variable `TRACK3_REPO` and one that needs
+`torch.compile`, which is not available on the Mac. Until that commit, 29 tests
+of two submit scripts failed on any day after the scripts' deadlines
+(2026-11-07 and 2026-11-25), because they read the real clock; they now fix the
+clock at a time before each deadline (spec 14-10).
 
 ## Running one training run
 
@@ -206,7 +206,7 @@ git.
 |:--|:--|:--|
 | `third_party/modded_nanogpt/` | Track 3 record code taken unchanged from [KellerJordan/modded-nanogpt](https://github.com/KellerJordan/modded-nanogpt) at commit `4ea6b93`; the source and SHA-256 of each file are in `SOURCE.md` and `SHA256SUMS` | MIT (`third_party/modded_nanogpt/LICENSE`) |
 | `third_party/soap.py` | [nikhilvyas/SOAP](https://github.com/nikhilvyas/SOAP) at commit `a1e5535` | MIT (`third_party/SOAP_LICENSE`) |
-| `third_party/kl_opt.py` | KL-SOAP, shared by its authors | No license; not in this repository. `scripts/fetch_kl_opt.py` fetches it onto the machines that run it. |
+| `third_party/kl_opt.py` | KL-SOAP, shared by its authors | No license. It is not committed as a file; `scripts/fetch_kl_opt.py` fetches it onto the machines that run it. Its source is also stored in the two `soap_sources.json` records under `paper/experiments/`. |
 
 ## Status and limitations
 
