@@ -21,9 +21,11 @@ Status: TODO1 pre-registered (2026-12-09); nothing has been run yet.
   (set from the small model's 1x run), and the LR (3 points at 1x, moved to other batches by the
   same sqrt(kappa) rule as exp03).
 
+## Decided
+- Hardware: every exp04 run uses Colab Pro with an A100-SXM4-40GB and the pipeline of TODO1
+  (decided 2026-12-09). TODO1 is the base run only for runs on this GPU.
+
 ## Open decisions
-- Hardware: Colab Pro with an L4 planned (bf16 support); step 0 checks that the scaled-down code runs
-  and measures the time per step. Whether Kaggle (T4) is usable is unconfirmed.
 - How K* is measured: (a) as in exp03, from final losses of runs of different lengths, or
   (b) stop when val loss first reaches the target.
 - Model size, target loss, LR points, W&B group name, branch name.
@@ -37,7 +39,7 @@ Status: TODO1 pre-registered (2026-12-09); nothing has been run yet.
 
 ## TODO list
 - TODO1: reproduce Track 3 record #36 unchanged on Colab (A100 40GB), the base run for the later
-  small-model steps. Pre-registration: `todo/todo1.md` (approved 2026-12-09).
+  small-model steps. Pre-registration: `todo/todo1.md` (approved 2026-12-09; revision 3 after an independent review).
 
 ## Layout
 - `todo/` pre-registrations and results per step (todo1.md, ...)
