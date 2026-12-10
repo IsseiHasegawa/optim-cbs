@@ -1134,8 +1134,11 @@ def test_43_every_output_but_d_is_revision_3_4s(ran, ran_r1):
     sentence (the records' head, tool hash and times are not compared)."""
     base = json.loads(BASELINE_34.read_text())
     assert base["tool_head"].startswith("901f185")  # main before revision 4
-    keep = ("python", "matplotlib", "numpy")
-    assert {k: T.VERSIONS[k] for k in keep} == {k: base["versions"][k] for k in keep}  # the baseline's environment
+    # the baseline's environment; Python by its minor version only (spec 14-12): Homebrew moved the Mac from 3.14.10
+    # to 3.14.11 on 2026-12-09, and this file's run on 3.14.11 failed only at this check
+    assert T.VERSIONS["python"].split(".")[:2] == base["versions"]["python"].split(".")[:2]
+    keep = ("matplotlib", "numpy")
+    assert {k: T.VERSIONS[k] for k in keep} == {k: base["versions"][k] for k in keep}
     f7 = []
     for name, r in sets(ran, ran_r1).items():
         sfx = suffix(name)
