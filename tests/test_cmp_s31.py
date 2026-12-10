@@ -32,6 +32,24 @@ EST = datetime.timezone(datetime.timedelta(hours=-5))
 T0 = datetime.datetime(2026, 11, 5, 12, tzinfo=EST).timestamp()  # the synthetic runs start at T0 + 60 s x their job id
 BEFORE = datetime.datetime(2026, 11, 6, 12, tzinfo=EST)  # before the deadline
 AFTER = datetime.datetime(2026, 11, 8, 0, 30, tzinfo=EST)  # after it
+# The clock of the scripts that the tests run (added 2026-12-09): track3_cmp_s31.py reads the real clock (now_utc), and
+# the tests were written before DEADLINE (2026-11-07 23:59 EST, V6), so after it they failed on the date alone. Each
+# Tree31 puts this sitecustomize on the PYTHONPATH of its python stand-in and of s31(): datetime.datetime.now() gives
+# BEFORE. The scripts are not changed.
+CLOCK_PY = '''"""Test-only clock of tests/test_cmp_s31.py: datetime.datetime.now() gives {now}."""
+import datetime as _dt
+
+_NOW = _dt.datetime.fromisoformat("{now}")
+
+
+class _Clock(_dt.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return _NOW.astimezone(tz) if tz is not None else _NOW.astimezone().replace(tzinfo=None)
+
+
+_dt.datetime = _Clock
+'''
 VERDICT = "experiments/exp03_track3_baseline/results/todo12_s2_check.json"
 STAGE2_TABLE_SHA = "4d8c38950c3142851ebe1645783d1a571229fe97cb238c0c16cd67d457eea67a"  # spec 14-3 sec. 1
 
@@ -975,6 +993,13 @@ class Tree31(T2.Tree):
 
     def __init__(self, tmp, confirmed=True, deadline=None, w=True, h=True):
         super().__init__(tmp, stage3=True)
+        self.clock = tmp / "clock"  # BEFORE as the scripts' clock (CLOCK_PY)
+        self.clock.mkdir()
+        (self.clock / "sitecustomize.py").write_text(CLOCK_PY.format(now=BEFORE.isoformat()))
+        py = self.project / "envs" / "soap" / "bin" / "python"
+        exe = f'exec {sys.executable} -B "$@"'
+        assert py.read_text().count(exe) == 1
+        py.write_text(py.read_text().replace(exe, f'export PYTHONPATH="{self.clock}"\n{exe}'))
         text = (REPO / S.SCRIPT).read_text()
         text, n = re.subn(r"^THRESHOLD_CONFIRMED = (True|False)$", f"THRESHOLD_CONFIRMED = {bool(confirmed)}", text,
                           flags=re.M)
@@ -1014,7 +1039,7 @@ class Tree31(T2.Tree):
 
     def s31(self, *args, **extra):
         env = {k: v for k, v in os.environ.items() if not k.startswith("FAKE_")}
-        env.update(PATH=f"{self.bin}:{os.environ['PATH']}", USER="u", **extra)
+        env.update(PATH=f"{self.bin}:{os.environ['PATH']}", USER="u", PYTHONPATH=str(self.clock), **extra)
         return subprocess.run([sys.executable, S.SCRIPT, *args], cwd=self.repo, capture_output=True, text=True,
                               env=env)
 
@@ -1379,7 +1404,7 @@ def consts_then_passed(tree):
     py.write_text(f"""{head}
 if [ "$1" = scripts/track3_cmp_s31.py ] && [ "$2" = consts ]; then
     if [ -e "{mark}" ]; then
-        {sys.executable} -B "$@" | sed 's/^DEADLINE_PASSED False$/DEADLINE_PASSED True/'
+        PYTHONPATH="{tree.clock}" {sys.executable} -B "$@" | sed 's/^DEADLINE_PASSED False$/DEADLINE_PASSED True/'
         exit 0
     fi
     : > "{mark}"
@@ -1395,7 +1420,7 @@ def test_r3_the_deadline_is_read_again_after_the_answer(t31):
     assert res.returncode == 1 and "deadline 2026-11-07T23:59:00-05:00 (passed: False)" in res.stdout
     assert len(submitted(res.stdout)) == 2  # planned before the answer
     assert "after the answer, the deadline 2026-11-07T23:59:00-05:00 has passed" in res.stderr and t31.calls() == []
-    # all is not refused by it (its plan-missing runs on the real clock here)
+    # all is not refused by it (its plan-missing runs on the tree's clock, BEFORE, here)
     (t31.tmp / "second").mkdir()
     t = Tree31(t31.tmp / "second")
     consts_then_passed(t)
