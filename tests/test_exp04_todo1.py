@@ -842,6 +842,93 @@ def test_classify_in_the_same_runtime(colab):
     assert LED.classify(rid, colab.drive, now=2.0) == "tool_error"
 
 
+FAKE_PS = r'''#!/bin/sh
+# ps that cuts every line at 80 characters, as procps-ng 3.3.17 does without a terminal; in mode unless_ww, -ww
+# gives the whole line
+out=$(REAL_PS "$@")
+st=$?
+case " $* " in
+  *" -ww "*) if [ "$FAKE_PS_MODE" = unless_ww ]; then printf '%s\n' "$out"; exit $st; fi ;;
+esac
+printf '%s\n' "$out" | cut -c1-80
+exit $st
+'''
+
+
+def fake_ps(tmp_path, monkeypatch, mode):
+    real = shutil.which("ps")
+    folder = tmp_path / "fake_ps"
+    folder.mkdir()
+    write_exe(folder / "ps", FAKE_PS.replace("REAL_PS", real))
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_PS_MODE", mode)
+    return real
+
+
+def fake_proc(tmp_path, monkeypatch, pid, args, state="S"):
+    """A /proc of our own, as Linux has it: self/stat, <pid>/stat and <pid>/cmdline (NUL after each argument)."""
+    root = tmp_path / "proc"
+    (root / "self").mkdir(parents=True, exist_ok=True)
+    (root / "self" / "stat").write_text("1 (python3) S 0 1 1\n")
+    (root / str(pid)).mkdir(exist_ok=True)
+    (root / str(pid) / "stat").write_text(f"{pid} (python3) {state} 1 {pid} {pid}\n")
+    (root / str(pid) / "cmdline").write_bytes(b"".join(a.encode() + b"\0" for a in args))
+    monkeypatch.setattr(K, "PROC", root)
+
+
+def long_supervisor(work, rid):
+    """A process whose command line is a supervisor's (over 80 characters, the run id after the 80th)."""
+    args = [PY, "-u", "-c", "import time; time.sleep(60)", str(EXP / "todo1_run.py"), "supervise", "--run-id", rid]
+    line = " ".join(args)
+    assert len(line) > 80 and line.index(rid) > 80
+    proc = subprocess.Popen(args)
+    Path(work).mkdir(parents=True, exist_ok=True)
+    (Path(work) / "supervisor.pid").write_text(f"{proc.pid}\n")
+    return proc, args
+
+
+def test_a_live_supervisor_is_found_with_a_command_line_over_80_characters(tmp_path, monkeypatch):
+    monkeypatch.setattr(K, "PROC", tmp_path / "no_proc")  # ps, as on macOS
+    real = fake_ps(tmp_path, monkeypatch, "unless_ww")
+    rid, work = K.run_id("r1", 1), tmp_path / "work"
+    proc, args = long_supervisor(work, rid)
+    try:
+        wait_for(lambda: rid in subprocess.run([real, "-ww", "-o", "command=", "-p", str(proc.pid)],
+                                               capture_output=True, text=True).stdout, timeout=10)
+        cut = subprocess.run(["ps", "-o", "command=", "-p", str(proc.pid)], capture_output=True, text=True).stdout
+        assert rid not in cut and len(cut.strip()) <= 80  # the fake cuts like procps-ng without -ww
+        assert K.command_line(proc.pid).endswith(" ".join(args[1:]))  # macOS may show another python path
+        assert LED.supervisor_alive(work, rid)
+    finally:
+        proc.kill()
+        proc.wait()
+    assert not LED.supervisor_alive(work, rid)
+
+
+def test_on_linux_the_command_line_comes_from_proc_even_when_ps_cuts_it(colab, tmp_path, monkeypatch):
+    real = fake_ps(tmp_path, monkeypatch, "always")
+    colab.begin()
+    rid = running_rec(colab, K.runtime_id(), beats=(1.0,))
+    work = colab.work(rid)
+    proc, args = long_supervisor(work, rid)
+    try:
+        wait_for(lambda: rid in subprocess.run([real, "-ww", "-o", "command=", "-p", str(proc.pid)],
+                                               capture_output=True, text=True).stdout, timeout=10)
+        monkeypatch.setattr(K, "PROC", tmp_path / "no_proc")
+        assert not LED.supervisor_alive(work, rid)  # ps alone, cut at 80 characters: what Linux did before the fix
+        fake_proc(tmp_path, monkeypatch, proc.pid, args)
+        assert K.command_line(proc.pid) == " ".join(args) and K.pid_alive(proc.pid)
+        assert LED.supervisor_alive(work, rid)
+        with pytest.raises(K.ToolError, match="still runs"):
+            LED.classify(rid, colab.drive, now=1e10)
+        fake_proc(tmp_path, monkeypatch, proc.pid, [], state="Z")  # a zombie has an empty cmdline
+        assert K.command_line(proc.pid) == "" and not LED.supervisor_alive(work, rid)
+    finally:
+        proc.kill()
+        proc.wait()
+        (work / "supervisor.pid").unlink()
+
+
 def test_classify_refuses_a_test_record_in_real_mode(colab, monkeypatch):
     colab.begin()
     rid = running_rec(colab, "rt-old")
@@ -894,7 +981,7 @@ def test_cross_role_refusal_r2_stopped_cap_refuses_r3(colab):
     refused("r3", "r2_a1 ended stopped_cap")
 
 
-def test_running_late_finish_and_folder_without_ledger_refuse(colab):
+def test_running_and_late_finish_refuse(colab):
     colab.begin()
     put_trial(colab.drive, "memcheck", 1, "running")
     refused("memcheck", "still running")
@@ -902,9 +989,6 @@ def test_running_late_finish_and_folder_without_ledger_refuse(colab):
         K.json_text(dict(required("memcheck", 1), status="interrupted")))
     (colab.drive / K.run_id("memcheck", 1) / "ledger.late_finish.json").write_text("{}")
     refused("memcheck", "late_finish")
-    (colab.drive / K.run_id("memcheck", 1) / "ledger.late_finish.json").unlink()
-    (colab.drive / K.run_id("memcheck", 2)).mkdir()
-    refused("memcheck", "without ledger.json")
 
 
 def test_attempt_numbers_retry_of_and_the_limit(colab, capsys):
@@ -919,6 +1003,53 @@ def test_attempt_numbers_retry_of_and_the_limit(colab, capsys):
     by_role = {r: [] for r in K.ROLES}
     by_role["r1"] = [(i, K.run_id("r1", i), dict(status="interrupted")) for i in (1, 2, 3, 4)]
     assert any("4 attempts" in p for p in R.bad_trials(by_role, allow_test=True))
+
+
+def test_failed_starts_are_skipped_and_are_not_attempts(colab, capsys):
+    """A Drive folder without ledger.json is start_failed: its number is skipped, the limit of 3 does not count it,
+    a real start records it in the session once, a dry run never (fix 1 of spec 17-1)."""
+    colab.begin()
+    put_trial(colab.drive, "memcheck", 1, "interrupted")
+    (colab.drive / K.run_id("memcheck", 2)).mkdir()
+    assert R.start(ns("memcheck", dry=True), _test_overrides={}) == 0
+    out = capsys.readouterr().out
+    assert f"run id: {K.run_id('memcheck', 3)}" in out and f"retry of {K.run_id('memcheck', 1)}" in out
+    assert f"failed starts skipped: ['{K.run_id('memcheck', 2)}'] (would be recorded" in out
+    put_trial(colab.drive, "memcheck", 3, "interrupted")
+    assert R.start(ns("memcheck", dry=True), _test_overrides={}) == 0
+    out = capsys.readouterr().out
+    assert f"run id: {K.run_id('memcheck', 4)}" in out and f"retry of {K.run_id('memcheck', 3)}" in out
+    assert "start_failed" not in S.current(colab.drive)
+    put_trial(colab.drive, "memcheck", 4, "interrupted")
+    assert R.bad_trials(LED.trials_by_role(colab.drive), allow_test=True) == []
+    refused("memcheck", "3 interrupted attempts; one more exceeds the limit")
+    [entry] = S.current(colab.drive)["start_failed"]  # the refused start still recorded what it found
+    assert entry["name"] == K.run_id("memcheck", 2) and entry["files"] == [] and entry["found_at"]
+    refused("memcheck", "exceeds the limit")
+    assert len(S.current(colab.drive)["start_failed"]) == 1
+    (colab.drive / K.run_id("r1", 1)).mkdir()
+    assert not LED.r1_started(colab.drive)
+
+
+def test_a_start_after_a_failed_start_runs_with_the_next_number(colab):
+    colab.begin()
+    failed = colab.drive / K.run_id("memcheck", 1)
+    failed.mkdir()
+    (failed / ".ledger.json.1a2b.tmp").write_text("")
+    colab.conf("torchrun", stop_at=250, hang_after=30)
+    res = colab.start("memcheck")
+    assert res.returncode == 0, res.stderr
+    rid = K.run_id("memcheck", 2)
+    rec = colab.closed(rid)
+    assert rec["status"] == "memcheck_stopped" and rec["attempt"] == 2 and rec["retry_of"] is None
+    assert any(f"failed starts skipped: ['{failed.name}'], recorded now: ['{failed.name}']" in line
+               for line in rec["checks"])
+    assert [p.name for p in failed.iterdir()] == [".ledger.json.1a2b.tmp"]  # never removed
+    sess = S.current(colab.drive)
+    [entry] = sess["start_failed"]
+    assert entry["name"] == failed.name and entry["files"] == [".ledger.json.1a2b.tmp"] and entry["found_at"]
+    assert sess["run_ids"] == [rid]
+    assert S.add_start_failed(colab.drive, [failed.name]) == (None, [])
 
 
 def test_a_done_role_is_not_run_again(colab):
@@ -1275,14 +1406,19 @@ def test_without_started_json_the_trial_is_closed_as_tool_error(colab):
 
 
 @pytest.mark.parametrize("fail", ["drive_write@ledger.json", "drive_readback@ledger.json"])
-def test_a_failed_start_record_starts_no_torchrun(colab, fail):
+def test_a_failed_start_record_starts_no_torchrun(colab, fail, capsys):
     colab.begin()
     res = colab.start("memcheck", extra=dict(EXP04_TEST_FAIL=fail))
     assert res.returncode == 1 and "could not be written to Drive" in res.stderr
     rid = K.run_id("memcheck", 1)
     assert not (colab.work(rid) / "started.json").exists() and not colab.pid_lines()
     assert (colab.work(rid) / "ledger.start_failed.json").exists()
-    refused("memcheck", "without ledger.json|still running")
+    if fail.startswith("drive_readback"):  # the Drive ledger says running: the next start waits for classify
+        refused("memcheck", "still running")
+    else:  # no ledger.json on Drive: a failed start, skipped by the next start
+        assert not (colab.drive / rid / "ledger.json").exists()
+        assert R.start(ns("memcheck", dry=True), _test_overrides={}) == 0
+        assert f"run id: {K.run_id('memcheck', 2)}" in capsys.readouterr().out
 
 
 def test_two_starts_at_once_start_one_run(colab):
@@ -1292,7 +1428,7 @@ def test_two_starts_at_once_start_one_run(colab):
     codes = sorted(p.wait(timeout=120) for p in procs)
     assert codes == [0, 1]
     errs = "".join(p.stderr.read() for p in procs)
-    assert "start.lock exists" in errs or "exists" in errs
+    assert "start.lock exists" in errs and "start_failed" not in errs and "without ledger" not in errs
     rid = K.run_id("memcheck", 1)
     colab.cli("todo1_run.py", "stop", "--run-id", rid)
     colab.closed(rid)
@@ -1305,6 +1441,22 @@ def test_an_existing_lock_refuses(colab):
     res = colab.start("memcheck")
     assert res.returncode == 1 and "start.lock exists" in res.stderr
     assert not colab.work(K.run_id("memcheck", 1)).exists()
+
+
+def test_the_lock_comes_before_every_other_check(colab, capsys):
+    """A start that finds start.lock refuses at once: it reads no Drive folder, runs no check and leaves the lock of
+    the start that holds it (fix 1 of spec 17-1). The other start has just made its Drive folder, without a ledger."""
+    (colab.drive / K.run_id("memcheck", 1)).mkdir()
+    lock = K.tmp_dir() / "start.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_text("4242 2026-12-10T06:00:00Z\n")
+    with pytest.raises(K.ToolError) as e:
+        R.start(ns("memcheck"), _test_overrides={})
+    assert str(e.value) == f"{lock} exists: another start runs (if none does, delete it and start again)"
+    assert list(K.tmp_dir().iterdir()) == [lock] and lock.read_text() == "4242 2026-12-10T06:00:00Z\n"
+    assert not (colab.drive / "sessions").exists()
+    assert R.start(ns("memcheck", dry=True), _test_overrides={}) == 1
+    assert f"FAILED  no start.lock: {lock} exists" in capsys.readouterr().out and lock.exists()
 
 
 def test_drive_sync_failures_never_stop_the_run_and_a_pending_record_is_copied_later(colab):
@@ -1590,6 +1742,35 @@ def test_the_verdict_of_three_good_runs(mac):
     assert any(p.name == "cost_decision.json" for p in copied) and any("sessions" in p.parts for p in copied)
     with pytest.raises(CHK.CheckError, match="not replaced"):
         CHK.collect(drive, out / "results" / "todo1_records")
+
+
+def test_a_failed_start_is_listed_in_the_verdict_and_is_no_reason(mac):
+    drive, out = mac
+    failed = K.run_id("r3", 1)  # then two interrupted attempts and a complete one: 3 attempts, within the limit
+    shutil.rmtree(drive / failed)
+    (drive / failed).mkdir()
+    put_trial(drive, "r3", 2, "interrupted")
+    put_trial(drive, "r3", 3, "interrupted")
+    put_trial(drive, "r3", 4, "complete")
+    path = drive / "sessions" / "20261210T000000Z.json"
+    sess = json.loads(path.read_text())
+    sess["run_ids"] = [r for r in sess["run_ids"] if r != failed] + [K.run_id("r3", a) for a in (2, 3, 4)]
+    sess["start_failed"] = [dict(name=failed, found_at="2026-12-10T05:00:00Z", files=[])]
+    path.write_text(json.dumps(sess))
+    table, payload, curves = CHK.verdict_payload(drive)
+    assert payload["result"]["verdict"] == CHK.exp03().PASS and payload["no_verdict_reasons"] == []
+    assert payload["used"]["r3"] == K.run_id("r3", 4)
+    assert payload["start_failed"] == [dict(name=failed, files_now=[], recorded=True, session_id="20261210T000000Z",
+                                            found_at="2026-12-10T05:00:00Z", files_when_found=[])]
+    [row] = [r for r in table if r["run_id"] == failed]
+    assert row["status"] == "start_failed" and row["used"] == "no" and (row["role"], row["attempt"]) == ("r3", 1)
+    assert "recorded in session 20261210T000000Z at 2026-12-10T05:00:00Z" in row["status_note"]
+    paths = CHK.write_verdict(table, payload, curves, out)
+    assert f"r3,1,{failed},,start_failed," in paths["runs"].read_text()
+    sess.pop("start_failed")
+    path.write_text(json.dumps(sess))
+    _, payload, _ = CHK.verdict_payload(drive)
+    assert payload["start_failed"][0]["recorded"] is False and payload["no_verdict_reasons"] == []
 
 
 def test_curves_after_r1(mac, tmp_path):

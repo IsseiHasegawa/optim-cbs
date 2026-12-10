@@ -248,3 +248,11 @@
 - 1回目（2026-12-09）：重大6件、中11件、軽微13件。版2に反映。
 - 3回目（2026-12-09、版3の変更点）：重大2件（子プロセスの環境の`PAT`の部分一致で`PATH`などが消える、同じランタイムの中で`interrupted`にできる）、中9件、軽微多数。ユーザーの方針（23:01 EST）で、重大の2件と安く直せる中程度の指摘を版4に反映し、残る経路はtodo1.md改定6の限界と透明性で扱う。specのレビューはここで終える。
 - 2回目（2026-12-09）：重大5件（セルの停止の記録、終了後の停止、費用の判断、Driveの開始の記録、秘密の除外）、中13件、軽微多数。版3に反映（runの切り離し、決まった費用の規則、Driveのmountと開始の記録の確認、環境変数の許可リスト、memcheckの窓の端、r2・r3の版とcommitの確認、nvidia-smiの記録の方式、Driveの書き込みの別thread、torchrunの探し方、env_probeの一時ディレクトリ、セッションの順序、finishの上書きの防止、seed_role、表示、tool_error、成果物の取り込み、軽微な点）。
+
+## 17. 実装中の決定（2026-12-10）
+- Q1（ユーザー、00:47 EST）：todo1.md改定7。r1のledgerがDriveに1つでもある後に、r2・r3の版がr1と違う、またはenv_probeでGPUの名前・memory.total・torchの版が満たされないときは、Driveの`stop_and_ask/<時刻>_<role>.json`に記録し、以後のstartをすべて拒否し、verdictは「判定なし」。それより前は拒否だけ。GPUが空いていない、PYTORCH_CUDA_ALLOC_CONF、torchrunのshebangは、どの時点でも拒否だけ。
+- Q2（00:47 EST）：r3のstartで、r2の完了した試行のRunning PyTorchの行とcode_in_log_matchesを確かめ、違えばQ1の扱い。「r2を始めたらr3まで」は費用の規則で、この確認より優先しない。
+- Q3（00:48 EST）：ランタイムが失われたときの順序は「セル1〜5 → end --from-other-runtime → セル6（begin）→ classify」。end --from-other-runtimeは、boot_idが古いセッションと同じとき、またはruntime_idのファイルが古いセッションのIDと同じとき、boot_idが読めないときに拒否する。
+- Q4：テスト用の設定は start(args, *, _test_overrides=None) からだけ渡す。CLIのstartはEXP04_TESTで拒否（--dry-runを除く）。test_modeの記録はverdictがいつも拒否する。
+- Claude Codeが自分で決めたこと（実装の報告の1〜13）のうち、2は修正1で変更（ledgerのないDriveのフォルダはstart_failedとして拒否しない）。ほかの1・3〜13は承認（2026-12-10）。
+- 修正1（2026-12-10）：監督プロセスのコマンド行は、Linuxでは/proc/<pid>/cmdlineから読む（psの80文字の切り詰めを避ける）。start.lockはDriveの試行の読み取りより前に取る。

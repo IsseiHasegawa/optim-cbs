@@ -89,14 +89,22 @@ def run_probe(out, torchrun):
     return res.returncode, probe
 
 
+def ledgered(trials):
+    """The trials that have a ledger.json. A Drive folder without one is a start that failed before torchrun
+    (start_failed): its number is skipped and it is not an attempt (fix 1 of spec 17-1, decided 2026-12-10)."""
+    return [t for t in trials if t[2] is not None]
+
+
+def failed_starts(by_role):
+    return [rid for trials in by_role.values() for _, rid, rec in trials if rec is None]
+
+
 def bad_trials(by_role, allow_test):
     """Problems of the earlier trials that refuse every start (spec sec. 7 step 5; todo1.md revision 6)."""
     out = []
     for role, trials in by_role.items():
+        trials = ledgered(trials)
         for attempt, rid, rec in trials:
-            if rec is None:
-                out.append(f"{rid}: a Drive folder without ledger.json (an earlier start failed: stop and ask)")
-                continue
             if rec.get("status") == "running":
                 out.append(f"{rid} is still running (classify it first: todo1_ledger.py classify)")
             if rec.get("status") in LED.STOP_AND_ASK:
@@ -109,21 +117,23 @@ def bad_trials(by_role, allow_test):
 
 
 def attempt_of(role, by_role):
-    """(attempt, retry_of) of the next trial of role, or raises ToolError."""
-    trials = by_role[role]
-    done = [rid for _, rid, rec in trials if rec and rec.get("status") in ("complete", "memcheck_stopped")]
+    """(attempt, retry_of) of the next trial of role, or raises ToolError. The number follows every folder of the
+    role, failed starts included; the limit and retry_of count only the trials with a ledger.json."""
+    number = max((a for a, _, _ in by_role[role]), default=0) + 1
+    trials = ledgered(by_role[role])
+    done = [rid for _, rid, rec in trials if rec.get("status") in ("complete", "memcheck_stopped")]
     if done:
         raise K.ToolError(f"{role} already has {done}; it is not run again")
     if not trials:
-        return 1, None
-    if any(rec is None or rec.get("status") != "interrupted" for _, _, rec in trials):
+        return number, None
+    if any(rec.get("status") != "interrupted" for _, _, rec in trials):
         raise K.ToolError(f"{role}: earlier attempts are not all interrupted: "
-                          f"{[(rid, rec and rec.get('status')) for _, rid, rec in trials]}")
+                          f"{[(rid, rec.get('status')) for _, rid, rec in trials]}")
     n = len(trials) + 1
     if n > K.MAX_ATTEMPTS:
-        raise K.ToolError(f"{role}: {len(trials)} interrupted attempts; a {n}th exceeds the limit of "
+        raise K.ToolError(f"{role}: {len(trials)} interrupted attempts; one more exceeds the limit of "
                           f"{K.MAX_ATTEMPTS}: TODO1 has no verdict (todo1.md)")
-    return n, trials[-1][1]
+    return number, trials[-1][1]
 
 
 def complete_of(by_role, role):
@@ -151,14 +161,56 @@ def units_needed(role, by_role, sessions):
     return float(value), f"r1's consumption ({r1['run_id']})"
 
 
+def take_lock():
+    """/content/exp04_tmp/start.lock, made before any check reads Drive: a second start must never read the folder
+    the first one has just made (fix 1 of spec 17-1). Removed only by the start that made it."""
+    K.tmp_dir().mkdir(parents=True, exist_ok=True)
+    lock = K.tmp_dir() / "start.lock"
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        raise K.ToolError(f"{lock} exists: another start runs (if none does, delete it and start again)") from None
+    try:
+        os.write(fd, f"{os.getpid()} {K.iso()}\n".encode())
+    finally:
+        os.close(fd)
+    return lock
+
+
+def record_failed_starts(drive, by_role, dry):
+    """(note, problems) for the Drive folders without ledger.json: a real start writes each one it is the first to
+    find into the session as start_failed (fix 1 of spec 17-1)."""
+    names = failed_starts(by_role)
+    if not names:
+        return "", []
+    if dry:
+        return f"; failed starts skipped: {names} (would be recorded in the session if not yet)", []
+    try:
+        _, new = S.add_start_failed(drive, names)
+    except K.ToolError as e:
+        return "", [f"the failed starts {names} could not be recorded in the session: {e}"]
+    return f"; failed starts skipped: {names}" + (f", recorded now: {new}" if new else ", recorded before"), []
+
+
 def start(args, *, _test_overrides=None):
     """The start command. _test_overrides (tests only, never from the command line): EXP04_* settings applied to this
-    process and its children; every record then has test_mode: true."""
+    process and its children; every record then has test_mode: true. A real start takes start.lock before
+    anything else and refuses at once if it exists."""
     if _test_overrides is not None:
         os.environ.update({k: str(v) for k, v in _test_overrides.items()})
         os.environ["EXP04_TEST"] = "1"
     elif K.test_mode() and not args.dry_run:
         raise K.ToolError("EXP04_TEST is set: start refuses (only --dry-run)")
+    if args.dry_run:
+        return checks_and_launch(args)
+    lock = take_lock()
+    try:
+        return checks_and_launch(args)
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def checks_and_launch(args):
     test = K.test_mode()
     dry = args.dry_run
     c = Checks(dry)
@@ -170,6 +222,12 @@ def start(args, *, _test_overrides=None):
 
     probe_dir_made, made_tmp = [], []
     try:
+        if dry:
+            if away:
+                c.skip("no start.lock", colab)
+            else:
+                lock = K.tmp_dir() / "start.lock"
+                c.need("no start.lock", [f"{lock} exists: another start runs"] if lock.exists() else [], str(lock))
         # 1. Drive, the repository
         if away:
             c.skip("Drive is mounted", colab)
@@ -243,7 +301,8 @@ def start(args, *, _test_overrides=None):
             c.skip("earlier trials and the attempt number", colab)
         else:
             by_role = LED.trials_by_role(drive)
-            problems = bad_trials(by_role, allow_test=test)
+            note, problems = record_failed_starts(drive, by_role, dry)
+            problems += bad_trials(by_role, allow_test=test)
             problems += [f"{p.name}: a closed record met a newer end (stop and ask)" for p in K.late_finishes(drive)]
             stops = K.stop_and_ask_records(drive)
             problems += [f"stop_and_ask/ {s.get('at')} ({s.get('role')}): {s.get('reasons')}" for s in stops]
@@ -258,7 +317,7 @@ def start(args, *, _test_overrides=None):
                 except K.ToolError as e:
                     problems.append(str(e))
             c.need("earlier trials and the attempt number", problems,
-                   f"attempt a{attempt}" + (f", retry of {retry_of}" if retry_of else ""))
+                   f"attempt a{attempt}" + (f", retry of {retry_of}" if retry_of else "") + note)
 
         # 6. the role's condition
         sessions = K.sessions(drive) if not away else []
@@ -360,86 +419,77 @@ def start(args, *, _test_overrides=None):
 
 def launch(role, attempt, retry_of, rid, work, data, drive, probe, probe_file, commit, manifest_sha, units_before,
            run_env, test, c, r1):
-    """Step 8 of spec sec. 7, in its order: the lock; the folders; the record (local, then Drive with a read back),
-    then the units reading and the run id in the session; the supervisor and its started.json."""
-    K.tmp_dir().mkdir(parents=True, exist_ok=True)
-    lock = K.tmp_dir() / "start.lock"
+    """Step 8 of spec sec. 7, in its order, under the start.lock that start took first: the folders; the record
+    (local, then Drive with a read back), then the units reading and the run id in the session; the supervisor and
+    its started.json."""
+    drive_dir = drive / rid
+    if work.exists():
+        raise K.ToolError(f"{work} exists")
+    if drive_dir.exists():
+        raise K.ToolError(f"{drive_dir} exists")
+    (work / "data").mkdir(parents=True)
+    (work / "data" / "fineweb10B").symlink_to(data)
+    for sub in ("cache/inductor", "cache/triton"):
+        (work / sub).mkdir(parents=True)
+    ok, err = K.call_with_timeout(lambda: drive_dir.mkdir(parents=True))
+    if not ok:
+        shutil.rmtree(work)  # made by this call a moment ago; nothing ran in it
+        raise K.ToolError(f"{drive_dir} could not be made ({err}); nothing was started")
+    for name in ("env_probe.json", "pip_freeze.txt"):
+        if (probe_file.parent / name).exists():
+            shutil.move(str(probe_file.parent / name), work / name)
+    shutil.rmtree(probe_file.parent, ignore_errors=True)
+    rec = LED.new_record(role=role, attempt=attempt, retry_of=retry_of, commit=commit, probe=probe,
+                         manifest_sha=manifest_sha, session_id=S.current(drive)["session_id"],
+                         units_before=units_before, units_before_epoch=time.time(), work_dir=work,
+                         drive_dir=drive_dir, run_env=run_env, test_mode=test)
+    rec["checks"] = c.lines
+    if r1 is not None:
+        rec["env_differences_from_r1"] = env_differences(r1, run_env)  # recorded only (spec sec. 7 step 6)
+    K.write_local(work / "ledger.json", K.json_text(rec), create=True)
     try:
-        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        raise K.ToolError(f"{lock} exists: another start runs (if none does, delete it and start again)") from None
+        K.drive_write(drive_dir / "ledger.json", K.json_text(rec), create=True)
+    except K.DriveError as e:
+        os.replace(work / "ledger.json", work / "ledger.start_failed.json")
+        raise K.ToolError(f"the start record could not be written to Drive ({e}); torchrun was not started. "
+                          f"{drive_dir} stays: without ledger.json it is a failed start that the next start "
+                          "records and skips; with one, the next start refuses until it is classified") from None
     try:
-        os.write(fd, f"{os.getpid()} {K.iso()}\n".encode())
-        drive_dir = drive / rid
-        if work.exists():
-            raise K.ToolError(f"{work} exists")
-        if drive_dir.exists():
-            raise K.ToolError(f"{drive_dir} exists")
-        (work / "data").mkdir(parents=True)
-        (work / "data" / "fineweb10B").symlink_to(data)
-        for sub in ("cache/inductor", "cache/triton"):
-            (work / sub).mkdir(parents=True)
-        ok, err = K.call_with_timeout(lambda: drive_dir.mkdir(parents=True))
-        if not ok:
-            shutil.rmtree(work)  # made by this call a moment ago; nothing ran in it
-            raise K.ToolError(f"{drive_dir} could not be made ({err}); nothing was started")
-        for name in ("env_probe.json", "pip_freeze.txt"):
-            if (probe_file.parent / name).exists():
-                shutil.move(str(probe_file.parent / name), work / name)
-        shutil.rmtree(probe_file.parent, ignore_errors=True)
-        rec = LED.new_record(role=role, attempt=attempt, retry_of=retry_of, commit=commit, probe=probe,
-                             manifest_sha=manifest_sha, session_id=S.current(drive)["session_id"],
-                             units_before=units_before, units_before_epoch=time.time(), work_dir=work,
-                             drive_dir=drive_dir, run_env=run_env, test_mode=test)
-        rec["checks"] = c.lines
-        if r1 is not None:
-            rec["env_differences_from_r1"] = env_differences(r1, run_env)  # recorded only (spec sec. 7 step 6)
-        K.write_local(work / "ledger.json", K.json_text(rec), create=True)
+        S.add_run_id(drive, rid, units_before)
+    except K.ToolError as e:
+        rec.update(LED.finish_fields(work, rec, exit_code=None, stop_kind=None,
+                                     tool_error=f"the start could not record the units in the session: {e}"))
+        LED.close_local_and_drive(work, rec)
+        raise K.ToolError(f"the session could not be updated ({e}); torchrun was not started and {rid} was "
+                          "closed as tool_error") from None
+    K.write_local(K.tmp_dir() / "current_run_id", rid + "\n")
+    out = open(work / "supervisor.out", "ab")
+    sup = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve()), "supervise", "--run-id", rid],
+                           cwd=work, env=K.child_env(), stdin=subprocess.DEVNULL, stdout=out,
+                           stderr=subprocess.STDOUT, start_new_session=True)
+    out.close()
+    started = work / "started.json"
+    wait = K.test_value("START_WAIT_S")
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline and not started.exists() and sup.poll() is None:
+        time.sleep(0.1)
+    if not started.exists():
+        K.stop_tree(sup.pid, reap=sup.poll)
         try:
-            K.drive_write(drive_dir / "ledger.json", K.json_text(rec), create=True)
-        except K.DriveError as e:
-            os.replace(work / "ledger.json", work / "ledger.start_failed.json")
-            raise K.ToolError(f"the start record could not be written to Drive ({e}); torchrun was not started. "
-                              f"{drive_dir} stays, so every later start refuses: stop and ask") from None
-        try:
-            S.add_run_id(drive, rid, units_before)
-        except K.ToolError as e:
-            rec.update(LED.finish_fields(work, rec, exit_code=None, stop_kind=None,
-                                         tool_error=f"the start could not record the units in the session: {e}"))
-            LED.close_local_and_drive(work, rec)
-            raise K.ToolError(f"the session could not be updated ({e}); torchrun was not started and {rid} was "
-                              "closed as tool_error") from None
-        K.write_local(K.tmp_dir() / "current_run_id", rid + "\n")
-        out = open(work / "supervisor.out", "ab")
-        sup = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve()), "supervise", "--run-id", rid],
-                               cwd=work, env=K.child_env(), stdin=subprocess.DEVNULL, stdout=out,
-                               stderr=subprocess.STDOUT, start_new_session=True)
-        out.close()
-        started = work / "started.json"
-        wait = K.test_value("START_WAIT_S")
-        deadline = time.monotonic() + wait
-        while time.monotonic() < deadline and not started.exists() and sup.poll() is None:
-            time.sleep(0.1)
-        if not started.exists():
-            K.stop_tree(sup.pid, reap=sup.poll)
-            try:
-                sup.wait(timeout=60)
-            except subprocess.TimeoutExpired:
-                pass
-            local = K.read_json(work / "ledger.json")
-            if local.get("status") == "running":
-                local.update(LED.finish_fields(work, local, exit_code=None, stop_kind=None,
-                                               tool_error=f"started.json did not appear within {wait:g} s"))
-                LED.close_local_and_drive(work, local)
-            raise K.ToolError(f"the supervisor did not start torchrun within {wait:g} s; {rid} was closed as "
-                              f"{K.read_json(work / 'ledger.json').get('status')}")
-        print(f"run id: {rid}")
-        print(f"started: {started.read_text().strip()}")
-        print("the supervisor runs on its own; a cell's stop button stops only `watch`")
-        return 0
-    finally:
-        os.close(fd)
-        lock.unlink(missing_ok=True)
+            sup.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            pass
+        local = K.read_json(work / "ledger.json")
+        if local.get("status") == "running":
+            local.update(LED.finish_fields(work, local, exit_code=None, stop_kind=None,
+                                           tool_error=f"started.json did not appear within {wait:g} s"))
+            LED.close_local_and_drive(work, local)
+        raise K.ToolError(f"the supervisor did not start torchrun within {wait:g} s; {rid} was closed as "
+                          f"{K.read_json(work / 'ledger.json').get('status')}")
+    print(f"run id: {rid}")
+    print(f"started: {started.read_text().strip()}")
+    print("the supervisor runs on its own; a cell's stop button stops only `watch`")
+    return 0
 
 
 # ----------------------------------------------------------------------------- supervisor

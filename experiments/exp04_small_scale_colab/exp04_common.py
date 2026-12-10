@@ -69,6 +69,7 @@ GROUP = "exp04-colab-todo1"
 EXPERIMENT = "exp04"
 ROLES = ("memcheck", "r1", "r2", "r3")
 RUN_ID = re.compile(rf"^{GROUP}_(?:(?P<memcheck>memcheck)|muon36_(?P<rep>r[123]))_a(?P<attempt>[1-9][0-9]*)$")
+PROC = Path("/proc")  # Linux; tests point it at a folder of their own
 
 # Operational intervals that tests may shorten (never the judgement numbers above)
 TEST_TIMES = ("HEARTBEAT_S", "SMI_MEMCHECK_S", "SMI_RUN_S", "DRIVE_SYNC_S", "CAP_S", "START_WAIT_S", "KILL_GRACE_S",
@@ -376,6 +377,12 @@ def drive_trials(drive):
     return out
 
 
+def folder_files(folder):
+    """The files under a folder, as paths relative to it."""
+    folder = Path(folder)
+    return sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file())
+
+
 def late_finishes(drive):
     return sorted(Path(drive).glob("*/ledger.late_finish*.json"))
 
@@ -460,16 +467,26 @@ def pid_alive(pid):
     """The process exists and is not a zombie (/proc on Linux, ps elsewhere)."""
     if pid is None:
         return False
-    if Path("/proc/self/stat").exists():
+    if (PROC / "self" / "stat").exists():
         try:
-            return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+            return (PROC / str(int(pid)) / "stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
         except (OSError, IndexError):
             return False
     return live(int(pid), ps_rows())
 
 
 def command_line(pid):
-    res = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, check=False)
+    """The whole command line of pid. ps without a terminal cuts it at about 80 characters on Linux (procps-ng
+    3.3.17), which hid the run id of a live supervisor (fix 1 of spec 17-1), so /proc/<pid>/cmdline comes first and
+    ps gets -ww where there is no /proc."""
+    try:
+        raw = (PROC / str(int(pid)) / "cmdline").read_bytes()
+    except (OSError, ValueError, TypeError):
+        raw = None
+    if raw is not None:
+        return " ".join(a.decode(errors="replace") for a in raw.rstrip(b"\0").split(b"\0")) if raw else ""
+    res = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True,
+                         check=False)
     return res.stdout.strip()
 
 

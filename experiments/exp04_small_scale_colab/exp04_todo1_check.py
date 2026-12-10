@@ -334,9 +334,29 @@ def curves(run_id, drive, out):
 
 # ----------------------------------------------------------------------------- verdict (Mac)
 
-def trial_row(drive, rid, rec, used_ids):
+def failed_starts(drive, trials):
+    """The Drive folders without ledger.json: starts that failed before torchrun (start_failed, fix 1 of spec 17-1).
+    Listed in the verdict, never a reason for no verdict, never an attempt."""
+    found = {e["name"]: dict(e, session_id=s["session_id"])
+             for s in K.sessions(drive) for e in s.get("start_failed", [])}
+    out = {}
+    for rid, rec in trials.items():
+        if rec is None:
+            e = found.get(rid, {})
+            out[rid] = dict(name=rid, files_now=K.folder_files(Path(drive) / rid), recorded=bool(e),
+                            session_id=e.get("session_id"), found_at=e.get("found_at"), files_when_found=e.get("files"))
+    return out
+
+
+def trial_row(drive, rid, rec, used_ids, failed):
     if rec is None:
-        return dict(run_id=rid, status="(no ledger)")
+        role, attempt = K.parse_run_id(rid)
+        f = failed[rid]
+        where = f"recorded in session {f['session_id']} at {f['found_at']}" if f["recorded"] else \
+            "not recorded in a session (no start came after it)"
+        return dict(run_id=rid, role=role, attempt=attempt, status="start_failed", used="no",
+                    status_note=f"a Drive folder without ledger.json, torchrun never started; {where}; "
+                                f"files {f['files_now']}")
     pts = trial_points(drive, rec)
     return dict(run_id=rid, role=rec.get("trial_role"), attempt=rec.get("attempt"), retry_of=rec.get("retry_of"),
                 status=rec.get("status"), status_note=rec.get("status_note"), used="yes" if rid in used_ids else "no",
@@ -361,12 +381,13 @@ def no_verdict_reasons(drive, trials, by_role):
             reasons.append(("memcheck", f"{mc[0]['run_id']}: {d['decision']} {d['conditions']} {d['notes']}"))
     for rid, rec in trials.items():
         if rec is None:
-            reasons.append(("missing_ledger", f"{rid}: a Drive folder without ledger.json"))
-        elif rec.get("status") in LED.STOP_AND_ASK:
+            continue  # a failed start: listed in the table only (fix 1 of spec 17-1)
+        if rec.get("status") in LED.STOP_AND_ASK:
             reasons.append(("status", f"{rid}: {rec['status']} ({rec.get('status_note')})"))
         elif rec.get("status") == "running":
             reasons.append(("status", f"{rid}: still running (not classified)"))
     for role, ts in by_role.items():
+        ts = [t for t in ts if t[2] is not None]  # failed starts are not attempts
         if len(ts) > K.MAX_ATTEMPTS:
             reasons.append(("attempts", f"{role}: {len(ts)} attempts"))
         elif len(ts) == K.MAX_ATTEMPTS and all(rec and rec.get("status") == "interrupted" for _, _, rec in ts):
@@ -437,7 +458,8 @@ def verdict_payload(drive):
     used_units = S.used_so_far(sessions)
     over = used_units - K.COST_CAP_UNITS
     used_ids = {r["run_id"] for r in used.values()}
-    table = [trial_row(drive, rid, rec, used_ids) for rid, rec in trials.items()]
+    failed = failed_starts(drive, trials)
+    table = [trial_row(drive, rid, rec, used_ids, failed) for rid, rec in trials.items()]
     payload = dict(
         script="experiments/exp04_small_scale_colab/exp04_todo1_check.py", script_commit=exp03().script_commit(),
         criterion="|mean - 3.278659| / sqrt(1/3 + 1/10) < 0.004 (exp03 todo1_check.verdict)",
@@ -452,7 +474,7 @@ def verdict_payload(drive):
                    else None),
         sessions=[dict(session_id=s["session_id"], runtime_id=s.get("runtime_id"), run_ids=s.get("run_ids"),
                        closed=s.get("closed")) for s in sessions],
-        trials=table)
+        start_failed=list(failed.values()), trials=table)
     curve_rows = rows + [dict(series=rid, step=s, val_loss=v) for rid, rec in trials.items() if rec
                          for s, v in trial_points(drive, rec)]
     return table, payload, curve_rows

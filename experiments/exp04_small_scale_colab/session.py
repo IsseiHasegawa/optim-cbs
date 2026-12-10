@@ -131,6 +131,22 @@ def add_run_id(drive, run_id, units):
     return sess, r
 
 
+def add_start_failed(drive, names):
+    """Drive trial folders without ledger.json, found by a start: starts that failed before torchrun (start_failed,
+    fix 1 of spec 17-1). Each is written once, into the open session of the start that finds it first, with the time
+    and the files the folder holds. Returns (session or None, the names written now)."""
+    known = {e["name"] for s in K.sessions(drive) for e in s.get("start_failed", [])}
+    new = [n for n in names if n not in known]
+    if not new:
+        return None, []
+    sess = current(drive)
+    for n in new:
+        entry = dict(name=n, found_at=K.iso(), files=K.folder_files(Path(drive) / n))
+        sess.setdefault("start_failed", []).append(entry)
+    save(drive, sess)
+    return sess, new
+
+
 def purchase(drive, added):
     sess = current(drive)
     sess["purchases"].append(dict(units_added=added, at=K.iso(), epoch=time.time()))
