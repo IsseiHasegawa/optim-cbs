@@ -44,4 +44,13 @@ jobs:
           git config --global user.name "ci"
           git config --global user.email "ci@users.noreply.github.com"
       - name: Run the tests
-        run: python -m pytest -q -p no:cacheprovider --tb=short -rfE
+        # The tests listed in .github/ci_deselect.txt need a GPU's pinned memory, the environment of the figures'
+        # baseline (macOS, Python 3.14) or more free disk than the runner has; they are not run here (spec 14-11 sec. 3).
+        run: |
+          args=()
+          while IFS= read -r id; do
+            case "$id" in ''|'#'*) continue ;; esac
+            args+=(--deselect "$id")
+          done < .github/ci_deselect.txt
+          echo "deselected: $(( ${#args[@]} / 2 ))"
+          python -m pytest -q -p no:cacheprovider --tb=short -rfE "${args[@]}"

@@ -80,7 +80,7 @@ python scripts/gpu_smoke_test.py   # CUDA, a BF16 matmul, and one W&B log entry
 
 ### Laptop or CPU machine (tests and analysis)
 
-The tests were run on macOS with Python 3.14.7 and these packages:
+The tests were run on macOS with Python 3.14 and these packages:
 
 ```bash
 python3 -m venv .venv
@@ -217,5 +217,8 @@ git.
 - Every result comes from one model size and one data set.
 - GitHub Actions runs the CPU tests (`.github/workflows/tests.yml`) on each push
   to `main` that changes the code, the tests or the job scripts. The training
-  runs and the probes need the clusters and are not run there.
+  runs and the probes need the clusters and are not run there. It skips the 68
+  tests listed in `.github/ci_deselect.txt`, which need a GPU's pinned memory,
+  the macOS environment of the figures' baseline, or more free disk than the
+  runner has; each of them passed on the Mac on 2026-12-09.
 - No license has been chosen for the code written in this repository.

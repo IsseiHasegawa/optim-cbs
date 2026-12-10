@@ -1,0 +1,80 @@
+# Tests that GitHub Actions does not run (spec 14-11 revision 1). Every one of them passes on the Mac
+# (2026-12-09, commit fafe48f). One node ID per line; lines that start with # are comments.
+
+# 1. Pinned memory (61): the probe reads its data with the copied _load_data_shard of Modded-NanoGPT,
+#    which allocates with pin_memory=True; a Linux machine without a GPU has no pinned-memory allocator,
+#    so the probe stops at its data step (CI run 48469577957).
+tests/test_q2_aggregate.py::test_15_select_final_stage_transfer_localize_the_driver_settle_and_aggregate
+tests/test_q2_job.py::test_5_3_a_missing_group_is_named_and_exits_2
+tests/test_q2_job.py::test_5_3_a_record_without_the_per_matrix_values_cannot_be_recomputed
+tests/test_q2_job.py::test_5_3_files_of_other_groups_are_not_opened_counted_or_named
+tests/test_q2_job.py::test_5_3_muonh_up_recomputed_differs_from_a_changed_record[D0]
+tests/test_q2_job.py::test_5_3_muonh_up_recomputed_differs_from_a_changed_record[N]
+tests/test_q2_job.py::test_5_3_muonh_up_recomputed_differs_from_a_changed_record[invalid]
+tests/test_q2_job.py::test_5_3_muonh_up_recomputed_differs_from_a_changed_record[kappa_w]
+tests/test_q2_job.py::test_5_3_muonh_up_recomputed_differs_from_a_changed_record[nu]
+tests/test_q2_job.py::test_5_3_muonh_up_recomputed_differs_from_a_changed_record[w_frob]
+tests/test_q2_job.py::test_5_3_muonh_up_recomputed_differs_from_a_changed_record[wn]
+tests/test_q2_job.py::test_5_3_muonh_up_recomputed_matches_the_record
+tests/test_q2_job.py::test_5_3_other_measurement_folders_are_named_not_read
+tests/test_q2_job.py::test_5_3_p6_1_invalid_non_finite_or_not_complete[invalid]
+tests/test_q2_job.py::test_5_3_p6_1_invalid_non_finite_or_not_complete[nan]
+tests/test_q2_job.py::test_5_3_p6_1_invalid_non_finite_or_not_complete[nonfinite_fields]
+tests/test_q2_job.py::test_5_3_p6_1_invalid_non_finite_or_not_complete[stopped]
+tests/test_q2_job.py::test_5_3_p6_2_keys_names_and_shapes
+tests/test_q2_job.py::test_5_3_p6_3_block_0_differs
+tests/test_q2_job.py::test_5_3_p6_4_is_yes_when_every_record_has_the_torch_of_the_cluster
+tests/test_q2_job.py::test_5_3_the_largest_time_and_the_halves_rule[800.0-24.89-yes]
+tests/test_q2_job.py::test_5_3_the_largest_time_and_the_halves_rule[803.5-25.00-yes]
+tests/test_q2_job.py::test_5_3_the_largest_time_and_the_halves_rule[900.0-28.00-no]
+tests/test_q2_job.py::test_5_3_the_lines_of_each_group_are_its_records
+tests/test_q2_job.py::test_5_3_the_matrices_must_be_the_expected_number
+tests/test_q2_job.py::test_5_3_the_null_rule_holds_the_note_and_the_invalid_mark[invalid]
+tests/test_q2_job.py::test_5_3_the_null_rule_holds_the_note_and_the_invalid_mark[note]
+tests/test_q2_job.py::test_5_3_the_null_rule_is_recomputed_too
+tests/test_q2_job.py::test_5_3_the_second_measurement
+tests/test_q2_part2b.py::test_6_a_check_group_has_no_reselect_field
+tests/test_q2_part2b.py::test_6_a_localized_content_on_deltaai_is_not_chosen_again
+tests/test_q2_part2b.py::test_6_the_real_constant_stops_the_small_data_with_sha256
+tests/test_q2_part2b.py::test_6_without_localized_the_group_is_chosen_again
+tests/test_q2_part2b.py::test_the_chain_select_final_stage_transfer_localize_and_the_driver
+tests/test_q2_probe.py::test_3_5_a_muonw_point_without_muonh_up_but_with_s1_d0_is_not_invalid
+tests/test_q2_probe.py::test_3_5_a_point_the_shared_code_marks_invalid_is_invalid
+tests/test_q2_probe.py::test_7_12_records_are_made_exclusively_and_a_measurement_again_goes_to_r_n
+tests/test_q2_probe.py::test_7_7_block_0_against_its_constant
+tests/test_q2_probe.py::test_7_7_nan_in_the_weights
+tests/test_q2_probe.py::test_7_7_oom_other_and_probe_error[exc0-oom]
+tests/test_q2_probe.py::test_7_7_oom_other_and_probe_error[exc1-other]
+tests/test_q2_probe.py::test_7_7_oom_other_and_probe_error[exc2-nan]
+tests/test_q2_probe.py::test_7_7_overlap_with_the_trainings_shards
+tests/test_q2_probe.py::test_7_7_the_save_against_the_group[code_sha256]
+tests/test_q2_probe.py::test_7_7_the_save_against_the_group[common_sha256]
+tests/test_q2_probe.py::test_7_7_the_save_against_the_group[five_params]
+tests/test_q2_probe.py::test_7_7_the_save_against_the_group[mu]
+tests/test_q2_probe.py::test_7_7_the_save_against_the_group[mu_not_float]
+tests/test_q2_probe.py::test_7_7_the_save_against_the_group[none_with_mu]
+tests/test_q2_probe.py::test_7_7_the_save_against_the_group[second_group_mu]
+tests/test_q2_probe.py::test_7_7_the_save_against_the_group[seven_params]
+tests/test_q2_probe.py::test_7_7_the_save_against_the_group[step]
+tests/test_q2_probe.py::test_7_7_the_save_against_the_group[strict]
+tests/test_q2_probe.py::test_7_7_the_save_against_the_group[train_steps]
+tests/test_q2_probe.py::test_7_7_the_save_against_the_group[two_with_mu]
+tests/test_q2_probe.py::test_7_7_the_save_cannot_be_read
+tests/test_q2_probe.py::test_7_7_the_save_sha256_differs
+tests/test_q2_probe.py::test_7_8_skip_j_records_an_invalid_point_without_measuring_it
+tests/test_q2_probe.py::test_a_check_group_is_measured_and_recorded
+tests/test_q2_probe.py::test_the_matrices_optimizer_is_the_one_with_mu_wherever_it_is
+tests/test_q2_probe.py::test_the_screen_of_a_complete_group_and_its_invalid_points
+
+# 2. The environment of the figures' baseline (4): these compare the outputs byte for byte with the
+#    baseline made on macOS with Python 3.14; on Ubuntu with Python 3.12 they differ.
+tests/test_t12_figures_all.py::test_32_the_tables_are_revision_2_1s_bytes
+tests/test_t12_figures_all.py::test_33_what_is_drawn_is_revision_2_1s
+tests/test_t12_figures_all.py::test_43_every_output_but_d_is_revision_3_4s
+tests/test_t12_figures_all.py::test_44_d_draws_revision_3_4s_values_and_t7a_factors
+
+# 3. Free disk (3): the job scripts refuse to start with less free disk than the checkpoints need
+#    (12 GB to 27 GB); the runner has about 5 GB.
+tests/test_todo9_s0.py::test_9_det_and_recheck_sbatch_dry_runs
+tests/test_todo9_s0.py::test_9_train_sbatch_dry_run
+tests/test_todo9_s0.py::test_r1_16a_the_jobs_own_settings_start_all_five_roles
