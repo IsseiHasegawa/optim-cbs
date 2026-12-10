@@ -80,7 +80,7 @@ python scripts/gpu_smoke_test.py   # CUDA, a BF16 matmul, and one W&B log entry
 
 ### Laptop or CPU machine (tests and analysis)
 
-The tests were run on macOS with Python 3.14.7 and these packages:
+The tests were run on macOS with Python 3.14 and these packages:
 
 ```bash
 python3 -m venv .venv
@@ -129,7 +129,7 @@ The tests that use KL-SOAP need `third_party/kl_opt.py`; fetch it first with
 and about 20 fail.
 
 On 2026-12-09 (commit `fafe48f`, macOS, Python 3.14), a full run collected 6,377
-tests in about 37 minutes: 6,368 passed and 9 were skipped. The 9 skipped tests
+tests in about 40 minutes: 6,368 passed and 9 were skipped. The 9 skipped tests
 are 8 that need the environment variable `TRACK3_REPO` and one that needs
 `torch.compile`, which is not available on the Mac. Until that commit, 29 tests
 of two submit scripts failed on any day after the scripts' deadlines
@@ -215,6 +215,11 @@ git.
   and repeated runs of the adaptive batch size with several seeds (TODO14) are
   in progress. The SOAP-type experiments (KL-SOAP-H) are paused.
 - Every result comes from one model size and one data set.
-- There is no continuous integration yet; the tests are run locally before jobs
-  are submitted.
+- GitHub Actions runs the CPU tests (`.github/workflows/tests.yml`) on each push
+  to `main` that changes the code, the tests or the job scripts. The training
+  runs and the probes need the clusters and are not run there. It skips the 70
+  tests listed in `.github/ci_deselect.txt`, which need a GPU's pinned memory,
+  the macOS environment of the figures' baseline, or more free disk than the
+  runner has, or whose result depends on the last digits of a CPU computation
+  or on measured times; each of them passed on the Mac on 2026-12-09.
 - No license has been chosen for the code written in this repository.
