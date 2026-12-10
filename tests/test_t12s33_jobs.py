@@ -517,8 +517,14 @@ def test_j3_a_dirty_tree_or_another_tree_is_refused(tree):
 
 # ----------------------------------------------------------------------------- J4
 
+# The clock of J4 (added 2026-12-09): the submit script reads `date +%s` and refuses after PL.CUTOFF (2026-11-25
+# 23:59 EST), and the tests were written before it, so after it they failed on the date alone. submit() gives the
+# stand-in date (FAKE_DATE) one day before the cutoff, unless a test gives its own FAKE_NOW. The script is not changed.
+J4_NOW = str(int(PL.CUTOFF.timestamp()) - 86400)
+
+
 def submit(tree, *args, dry=True, stdin="", queue=None, **kw):
-    extra = dict(FAKE_QUEUE=queue)
+    extra = dict(FAKE_QUEUE=queue, FAKE_NOW=J4_NOW)
     if dry:
         extra["DRY_RUN"] = "1"
     extra.update(kw)
@@ -565,7 +571,7 @@ def test_j4_the_dry_runs_environment_is_the_drivers(tree, monkeypatch):
     res = submit(tree, "check")
     assert res.returncode == 0, res.stderr
     got = dict(x.split("=", 1) for x in dump.read_text().splitlines() if "=" in x)
-    base = {k: v for k, v in tree.env(DRY_RUN="1", FAKE_QUEUE=None).items()}
+    base = {k: v for k, v in tree.env(DRY_RUN="1", FAKE_QUEUE=None, FAKE_NOW=J4_NOW).items()}
     ctx = dict(kind="check", commit=tree.head, job_name="t12s33-check", label="check", resume_n=0,
                record=got["T12S33_PLAN_LOG"], sha=dict(lr_table=got["T12S33_LR_TABLE_SHA256"],
                                                       sb_table=got["T12S33_SB_TABLE_SHA256"]))
@@ -625,7 +631,7 @@ def test_j4_the_cutoff_and_the_queue_are_read_again_after_the_answer(tree):
     marker = tree.tmp / "second"
     (tree.bin / "date").write_text(f"""#!/bin/sh
 if [ "$1" = "+%s" ]; then
-    if [ -e "{marker}" ]; then echo {int(PL.CUTOFF.timestamp()) + 1}; else : > "{marker}"; /bin/date +%s; fi
+    if [ -e "{marker}" ]; then echo {int(PL.CUTOFF.timestamp()) + 1}; else : > "{marker}"; echo {J4_NOW}; fi
     exit 0
 fi
 exec /bin/date "$@"
