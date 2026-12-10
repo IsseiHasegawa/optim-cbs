@@ -119,10 +119,22 @@ and the training code checks before it starts that it will never read them.
 .venv/bin/python -m pytest -q
 ```
 
-`pytest.ini` limits collection to `tests/`: 85 files with about 3,170 test
-functions. They check the settings tables, the rules of each analysis, the job
-and submit scripts, and that each training copy differs from the record code
-only in the documented lines.
+`pytest.ini` limits collection to `tests/`: 85 files. They check the settings
+tables, the rules of each analysis, the job and submit scripts, and that each
+training copy differs from the record code only in the documented lines. They
+need no GPU.
+
+On 2026-12-09 (commit `c3335fc`, macOS, Python 3.14), a full run collected 6,377
+tests in about 38 minutes: 6,339 passed, 9 were skipped, and 29 failed.
+
+- The 9 skipped tests are 8 that need the environment variable `TRACK3_REPO`
+  and one that needs `torch.compile`, which is not available on the Mac.
+- The 29 failures come from the date. Fifteen tests in `tests/test_cmp_s31.py`
+  check the submit script of stage 3-1, which refuses to submit after
+  2026-11-07 23:59 EST, and fourteen tests (J4) in `tests/test_t12s33_jobs.py`
+  check the submit script of stage 3-3, which refuses to submit after
+  2026-11-25 23:59 EST. These tests read the real clock, so they fail on any
+  day after those deadlines.
 
 ## Running one training run
 
