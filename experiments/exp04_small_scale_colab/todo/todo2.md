@@ -2,6 +2,7 @@
 
 - 作成：2026-12-12（チャットのClaude）
 - 状態：**承認済み（2026-12-12 12:55 EST、ユーザー承認）**。runの前にcommitする（CLAUDE.md 4.1）。実装の細部はClaude Codeへの依頼文で決める。
+- 改定1（2026-12-12、ユーザー承認）：Claude Codeの実装中の質問への回答から、終わり方の扱いと1時間の上限を追加。run名に試行番号を付ける。どのrunも走らせる前の改定。
 - ラベル：【決定】ユーザー承認済み、【提案】Claudeの提案で未承認、【未決】これから決める、【未確認】未検証、【推測】Claudeの推測（CLAUDE.md 4.3）
 - 根拠：メンターの指示（2026-12-11、下の「背景」）。コードは`third_party/modded_nanogpt/track3_37_muonh.py`（Track 3の記録#37、MuonH）。
 
@@ -63,16 +64,21 @@
 
 これらから、3億・3.5億・4億トークンのrun1本の時間（学習＋val＋compile）を、2つのbatchそれぞれについて計算する。valの回数は、今の「125 stepごと」の場合と、同じトークン数ごとにした場合の両方で計算する。
 
-## 止める規則とやり直し【決定 2026-12-12】
-- OOM、val lossのNaN・Inf、コードの例外のどれかが出たら、そこで止めて報告する（やり直さない）。
-- やり直すのは、外の理由（Colabのセッションが切れた、GPUを割り当てられなかった、など）で止まったときだけ。止まった試行の記録も消さない。
+## 止める規則とやり直し【決定 2026-12-12、改定1】
+- 終わり方は、complete（決めたstepまで走った）、oom、nonfinite（val lossがNaN・Inf）、exception、tool_error（道具自身の失敗）、stopped_by_user（人が停止のコマンドで止めた）、stopped_cap（時間の上限）、interrupted（外の理由）のどれかとして記録する。
+- oom・nonfinite・exception・tool_error・stopped_by_user・stopped_capのどれかで終わった試行が1つでもあれば、TODO2の以後のrunは始めない。続けるかどうかは、原因を確かめてから決め、続ける場合は事前登録を改定してcommitしてから行う。
+- b65kは、b524kがcompleteのときだけ始める。
+- やり直すのは、interrupted（Colabのセッションが切れた、GPUを割り当てられなかった、など。別のランタイムから分類したもの）だけ。試行の番号を1つ進め、止まった試行の記録も消さない。
+- NaN・Infは、監督のプロセスがvalの行で見つけた時点でrunを止める。
+- 時間の上限：torchrunの開始から1時間たっても学習が続いていれば、道具が止める（stopped_cap）。見込みは1本10分前後【推測】。
+- 途中で終わった試行も、途中までのlogから速さ・valの時間・メモリを計算し、「途中まで」と明記して結果に載せる。
 
 ## 合格基準
 - 2本とも、決めたstepまで止まらずに走り、上の「測る値」がすべて記録されていること。
 - 速さが目安（15〜30分）に収まるかどうかは合否にしない。結果を見て、次のTODOの事前登録で、runの長さ・valの頻度・microbatchを決める。
 
 ## 記録
-- W&B：project `soap-cbs`、group `exp04-todo2`、run名`exp04-todo2-b524k`・`exp04-todo2-b65k`（runの後にlogから記録する、exp03と同じ方法）。
+- W&B：project soap-cbs、group exp04-todo2、run名＝run_id（exp04-todo2-b524k_a1、exp04-todo2-b65k_a1。やり直しは_a2、_a3…）。interruptedを含むすべての試行を記録する。
 - 各runの記録：commit、GPUの名前、memory.total、PyTorchとCUDAの版、コマンド、開始・終了の時刻、状態、batch、止めたstep、トークン数、測る値、W&Bのrun ID。logとともにGoogle Driveに置く。
 
 ## 費用【推測】
