@@ -1,6 +1,6 @@
 # exp04 small-scale check on Colab (exploratory; not used in the paper)
 
-Status: TODO1 pre-registered (2026-12-09); nothing has been run yet.
+Status: TODO1 on hold (2026-12-12); TODO2 pre-registered (2026-12-12); nothing has been run yet.
 
 ## Why this exists
 - The mentor said: when compute is the bottleneck, run quick checks in parallel on a small model
@@ -24,6 +24,17 @@ Status: TODO1 pre-registered (2026-12-09); nothing has been run yet.
 ## Decided
 - Hardware: every exp04 run uses Colab Pro with an A100-SXM4-40GB and the pipeline of TODO1
   (decided 2026-12-09). TODO1 is the base run only for runs on this GPU.
+- Mentor instruction of 2026-12-11 (supersedes the draft design above where they differ; decided 2026-12-12):
+  - Model: the #37 MuonH code with 8 layers and width 384 (everything else as #37). Runs of 3-4e8 tokens,
+    about 15-30 min each on an A100; first a short run to measure tokens/sec and time with validation.
+  - Optimizer: MuonH with momentum beta 0.95 only. MuonW and Muon are not run here for now.
+  - TODO1 (full-size #36 on Colab) is on hold: Track 3 MuonW is already reproduced on another cluster;
+    at most one full-size run, decided after the small-scale steps.
+  - Steps: TODO2 timing -> LR at 3 points at batch 524,288 (best one = base run, plus one more seed)
+    -> fixed target val loss -> batch 65,536 / 131,072 / 262,144 / 524,288 -> measured knee
+    -> compare the estimates with and without the momentum correction, over the same interval of the base run.
+  - Final output: one figure (steps and tokens to target by batch, with the measured knee and both estimates;
+    the estimates during the base run) and the gap log2(estimate / measured knee), 0 inside the knee interval.
 
 ## Open decisions
 - How K* is measured: (a) as in exp03, from final losses of runs of different lengths, or
@@ -38,8 +49,10 @@ Status: TODO1 pre-registered (2026-12-09); nothing has been run yet.
 - Pre-register (CLAUDE.md sec. 4.1) in `todo/todoN.md` and commit before each run.
 
 ## TODO list
-- TODO1: reproduce Track 3 record #36 unchanged on Colab (A100 40GB), the base run for the later
-  small-model steps. Pre-registration: `todo/todo1.md` (approved 2026-12-09; revision 3 after an independent review).
+- TODO1: reproduce Track 3 record #36 unchanged on Colab (A100 40GB). Pre-registration: `todo/todo1.md`
+  (approved 2026-12-09, revision 7 on 2026-12-10; on hold since 2026-12-12, nothing run).
+- TODO2: measure the training speed of the small model (8 layers, width 384, MuonH) at batch 524,288 and 65,536.
+  Pre-registration: `todo/todo2.md` (approved 2026-12-12).
 
 ## Layout
 - `todo/` pre-registrations and results per step (todo1.md, ...)
