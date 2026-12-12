@@ -52,7 +52,7 @@ Status: TODO1 on hold (2026-12-12); TODO2 pre-registered (2026-12-12); nothing h
 - TODO1: reproduce Track 3 record #36 unchanged on Colab (A100 40GB). Pre-registration: `todo/todo1.md`
   (approved 2026-12-09, revision 7 on 2026-12-10; on hold since 2026-12-12, nothing run).
 - TODO2: measure the training speed of the small model (8 layers, width 384, MuonH) at batch 524,288 and 65,536.
-  Pre-registration: `todo/todo2.md` (approved 2026-12-12).
+  Pre-registration: `todo/todo2.md` (approved 2026-12-12, revision 1 on 2026-12-12).
 
 ## Layout
 - `todo/` pre-registrations and results per step (todo1.md, ...)
