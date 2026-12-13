@@ -1,9 +1,10 @@
-"""The measured values and the pass criterion of exp04 TODO3 (todo/todo3.md revision 1). Standard library only.
+"""The measured values and the pass criterion of exp04 TODO3 (todo/todo3.md revisions 1 and 2). Standard library only.
 
     python -u exp04_todo3_check.py [--drive <dir>] [--out <dir>] [--todo2-check <file>]
 
 Reads every TODO3 trial on Drive (or, on the Mac, a copy of the Drive folder) and writes <out>/todo3_base_<UTC
 time>.json and .md (default <drive>/check; an earlier output is never replaced), then prints the Markdown. Per trial:
+- the GPU it ran on, its name and memory.total from the record (todo3.md revision 2: one of the four A100s);
 - TODO2's measured values, by exp04_todo2_check.measure unchanged: compile, the time per step over steps 51 to the
   last val step (#37's train_time, so the estimates are inside it), the vals' times, the memory, the val losses;
 - the time of the whole run: from the process start to the end of the last val;
@@ -16,6 +17,11 @@ time>.json and .md (default <drive>/check; an earlier output is never replaced),
 The target val loss (todo3.md "目標val lossの決め方") is computed from the complete trial only: the val loss at its last
 step as the log prints it, + 0.01, with 5 decimals, in decimal arithmetic. TODO2's b524k (step time, memory, and its
 estimate of a run of 400,000,000 tokens) comes from the newest TODO2 check output (--todo2-check to name another).
+TODO2's GPU comes from the record of that b524k trial beside the check output (<todo2 drive>/check/<file> ->
+<todo2 drive>/<run_id>/ledger.json), or, when that record is not there, it is the one GPU TODO2's start accepted
+(env_probe --expect-a100: A100-SXM4-40GB, 40,960 MiB); the output names the source. When the trial's GPU is not
+TODO2's, the comparison says so: its differences are between two GPUs, and the time the estimate record adds is a
+reference value (todo3.md revision 2).
 The pass criterion: a complete trial to step 763, its eight points valid, and the target computed.
 """
 import argparse
@@ -129,6 +135,7 @@ def measure3(folder, rec):
     folder = Path(folder)
     run = T.BY_NAME[rec["name"]]
     m = CHK2.measure(folder, rec)
+    m["gpu_name"], m["gpu_memory_total_mib"] = rec.get("gpu_name"), rec.get("gpu_memory_total_mib")
     log, _, _, _ = CHK2.trial_files(folder, rec)
     data = log.read_bytes() if log is not None else b""
     # the log measure reads (the one the record names by SHA-256)
@@ -156,11 +163,47 @@ def measure3(folder, rec):
     return m
 
 
+TODO2_GPU_SOURCE = "TODO2's start accepted this GPU only (env_probe --expect-a100); the trial's record was not read"
+
+
+def todo2_gpu(path, trial):
+    """TODO2's GPU: from the record of its trial beside its check output (<todo2 drive>/check/<file> ->
+    <todo2 drive>/<trial>/ledger.json), else the one GPU TODO2's start accepted."""
+    led = Path(path).parent.parent / trial / "ledger.json" if path is not None and trial else None
+    if led is not None and led.is_file():
+        try:
+            rec = K.read_json(led)
+        except (OSError, ValueError):
+            rec = None
+        if isinstance(rec, dict) and rec.get("run_id") == trial:
+            return dict(gpu_name=rec.get("gpu_name"), gpu_memory_total_mib=rec.get("gpu_memory_total_mib"),
+                        gpu_source=str(led))
+    return dict(gpu_name=K.EXPECT_GPU, gpu_memory_total_mib=K.EXPECT_GPU_MIB, gpu_source=TODO2_GPU_SOURCE)
+
+
+def gpu_comparison(m, ref):
+    """The trial's GPU against TODO2's: both, whether they are the same (None if one is not known), and the note."""
+    mine = (m.get("gpu_name"), m.get("gpu_memory_total_mib"))
+    theirs = (ref.get("gpu_name"), ref.get("gpu_memory_total_mib"))
+    same = None if None in mine or None in theirs else mine == theirs
+    note = None
+    if same is False:
+        note = (f"the GPU is not TODO2's ({T.gpu_text(*mine)} here, {T.gpu_text(*theirs)} in TODO2): the differences "
+                "with TODO2 are between two GPUs, and the time the estimate record adds is a reference value "
+                "(todo3.md revision 2)")
+    elif same is None:
+        note = "the GPU of this trial or of TODO2 is not known: whether the comparison is on one GPU is not known"
+    return dict(gpu_name=mine[0], gpu_memory_total_mib=mine[1], todo2_gpu_name=theirs[0],
+                todo2_gpu_memory_total_mib=theirs[1], todo2_gpu_source=ref.get("gpu_source"),
+                same_gpu_as_todo2=same, gpu_note=note)
+
+
 def todo2_reference(path):
     """TODO2's b524k from its check output: the complete trial's step time and memory, and the estimate of a run of
-    400,000,000 tokens (763 steps at batch 524,288, vals every 125 steps)."""
+    400,000,000 tokens (763 steps at batch 524,288, vals every 125 steps); and TODO2's GPU (todo2_gpu)."""
     if path is None or not Path(path).exists():
-        return dict(file=None if path is None else str(path), note="TODO2's check output was not found")
+        return dict(file=None if path is None else str(path), note="TODO2's check output was not found",
+                    **todo2_gpu(None, None))
     res = K.read_json(path)
     done = [t for t in res.get("trials", []) if t.get("name") == TODO2_RUN and t.get("status") == "complete"]
     t = done[-1] if done else None
@@ -172,7 +215,8 @@ def todo2_reference(path):
                 nvidia_smi_memory_used_max_mib=t and t.get("nvidia_smi_memory_used_max_mib"),
                 run_400m=None if run is None else dict(steps=run["steps"], vals=run["a"]["vals"],
                                                        seconds=run["a"]["seconds"]),
-                note=None if t is not None else f"no complete {TODO2_RUN} trial in it")
+                note=None if t is not None else f"no complete {TODO2_RUN} trial in it",
+                **todo2_gpu(path, t and t.get("run_id")))
 
 
 def diff(a, b):
@@ -205,7 +249,8 @@ def check(drive, todo2_check=None):
         cmp = None
         if chosen:
             w, wo = chosen["window"] or {}, chosen["without_estimates"] or {}
-            cmp = dict(step_s=w.get("step_s"), step_s_without_estimates=wo.get("step_s"),
+            cmp = dict(**gpu_comparison(chosen, ref),
+                       step_s=w.get("step_s"), step_s_without_estimates=wo.get("step_s"),
                        todo2_step_s=ref.get("step_s"), step_s_minus_todo2=diff(w.get("step_s"), ref.get("step_s")),
                        run_elapsed_s=chosen["run_elapsed_s"],
                        todo2_run_400m_s=(ref.get("run_400m") or {}).get("seconds"),
@@ -250,22 +295,25 @@ def markdown(res):
     out = ["# exp04 TODO3: the base run, the target val loss and the estimates", "",
            f"- made {res['made_at']} at commit {res['commit']} from {res['drive']}",
            "- the time per step is #37's train_time over steps 51 to the last val step; the estimates are inside it",
+           "- the GPU of each trial is in the table (todo3.md revision 2: one of the four A100s, SXM4 or PCIe, "
+           "40GB or 80GB)",
            f"- TODO2: {res['todo2'].get('file')} ({res['todo2'].get('trial') or res['todo2'].get('note')})", ""]
     if res["test_records"]:
         out += [f"- TEST RECORDS (test_mode): {res['test_records']}", ""]
     out += ["| run_id | status | last val step / end | compile s | step ms | step ms without the estimates "
-            "| run s | torch max alloc MiB | nvidia-smi max MiB | points valid |",
-            "|---|---|---|---|---|---|---|---|---|---|"]
+            "| run s | torch max alloc MiB | nvidia-smi max MiB | points valid | GPU |",
+            "|---|---|---|---|---|---|---|---|---|---|---|"]
     for m in res["trials"]:
         if "batch_size" not in m:
-            out.append(f"| {m['run_id']} | {m['status']} | - | - | - | - | - | - | - | - |")
+            out.append(f"| {m['run_id']} | {m['status']} | - | - | - | - | - | - | - | - | - |")
             continue
         w, wo = m["window"] or {}, m["without_estimates"] or {}
         out.append(f"| {m['run_id']} | {m['status']} | {m['last_val_step'] if m['last_val_step'] is not None else '-'}"
                    f" / {m['end_step']} | {f(m['compile_s'])} | {f(w.get('step_s'), 1, 1000)} "
                    f"| {f(wo.get('step_s'), 1, 1000)} | {f(m['run_elapsed_s'])} "
                    f"| {f(m['torch_max_memory_allocated_mib'], 0)} | {f(m['nvidia_smi_memory_used_max_mib'], 0)} "
-                   f"| {m['points_valid']}/{len(m['estimates']['points'])} |")
+                   f"| {m['points_valid']}/{len(m['estimates']['points'])} "
+                   f"| {T.gpu_text(m['gpu_name'], m['gpu_memory_total_mib'])} |")
     for name, p in res["pass_criterion"]["per_run"].items():
         out += ["", f"## {name}: {p['trial'] or 'no complete trial'}", ""]
         if p["final_val"]:
@@ -273,6 +321,10 @@ def markdown(res):
                     f"- target val loss (+ 0.01, 5 decimals): {p['target_val_loss'] or '-'}"]
         c = p["comparison"]
         if c:
+            out += [f"- GPU: {T.gpu_text(c['gpu_name'], c['gpu_memory_total_mib'])}; TODO2: "
+                    f"{T.gpu_text(c['todo2_gpu_name'], c['todo2_gpu_memory_total_mib'])} ({c['todo2_gpu_source']})"]
+            if c["gpu_note"]:
+                out.append(f"- NOTE: {c['gpu_note']}")
             out += [f"- step ms: {f(c['step_s'], 1, 1000)} (without the estimates {f(c['step_s_without_estimates'], 1, 1000)});"
                     f" TODO2 {f(c['todo2_step_s'], 1, 1000)}; difference {f(c['step_s_minus_todo2'], 1, 1000)}",
                     f"- run s: {f(c['run_elapsed_s'])}; TODO2's estimate for 763 steps {f(c['todo2_run_400m_s'])};"

@@ -1,16 +1,19 @@
 """Start, supervise, watch and stop one exp04 TODO3 trial on Colab; classify one left running (todo/todo3.md).
 Standard library only.
 
+    python -u todo3_run.py probe --out /content/exp04_tmp/<name>.json [--torchrun <path>]
     python -u todo3_run.py start --run base [--data <dir>] [--drive <dir>] [--torchrun <path>] [--dry-run]
     python -u todo3_run.py watch --run-id <run_id>
     python -u todo3_run.py stop --run-id <run_id>
     python -u todo3_run.py classify --run-id <run_id> [--drive <dir>]
 
 The same tool as todo2_run.py (which is not changed), for the table of todo3_common.py. start checks the repository,
-the data, the GPU and software (env_probe --expect-a100; a failure only refuses), and the earlier trials (todo3.md
-"止める規則とやり直し"): none running, none ended oom, nonfinite, exception, tool_error, stopped_by_user, stopped_cap or
-diverged, this run not complete yet, and the run its row names before it complete. It then makes the trial's folders
-and running record and starts a supervisor detached from the notebook cell (its own session; it ignores SIGINT), and
+the data, the GPU and software (env_probe --expect-a100 as TODO1 and TODO2 run it, read by todo3.md revision 2: its GPU
+findings are set aside, the GPU must be one of the four A100s of todo3_common.GPUS (SXM4 or PCIe, 40GB or 80GB), and
+every other finding still refuses; a failure only refuses), and the earlier trials (todo3.md "止める規則とやり直し"):
+none running, none ended oom, nonfinite, exception, tool_error, stopped_by_user, stopped_cap or diverged, this run
+not complete yet, and the run its row names before it complete. It then makes the trial's folders and running
+record and starts a supervisor detached from the notebook cell (its own session; it ignores SIGINT), and
 returns once the supervisor has started `torchrun --standalone --nproc_per_node=1
 <repo>/experiments/exp04_small_scale_colab/train_small37_cbs.py <the row's arguments> --cbs-out <work dir>` in the work
 dir with empty compile caches. The arguments come from the table, never from the command line. The attempt number
@@ -22,9 +25,10 @@ still trains 1 h after torchrun started (stopped_cap), and closes the record. A 
 `stop` is the only way for a person to stop a run (stopped_by_user). classify closes a Drive record left running: from
 another runtime, interrupted once its last heartbeat is over 600 s old; in the runtime that started it, tool_error once
 its supervisor and torchrun are gone. watch prints the step, the time and the number of estimate points done, never a
-val loss or an estimate. --dry-run prints the checks and the commands and makes nothing; on a machine that is not Linux
-it skips the checks that need Colab. With EXP04_TEST set, start refuses unless --dry-run: tests call start() with
-_test_overrides.
+val loss or an estimate. probe is the notebook's environment cell: the same env_probe and the same reading as start;
+it makes nothing but env_probe's files in the temporary folder. --dry-run prints the checks and the commands and makes
+nothing; on a machine that is not Linux it skips the checks that need Colab. With EXP04_TEST set, start refuses unless
+--dry-run: tests call start() with _test_overrides.
 """
 import argparse
 import os
@@ -87,6 +91,38 @@ def repush_pending():
             if T.parse_run_id(rec.get("run_id")) and rec.get("drive_pending") and rec.get("status") != "running":
                 copy_cbs_files_tried(path.parent, rec["drive_dir"])
     return LED.repush_pending()
+
+
+# ----------------------------------------------------------------------------- the GPU and the software
+
+PROBE_CHECK = "env_probe --expect-a100, GPU by todo3.md revision 2"
+# What env_probe prints (its main's keys); probe prints them from env_probe's record
+PROBE_KEYS = ("gpu_name", "gpu_memory_total_mib", "gpu_driver", "gpu_memory_used_mib", "gpu_processes", "python",
+              "torch", "cuda", "cudnn", "nccl", "triton", "cuda_available", "torchrun", "pip_freeze_sha256")
+
+
+def probe_command(out, torchrun):
+    """The notebook's environment cell: env_probe as start runs it (TODO1's run_probe), read as start reads it.
+    <out> must be in the temporary folder (as env_probe requires); an earlier output there is removed first, so that
+    a failed env_probe is never read from it."""
+    if not K.inside(Path(out).parent, K.tmp_dir()):
+        raise K.ToolError(f"--out must be in {K.tmp_dir()} (env_probe writes only there)")
+    Path(out).unlink(missing_ok=True)
+    code, probe = R1.run_probe(out, torchrun)
+    for k in PROBE_KEYS:
+        print(f"{k}: {probe.get(k)}")
+    if Path(out).exists():
+        print(f"written: {out}")
+    problems, aside = T.probe_problems(probe, code)
+    for reason in aside:
+        print(f"set aside (env_probe's GPU rule is TODO1's and TODO2's: the A100-SXM4-40GB only): {reason}")
+    if problems:
+        for p in problems:
+            print(f"NOT MET {p}", file=sys.stderr)
+        return 1
+    print("all TODO3 conditions hold (todo3.md revision 2): "
+          + T.gpu_text(probe.get("gpu_name"), probe.get("gpu_memory_total_mib")))
+    return 0
 
 
 # ----------------------------------------------------------------------------- start
@@ -189,7 +225,7 @@ def checks_and_launch(args):
         # 3. the GPU and the software: a failure only refuses (no trial was made)
         probe, probe_file = None, None
         if away:
-            c.skip("env_probe --expect-a100", colab)
+            c.skip(PROBE_CHECK, colab)
         else:
             made_tmp.append(not K.tmp_dir().exists())
             K.tmp_dir().mkdir(parents=True, exist_ok=True)
@@ -197,10 +233,8 @@ def checks_and_launch(args):
             probe_dirs.append(probe_dir)
             probe_file = probe_dir / "env_probe.json"
             code, probe = R1.run_probe(probe_file, args.torchrun)
-            failures = probe.get("failures", [])
-            c.need("env_probe --expect-a100", [f"{f['kind']}: {f['reason']}" for f in failures] or
-                   ([] if code == 0 else [f"env_probe exit {code}"]),
-                   f"{probe.get('gpu_name')}, torch {probe.get('torch')}, driver {probe.get('gpu_driver')}")
+            problems, aside = T.probe_problems(probe, code)
+            c.need(PROBE_CHECK, problems, T.probe_detail(probe, aside))
 
         # 4. the earlier trials and the attempt number
         attempt, retry_of, failed = None, None, []
@@ -607,6 +641,9 @@ def parse(argv):
     s.add_argument("--drive")
     s.add_argument("--torchrun")
     s.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("probe")
+    p.add_argument("--out", required=True)
+    p.add_argument("--torchrun")
     for name in ("supervise", "watch", "stop", "classify"):
         p = sub.add_parser(name)
         p.add_argument("--run-id", required=True)
@@ -623,6 +660,8 @@ def main(argv=None):
             if K.test_mode() and not args.dry_run:
                 raise K.ToolError("EXP04_TEST is set: start refuses (only --dry-run)")
             return start(args)
+        if args.cmd == "probe":
+            return probe_command(Path(args.out), args.torchrun)
         if T.parse_run_id(args.run_id) is None:
             raise K.ToolError(f"{args.run_id!r} is not a TODO3 run id")
         drive = Path(args.drive) if args.drive else T.default_drive()

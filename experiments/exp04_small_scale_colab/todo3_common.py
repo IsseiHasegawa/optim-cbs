@@ -1,10 +1,11 @@
-"""Shared parts of the exp04 TODO3 tools on Colab (todo/todo3.md revision 1). Standard library only.
+"""Shared parts of the exp04 TODO3 tools on Colab (todo/todo3.md revisions 1 and 2). Standard library only.
 
 TODO3 runs train_small37_cbs.py (#37 with 8 layers and width 384, and stream M's record of the training's
 microbatches at chosen steps). This module holds the table of runs, the names, the intervals of the supervisor, the
-record of a trial, its end status (todo2.md revision 1's, and diverged), the rule of diverged, and the readers of the
-estimate records. The table has one row per run and a later step adds rows to it: a row names its batch, its schedule,
-its stop step (None: the end of the schedule), its estimate steps and the run that must be complete before it.
+GPU rule (revision 2: the four A100s, SXM4 or PCIe, 40GB or 80GB), the record of a trial, its end status (todo2.md
+revision 1's, and diverged), the rule of diverged, and the readers of the estimate records. The table has one row per
+run and a later step adds rows to it: a row names its batch, its schedule, its stop step (None: the end of the
+schedule), its estimate steps and the run that must be complete before it.
 
 TODO2's readers of the exp04 lines and of the console (todo2_common.py) and the generic parts of exp04_common.py and
 todo1_ledger.py are used as they are; none of them is changed.
@@ -149,6 +150,14 @@ TEST_TIMES = ("SMI_S", "HEARTBEAT_S", "DRIVE_SYNC_S", "CAP_S", "START_WAIT_S", "
 HARD_GPU_HOUR_CAP = CAP_S / 3600
 ESTIMATED_GPU_HOURS = 0.3  # todo3.md "費用": about 15 min of training, the estimates and the compile [guess]
 
+# The GPUs TODO3 runs on, the four A100s, by the exact name nvidia-smi gives and their memory.total in MiB (todo3.md
+# revision 2, 2026-12-13): Colab decides which one when A100 is chosen. env_probe --expect-a100 is TODO1's and TODO2's
+# and stays as it is (the A100-SXM4-40GB only), so TODO3 sets its findings of kind gpu aside and applies this rule
+# instead; its other findings stay. The two PCIe names and their memory.total under Colab's driver were not seen on
+# Colab [unverified]: a GPU that nvidia-smi names or measures otherwise is refused.
+GPUS = (("NVIDIA A100-SXM4-40GB", 40960), ("NVIDIA A100-SXM4-80GB", 81920), ("NVIDIA A100-PCIE-40GB", 40960),
+        ("NVIDIA A100 80GB PCIe", 81920))
+
 # The lines exp04_cbs.py adds to the log (and to the console)
 CBS_CONFIG = re.compile(r"^muonh_cbs: config (\{.*\})$")
 
@@ -219,6 +228,45 @@ def trials_by_name(drive):
 
 def model_parameters(num_layers, model_dim):
     return T2.model_parameters(num_layers, model_dim)
+
+
+# ----------------------------------------------------------------------------- the GPU and the software
+
+def gpu_accepted(name, mib):
+    """Whether a GPU's name and memory.total (an int, as env_probe reads it) are one of GPUS."""
+    return type(mib) is int and (name, mib) in GPUS
+
+
+def gpu_text(name, mib):
+    return f"{name} ({mib:,} MiB)" if type(mib) is int else f"{name} ({mib} MiB)"
+
+
+def probe_problems(probe, code):
+    """(problems, set_aside) of env_probe --expect-a100's record and exit code, read by todo3.md revision 2.
+    set_aside: the reasons env_probe gave under kind gpu (its rule accepts the A100-SXM4-40GB only). problems: the GPU
+    against GPUS, every other finding of env_probe as "<kind>: <reason>", and an exit code other than the one its
+    findings give (1 with findings, 0 without)."""
+    found = probe.get("failures") or []
+    aside = [f.get("reason") for f in found if f.get("kind") == "gpu"]
+    problems = []
+    name, mib = probe.get("gpu_name"), probe.get("gpu_memory_total_mib")
+    if not gpu_accepted(name, mib):
+        problems.append(f"gpu: GPU {name!r}, memory.total {mib} MiB; one of "
+                        + ", ".join(gpu_text(n, m) for n, m in GPUS) + " expected (todo3.md revision 2)"
+                        + (f" ({probe['gpu_error']})" if probe.get("gpu_error") else ""))
+    problems += [f"{f.get('kind')}: {f.get('reason')}" for f in found if f.get("kind") != "gpu"]
+    if code != (1 if found else 0):
+        problems.append(f"env_probe exit {code}")
+    return problems, aside
+
+
+def probe_detail(probe, aside):
+    """The start check's line: the GPU, the software, and env_probe's GPU findings that were set aside."""
+    out = (f"{gpu_text(probe.get('gpu_name'), probe.get('gpu_memory_total_mib'))}, torch {probe.get('torch')}, "
+           f"CUDA {probe.get('cuda')}, driver {probe.get('gpu_driver')}")
+    if aside:
+        out += "; env_probe's A100-SXM4-40GB-only GPU findings set aside (todo3.md revision 2): " + "; ".join(aside)
+    return out
 
 
 # ----------------------------------------------------------------------------- the val lines and diverged
