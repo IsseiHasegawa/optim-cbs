@@ -24,6 +24,8 @@ Status: TODO1 on hold (2026-12-12); TODO2 passed (2026-12-12, timing of the smal
 ## Decided
 - Hardware: every exp04 run uses Colab Pro with an A100-SXM4-40GB and the pipeline of TODO1
   (decided 2026-12-09). TODO1 is the base run only for runs on this GPU.
+- Hardware from TODO3 on (decided 2026-12-13, todo3.md revision 2): an A100-SXM4-40GB or an A100-SXM4-80GB
+  (Colab assigns either when A100 is chosen); every run records which one. TODO1 and TODO2 keep their 40GB-only checks.
 - Mentor instruction of 2026-12-11 (supersedes the draft design above where they differ; decided 2026-12-12):
   - Model: the #37 MuonH code with 8 layers and width 384 (everything else as #37). Runs of 3-4e8 tokens,
     about 15-30 min each on an A100; first a short run to measure tokens/sec and time with validation.
@@ -55,7 +57,7 @@ Status: TODO1 on hold (2026-12-12); TODO2 passed (2026-12-12, timing of the smal
   Pre-registration: `todo/todo2.md` (approved 2026-12-12, revision 1 on 2026-12-12). Result: passed 2026-12-12
   (530k tokens/s at batch 524,288, 390k at 65,536; a run of 4e8 tokens takes about 15-24 min).
 - TODO3: the base run of the small model at batch 524,288 (#37's LR, 763 steps), the fixed target val loss
-  (its final val loss + 0.01) and the estimates recorded during it. Pre-registration: `todo/todo3.md` (approved 2026-12-12, revision 1 on 2026-12-12).
+  (its final val loss + 0.01) and the estimates recorded during it. Pre-registration: `todo/todo3.md` (approved 2026-12-12, revision 1 on 2026-12-12, revision 2 on 2026-12-13).
 
 ## Layout
 - `todo/` pre-registrations and results per step (todo1.md, ...)
