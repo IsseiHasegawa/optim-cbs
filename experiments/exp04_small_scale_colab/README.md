@@ -1,6 +1,6 @@
 # exp04 small-scale check on Colab (exploratory; not used in the paper)
 
-Status: TODO1 on hold (2026-12-12); TODO2 pre-registered (2026-12-12); nothing has been run yet.
+Status: TODO1 on hold (2026-12-12); TODO2 passed (2026-12-12, timing of the small model on Colab's A100 40GB).
 
 ## Why this exists
 - The mentor said: when compute is the bottleneck, run quick checks in parallel on a small model
@@ -52,7 +52,8 @@ Status: TODO1 on hold (2026-12-12); TODO2 pre-registered (2026-12-12); nothing h
 - TODO1: reproduce Track 3 record #36 unchanged on Colab (A100 40GB). Pre-registration: `todo/todo1.md`
   (approved 2026-12-09, revision 7 on 2026-12-10; on hold since 2026-12-12, nothing run).
 - TODO2: measure the training speed of the small model (8 layers, width 384, MuonH) at batch 524,288 and 65,536.
-  Pre-registration: `todo/todo2.md` (approved 2026-12-12, revision 1 on 2026-12-12).
+  Pre-registration: `todo/todo2.md` (approved 2026-12-12, revision 1 on 2026-12-12). Result: passed 2026-12-12
+  (530k tokens/s at batch 524,288, 390k at 65,536; a run of 4e8 tokens takes about 15-24 min).
 
 ## Layout
 - `todo/` pre-registrations and results per step (todo1.md, ...)
