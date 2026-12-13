@@ -24,8 +24,9 @@ Status: TODO1 on hold (2026-12-12); TODO2 passed (2026-12-12, timing of the smal
 ## Decided
 - Hardware: every exp04 run uses Colab Pro with an A100-SXM4-40GB and the pipeline of TODO1
   (decided 2026-12-09). TODO1 is the base run only for runs on this GPU.
-- Hardware from TODO3 on (decided 2026-12-13, todo3.md revision 2): an A100-SXM4-40GB or an A100-SXM4-80GB
-  (Colab assigns either when A100 is chosen); every run records which one. TODO1 and TODO2 keep their 40GB-only checks.
+- Hardware from TODO3 on (decided 2026-12-13, todo3.md revision 2): one of the four A100s (A100-SXM4-40GB,
+  A100-SXM4-80GB, A100-PCIE-40GB, A100 80GB PCIe; Colab decides which when A100 is chosen); every run records which
+  one. TODO1 and TODO2 keep their A100-SXM4-40GB-only checks.
 - Mentor instruction of 2026-12-11 (supersedes the draft design above where they differ; decided 2026-12-12):
   - Model: the #37 MuonH code with 8 layers and width 384 (everything else as #37). Runs of 3-4e8 tokens,
     about 15-30 min each on an A100; first a short run to measure tokens/sec and time with validation.
