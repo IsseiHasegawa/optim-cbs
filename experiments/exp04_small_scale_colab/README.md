@@ -1,6 +1,6 @@
 # exp04 small-scale check on Colab (exploratory; not used in the paper)
 
-Status: TODO1 on hold (2026-12-12); TODO2 passed (2026-12-12, timing of the small model on Colab's A100 40GB).
+Status: TODO1 on hold (2026-12-12); TODO2 passed (2026-12-12, timing); TODO3 passed (2026-12-13, base run, target val loss 3.89389).
 
 ## Why this exists
 - The mentor said: when compute is the bottleneck, run quick checks in parallel on a small model
@@ -58,7 +58,8 @@ Status: TODO1 on hold (2026-12-12); TODO2 passed (2026-12-12, timing of the smal
   Pre-registration: `todo/todo2.md` (approved 2026-12-12, revision 1 on 2026-12-12). Result: passed 2026-12-12
   (530k tokens/s at batch 524,288, 390k at 65,536; a run of 4e8 tokens takes about 15-24 min).
 - TODO3: the base run of the small model at batch 524,288 (#37's LR, 763 steps), the fixed target val loss
-  (its final val loss + 0.01) and the estimates recorded during it. Pre-registration: `todo/todo3.md` (approved 2026-12-12, revision 1 on 2026-12-12, revision 2 on 2026-12-13).
+  (its final val loss + 0.01) and the estimates recorded during it. Pre-registration: `todo/todo3.md` (approved 2026-12-12, revision 1 on 2026-12-12, revision 2 on 2026-12-13). Result: passed 2026-12-13 on an A100-SXM4-80GB;
+  target val loss 3.89389 (val loss 3.88389 at step 763 + 0.01), estimates valid at 8/8 points.
 
 ## Layout
 - `todo/` pre-registrations and results per step (todo1.md, ...)
