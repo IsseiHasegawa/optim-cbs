@@ -54,6 +54,8 @@ Status: TODO1 on hold (2026-12-12); TODO2 passed (2026-12-12, timing of the smal
 - TODO2: measure the training speed of the small model (8 layers, width 384, MuonH) at batch 524,288 and 65,536.
   Pre-registration: `todo/todo2.md` (approved 2026-12-12, revision 1 on 2026-12-12). Result: passed 2026-12-12
   (530k tokens/s at batch 524,288, 390k at 65,536; a run of 4e8 tokens takes about 15-24 min).
+- TODO3: the base run of the small model at batch 524,288 (#37's LR, 763 steps), the fixed target val loss
+  (its final val loss + 0.01) and the estimates recorded during it. Pre-registration: `todo/todo3.md` (approved 2026-12-12).
 
 ## Layout
 - `todo/` pre-registrations and results per step (todo1.md, ...)
