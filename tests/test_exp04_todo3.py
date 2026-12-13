@@ -1,8 +1,9 @@
-"""exp04 TODO3 (todo/todo3.md, revision 1): train_small37_cbs.py's difference from train_small37.py and its arguments;
-its training with and without the estimate record (bit for bit on the CPU) and the record against stream M's own
-(scripts/track3_sweep37_cbs.py's Hooks at the same steps); the points; the rules of diverged and of the target val
+"""exp04 TODO3 (todo/todo3.md, revisions 1 and 2): train_small37_cbs.py's difference from train_small37.py and its
+arguments; its training with and without the estimate record (bit for bit on the CPU) and the record against stream M's
+own (scripts/track3_sweep37_cbs.py's Hooks at the same steps); the points; the rules of diverged and of the target val
 loss; the tools on a stand-in Colab; the check and its pass criterion; the W&B upload; the notebook and the secrets;
-the TODO2 files and the scripts the record imports, unchanged. CPU only, no GPU, no network.
+the TODO2 files and the scripts the record imports, unchanged; the GPU rule of revision 2 (the four A100s, with
+env_probe's own A100-SXM4-40GB-only rule unchanged for TODO1 and TODO2). CPU only, no GPU, no network.
 
 The training parts are taken from the files as tests/test_exp04_todo2.py takes them (its stand-ins are used:
 torch.distributed at world size 1, the @torch.compile line above muon_update dropped, CPU batches, torch.cuda noting
@@ -40,6 +41,7 @@ import exp04_cbs as X  # noqa: E402
 import exp04_common as K  # noqa: E402
 import exp04_todo2_check as CHK2  # noqa: E402
 import exp04_todo3_check as CHK  # noqa: E402
+import env_probe as EP  # noqa: E402
 import test_exp04_todo1 as T1  # noqa: E402  (its stand-ins and helpers; none of its tests or fixtures)
 import test_exp04_todo2 as T2T  # noqa: E402  (its stand-ins for the CPU training; none of its tests or fixtures)
 import todo1_ledger as LED  # noqa: E402
@@ -56,6 +58,14 @@ ORIG = T2T.ORIG
 SMALL = EXP / "train_small37.py"
 COPY = EXP / "train_small37_cbs.py"
 BASE = "exp04-todo3-base"
+# The four A100s of todo3.md revision 2, as nvidia-smi names them, and their memory.total in MiB
+A100_40 = ("NVIDIA A100-SXM4-40GB", 40960)
+A100_80 = ("NVIDIA A100-SXM4-80GB", 81920)
+PCIE_40 = ("NVIDIA A100-PCIE-40GB", 40960)
+PCIE_80 = ("NVIDIA A100 80GB PCIe", 81920)
+A100S = (A100_40, A100_80, PCIE_40, PCIE_80)
+EXPECTED = ("one of NVIDIA A100-SXM4-40GB (40,960 MiB), NVIDIA A100-SXM4-80GB (81,920 MiB), NVIDIA A100-PCIE-40GB "
+            "(40,960 MiB), NVIDIA A100 80GB PCIe (81,920 MiB) expected (todo3.md revision 2)")
 POINTS = (95, 190, 286, 381, 476, 572, 667, 762)
 SECRET_NAMES = T2T.SECRET_NAMES
 FAKE_DIST = T2T.FAKE_DIST
@@ -804,6 +814,7 @@ def put_trial(drive, attempt, status, **kw):
                tokens_per_update=run.batch_size, seed_role="none", seed="torch_default",
                model_parameters=T.model_parameters(8, 384), planned_tokens=run.end_tokens,
                gpu_model="NVIDIA A100-SXM4-40GB", gpu_count=1, estimated_gpu_hours=0.3, hard_gpu_hour_cap=1.0,
+               gpu_name=A100_40[0], gpu_memory_total_mib=A100_40[1],
                data_manifest_hash="m", optimizer_config_hash="o", lr_schedule_hash="o", experiment="exp04",
                name="base", attempt=attempt, status=status, batch_size=run.batch_size, stop_step=None,
                train_steps=run.train_steps, end_step=run.end_step, cbs_steps=list(run.cbs_steps),
@@ -1127,10 +1138,16 @@ def put_measured(drive, attempt, status, stop_at=763, rows=None, values=None, sm
     return rec
 
 
-def put_todo2_check(content, step_s=0.4, alloc=900.0, smi=4500, run_s=400.0):
-    """A TODO2 check output with b524k's values (its form: exp04_todo2_check.check)."""
+def put_todo2_check(content, step_s=0.4, alloc=900.0, smi=4500, run_s=400.0, gpu=None):
+    """A TODO2 check output with b524k's values (its form: exp04_todo2_check.check); with gpu (name, MiB), also the
+    record of its b524k trial in the TODO2 folder, as TODO2's tools leave it beside the check folder."""
     folder = Path(content) / "drive" / "MyDrive" / "optim-cbs" / "exp04" / "todo2" / "check"
     folder.mkdir(parents=True, exist_ok=True)
+    if gpu is not None:
+        trial = folder.parent / "exp04-todo2-b524k_a1"
+        trial.mkdir(parents=True, exist_ok=True)
+        (trial / "ledger.json").write_text(json.dumps(dict(run_id=trial.name, gpu_name=gpu[0],
+                                                           gpu_memory_total_mib=gpu[1])))
     res = dict(trials=[dict(run_id="exp04-todo2-b524k_a1", name="b524k", status="complete", window=dict(step_s=step_s),
                             torch_max_memory_allocated_mib=alloc, nvidia_smi_memory_used_max_mib=smi),
                        dict(run_id="exp04-todo2-b65k_a1", name="b65k", status="complete", window=dict(step_s=0.1))],
@@ -1319,12 +1336,19 @@ def test_the_notebook():
     assert 'replace(env["WANDB_API_KEY"], "<key>")' in joined and 'replace(token, "<token>")' in joined
     starts = [c for c in code if "todo3_run.py start" in c]
     assert [re.search(r"--run (\S+)", c)[1] for c in starts] == ["base"]
-    order = ["drive.mount", "GITHUB_TOKEN_OPTIMCBS", "pip install torch==2.14.0", "env_probe.py --expect-a100",
-             "fetch_data.py", "start --run base", "exp04_todo3_check.py", "todo3_upload_wandb.py", "flush_and_unmount"]
+    order = ["drive.mount", "GITHUB_TOKEN_OPTIMCBS", "pip install torch==2.14.0",
+             "todo3_run.py probe --out /content/exp04_tmp/env_probe_todo3.json", "fetch_data.py", "start --run base",
+             "exp04_todo3_check.py", "todo3_upload_wandb.py", "flush_and_unmount"]
     pos = [text.index(x) for x in order]
     assert pos == sorted(pos)
     assert "exp04/todo3/exp04-todo3-*/ledger.json" in joined and "todo2" not in joined.replace("todo2_", "")
     assert "diverged" in "".join(nb["cells"][0]["source"])
+    # todo3.md revision 2: either A100, said where the runtime is chosen and where the environment is checked
+    assert "env_probe.py" not in joined
+    probe_at = next(i for i, c in enumerate(nb["cells"]) if "todo3_run.py probe" in "".join(c["source"]))
+    probe_note = "".join(nb["cells"][probe_at - 1]["source"])
+    for note in ("".join(nb["cells"][0]["source"]), probe_note):
+        assert all(n in note for n in ("A100-SXM4-40GB", "A100-SXM4-80GB", "A100-PCIE-40GB", "A100 80GB PCIe", "改定2"))
     assert nb["metadata"] == json.loads((EXP / "notebooks" / "todo2_colab.ipynb").read_text())["metadata"]
     # the note before a group of code cells says what they do and what normal output looks like
     assert nb["cells"][0]["cell_type"] == "markdown"
@@ -1342,3 +1366,270 @@ def test_no_new_text_holds_an_em_dash_or_a_secret():
                                         "todo3_upload_wandb.py", "notebooks/todo3_colab.ipynb")]
     for text in texts:
         assert "\u2014" not in text and no_secret_values(text)
+
+
+# ----------------------------------------------------------------------------- 8. the GPU (todo3.md revision 2)
+
+# GPUs TODO3 refuses: the other GPUs Colab offers and others; an A100 name with the other size's memory.total or with
+# another one (40,536 MiB: what older drivers report for a PCIe 40GB); names that are not exactly nvidia-smi's (older
+# drivers' without "NVIDIA ", another case, another spelling); and a memory.total that is not an int (env_probe reads
+# it with int())
+OTHER_GPUS = [("NVIDIA L4", 23034), ("Tesla T4", 15360), ("NVIDIA H100 80GB HBM3", 81559),
+              ("NVIDIA H100 80GB HBM3", 81920), ("NVIDIA L4", 40960), ("NVIDIA A10", 23028),
+              ("NVIDIA A800-SXM4-80GB", 81920),
+              ("NVIDIA A100-SXM4-40GB", 81920), ("NVIDIA A100-SXM4-80GB", 40960), ("NVIDIA A100-SXM4-80GB", 81559),
+              ("NVIDIA A100-PCIE-40GB", 81920), ("NVIDIA A100 80GB PCIe", 40960), ("NVIDIA A100-PCIE-40GB", 40536),
+              ("A100-PCIE-40GB", 40960), ("A100-SXM4-40GB", 40960), ("NVIDIA A100 80GB PCIE", 81920),
+              ("NVIDIA A100-PCIE-80GB", 81920), ("NVIDIA A100-SXM4-80GB", 81920.0), ("NVIDIA A100-SXM4-80GB", "81920"),
+              (None, None)]
+
+
+def probe_of(name, mib, **change):
+    """An env_probe record on a free GPU with the expected software, its findings by env_probe's own rule."""
+    info = dict(gpu_name=name, gpu_memory_total_mib=mib, gpu_driver="580.82.07", gpu_memory_used_mib=0,
+                gpu_processes=0, python="3.12.14", torch="2.14.0+cu130", cuda="13.0", cuda_available=True,
+                torchrun="/usr/local/bin/torchrun", torchrun_shebang_python=sys.executable)
+    if name is None:
+        info["gpu_error"] = "exit 9: "
+    info.update(change)
+    info["failures"] = [dict(kind=k, reason=r) for k, r in EP.failures(info)]
+    return info
+
+
+@pytest.fixture
+def no_alloc_conf(monkeypatch):
+    monkeypatch.delenv("PYTORCH_CUDA_ALLOC_CONF", raising=False)
+
+
+def env_probe_gpu_findings(gpu):
+    """How many findings of kind gpu env_probe's own rule (the A100-SXM4-40GB, 40,960 MiB) gives: name, memory."""
+    return (gpu[0] != A100_40[0]) + (gpu[1] != A100_40[1])
+
+
+@pytest.mark.parametrize("gpu", A100S)
+def test_todo3_accepts_the_four_a100s_and_env_probe_s_rule_stays_40gb_sxm4_only(no_alloc_conf, gpu):
+    probe = probe_of(*gpu)
+    problems, aside = T.probe_problems(probe, 1 if probe["failures"] else 0)
+    assert problems == [] and T.gpu_accepted(*gpu)
+    # env_probe (TODO1's and TODO2's check, not changed) still finds the other three wrong; TODO3 sets that aside
+    assert [f["kind"] for f in probe["failures"]] == ["gpu"] * env_probe_gpu_findings(gpu)
+    assert aside == [f["reason"] for f in probe["failures"]]
+    assert T.GPUS == A100S
+
+
+@pytest.mark.parametrize("gpu", OTHER_GPUS)
+def test_todo3_refuses_any_other_gpu(no_alloc_conf, gpu):
+    problems, aside = T.probe_problems(probe_of(*gpu), 1)
+    assert not T.gpu_accepted(*gpu) and len(problems) == 1
+    assert problems[0].startswith(f"gpu: GPU {gpu[0]!r}, memory.total {gpu[1]} MiB; {EXPECTED}")
+    assert aside  # env_probe's own findings, never the reason given
+    if gpu[0] is None:
+        assert problems[0].endswith("(exit 9: )")
+
+
+@pytest.mark.parametrize("change, kind", [
+    (dict(torch="2.9.0+cu126"), "torch"), (dict(torch=None, torch_error="exit 1: no torch"), "torch"),
+    (dict(cuda="12.6"), "cuda"), (dict(cuda_available=False), "cuda"), (dict(gpu_processes=1), "busy"),
+    (dict(gpu_processes=None), "busy"), (dict(gpu_memory_used_mib=101), "busy"),
+    (dict(torchrun_shebang_python="/no/such/python3"), "shebang"), (dict(torchrun=None), "shebang"),
+])
+def test_on_an_80gb_a100_every_other_condition_still_refuses(no_alloc_conf, change, kind):
+    problems, aside = T.probe_problems(probe_of(*A100_80, **change), 1)
+    assert [p.split(":")[0] for p in problems] == [kind] and len(aside) == 2
+
+
+def test_on_an_80gb_a100_pytorch_cuda_alloc_conf_still_refuses(monkeypatch):
+    monkeypatch.setenv("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+    problems, _ = T.probe_problems(probe_of(*A100_80), 1)
+    assert problems == ["alloc_conf: PYTORCH_CUDA_ALLOC_CONF is set"]
+
+
+def test_env_probe_s_exit_code_must_match_its_findings(no_alloc_conf):
+    p40, p80 = probe_of(*A100_40), probe_of(*A100_80)
+    assert T.probe_problems(p40, 0)[0] == [] and T.probe_problems(p80, 1)[0] == []
+    assert T.probe_problems(p40, 1)[0] == ["env_probe exit 1"]
+    assert T.probe_problems(p80, 0)[0] == ["env_probe exit 0"]
+    assert T.probe_problems(p80, -9)[0] == ["env_probe exit -9"]
+    # TODO1's run_probe when env_probe wrote no record
+    problems, _ = T.probe_problems(dict(failures=[dict(kind="probe", reason="Traceback ...")]), 1)
+    assert problems[0].startswith("gpu: GPU None") and problems[1:] == ["probe: Traceback ..."]
+
+
+@pytest.mark.parametrize("gpu", A100S)
+def test_base_runs_on_any_of_the_four_a100s_and_the_record_names_it(colab3, gpu):
+    colab3.conf("smi", name=gpu[0], total=gpu[1])
+    res = colab3.start()
+    assert res.returncode == 0, res.stderr
+    rid = f"{BASE}_a1"
+    rec = colab3.closed(rid)
+    assert rec["status"] == "complete", rec["status_note"]
+    assert (rec["gpu_name"], rec["gpu_memory_total_mib"], rec["gpu_model"]) == (*gpu, gpu[0])
+    assert colab3.on_drive(rid)["gpu_name"] == gpu[0] and colab3.on_drive(rid)["gpu_memory_total_mib"] == gpu[1]
+    line = [x for x in rec["checks"] if R3.PROBE_CHECK in x]
+    assert len(line) == 1 and line[0].startswith(f"ok      {R3.PROBE_CHECK}: {T.gpu_text(*gpu)}, torch 2.14.0+cu130")
+    # env_probe's record keeps its own findings (its 40GB-only rule); the start's line says they were set aside
+    assert [f["kind"] for f in rec["env_probe"]["failures"]] == ["gpu"] * env_probe_gpu_findings(gpu)
+    assert ("set aside" in line[0]) is (gpu != A100_40)
+    if gpu == A100_80:
+        assert line[0].endswith("A100-SXM4-40GB-only GPU findings set aside (todo3.md revision 2): GPU "
+                                "'NVIDIA A100-SXM4-80GB', NVIDIA A100-SXM4-40GB expected; memory.total 81920 MiB, "
+                                "40960 expected")
+    if gpu == PCIE_40:
+        assert line[0].endswith("set aside (todo3.md revision 2): GPU 'NVIDIA A100-PCIE-40GB', NVIDIA A100-SXM4-40GB "
+                                "expected")
+
+
+@pytest.mark.parametrize("gpu", [("NVIDIA L4", 23034), ("Tesla T4", 15360), ("NVIDIA H100 80GB HBM3", 81559),
+                                 ("NVIDIA A100-SXM4-40GB", 81920), ("NVIDIA A100-SXM4-80GB", 40960),
+                                 ("NVIDIA A100-PCIE-40GB", 81920), ("NVIDIA A100 80GB PCIe", 40960),
+                                 ("A100-PCIE-40GB", 40960)])
+def test_start_refuses_any_other_gpu(colab3, gpu):
+    colab3.conf("smi", name=gpu[0], total=gpu[1])
+    refused(re.escape(f"gpu: GPU {gpu[0]!r}, memory.total {gpu[1]} MiB; {EXPECTED}"))
+    assert not any(colab3.drive.iterdir()) and not (colab3.content / "exp04_runs").exists()
+
+
+def test_start_on_an_80gb_a100_still_refuses_another_torch(colab3):
+    colab3.conf("smi", name=A100_80[0], total=A100_80[1])
+    colab3.conf("probe", versions=dict(torch="2.9.0+cu126"))
+    refused(re.escape("torch: torch '2.9.0+cu126', 2.14.0+cu130 expected"))
+    assert not any(colab3.drive.iterdir()) and not (colab3.content / "exp04_runs").exists()
+
+
+def test_dry_run_on_an_80gb_a100_lists_the_check(colab3, capsys):
+    colab3.conf("smi", name=A100_80[0], total=A100_80[1])
+    assert R3.start(ns3(dry=True), _test_overrides={}) == 0
+    out = capsys.readouterr().out
+    assert f"ok      {R3.PROBE_CHECK}: NVIDIA A100-SXM4-80GB (81,920 MiB)" in out
+    assert "every check that ran holds" in out and not (colab3.content / "exp04_runs").exists()
+
+
+@pytest.mark.parametrize("gpu, code, words", [
+    (A100_40, 0, "all TODO3 conditions hold (todo3.md revision 2): NVIDIA A100-SXM4-40GB (40,960 MiB)"),
+    (A100_80, 0, "all TODO3 conditions hold (todo3.md revision 2): NVIDIA A100-SXM4-80GB (81,920 MiB)"),
+    (PCIE_40, 0, "all TODO3 conditions hold (todo3.md revision 2): NVIDIA A100-PCIE-40GB (40,960 MiB)"),
+    (PCIE_80, 0, "all TODO3 conditions hold (todo3.md revision 2): NVIDIA A100 80GB PCIe (81,920 MiB)"),
+    (("Tesla T4", 15360), 1, f"NOT MET gpu: GPU 'Tesla T4', memory.total 15360 MiB; {EXPECTED}"),
+    (("NVIDIA L4", 23034), 1, "NOT MET gpu: GPU 'NVIDIA L4', memory.total 23034 MiB"),
+    (("NVIDIA H100 80GB HBM3", 81559), 1, "NOT MET gpu: GPU 'NVIDIA H100 80GB HBM3', memory.total 81559 MiB"),
+    (("NVIDIA A100-SXM4-80GB", 40960), 1, "NOT MET gpu: GPU 'NVIDIA A100-SXM4-80GB', memory.total 40960 MiB"),
+])
+def test_the_notebook_s_probe(colab3, gpu, code, words):
+    colab3.conf("smi", name=gpu[0], total=gpu[1])
+    out = colab3.content / "exp04_tmp" / "env_probe_todo3.json"
+    res = colab3.cli("todo3_run.py", "probe", "--out", str(out))
+    assert res.returncode == code, res.stdout + res.stderr
+    assert words in (res.stdout if code == 0 else res.stderr)
+    assert f"gpu_name: {gpu[0]}\ngpu_memory_total_mib: {gpu[1]}\n" in res.stdout and f"written: {out}" in res.stdout
+    # one line per finding of env_probe's own rule: the name, the memory.total
+    assert res.stdout.count("set aside (env_probe's GPU rule is TODO1's and TODO2's: the A100-SXM4-40GB only)") == \
+        env_probe_gpu_findings(gpu)
+    assert ("all TODO3 conditions hold" in res.stdout) is (code == 0) and ("NOT MET" in res.stderr) is (code == 1)
+    assert (K.read_json(out)["gpu_name"], K.read_json(out)["gpu_memory_total_mib"]) == gpu
+
+
+def test_the_notebook_s_probe_on_an_80gb_a100_still_refuses_a_busy_gpu(colab3):
+    colab3.conf("smi", name=A100_80[0], total=A100_80[1], apps=[123])
+    res = colab3.cli("todo3_run.py", "probe", "--out", str(colab3.content / "exp04_tmp" / "p.json"))
+    assert res.returncode == 1 and "NOT MET busy: 1 processes on the GPU, 0 expected" in res.stderr
+    assert "NOT MET gpu" not in res.stderr
+
+
+def test_the_probe_never_reads_an_earlier_output(colab3, monkeypatch, no_alloc_conf):
+    out = K.tmp_dir() / "env_probe_todo3.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(probe_of(*A100_80)))  # an earlier output that would pass
+    seen = []
+    monkeypatch.setattr(R3.R1, "run_probe", lambda o, t: (seen.append(Path(o).exists()), (1, {}))[1])
+    assert R3.probe_command(out, None) == 1 and seen == [False]
+    with pytest.raises(K.ToolError, match="must be in"):
+        R3.probe_command(colab3.tmp / "elsewhere.json", None)
+    assert seen == [False]
+
+
+@pytest.mark.parametrize("gpu, code", [(A100_40, 0), (A100_80, 1), (PCIE_40, 1), (PCIE_80, 1),
+                                       (("Tesla T4", 15360), 1)])
+def test_env_probe_itself_still_accepts_the_40gb_sxm4_a100_only(colab3, gpu, code):
+    """TODO1's and TODO2's check, env_probe --expect-a100, is not changed: it refuses the other three A100s."""
+    colab3.conf("smi", name=gpu[0], total=gpu[1])
+    res = colab3.cli("env_probe.py", "--expect-a100", "--out", str(colab3.content / "exp04_tmp" / "p.json"))
+    assert res.returncode == code, res.stderr
+    if gpu == A100_80:
+        assert "NOT MET (gpu): GPU 'NVIDIA A100-SXM4-80GB', NVIDIA A100-SXM4-40GB expected" in res.stderr
+        assert "NOT MET (gpu): memory.total 81920 MiB, 40960 expected" in res.stderr
+    assert (K.EXPECT_GPU, K.EXPECT_GPU_MIB) == A100_40
+
+
+@pytest.mark.parametrize("mine, todo2_record, same", [
+    (A100_80, A100_40, False), (A100_40, A100_40, True), (A100_80, None, False), (A100_40, None, True),
+    (A100_80, A100_80, True), ((None, None), A100_40, None),
+    (PCIE_40, A100_40, False), (PCIE_80, A100_40, False), (PCIE_40, None, False), (PCIE_80, PCIE_80, True),
+])
+def test_the_check_names_the_gpu_and_says_when_it_is_not_todo2_s(colab3, mine, todo2_record, same):
+    put_measured(colab3.drive, 1, "complete", gpu_name=mine[0], gpu_memory_total_mib=mine[1])
+    path = put_todo2_check(colab3.content, gpu=todo2_record)
+    res = CHK.check(colab3.drive)
+    m = res["trials"][0]
+    assert (m["gpu_name"], m["gpu_memory_total_mib"]) == mine
+    theirs = todo2_record or A100_40
+    source = (str(path.parent.parent / "exp04-todo2-b524k_a1" / "ledger.json") if todo2_record
+              else CHK.TODO2_GPU_SOURCE)
+    assert (res["todo2"]["gpu_name"], res["todo2"]["gpu_memory_total_mib"], res["todo2"]["gpu_source"]) == \
+        (*theirs, source)
+    c = res["pass_criterion"]["per_run"]["base"]["comparison"]
+    assert (c["gpu_name"], c["gpu_memory_total_mib"], c["todo2_gpu_name"], c["todo2_gpu_memory_total_mib"]) == \
+        (*mine, *theirs)
+    assert c["todo2_gpu_source"] == source and c["same_gpu_as_todo2"] is same
+    assert c["step_s_minus_todo2"] == pytest.approx(0.1)  # the comparison itself is made as before
+    assert res["pass_criterion"]["all"] is True  # the GPU is not part of the pass criterion
+    md = CHK.markdown(res)
+    assert f"- GPU: {T.gpu_text(*mine)}; TODO2: {T.gpu_text(*theirs)} ({source})" in md
+    assert f"| 8/8 | {T.gpu_text(*mine)} |" in md
+    if same is False:
+        note = (f"- NOTE: the GPU is not TODO2's ({T.gpu_text(*mine)} here, {T.gpu_text(*theirs)} in TODO2): the "
+                "differences with TODO2 are between two GPUs, and the time the estimate record adds is a reference "
+                "value (todo3.md revision 2)")
+        assert c["gpu_note"] == note[len("- NOTE: "):] and note in md
+        assert md.index("- NOTE: the GPU") < md.index("- step ms:") < md.index("- run s:")
+    elif same is True:
+        assert c["gpu_note"] is None and "- NOTE:" not in md
+    else:
+        assert "is not known" in c["gpu_note"] and "- NOTE: the GPU of this trial or of TODO2 is not known" in md
+
+
+def test_without_todo2_s_check_the_gpu_is_still_compared(colab3):
+    put_measured(colab3.drive, 1, "complete", gpu_name=A100_80[0], gpu_memory_total_mib=A100_80[1])
+    res = CHK.check(colab3.drive)
+    assert res["todo2"]["note"] == "TODO2's check output was not found"
+    c = res["pass_criterion"]["per_run"]["base"]["comparison"]
+    assert c["same_gpu_as_todo2"] is False and c["todo2_gpu_source"] == CHK.TODO2_GPU_SOURCE
+    assert c["todo2_step_s"] is None and c["step_s_minus_todo2"] is None
+
+
+def test_a_todo2_record_of_another_trial_or_unreadable_is_not_used(colab3):
+    put_measured(colab3.drive, 1, "complete", gpu_name=A100_80[0], gpu_memory_total_mib=A100_80[1])
+    path = put_todo2_check(colab3.content, gpu=A100_80)
+    led = path.parent.parent / "exp04-todo2-b524k_a1" / "ledger.json"
+    led.write_text(json.dumps(dict(run_id="exp04-todo2-b524k_a2", gpu_name=A100_80[0], gpu_memory_total_mib=81920)))
+    assert CHK.check(colab3.drive)["todo2"]["gpu_source"] == CHK.TODO2_GPU_SOURCE
+    led.write_text("{not json")
+    ref = CHK.check(colab3.drive)["todo2"]
+    assert (ref["gpu_name"], ref["gpu_memory_total_mib"], ref["gpu_source"]) == (*A100_40, CHK.TODO2_GPU_SOURCE)
+
+
+def test_upload_carries_the_gpu_to_w_and_b(colab3, monkeypatch):
+    monkeypatch.setenv("WANDB_DIR", str(colab3.tmp / "unused"))  # restored after the test; upload sets its own
+    fake = T1.FakeWandb()
+    monkeypatch.setitem(sys.modules, "wandb", fake)
+    put_measured(colab3.drive, 1, "complete", gpu_name=A100_80[0], gpu_memory_total_mib=A100_80[1],
+                 gpu_model=A100_80[0])
+    put_todo2_check(colab3.content, gpu=A100_40)
+    assert CHK.main(["--drive", str(colab3.drive)]) == 0
+    path = colab3.drive / f"{BASE}_a1" / "ledger.json"
+    assert UP3.upload(path, UP3.latest_check(colab3.drive / "check")) == 0
+    cfg = fake.inits[0]["config"]
+    assert (cfg["gpu_name"], cfg["gpu_memory_total_mib"], cfg["gpu_model"]) == (*A100_80, A100_80[0])
+    c = fake.summary["comparison_todo2"]
+    assert (c["gpu_name"], c["gpu_memory_total_mib"], c["todo2_gpu_name"], c["todo2_gpu_memory_total_mib"]) == \
+        (*A100_80, *A100_40)
+    assert c["same_gpu_as_todo2"] is False and "reference value" in c["gpu_note"]
