@@ -60,6 +60,9 @@ Status: TODO1 on hold (2026-12-12); TODO2 passed (2026-12-12, timing); TODO3 pas
 - TODO3: the base run of the small model at batch 524,288 (#37's LR, 763 steps), the fixed target val loss
   (its final val loss + 0.01) and the estimates recorded during it. Pre-registration: `todo/todo3.md` (approved 2026-12-12, revision 1 on 2026-12-12, revision 2 on 2026-12-13). Result: passed 2026-12-13 on an A100-SXM4-80GB;
   target val loss 3.89389 (val loss 3.88389 at step 763 + 0.01), estimates valid at 8/8 points.
+- TODO4: batches 65,536 / 131,072 / 262,144 / 524,288, K* to the target val loss 3.89389 by stream-style sequential K
+  and the L = a + b ln K fit, the measured knee (first doubling with step ratio > 0.6), and the comparison with the
+  estimates with and without the momentum correction. Pre-registration: `todo/todo4.md` (approved 2026-12-13).
 
 ## Layout
 - `todo/` pre-registrations and results per step (todo1.md, ...)
