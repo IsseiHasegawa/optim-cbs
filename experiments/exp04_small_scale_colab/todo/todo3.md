@@ -2,6 +2,7 @@
 
 - 作成：2026-12-12（チャットのClaude）
 - 状態：**承認済み（2026-12-12 21:12 EST、ユーザー承認）**。runの前にcommitする（CLAUDE.md 4.1）。実装の細部はClaude Codeへの依頼文で決める。
+- 改定1（2026-12-12、ユーザー承認）：Claude Codeの実装中の質問への回答から、推定の実装を流れMの学習中の記録と同じspec 13-2のものに直し、記録する値をそれに合わせた。TODO3用に新しいファイルを作ることも決めた。どのrunも走らせる前の改定。合格基準の『有効』の定めを追加。
 - ラベル：【決定】ユーザー承認済み、【提案】Claudeの提案で未承認、【未決】これから決める、【未確認】未検証、【推測】Claudeの推測（CLAUDE.md 4.3）
 - 根拠：メンターの指示（2026-12-11、`todo2.md`の「背景」）、TODO2の結果（`todo2.md`の「結果」）、本番の推定量の実装（`scripts/track3_cbs_estimators.py`、流れMの学習中の記録`scripts/track3_sweep37_cbs.py`）。
 
@@ -36,10 +37,10 @@ batch 524,288で、#37の設定のまま4億トークン分（763 step）を1本
 - ハードウェアとソフトウェア：Colab Pro、A100-SXM4-40GB、PyTorch 2.14.0+cu130（TODO2と同じ。版は記録する）。
 - データ：TODO1・TODO2と同じfineweb10B（revision固定、manifestのSHA-256をexp03と照合）。
 
-## 推定値の記録【決定 2026-12-12】
-- 実装：本番の推定量の実装`scripts/track3_cbs_estimators.py`を、変えずに使う（流れMの学習中の記録`scripts/track3_sweep37_cbs.py`と同じ使い方）。学習のmicrobatchごとの勾配を集めて計算する記録（流れMの`MUONH_TRAIN_CBS`に当たるもの）を使い、8,192 sequenceの別のprobeは使わない。
+## 推定値の記録【決定 2026-12-12、改定1】
+- 実装：本番の推定量の実装を変えずに使う。流れMの学習中の記録（`scripts/track3_sweep37_cbs.py`の`MUONH_TRAIN_CBS`。exp03の段階0の本番runで使ったもの）と同じく、`scripts/track3_cbs_probe.py`（spec 13-2）の`collector_v2`と`record_train`（NSの入力の記録を含む）を使う。`scripts/track3_cbs_probe.py`と`scripts/track3_cbs_estimators.py`は変えずにimportする。8,192 sequenceの別のprobeは使わない。TODO2のファイルは変えず、TODO3用に新しいファイル（train_small37_cbs.pyなど）を作る。
 - 推定する点：学習の途中の8点。step s_j＝floor(j×763／8)（j＝1〜7）と、最後の学習step 762（j＝8）。つまりstep 95、190、286、381、476、572、667、762。各点で、そのstepのmicrobatchの勾配から、`opt.step()`の前に計算する。
-- 記録する値：MuonHの推定値（補正なしB_core、補正ありB_muonh＝κ×B_core。分母D0・Di・Diiと、重みの方向の項の扱いt1・t0・tba2のすべて）、S1、B_simple、κ、各行列の値。記録はファイルに残し、W&Bにも載せる。
+- 記録する値：流れMの`record_train`が記録する値をすべて。MuonHの推定値（分母up・lo・d0t0・dit0のそれぞれによる補正なしB_coreと、補正ありB_muonh＝κ×B_core）、S1（分母d0・di）、B_simple、κ、行列ごとの値、NSの入力の記録（a・b）。13-1のjackknife（Dii）は記録しない（流れMでも使っていない）。tba2はNSの記録のa・bから後で計算できるので、記録の対象としない。
 - 記録が学習を変えないこと：推定値の記録は、勾配・パラメータ・optimizerの状態を読むだけで変えない。これをテストで確かめる（記録ありとなしで、学習の結果が1ビットも違わないこと。CPUのテスト）。
 - 推定にかかる時間も記録する。
 
@@ -55,7 +56,7 @@ batch 524,288で、#37の設定のまま4億トークン分（763 step）を1本
 
 ## 合格基準
 - 763 stepまで止まらずに走る（complete）。
-- 8点すべてで推定値が記録されている（無効な点があれば、その数と理由を結果に書く。8点のうち1点でも無効なら、TODO3は合格とせず相談する）。
+- 8点すべてで推定値が有効に記録されている。「有効」とは、流れMの記録のstatusがinvalidでなく、行にMuonHの推定値があること。statusがno_estimate（適応batchのAlgorithm 1の移動平均を更新しなかった点。LRの倍率が0.1未満のときもこれになり、step 762は必ずこれになる）は有効に数え、その理由を一覧に書く。ある分母で値が0以下のため推定値がnullになっても点は有効とし、その分母をnullとして一覧に書く（本番と同じく、その分母は界なしとして扱う）。invalidの点が1つでもあれば、TODO3は合格とせず相談する。
 - 目標val lossが、上の規則で計算できる。
 
 ## 測る値
