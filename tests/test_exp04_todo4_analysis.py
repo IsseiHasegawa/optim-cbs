@@ -707,11 +707,52 @@ CASES = {
 }
 
 
+# revision 3: the lines of each text of the predictions in the legend (three when two lines do not fit the figure)
+LEGEND_LINES = {"value": 2, "between": 3, "upper": 2, "lower": 3, "none": 1, "wide": 2}
+
+
+def drawn(res, out):
+    """The figure draw() kept, drawn again: its size, the axes, the axes' texts, and each legend's texts with their
+    colours and boxes in pixels."""
+    import matplotlib.pyplot as plt
+    fig, rec = FIG.attempt(res, 100, out["data_top"])
+    assert rec["texts"] == out["texts"]
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    ax = fig.axes[0]
+    got = SimpleNamespace(size=tuple(fig.get_size_inches()), position=tuple(ax.get_position().bounds),
+                          axes_box=ax.get_window_extent(r), figure_box=fig.bbox,
+                          axes_texts=[t.get_text() for t in ax.texts],
+                          legends=[[(t.get_text(), t.get_color(), t.get_window_extent(r)) for t in leg.get_texts()]
+                                   for leg in fig.legends])
+    plt.close(fig)
+    return got
+
+
 @pytest.mark.parametrize("case", list(CASES))
 def test_the_figure_has_no_text_over_text_or_lines_and_no_abbreviation(real, tmp_path, case):
+    """Item 8 with revision 3: the texts of the predictions are the first row of the legend below the axes, not in
+    the axes; only b*'s label is placed in the axes; no text over another or over a line, none outside the figure."""
     res = real.res if CASES[case] is None else variant(real.res, *CASES[case][:3])
     out = FIG.draw(res, tmp_path / "f.png", dpi=100)
     assert out["problems"] == [], out["problems"]
+    assert list(out["placements"]) == ["bstar"]
+    g = drawn(res, out)
+    assert g.size == (9.2, 7.0) and g.position == pytest.approx((0.11, 0.40, 0.80, 0.545))
+    assert not [t for t in g.axes_texts if "momentum correction" in t]
+    assert len(g.legends) == 2
+    first, second = g.legends
+    assert [t.split("\n")[0] for t, _, _ in first] == ["With momentum correction: predicted 42k",
+                                                       "Without momentum correction: predicted 1.38M"]
+    assert [c for _, c, _ in first] == [FIG.BLUE, FIG.ORANGE_TEXT]
+    assert [t.count("\n") + 1 for t, _, _ in first] == [LEGEND_LINES[case]] * 2
+    if LEGEND_LINES[case] == 3:
+        assert all(t.split("\n")[2].startswith("(") and t.endswith(")") for t, _, _ in first)
+    assert [t for t, _, _ in second][:2] == ["Steps to target, 95% interval", "Without the seed-2 runs (reference)"]
+    fb = g.figure_box
+    for _, _, bb in first + second:
+        assert bb.y1 < g.axes_box.y0 and fb.x0 <= bb.x0 and bb.x1 <= fb.x1  # below the axes, inside the figure
+    assert min(bb.y0 for _, _, bb in first) > max(bb.y1 for _, _, bb in second)  # the predictions' row on top
     texts = out["texts"]
     joined = "\n".join(t.replace("\n", " ") for t in texts)
     want = CASES[case][3] if CASES[case] else "Measured critical batch size b* ≈ 47.2k"
@@ -760,6 +801,10 @@ def test_the_figure_texts_of_the_main_case(real, tmp_path):
     assert [b for b, _ in FIG.figure_data(real.res)["open"]] == [65536, 131072, 524288]
     assert out["scaling_from"] == [32768, real.res["batches"]["32768"]["with_seed2"]["kstar"]]
     assert "MuonH (momentum 0.95): measured and predicted critical batch size" in joined
+    # revision 3: the data reach the axes fraction 0.9, and only b*'s label is placed (the rows of the legend fit)
+    assert out["data_top"] == FIG.DATA_TOPS[0] == 0.9 and FIG.BSTAR_TOP == 1.0
+    assert list(out["placements"]) == ["bstar"]
+    assert FIG.three_lines("A: b\n= c (d)") == "A: b\n= c\n(d)" and FIG.three_lines("A: b") == "A: b"
 
 
 def test_the_overlap_check_finds_planted_overlaps(tmp_path):

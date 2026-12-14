@@ -1,11 +1,13 @@
 """exp04 TODO4 revision 2 item 8: the one figure (todo/todo4.md "改定2で加えた決まり" 8), in the form of the mock-up
-the user approved on 2026-12-13. Steps to the target against batch size (log2), the main fit's K* with its 95%
-interval (Fieller, sigma 0.0013), the K* before the seed 2 runs (open), perfect scaling from the smallest batch with a
-K*, b* (black line, grey band: its interval), the predicted critical batch sizes with (blue, solid) and without (orange,
-dashed) the momentum correction with their ranges within the window (bands), the estimates themselves (triangles) and
-the x0 arrows. The labels are placed from a few candidate positions so that no text overlaps another text, a line,
-an arrow or a marker, and every text stays inside the axes or the figure; what still overlaps is returned (the check
-writes it into its outputs). matplotlib is imported here only.
+the user approved on 2026-12-13, with revision 3's layout (2026-12-14): the two texts of the predictions are in the
+first row of the legend below the figure (in three lines when two do not fit the figure's width), and the data use the
+top of the axes. Steps to the target against batch size (log2), the main fit's K* with its 95% interval (Fieller,
+sigma 0.0013), the K* before the seed 2 runs (open), perfect scaling from the smallest batch with a K*, b* (black line,
+grey band: its interval), the predicted critical batch sizes with (blue, solid) and without (orange, dashed) the
+momentum correction with their ranges within the window (bands), the estimates themselves (triangles) and the x0
+arrows. b*'s label is placed from a few candidate positions so that it
+overlaps no other text, line, arrow or marker and stays inside the axes; every text stays inside the figure; what still
+overlaps is returned (the check writes it into its outputs). matplotlib is imported here only.
 """
 import itertools
 import math
@@ -19,8 +21,8 @@ NOTE_PREDICTED = ("Predicted critical batch size = 4.03 × estimate, assuming pe
 NOTE_COORDINATE = ("The measured critical batch size b* is placed at the smaller batch of its pair, "
                    "so it can lie left of the visible bend of the points.")
 TITLE = "MuonH (momentum 0.95): measured and predicted critical batch size"
-BSTAR_TOP = 0.62  # the b* line stops here (axes fraction) to leave the top rows to the labels, as in the mock-up
-DATA_TOPS = (0.75, 0.66, 0.58)  # the top of the data (axes fraction), lowered when the labels find no free place
+BSTAR_TOP = 1.0  # revision 3: no label above the data, so the b* line runs to just below the data's top
+DATA_TOPS = (0.9, 0.8, 0.7)  # the top of the data (axes fraction), lowered when b*'s label finds no free place
 MAX_TRIES = 3000  # label placements tried before the best one found is taken (its overlaps are then reported)
 
 
@@ -90,6 +92,12 @@ def variants(text):
     return out
 
 
+def three_lines(text):
+    """A two-line text of a prediction with its second line broken before "(" (revision 3); other texts as they are."""
+    v = variants(text)
+    return v[1] if "\n" in text and len(v) > 1 else text
+
+
 def figure_data(res):
     """What the figure draws, from the check's result."""
     batches = sorted(int(b) for b in res["bstar"]["main"]["point"]["batches"])
@@ -144,7 +152,7 @@ def y_limits(d, top=DATA_TOPS[0]):
 
 def draw(res, path, dpi=300):
     """Draws the figure to path (PNG) and returns dict(problems=[...], placements={...}, texts, xlim, ylim): with the
-    data up to the axes fraction 0.75 as in the mock-up, or lower when the labels find no free place there."""
+    data up to the axes fraction 0.9 (revision 3), or lower when b*'s label finds no free place there."""
     import matplotlib.pyplot as plt
     best = None
     for top in DATA_TOPS:
@@ -172,8 +180,8 @@ def attempt(res, dpi, top):
     from matplotlib.patches import Patch
 
     d = figure_data(res)
-    fig = plt.figure(figsize=(9.2, 6.3), dpi=dpi)
-    ax = fig.add_axes([0.11, 0.335, 0.80, 0.605])
+    fig = plt.figure(figsize=(9.2, 7.0), dpi=dpi)
+    ax = fig.add_axes([0.11, 0.40, 0.80, 0.545])
     x0, x1 = x_limits(d)
     y0, y1 = y_limits(d, top)
     bstar_top = min(BSTAR_TOP, top - 0.04)
@@ -294,16 +302,10 @@ def attempt(res, dpi, top):
         wtext += "\n" + gap_words(gw["multiple"], gw["gap"])
         ntext += "\n" + gap_words(gn["multiple"], gn["gap"])
 
-    labels = dict(
-        with_=ax.text(0, 0, wtext, color=BLUE, fontsize=11.5, linespacing=1.25),
-        without=ax.text(0, 0, ntext, color=ORANGE_TEXT, fontsize=11.5, linespacing=1.25),
-        bstar=ax.text(0, 0, btext, color=INK, fontsize=11.5, linespacing=1.25))
-    rows = (0.955, 0.84, 0.785, 0.725, 0.61, 0.50)
-    keys = ("with_", "without", "bstar")
+    # revision 3: the texts of the predictions are in the legend (below), so only b*'s label is placed in the axes
+    labels = dict(bstar=ax.text(0, 0, btext, color=INK, fontsize=11.5, linespacing=1.25))
+    keys = ("bstar",)
     cand = dict(
-        with_=[(p_w, f, h, t) for t in variants(wtext) for f in rows for h in ("left", "right")],
-        without=[(p_n, f, h, t) for t in variants(ntext) for f in (0.84, 0.955, 0.785, 0.725, 0.61, 0.50)
-                 for h in ("right", "left")],
         bstar=[(x, f, h, t) for t in variants(btext) for f in (0.13, 0.20, 0.27, 0.34, 0.41, 0.48, 0.55, 0.725)
                for x, h in anchors])
     fig.canvas.draw()
@@ -354,17 +356,36 @@ def attempt(res, dpi, top):
     if d["bounds"]:
         handles.append(Line2D([], [], color=INK, marker=r"$\uparrow$", ms=10, ls="none",
                               label="Steps to target is a bound"))
-    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.215), ncol=3, frameon=False,
+    # revision 3: the first row of the legend is the two predictions, each a band with its line over it
+    def predicted_row(texts):
+        leg = fig.legend(
+            handles=[(Patch(color=BLUE_BAND), Line2D([], [], color=BLUE, lw=2.2)),
+                     (Patch(color=ORANGE_BAND), Line2D([], [], color=ORANGE, lw=2.2, ls=(0, (5, 3))))],
+            labels=texts, loc="upper center", bbox_to_anchor=(0.5, 0.300), ncol=2, frameon=False,
+            fontsize=10.5, handlelength=2.6, columnspacing=2.4)
+        for t, c in zip(leg.get_texts(), (BLUE, ORANGE_TEXT)):
+            t.set_color(c)
+        return leg
+
+    predicted = predicted_row([wtext, ntext])
+    fig.canvas.draw()
+    fb, rd = fig.bbox, fig.canvas.get_renderer()
+    if any(bb.x0 < fb.x0 or bb.x1 > fb.x1 for bb in (t.get_window_extent(rd) for t in predicted.get_texts())):
+        # revision 3 (the user's decision): a row wider than the figure has both texts in three lines, broken before
+        # "(" as the labels in the axes were before
+        predicted.remove()
+        predicted = predicted_row([three_lines(wtext), three_lines(ntext)])
+    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.180), ncol=3, frameon=False,
                fontsize=10.5, handlelength=2.2, columnspacing=1.6)
-    fig.text(0.5, 0.055, NOTE_PREDICTED, ha="center", va="bottom", fontsize=9.5, color="#666666")
-    fig.text(0.5, 0.022, NOTE_COORDINATE, ha="center", va="bottom", fontsize=9.5, color="#666666")
+    fig.text(0.5, 0.050, NOTE_PREDICTED, ha="center", va="bottom", fontsize=9.5, color="#666666")
+    fig.text(0.5, 0.020, NOTE_COORDINATE, ha="center", va="bottom", fontsize=9.5, color="#666666")
     fig.canvas.draw()
     problems = problems_of(fig, ax, fig.canvas.get_renderer(), list(labels.values()) + texts_fixed, obstacles,
                            everything=True)
     texts = [t.get_text() for t in fig.findobj(matplotlib.text.Text) if t.get_text()]
     return fig, dict(problems=problems, data_top=top, texts=texts, xlim=[x0, x1], ylim=[y0, y1], scaling_from=scaling,
                      placements={k: dict(x=c[0], height=c[1], side=c[2], lines=c[3].count("\n") + 1)
-                                 for k, c in zip(("with", "without", "bstar"), best)})
+                                 for k, c in zip(keys, best)})
 
 
 def problems_of(fig, ax, renderer, axes_texts, obstacles, everything=False):
