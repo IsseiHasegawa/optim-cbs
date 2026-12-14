@@ -66,7 +66,7 @@ SECRET_NAMES = T2T.SECRET_NAMES
 FAKE_DIST = T2T.FAKE_DIST
 V, DIM, LAYERS, SEQ, MBS, B_TINY = T2T.V, T2T.DIM, T2T.LAYERS, T2T.SEQ, T2T.MBS, T2T.B_TINY
 NEW_FILES = ("train_small37_sweep.py", "todo4_common.py", "todo4_plan.py", "todo4_run.py", "exp04_todo4_check.py",
-             "todo4_upload_wandb.py", "notebooks/todo4_colab.ipynb")
+             "todo4_upload_wandb.py", "todo4_bstar.py", "todo4_figure.py", "notebooks/todo4_colab.ipynb")
 
 
 # ----------------------------------------------------------------------------- 0. files kept as they are
@@ -1757,8 +1757,11 @@ def test_the_check_writes_json_and_markdown_and_never_replaces_them(sweep, monke
     assert "- s_hit = 750 (393,216,000 tokens); points used [95, 190, 286, 381, 476, 572, 667]" in md
     assert [ln.split(" | ")[0] for ln in md.splitlines() if ln.startswith(("| core_", "| muonh_"))] == [
         "| core_up", "| core_lo", "| muonh_up", "| muonh_lo"]
-    # the comparison with the knee waits for todo4.md revision 2: no gap, no closer
-    assert not any(w in md.lower() for w in ("gap", "closer", "comparison")) and "comparison" not in res
+    # the synthetic base rows are not revision 2's window: stop and ask, no comparison and no figure (revision 2
+    # item 2; the comparison and the figure are tested in test_exp04_todo4_analysis.py)
+    assert res["window_check"]["ok"] is False and res["comparison"] is None and res["figure"] is None
+    assert md.splitlines()[2] == "## 報告の材料（todo4.mdの改定2の9）" and "**止めて相談**" in md
+    assert res["bstar"]["main"]["point"]["knee_pair"] == [65536, 131072]
     first = {p.name: p.read_bytes() for p in out.iterdir()}
     capsys.readouterr()
     assert CHK.main(args) == 1
