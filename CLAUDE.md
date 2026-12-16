@@ -145,6 +145,8 @@ Exception for exp04 TODO3 (the base run of the small #37 MuonH model, its target
 
 Exception for exp04 TODO4 (the batch sweep of the small #37 MuonH model to the target val loss 3.89389, on Colab Pro's A100s, decided 2026-12-13, `experiments/exp04_small_scale_colab/todo/todo4.md` revision 1): the W&B group is `exp04-todo4`; one trial is one W&B run named by its run_id, `exp04-todo4-b<batch tokens>_k<K>_s<seed>_a<attempt>` (`<attempt>` counts the trials of the same run, failed starts included), which is also the W&B id; `job_type` and the ledger role are `sweep` (runs of the K rule), `sigma` (the run that measures sigma) or `seedrep` (runs of the seed rule); the ledger has `experiment=exp04` and `method=muonh37_l8_d384_sqrtkappa`; a trial's ledger is `<run_id>/ledger.json` in the Drive folder `MyDrive/optim-cbs/exp04/todo4/`, the plans are in `todo4/plan/` and the analysis outputs in `todo4/check/`; the branch is `feat/exp04-todo4-sweep`.
 
+Exception for exp05 TODO1 (the one-step CBS on a small MLP, run on the Mac's CPU, decided 2026-12-16, `experiments/exp05_onestep_cbs/todo/todo1.md`): the W&B group is `exp05-todo1`; a Mac run has no job id, so one trial is one W&B run named by its run_id, `exp05-todo1-<part>_s<seed>_a<attempt>` (`<part>`: check, main; `<attempt>` counts the trials of the same part and seed; a resumed trial keeps its number), which is also the W&B id; `job_type` and the ledger role are `check` or `main`; the ledger has `experiment=exp05` and `method=muonh_muon_mlp`; a trial's ledger is `logs/exp05_todo1/<run_id>/ledger.json` (outside git); the branch is `feat/exp05-todo1-mlp`.
+
 ## 6. Files and folders
 
 ```

@@ -1,0 +1,33 @@
+# exp05 One-step critical batch size: measured against estimated
+
+Status: TODO1 approved (2026-12-16), not measured yet.
+
+## Why this exists
+- Question: the v2 draft estimates the critical batch size (CBS) of MuonH from the gradient noise. How far is the
+  estimate from the measured CBS, and does the ratio x = measured / estimate stay the same during training?
+- "One-step CBS" here: the batch size at which one step, at frozen weights, reaches 90% of the best noise-free
+  progress. It is not the CBS of a whole training run (steps to a target loss, as in exp03 and exp04).
+
+## Plan
+1. TODO1: a small MLP on the Mac's CPU. Practice of the measuring method, and a first look at x.
+2. Next (its own pre-registration): one training point of the Track 3 model (MuonH, beta 0.95) whose estimates were
+   already measured in exp03 TODO12, to learn the time and the precision.
+3. Then, only if the user decides so after seeing the cost: the other seven points.
+
+## TODO1 in short (the pre-registration is [todo/todo1.md](todo/todo1.md), which holds every rule)
+- Purpose: show that the method and the code work; make the final figure once from end to end.
+- Hypothesis (empirical, not derived): x of the MuonH formula is constant over the training steps, x of the usual
+  (Euclidean) formula is not.
+- Varied: momentum beta at training step 5 (check); the training step at beta 0.95 (main). One at a time.
+- Held fixed: the model, the data, the training up to each checkpoint, the history of 200 independent batches, 3 seeds.
+- Metrics: the one-step CBS with its 95% interval, three estimates, x, and max / min of x over the 18 points.
+- Pass criteria: eight, about the method only (todo1.md). Whether x is constant is not one of them.
+- Cost cap: none (Mac CPU, no SU and no Colab units; about 75 minutes expected).
+
+## TODO list
+- [ ] TODO1: the small MLP. Pre-registration: [todo/todo1.md](todo/todo1.md) (approved 2026-12-16 17:49 EST)
+
+## Layout
+- `todo/` pre-registrations and results per step
+- `reference/` the reference code and values of 2026-12-16, kept unchanged
+- `results/`, `figures/` small outputs only; raw values are in `logs/exp05_todo1/` (outside git) and on W&B
