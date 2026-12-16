@@ -586,6 +586,32 @@ def test_changed_checkpoints_refuse(place, capsys):
         assert "changed since they were made" in capsys.readouterr().err
 
 
+def test_checkpoints_are_made_once_and_read_back(place, seed0, capsys):
+    """The real checkpoints and the real way from them to a condition's record; only the progress is made up."""
+    shutil.rmtree(place.checkpoints)
+    assert R.main(["checkpoints"], place) == 0 and "made 18 checkpoints" in capsys.readouterr().out
+    before = {f.name: (R.sha256(f), f.stat().st_mtime_ns) for f in place.checkpoints.iterdir()}
+    assert len(before) == 19
+    assert R.main(["checkpoints"], place) == 0 and "nothing was made" in capsys.readouterr().out
+    assert before == {f.name: (R.sha256(f), f.stat().st_mtime_ns) for f in place.checkpoints.iterdir()}
+
+    class MadeUp(R.Weights):
+        def meter(self, seed, step, beta, method):
+            ck = NoLoss(self(seed, step))
+            ck.progress = lambda u, eta, method: 1 - (eta / 0.05 - 1) ** 2
+            return O.Meter(ck, seed, step, beta, method, history=5)
+    w = MadeUp(place)
+    assert all(torch.equal(w(0, 40).w[b], seed0[2][40][b]) for b in O.BLOCKS)
+    with pytest.raises(O.Stopped, match="asked for batch 1,"):  # the made-up share is 1 at every batch
+        R.measure_condition(place, "check", 0, (5, 0.95, "muonh"), w, box := [])
+    assert [a["batch"] for a in box[0].attempts] == [128, 64, 32, 16, 8, 4, 2]
+    facts, grad = w.facts(0, 5)
+    assert facts["loss"] == pytest.approx(2.248, abs=1e-3) and json.dumps(facts) and len(grad["W2"]) == 256
+    path = place.checkpoints / R.checkpoint_name(0, 5)
+    path.write_bytes(path.read_bytes() + b" ")
+    assert R.main(["checkpoints"], place) == 2
+
+
 def test_two_commands_at_once(place, capsys):
     with R.one_at_a_time(place):
         assert R.main(["precheck"], place) == 2
