@@ -1,6 +1,6 @@
 # exp05 One-step critical batch size: measured against estimated
 
-Status: TODO1 measured (2026-12-16). x is not constant for any of the three formulas, neither over the 18 points nor within a seed. Pass criterion 8 is not met, so the practice counts as not passed. TODO2, a way of measuring that can also be used on the Track 3 model, tried on the same MLP, is pre-registered (2026-12-17) and not measured yet.
+Status: TODO1 measured (2026-12-16). x is not constant for any of the three formulas, neither over the 18 points nor within a seed. Pass criterion 8 is not met, so the practice counts as not passed. TODO2, a way of measuring that can also be used on the Track 3 model, tried on the same MLP, was measured on 2026-12-17 and passed: all four criteria are met. Next is the pre-registration of one training point of the Track 3 model.
 
 ## Why this exists
 - Question: the v2 draft estimates the critical batch size (CBS) of MuonH from the gradient noise. How far is the
@@ -12,7 +12,8 @@ Status: TODO1 measured (2026-12-16). x is not constant for any of the three form
 1. TODO1: a small MLP on the Mac's CPU. Practice of the measuring method, and a first look at x. Done, not passed.
 2. TODO2: a way of measuring that needs neither the true gradient nor the loss on all data, on TODO1's checkpoints,
    compared with TODO1's values. The practice on the MLP has to pass before the Track 3 model (decided 2026-12-16).
-3. Next, only if TODO2 passes (its own pre-registration): one training point of the Track 3 model (MuonH, beta 0.95)
+   Done, passed.
+3. Next, since TODO2 passed (its own pre-registration): one training point of the Track 3 model (MuonH, beta 0.95)
    whose estimates were already measured in exp03 TODO12, to learn the time and the precision.
 4. Then, only if the user decides so after seeing the cost: more points.
 
@@ -35,10 +36,13 @@ Status: TODO1 measured (2026-12-16). x is not constant for any of the three form
 - Metrics: the one-step CBS with its 95% interval, the number of sets that it takes, and its ratio to TODO1's value.
 - Pass criteria: eight tests before measuring and four criteria after it. Whether x is constant is not one of them.
 - Cost cap: none (Mac CPU, no SU and no Colab units; about 15 to 20 minutes expected).
+- Result (2026-12-17): passed. The new value over TODO1's is 0.985 on average (95% interval 0.959 to 1.012) and 0.849 to
+  1.029 at the single conditions; at most 24 sets were needed, and measuring took about 5 minutes. Whether it works as
+  well on the Track 3 model is not known.
 
 ## TODO list
 - [x] TODO1: the small MLP. Pre-registration and result: [todo/todo1.md](todo/todo1.md) (measured 2026-12-16; not passed: criterion 8)
-- [ ] TODO2: the new way of measuring on the same MLP. Pre-registration: [todo/todo2.md](todo/todo2.md) (approved 2026-12-17; not measured yet)
+- [x] TODO2: the new way of measuring on the same MLP. Pre-registration and result: [todo/todo2.md](todo/todo2.md) (measured 2026-12-17; passed)
 
 ## Layout
 - `todo/` pre-registrations and results per step
