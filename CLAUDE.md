@@ -147,6 +147,8 @@ Exception for exp04 TODO4 (the batch sweep of the small #37 MuonH model to the t
 
 Exception for exp05 TODO1 (the one-step CBS on a small MLP, run on the Mac's CPU, decided 2026-12-16, `experiments/exp05_onestep_cbs/todo/todo1.md`): the W&B group is `exp05-todo1`; a Mac run has no job id, so one trial is one W&B run named by its run_id, `exp05-todo1-<part>_s<seed>_a<attempt>` (`<part>`: check, main; `<attempt>` counts the trials of the same part and seed; a resumed trial keeps its number), which is also the W&B id; `job_type` and the ledger role are `check` or `main`; the ledger has `experiment=exp05` and `method=muonh_muon_mlp`; a trial's ledger is `logs/exp05_todo1/<run_id>/ledger.json` (outside git); the branch is `feat/exp05-todo1-mlp`.
 
+Exception for exp05 TODO2 (a way of measuring the one-step CBS that can also be used on a language model, tried on TODO1's MLP, run on the Mac's CPU, decided 2026-12-17, `experiments/exp05_onestep_cbs/todo/todo2.md`): as for exp05 TODO1, with the W&B group `exp05-todo2`; the run_id and W&B id `exp05-todo2-main_s<seed>_a<attempt>`; `job_type` and the ledger role `main`; `method=muonh_mlp_chunks`; the ledger `logs/exp05_todo2/<run_id>/ledger.json` (outside git); the branch `feat/exp05-todo2-method`.
+
 ## 6. Files and folders
 
 ```
