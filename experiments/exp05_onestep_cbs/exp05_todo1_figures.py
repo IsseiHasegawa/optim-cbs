@@ -1,9 +1,10 @@
 """The figures of exp05 TODO1 (todo/todo1.md "図"), drawn from what exp05_todo1_analysis.collect() computes from the raw
 progress: A the measured one-step CBS and the three estimates against the training step, one panel per seed (averaging
 the seeds would hide the difference between the MuonH and Muon formulas, todo1.md "判定"); B x = measured / estimate
-against the training step, the seeds as light points and their geometric mean as a line; the supplement measurement 1,
-against beta. The estimates include kappa and no other factor. Each is written as PNG and PDF, and checked for
-overlapping text with scripts/track3_fig_overlap.py.
+against the training step, the seeds as light points and their geometric mean as a line; C the same x with a line per
+seed, one panel per formula (side result 5); the supplement measurement 1, against beta. The estimates include kappa
+and no other factor. Each is written as PNG and PDF, and checked for overlapping text with
+scripts/track3_fig_overlap.py.
 """
 import sys
 from pathlib import Path
@@ -17,6 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 INK, SECONDARY, GRID = "#191919", "#666666", "#e2e2e2"
 STYLE = {"muonh": ("#257de0", "s", "MuonH formula"), "muon": ("#f47230", "^", "Muon formula"),
          "euclidean": ("#00b894", "D", "Euclidean formula (the usual one)")}
+# Hues of their own, so that a seed in figure C is not taken for a formula of the other figures.
+SEED_STYLE = {0: ("#4b2fc4", "o", "-"), 10: ("#d9488f", "v", (0, (5, 2))), 20: ("#b88600", "P", (0, (1.2, 1.4)))}
 NOTE = "One step at frozen weights, small MLP, MuonH. Not the critical batch size of a whole training run."
 RC = {"font.size": 10, "axes.edgecolor": SECONDARY, "axes.linewidth": 0.8, "text.color": INK, "axes.labelcolor": INK,
       "xtick.color": SECONDARY, "ytick.color": SECONDARY, "xtick.labelcolor": INK, "ytick.labelcolor": INK,
@@ -112,6 +115,46 @@ def figure_b(p, data):
     return fig
 
 
+def equal_ratio_limits(groups, room=1.12):
+    """One (bottom, top) per group of positive values: the same top / bottom for all, each around its own middle."""
+    ends = [(min(g), max(g)) for g in groups]
+    half = np.sqrt(max(hi / lo for lo, hi in ends)) * room
+    return [(np.sqrt(lo * hi) / half, np.sqrt(lo * hi) * half) for lo, hi in ends]
+
+
+def figure_c(p, data):
+    """x against the training step, one panel per formula and one line per seed."""
+    from matplotlib.ticker import LogLocator
+    points = [q for q in data["main"] if q["method"] == "muonh"]
+    steps = list(O.STEPS)
+    fig, axes = p.subplots(1, 3, figsize=(10, 4.9))
+    limits = equal_ratio_limits([[q["x"][f] for q in points] for f in O.FORMULAS])
+    for ax, f, (bottom, top) in zip(axes, O.FORMULAS, limits):
+        if bottom < 1 < top:
+            ax.axhline(1, color=SECONDARY, linewidth=1.2, linestyle=(0, (6, 4)), label="Measured = estimate", zorder=1)
+        for seed in O.SEEDS:
+            color, marker, line = SEED_STYLE[seed]
+            x = {q["step"]: q["x"][f] for q in points if q["seed"] == seed}
+            ax.plot(range(len(steps)), [x[s] for s in steps], color=color, marker=marker, linestyle=line, linewidth=2,
+                    markersize=9, markeredgecolor="white", markeredgewidth=0.8, label=f"Seed {seed}", zorder=3)
+        ax.set_title(STYLE[f][2], fontsize=10)
+        finish_axes(ax, [str(s) for s in steps], "Training step")
+        ax.yaxis.set_major_locator(LogLocator(subs=(1, 1.5, 2, 3, 5, 7)))
+        ax.set_ylim(bottom, top)
+    axes[0].set_ylabel("x = measured / estimate")
+    found = {}
+    for ax in axes:
+        found.update({n: h for h, n in zip(*ax.get_legend_handles_labels())})
+    names = [f"Seed {s}" for s in O.SEEDS] + [n for n in found if not n.startswith("Seed")]
+    legend_below(fig, [found[n] for n in names], names, len(names), 0.115)
+    fig.suptitle("One-step critical batch size: measured over estimated, seed by seed", fontsize=12, y=0.985)
+    fig.text(0.5, 0.07, "The three vertical axes start at different values but span the same ratio. Momentum 0.95.",
+             ha="center", fontsize=9, color=SECONDARY)
+    fig.text(0.5, 0.022, NOTE, ha="center", fontsize=9, color=SECONDARY)
+    fig.subplots_adjust(left=0.07, right=0.985, top=0.87, bottom=0.295, wspace=0.17)
+    return fig
+
+
 def figure_s(p, data):
     points, betas = data["check"], list(O.BETAS)
     fig = p.figure(figsize=(12, 4.9))
@@ -137,7 +180,8 @@ def figure_s(p, data):
     return fig
 
 
-FIGURES = {"todo1_fig_a_cbs": figure_a, "todo1_fig_b_x": figure_b, "todo1_fig_s_beta": figure_s}
+FIGURES = {"todo1_fig_a_cbs": figure_a, "todo1_fig_b_x": figure_b, "todo1_fig_c_x_by_seed": figure_c,
+           "todo1_fig_s_beta": figure_s}
 
 
 def draw_all(data, folder, dpi=200):

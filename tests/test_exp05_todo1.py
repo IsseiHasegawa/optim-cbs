@@ -20,6 +20,7 @@ REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp05_onestep_cbs"
 sys.path.insert(0, str(EXP))
 import exp05_todo1_analysis as A  # noqa: E402
+import exp05_todo1_figures as F  # noqa: E402
 import exp05_todo1_judge as J  # noqa: E402
 import exp05_todo1_run as R  # noqa: E402
 import exp05_todo1_upload_wandb as W  # noqa: E402
@@ -443,6 +444,97 @@ def test_detail_7_replaces_only_in_the_standard_deviation_and_the_slope():
     assert not judged(np.full(18, 0.9), boot=boot)["replaced_flag"]  # 2.4%
 
 
+SEEDS18 = np.repeat(O.SEEDS, 6)
+APART = np.repeat([0.95, 1.99, 2.73], 6)        # every seed at its own level, as measurement 1 found
+
+
+def within(x, noise=0.02, est=None, boot=None):
+    """Side result 5 of x = measured / EST, with resamples of `noise` around it."""
+    m = np.asarray(x) * EST
+    boot = m * np.exp(np.random.default_rng(0).normal(0, noise, (500, 18))) if boot is None else boot
+    return A.within_seed(m, boot, est or {"muonh": EST, "muon": EST * np.exp(np.linspace(0, 1, 18))}, m / 2, m * 2,
+                         SEEDS18)
+
+
+def test_side_5_judges_every_seed_by_itself():
+    assert judged(APART)["formulas"]["muonh"]["main"]["verdict"] == "一定でない"
+    r = within(APART)["formulas"]["muonh"]
+    assert [r["seeds"][str(s)]["verdict"] for s in O.SEEDS] == ["一定"] * 3
+    assert all(r["seeds"][str(s)]["max_over_min"] == pytest.approx(1) for s in O.SEEDS)
+    assert r["sentence"] == "1つの学習の中では、xは1.4倍の幅で同じだった" and r["residual_sd"] == pytest.approx(0, abs=1e-9)
+
+    unsure, changed = APART.copy(), APART.copy()
+    unsure[8] *= 1.42                           # seed 10 only: above 1.4, the interval reaches below it
+    changed[14] *= 2                            # seed 20 only
+    r = within(unsure)["formulas"]["muonh"]
+    assert [r["seeds"][str(s)]["verdict"] for s in O.SEEDS] == ["一定", "決まらない", "一定"]
+    assert r["seeds"]["10"]["max_over_min"] == pytest.approx(1.42) and r["sentence"] == "決まらない"
+    r = within(changed)["formulas"]["muonh"]
+    assert [r["seeds"][str(s)]["verdict"] for s in O.SEEDS] == ["一定", "一定", "一定でない"]
+    assert r["seeds"]["20"]["ci"][0] > 1.4 and r["sentence"] == "1つの学習の中でも、xは変わった"
+    both = np.where(np.arange(18) == 8, unsure, changed)
+    assert within(both)["formulas"]["muonh"]["sentence"] == "1つの学習の中でも、xは変わった"  # one is enough
+
+
+def test_side_5_sentences_are_those_of_the_preregistration():
+    text = (EXP / "todo/todo1.md").read_text()
+    assert list(A.WITHIN) == ["一定", "一定でない", "決まらない"] and all(f"「{s}」と書く" in text for s in A.WITHIN.values())
+
+
+def test_side_5_standard_deviation():
+    ln = np.array([0.1, -0.1, 0, 0, 0, 0] + [0.2, 0, 0, 0, 0, -0.2] + [0.3, 0.3, 0.3, -0.3, -0.3, -0.3])
+    want = math.sqrt((0.02 + 0.08 + 0.54) / 15)
+    assert A.residual_sd(APART * np.exp(ln), SEEDS18) == pytest.approx(want)
+    other = np.tile([0.5, -0.5, 0, 0, 0, 0], 3)  # muon: ln x is ln - other around the level of the seed
+    r = within(APART * np.exp(ln), est={"muonh": EST, "muon": EST * np.exp(other), "euclidean": EST * 7})
+    f = r["formulas"]
+    assert r["degrees_of_freedom"] == 15 and f["muonh"]["residual_sd"] == pytest.approx(want)
+    assert f["muon"]["residual_sd"] == pytest.approx(math.sqrt(((ln - other) ** 2).sum() / 15))
+    assert {r["best_fit"]["formula"], r["best_fit"]["second"]} == {"muonh", "euclidean"}  # a constant factor: no change
+    assert r["best_fit"]["about_the_same"] and r["best_fit"]["difference"] == pytest.approx(0, abs=1e-9)
+    r = within(APART * np.exp(ln), est={"muon": EST * np.exp(other), "muonh": EST})["best_fit"]
+    assert (r["formula"], r["second"]) == ("muonh", "muon") and not r["about_the_same"]
+    assert r["difference"] == pytest.approx(math.sqrt(((ln - other) ** 2).sum() / 15) - want)
+    assert 0 < r["difference_ci"][0] < r["difference"] < r["difference_ci"][1]
+
+
+def test_side_5_replaces_only_in_the_standard_deviation():
+    m = APART * EST
+    boot = m * np.exp(np.random.default_rng(0).normal(0, 0.02, (500, 18)))
+    boot[:14, 8], boot[10:20, 3] = math.inf, 0.0  # seed 10 step 15 and seed 0 step 40: 20 resamples
+    r = within(APART, boot=boot)
+    seeds = r["formulas"]["muonh"]["seeds"]
+    assert seeds["10"]["ci"][1] == math.inf and math.isfinite(seeds["20"]["ci"][1])
+    assert seeds["10"]["verdict"] == "一定" and r["replaced"] == 20 and r["replaced_share"] == 0.04 and r["replaced_flag"]
+    by_hand = boot.copy()
+    by_hand[:14, 8], by_hand[10:20, 3] = m[8] * 2, m[3] / 2
+    assert r["best_fit"]["difference_ci"] == within(APART, boot=by_hand)["best_fit"]["difference_ci"]
+    assert all(math.isfinite(v) for v in r["best_fit"]["difference_ci"])
+
+
+def test_figure_c_has_a_line_per_seed_and_axes_of_one_ratio():
+    want = json.loads((EXP / "reference/estimates_2026-12-16.json").read_text())["estimate_with_kappa"]
+    x = {(s, t, f): APART[i * 6] * want["muonh"][str(s)][k] / want[f][str(s)][k]
+         for i, s in enumerate(O.SEEDS) for k, t in enumerate(O.STEPS) for f in O.FORMULAS}
+    points = [dict(method=m, seed=s, step=t, x={f: x[s, t, f] * (1 if m == "muonh" else 50) for f in O.FORMULAS})
+              for m in ("muon", "muonh") for s in O.SEEDS for t in O.STEPS]  # drawn in reverse: MuonH, then Muon
+    fig = F.figure_c(F.plt(), dict(main=points[::-1]))
+    ratios = []
+    for ax, f in zip(fig.axes, O.FORMULAS):
+        lines = {h.get_label(): h for h in ax.get_lines() if h.get_label().startswith("Seed")}
+        assert list(lines) == ["Seed 0", "Seed 10", "Seed 20"]
+        for s in O.SEEDS:
+            assert list(lines[f"Seed {s}"].get_ydata()) == [x[s, t, f] for t in O.STEPS]
+        for look in (lambda h: h.get_color(), lambda h: h.get_marker(), lambda h: str(h._dash_pattern)):
+            assert len({look(h) for h in lines.values()}) == 3
+        bottom, top = ax.get_ylim()
+        assert ax.get_yscale() == "log" and all(bottom < x[s, t, f] < top for s in O.SEEDS for t in O.STEPS)
+        ratios.append(top / bottom)
+    assert ratios == pytest.approx([ratios[0]] * 3)
+    assert len(fig.axes) == 3 and any("One step" in t.get_text() for t in fig.texts)
+    F.plt().close(fig)
+
+
 def test_the_two_formulas_apart():
     want = json.loads((EXP / "reference/estimates_2026-12-16.json").read_text())["estimate_with_kappa"]
     e = {f: [v for s in O.SEEDS for v in want[f][str(s)]] for f in O.FORMULAS}
@@ -666,14 +758,26 @@ def test_the_whole_way(finished, capsys, monkeypatch):
     assert j["formulas"]["euclidean"]["main"]["verdict"] == "一定でない" and j["best_fit"]["formula"] == "muonh"
     assert j["formulas"]["muonh"]["geometric_mean_x"] == pytest.approx(TRUE_X, rel=0.03)
     assert len(res["main"]) == 36 and len(res["check"]) == 15
+    for key, level in (("side5_on_muonh", "muonh"), ("side5_reference_on_muon", "muonh")):  # both answer TRUE_X
+        side = res[key]
+        assert side["formulas"][level]["sentence"] == "1つの学習の中では、xは1.4倍の幅で同じだった"
+        assert side["formulas"]["euclidean"]["sentence"] == "1つの学習の中でも、xは変わった"
+        assert side["best_fit"]["formula"] == level and side["degrees_of_freedom"] == 15
+    of = [p for p in res["main"] if p["method"] == "muonh" and p["seed"] == 10]
+    xs = [p["x"]["muon"] for p in of]
+    assert len(xs) == 6 and res["side5_on_muonh"]["formulas"]["muon"]["seeds"]["10"]["max_over_min"] == pytest.approx(
+        max(xs) / min(xs))
+    assert res["side5_on_muonh"] != res["side5_reference_on_muon"]
     assert res["pass_criteria"] == {str(n): True for n in range(1, 9)}
     p0 = res["main"][0]
     assert p0["x_without_kappa"]["muonh"] == pytest.approx(p0["x"]["muonh"] * p0["kappa"])
     text = (place.results / "todo1_tables.md").read_text()
+    assert "## 副5：seedごとに分けた判定（MuonHの実測）" in text and "## 参考：副5を、Muonの実測で" in text
     assert "## 判定（MuonHの実測、18点）" in text and text.count("\n| 10 | 40 |") == 2 and "nan" not in text
 
     assert R.main(["figures"], place) == 0      # 1 if any text overlaps
-    names = {f"{n}.{e}" for n in ("todo1_fig_a_cbs", "todo1_fig_b_x", "todo1_fig_s_beta") for e in ("png", "pdf")}
+    names = {f"{n}.{e}" for n in ("todo1_fig_a_cbs", "todo1_fig_b_x", "todo1_fig_c_x_by_seed", "todo1_fig_s_beta")
+             for e in ("png", "pdf")}
     assert {f.name for f in place.figures.iterdir()} == names
 
     sent = fake_wandb(monkeypatch)

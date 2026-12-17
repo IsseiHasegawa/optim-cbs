@@ -2,7 +2,7 @@
 
 collect() reads every condition's raw progress again, computes the shares, the resamples and the 90% batch from it and
 compares them with what the run wrote; analyze() writes results/todo1_analysis.json and results/todo1_tables.md.
-Numbers and verdicts only: no sentence of interpretation.
+Numbers and verdicts only, with the sentences that todo1.md fixes for side result 5: no other interpretation.
 """
 import math
 
@@ -15,6 +15,8 @@ import exp05_todo1_run as R
 FORMULA_JA = {"muonh": "MuonHの式", "muon": "Muonの式", "euclidean": "従来の式（ユークリッド）"}
 METHOD_JA = {"muonh": "MuonH", "muon": "Muon"}
 FRAGILE_POINT = "seed 0 step 15"                # todo1.md: the ratio of the two formulas is largest here
+WITHIN = {J.CONSTANT: "1つの学習の中では、xは1.4倍の幅で同じだった",   # the three sentences of side result 5
+          J.NOT_CONSTANT: "1つの学習の中でも、xは変わった", J.UNDECIDED: "決まらない"}
 
 
 def collect(place):
@@ -50,11 +52,52 @@ def collect(place):
     return out
 
 
+def arrays(points):
+    """(measured, boot, ests, low, high) as the judgements take them."""
+    return ([p["result"]["measured"] for p in points], np.array([p["boot"] for p in points]).T,
+            {f: [p["estimate"][f] for p in points] for f in O.FORMULAS},
+            [p["result"]["batches"][0] for p in points], [p["result"]["batches"][-1] for p in points])
+
+
 def judge_method(points):
-    return J.judge([p["result"]["measured"] for p in points], np.array([p["boot"] for p in points]).T,
-                   {f: [p["estimate"][f] for p in points] for f in O.FORMULAS},
-                   [p["result"]["batches"][0] for p in points], [p["result"]["batches"][-1] for p in points],
-                   [p["step"] for p in points], [p["name"] for p in points])
+    return J.judge(*arrays(points), [p["step"] for p in points], [p["name"] for p in points])
+
+
+def residual_sd(x, seeds):
+    """Standard deviation of ln x around the mean of its own seed; points minus seeds in the denominator (15 here)."""
+    ln, left = np.log(x), 0.0
+    for s in np.unique(seeds):
+        of = ln[..., seeds == s]
+        left = left + ((of - of.mean(-1, keepdims=True)) ** 2).sum(-1)
+    return np.sqrt(left / (len(seeds) - len(np.unique(seeds))))
+
+
+def within_seed(measured, boot, ests, low, high, seeds):
+    """Side result 5 of todo1.md: the main judgement over the steps of one seed, and the standard deviation left when
+    every seed keeps its own mean of ln x. Only the interval of the difference of two standard deviations uses the
+    resamples with detail 7's replacement."""
+    measured, boot, seeds = np.asarray(measured, float), np.asarray(boot, float), np.asarray(seeds)
+    finite, count = J.replaced(boot, np.asarray(low, float), np.asarray(high, float))
+    out, sds = {}, {}
+    for f, e in ests.items():
+        e = np.asarray(e, float)
+        by = {str(s): J.judge_spread(measured[seeds == s], boot[:, seeds == s], e[seeds == s])
+              for s in np.unique(seeds)}
+        verdicts = [j["verdict"] for j in by.values()]
+        one = (J.NOT_CONSTANT if J.NOT_CONSTANT in verdicts else
+               J.CONSTANT if set(verdicts) == {J.CONSTANT} else J.UNDECIDED)
+        sds[f] = residual_sd(finite / e, seeds)
+        out[f] = dict(seeds=by, verdict=one, sentence=WITHIN[one], residual_sd=float(residual_sd(measured / e, seeds)))
+    best, second = sorted(out, key=lambda f: out[f]["residual_sd"])[:2]
+    ci = O.interval(sds[second] - sds[best])
+    return dict(degrees_of_freedom=len(seeds) - len(np.unique(seeds)), formulas=out, replaced=count,
+                replaced_share=count / len(boot), replaced_flag=count / len(boot) > J.REPLACED_FLAG,
+                best_fit=dict(formula=best, second=second, about_the_same=ci[0] <= 0 <= ci[1], difference_ci=list(ci),
+                              difference=out[second]["residual_sd"] - out[best]["residual_sd"]))
+
+
+def judge_within(points):
+    return within_seed(*arrays(points), [p["seed"] for p in points])
 
 
 def criteria(place, data):
@@ -81,6 +124,7 @@ def compute(place, data):
         pass_criteria=ok, criterion6=R.check_verdict(place), criterion7=verdict["criterion7"],
         criterion8=verdict["criterion8"],
         judged_on_muonh=judge_method(h), reference_on_muon=judge_method(main["muon"]),
+        side5_on_muonh=judge_within(h), side5_reference_on_muon=judge_within(main["muon"]),
         formulas_apart=J.apart([p["estimate"]["muonh"] for p in h], [p["estimate"]["muon"] for p in h],
                                [p["name"] for p in h], FRAGILE_POINT),
         main=[{k: p[k] for k in keep} for p in data["main"]], check=[{k: p[k] for k in keep} for p in data["check"]])
@@ -122,13 +166,28 @@ def judgement_lines(j):
                        r["main"]["verdict"], f"{r['sd_ln_x']:.3f}",
                        f"{z['max_over_min']:.2f} {ci_text(z['ci'])} {z['verdict']}",
                        f"{r['slope']:.2f} {ci_text(r['slope_ci'])}", "、".join(r["changed_by"]) or "なし"))
-    b = j["best_fit"]
     flag = "（2.5%を超えた）" if j["replaced_flag"] else ""
     return out + [
-        "", f"- いちばん合った式（ln xの標準偏差が最も小さい）：{FORMULA_JA[b['formula']]}。2番目：{FORMULA_JA[b['second']]}。"
-        f"標準偏差の差 {b['difference']:.3f}、95%区間 [{b['difference_ci'][0]:.3f}, {b['difference_ci'][1]:.3f}]"
-        f"{'（0を含む：同じくらい）' if b['about_the_same'] else '（0を含まない）'}",
+        "", best_line("いちばん合った式（ln xの標準偏差が最も小さい）", j["best_fit"]),
         f"- ∞か0を置き換えた組（細部7）：{j['resamples']}組のうち{j['replaced']}組、{j['replaced_share']:.1%}{flag}"]
+
+
+def best_line(title, b):
+    return (f"- {title}：{FORMULA_JA[b['formula']]}。2番目：{FORMULA_JA[b['second']]}。"
+            f"標準偏差の差 {b['difference']:.3f}、95%区間 [{b['difference_ci'][0]:.3f}, {b['difference_ci'][1]:.3f}]"
+            f"{'（0を含む：同じくらい）' if b['about_the_same'] else '（0を含まない）'}")
+
+
+def within_lines(j):
+    out = [row("式", *(f"seed {s}" for s in O.SEEDS), "まとめ", "残りの標準偏差"), row(*["---"] * (len(O.SEEDS) + 3))]
+    for f in O.FORMULAS:
+        r = j["formulas"][f]
+        cells = [r["seeds"][str(s)] for s in O.SEEDS]
+        out.append(row(FORMULA_JA[f], *(f"{c['max_over_min']:.2f} {ci_text(c['ci'])} {c['verdict']}" for c in cells),
+                       r["sentence"], f"{r['residual_sd']:.3f}"))
+    return out + [
+        "", "- seedの欄は、6段階のxの最大÷最小 [95%区間] 判定。残りの標準偏差は、ln xからseedごとの平均を引いた残り"
+        f"（自由度{j['degrees_of_freedom']}）。", best_line("1つの学習の中で、いちばん合った式", j["best_fit"])]
 
 
 def point_lines(points, first):
@@ -163,7 +222,9 @@ def tables(res):
         f"- MuonHの式÷Muonの式の比の変化：{a['change']:.2f}倍（{a['limit']}倍を"
         f"{'下回る：この18点では、2つの式を見分けられない' if a['cannot_tell_apart'] else '下回らない'}）。"
         f"{a['without']}を除くと{a['change_without']:.2f}倍", "",
+        "## 副5：seedごとに分けた判定（MuonHの実測）", "", *within_lines(res["side5_on_muonh"]), "",
         "## 参考：同じ判定を、Muonの実測で", "", *judgement_lines(res["reference_on_muon"]), "",
+        "## 参考：副5を、Muonの実測で", "", *within_lines(res["side5_reference_on_muon"]), "",
         "## ②の条件ごとの値（β.95、単位はデータの点数）", "", *point_lines(res["main"], ("seed", "step", "手法")), "",
         "## ①の条件ごとの値（step5、MuonH）", "", *point_lines(res["check"], ("seed", "β")), ""])
 
