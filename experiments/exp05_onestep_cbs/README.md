@@ -1,6 +1,6 @@
 # exp05 One-step critical batch size: measured against estimated
 
-Status: TODO1 approved (2026-12-16), not measured yet.
+Status: TODO1 measured (2026-12-16). x is not constant for any of the three formulas, neither over the 18 points nor within a seed. Pass criterion 8 is not met, so the practice counts as not passed; whether to go on to the Track 3 model is to be discussed.
 
 ## Why this exists
 - Question: the v2 draft estimates the critical batch size (CBS) of MuonH from the gradient noise. How far is the
@@ -25,7 +25,7 @@ Status: TODO1 approved (2026-12-16), not measured yet.
 - Cost cap: none (Mac CPU, no SU and no Colab units; about 75 minutes expected).
 
 ## TODO list
-- [ ] TODO1: the small MLP. Pre-registration: [todo/todo1.md](todo/todo1.md) (approved 2026-12-16 17:49 EST)
+- [x] TODO1: the small MLP. Pre-registration and result: [todo/todo1.md](todo/todo1.md) (measured 2026-12-16; not passed: criterion 8)
 
 ## Layout
 - `todo/` pre-registrations and results per step
