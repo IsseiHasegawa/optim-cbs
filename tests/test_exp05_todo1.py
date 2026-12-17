@@ -535,6 +535,25 @@ def test_figure_c_has_a_line_per_seed_and_axes_of_one_ratio():
     F.plt().close(fig)
 
 
+def test_the_supplement_has_a_line_per_seed_as_figure_c():
+    made = {s: [x * (1 + 0.01 * i) for i in range(5)] for s, x in zip(O.SEEDS, (0.95, 1.99, 2.73))}
+    points = [dict(method="muonh", seed=s, beta=b, estimate={f: 100.0 for f in O.FORMULAS},
+                   x={"muonh": made[s][i], "muon": 9.0, "euclidean": 9.0},
+                   result=dict(measured=100 * made[s][i], ci=[95 * made[s][i], 105 * made[s][i]]))
+              for s in O.SEEDS for i, b in enumerate(O.BETAS)]
+    fig = F.figure_s(F.plt(), dict(check=points[::-1]))
+    right = fig.axes[3]
+    lines = {h.get_label(): h for h in right.get_lines()}
+    assert list(lines) == ["Seed 0", "Seed 10", "Seed 20", "Measured = estimate"]  # and no line of the mean
+    for s in O.SEEDS:
+        h = lines[f"Seed {s}"]
+        assert list(h.get_ydata()) == made[s] and (h.get_color(), h.get_marker()) == F.SEED_STYLE[s][:2]
+    assert 3 in right.get_yticks() and right.get_ylim()[0] < 0.95 and right.get_ylim()[1] > 3
+    named = [t.get_text() for g in fig.legends for t in g.get_texts()]
+    assert sorted(named) == sorted([*lines, "Measured, with its 95% interval", "Estimate, MuonH formula"])
+    F.plt().close(fig)
+
+
 def test_the_two_formulas_apart():
     want = json.loads((EXP / "reference/estimates_2026-12-16.json").read_text())["estimate_with_kappa"]
     e = {f: [v for s in O.SEEDS for v in want[f][str(s)]] for f in O.FORMULAS}

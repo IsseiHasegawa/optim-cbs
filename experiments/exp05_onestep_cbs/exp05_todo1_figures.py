@@ -2,9 +2,9 @@
 progress: A the measured one-step CBS and the three estimates against the training step, one panel per seed (averaging
 the seeds would hide the difference between the MuonH and Muon formulas, todo1.md "判定"); B x = measured / estimate
 against the training step, the seeds as light points and their geometric mean as a line; C the same x with a line per
-seed, one panel per formula (side result 5); the supplement measurement 1, against beta. The estimates include kappa
-and no other factor. Each is written as PNG and PDF, and checked for overlapping text with
-scripts/track3_fig_overlap.py.
+seed, one panel per formula (side result 5); the supplement measurement 1, against beta, with x as a line per seed
+too. The estimates include kappa and no other factor. Each is written as PNG and PDF, and checked for overlapping text
+with scripts/track3_fig_overlap.py.
 """
 import sys
 from pathlib import Path
@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 INK, SECONDARY, GRID = "#191919", "#666666", "#e2e2e2"
 STYLE = {"muonh": ("#257de0", "s", "MuonH formula"), "muon": ("#f47230", "^", "Muon formula"),
          "euclidean": ("#00b894", "D", "Euclidean formula (the usual one)")}
-# Hues of their own, so that a seed in figure C is not taken for a formula of the other figures.
+# Hues of their own, so that the line of a seed is not taken for a formula.
 SEED_STYLE = {0: ("#4b2fc4", "o", "-"), 10: ("#d9488f", "v", (0, (5, 2))), 20: ("#b88600", "P", (0, (1.2, 1.4)))}
 NOTE = "One step at frozen weights, small MLP, MuonH. Not the critical batch size of a whole training run."
 RC = {"font.size": 10, "axes.edgecolor": SECONDARY, "axes.linewidth": 0.8, "text.color": INK, "axes.labelcolor": INK,
@@ -67,7 +67,7 @@ def seed_panels(axes, points, key, values, formulas, xlabel):
 def x_panel(ax, points, key, values, formulas, xlabel):
     """x = measured / estimate: light points for the seeds, a line through their geometric means."""
     from matplotlib.ticker import LogLocator
-    ax.axhline(1, color=SECONDARY, linewidth=1.2, linestyle=(0, (6, 4)), label="Measured = estimate", zorder=1)
+    equal_line(ax)
     for i, f in enumerate(formulas):
         color, marker, label = STYLE[f]
         shift = (i - (len(formulas) - 1) / 2) * 0.14
@@ -82,9 +82,22 @@ def x_panel(ax, points, key, values, formulas, xlabel):
     ax.yaxis.set_major_locator(LogLocator(subs=(1, 2, 5)))
 
 
-def legend_below(fig, handles, labels, ncol, y):
-    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, y), ncol=ncol, fontsize=9, handlelength=2.6,
-               columnspacing=1.8)
+def seed_lines(ax, points, key, values, formula):
+    """x = measured / estimate of one formula, one line per seed."""
+    for seed in O.SEEDS:
+        color, marker, line = SEED_STYLE[seed]
+        x = {q[key]: q["x"][formula] for q in points if q["seed"] == seed}
+        ax.plot(range(len(values)), [x[v] for v in values], color=color, marker=marker, linestyle=line, linewidth=2,
+                markersize=9, markeredgecolor="white", markeredgewidth=0.8, label=f"Seed {seed}", zorder=3)
+
+
+def equal_line(ax):
+    ax.axhline(1, color=SECONDARY, linewidth=1.2, linestyle=(0, (6, 4)), label="Measured = estimate", zorder=1)
+
+
+def legend_below(fig, handles, labels, ncol, y, x=0.5, columnspacing=1.8):
+    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(x, y), ncol=ncol, fontsize=9, handlelength=2.6,
+               columnspacing=columnspacing)
 
 
 def figure_a(p, data):
@@ -131,12 +144,8 @@ def figure_c(p, data):
     limits = equal_ratio_limits([[q["x"][f] for q in points] for f in O.FORMULAS])
     for ax, f, (bottom, top) in zip(axes, O.FORMULAS, limits):
         if bottom < 1 < top:
-            ax.axhline(1, color=SECONDARY, linewidth=1.2, linestyle=(0, (6, 4)), label="Measured = estimate", zorder=1)
-        for seed in O.SEEDS:
-            color, marker, line = SEED_STYLE[seed]
-            x = {q["step"]: q["x"][f] for q in points if q["seed"] == seed}
-            ax.plot(range(len(steps)), [x[s] for s in steps], color=color, marker=marker, linestyle=line, linewidth=2,
-                    markersize=9, markeredgecolor="white", markeredgewidth=0.8, label=f"Seed {seed}", zorder=3)
+            equal_line(ax)
+        seed_lines(ax, points, "step", steps, f)
         ax.set_title(STYLE[f][2], fontsize=10)
         finish_axes(ax, [str(s) for s in steps], "Training step")
         ax.yaxis.set_major_locator(LogLocator(subs=(1, 1.5, 2, 3, 5, 7)))
@@ -164,17 +173,20 @@ def figure_s(p, data):
     ax = fig.add_subplot(fig.add_gridspec(1, 1, left=0.77, right=0.985, top=0.85, bottom=0.295)[0, 0])
     seed_panels(axes, points, "beta", betas, ("muonh",), "Momentum β")
     axes[0].set_ylabel("Batch size (data points)")
-    x_panel(ax, points, "beta", betas, ("muonh",), "Momentum β")
+    seed_lines(ax, points, "beta", betas, "muonh")
+    equal_line(ax)
+    finish_axes(ax, [f"{v:g}" for v in betas], "Momentum β")
     ax.set_ylabel("x = measured / estimate")
     ax.set_title("All seeds", fontsize=10)
     xs = [q["x"]["muonh"] for q in points]
+    ax.set_yticks([0.5, 0.7, 1, 1.4, 2, 3])
     ax.set_ylim(min(0.5, min(xs) / 1.2), max(2, max(xs) * 1.2))
-    ax.set_yticks([0.5, 0.7, 1, 1.4, 2])
     ax.minorticks_off()
     h, names = axes[0].get_legend_handles_labels()
-    hx, namesx = ax.get_legend_handles_labels()
-    legend_below(fig, h[-1:] + h[:-1] + hx[1:] + hx[:1],
-                 names[-1:] + names[:-1] + ["x: the seeds (points) and their geometric mean (line)", namesx[0]], 2, 0.065)
+    legend_below(fig, h[-1:] + h[:-1], names[-1:] + names[:-1], 2, 0.115, x=0.3825)
+    h, names = ax.get_legend_handles_labels()
+    legend_below(fig, h[:3], names[:3], 3, 0.115, x=0.863, columnspacing=1)
+    legend_below(fig, h[3:], names[3:], 1, 0.065, x=0.863)
     fig.suptitle("One-step critical batch size at training step 5: only the momentum β changes", fontsize=12, y=0.985)
     fig.text(0.5, 0.022, NOTE, ha="center", fontsize=9, color=SECONDARY)
     return fig
