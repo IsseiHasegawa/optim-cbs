@@ -27,14 +27,15 @@ def figure_a(p, points, judgement):
     fig, axes = p.subplots(1, 3, figsize=(10, 4.7), sharey=True)
     for ax, seed in zip(axes, RUN.SEEDS):
         at, ps = steps_of(points, seed)
-        ax.errorbar(at - 0.09, [q["answer"] for q in ps], color=F.INK, marker="o", markersize=6, linewidth=1.2, capsize=3,
-                    yerr=bars([q["answer"] for q in ps], [q["answer_ci"] for q in ps]),
+        # no lines between the points: the two of a step stand side by side, so lines would make the right one look lower
+        ax.errorbar(at - 0.09, [q["answer"] for q in ps], color=F.INK, marker="o", markersize=6, linestyle="none",
+                    elinewidth=1.2, capsize=3, yerr=bars([q["answer"] for q in ps], [q["answer_ci"] for q in ps]),
                     label="TODO1 (true gradient, loss on all data)")
         done = [(x, q) for x, q in zip(at, ps) if q["status"] == "done"]
         if done:
             values = [q["result"]["cbs"] for _, q in done]
             ax.errorbar([x + 0.09 for x, _ in done], values, yerr=bars(values, [q["result"]["ci"] for _, q in done]),
-                        color=NEW, marker="s", markersize=6, linewidth=1.2, linestyle=(0, (5, 2)), capsize=3,
+                        color=NEW, marker="s", markersize=6, linestyle="none", elinewidth=1.2, capsize=3,
                         label="New way (samples only)")
         ax.set_title(f"Seed {seed}", fontsize=10)
         F.finish_axes(ax, [str(s) for s in RUN.STEPS], "Training step")
