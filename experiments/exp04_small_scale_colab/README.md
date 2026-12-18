@@ -1,6 +1,7 @@
 # exp04 small-scale check on Colab (exploratory; not used in the paper)
 
-Status: TODO1 on hold (2026-12-12); TODO2 passed (2026-12-12, timing); TODO3 passed (2026-12-13, base run, target val loss 3.89389).
+Status: TODO1 on hold (2026-12-12); TODO2 passed (2026-12-12, timing); TODO3 passed (2026-12-13, base run, target val loss 3.89389);
+TODO4 completed (2026-12-14, batch sweep); TODO5 pre-registered (2026-12-18), nothing run yet.
 
 ## Why this exists
 - The mentor said: when compute is the bottleneck, run quick checks in parallel on a small model
@@ -63,6 +64,9 @@ Status: TODO1 on hold (2026-12-12); TODO2 passed (2026-12-12, timing); TODO3 pas
 - TODO4: batches 65,536 / 131,072 / 262,144 / 524,288, K* to the target val loss 3.89389 by stream-style sequential K
   and the L = a + b ln K fit, the measured knee (first doubling with step ratio > 0.6), and the comparison with the
   estimates with and without the momentum correction. Pre-registration: `todo/todo4.md` (approved 2026-12-13).
+- TODO5: MuonH with momentum (beta 0.95) and without it (beta 0): K* to the target val loss 3.89389 by batch for each
+  beta and the ratio of their CBS (the mentor's Figure A at small scale). Stage 1 searches each beta's MuonH LR at
+  batch 524,288. Pre-registration: `todo/todo5.md` (approved 2026-12-18).
 
 ## Layout
 - `todo/` pre-registrations and results per step (todo1.md, ...)
