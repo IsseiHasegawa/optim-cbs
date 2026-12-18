@@ -1,0 +1,17 @@
+# Figure C, drawn again after the results (spec 16-6; bundle todo14_open/figc_bundle.json)
+
+## todo14_figC_v2_b0929
+
+Validation loss against training step for MuonH at momentum $\beta$ = 0.929. Lines: mean over the seeds run for each condition; shaded bands: lowest to highest seed. Seeds change only the initial weights (the data order is fixed), so the bands may understate run-to-run variation. Every run is planned to end, with its learning rate reaching zero, at the total steps $S_A$ of the adaptive run with the same seed; each run's step axis is rescaled so that it ends at the mean $S_A$ of the level, so every curve ends at the right edge. Adaptive batch (A): the batch starts at 1/4× and grows as the gradient-noise estimates indicate (up to 4×). Constant batch at A's mean batch: reads the same tokens as A in the same steps. Fixed doubling schedule: starts at 1/4× and doubles at preset points without estimates, reading the same tokens as A. The constant batches 1/4×, 1× and 4× read fewer or more tokens than A in the same steps, so their final losses partly reflect the amount of text read. Only final losses are compared (the runs lower their learning rate on different clocks); the verdicts are in Table X. Curves start at the first evaluation after step 0. Drawn after the results; the pre-registered form (with the token axis) is in the appendix.
+
+- Runs per condition: Constant batch (B = 1/4×) 3; Constant batch (B = 1×) 3; Constant batch (B = 4×) 3; Constant batch (B = A's mean batch) 6; Fixed doubling schedule 3; Adaptive batch (from noise estimates) 6.
+- Mean $S_A$: 3663 steps; A's mean final loss $L_A$ = 3.27892.
+- Vertical axis: 3.11997 (the lowest eval loss drawn in spec 16-5's Figure C minus 0.02) to 5.7 (fixed after the results). Horizontal axis: 100 to 1.06 × mean $S_A$.
+
+## todo14_figC_v2_b0975
+
+Validation loss against training step for MuonH at momentum $\beta$ = 0.975. Lines: mean over the seeds run for each condition; shaded bands: lowest to highest seed. Seeds change only the initial weights (the data order is fixed), so the bands may understate run-to-run variation. Every run is planned to end, with its learning rate reaching zero, at the total steps $S_A$ of the adaptive run with the same seed; each run's step axis is rescaled so that it ends at the mean $S_A$ of the level, so every curve ends at the right edge. Adaptive batch (A): the batch starts at 1/4× and grows as the gradient-noise estimates indicate (up to 4×). Constant batch at A's mean batch: reads the same tokens as A in the same steps. Fixed doubling schedule: starts at 1/4× and doubles at preset points without estimates, reading the same tokens as A. The constant batches 1/4×, 1× and 2× read fewer or more tokens than A in the same steps, so their final losses partly reflect the amount of text read. Only final losses are compared (the runs lower their learning rate on different clocks); the verdicts are in Table X. Curves start at the first evaluation after step 0. Drawn after the results; the pre-registered form (with the token axis) is in the appendix.
+
+- Runs per condition: Constant batch (B = 1/4×) 3; Constant batch (B = 1×) 3; Constant batch (B = 2×) 3; Constant batch (B = A's mean batch) 6; Fixed doubling schedule 3; Adaptive batch (from noise estimates) 6.
+- Mean $S_A$: 5654 steps; A's mean final loss $L_A$ = 3.27893.
+- Vertical axis: 3.11997 (the lowest eval loss drawn in spec 16-5's Figure C minus 0.02) to 5.7 (fixed after the results). Horizontal axis: 100 to 1.06 × mean $S_A$.
