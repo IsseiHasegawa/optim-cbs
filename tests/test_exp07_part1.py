@@ -529,6 +529,7 @@ def spec(rid, data, **kw):
 def run_all(runs, out, **kw):
     kw.setdefault("on_nonfinite", "stop_process")
     kw.setdefault("val_class_seqs", VAL_CLASS_SEQS)
+    kw.setdefault("resume_every", "none")
     return M.run_all(runs, out, device=CPU, compile_on=False, process=dict(test=True), code="", **kw)
 
 
@@ -799,8 +800,8 @@ def main_small(tmp_path, specs, on_start=None, on_nonfinite="stop_process"):
     js = tmp_path / "runs.json"
     js.write_text(json.dumps([dict(r) for r in specs]))
     try:
-        M.main(["--runs", str(js), "--out-dir", str(tmp_path / "out"), "--no-compile", "--on-nonfinite", on_nonfinite],
-               on_start=on_start, seq_len=SEQ, val_class_seqs=VAL_CLASS_SEQS)
+        M.main(["--runs", str(js), "--out-dir", str(tmp_path / "out"), "--no-compile", "--on-nonfinite", on_nonfinite,
+                "--resume-every", "none"], on_start=on_start, seq_len=SEQ, val_class_seqs=VAL_CLASS_SEQS)
     except SystemExit as e:
         return e.code
     return 0
@@ -898,7 +899,7 @@ def test_14_float32_precision_is_checked_at_the_start(tmp_path):
             M.check_float32_precision()
         with pytest.raises(SystemExit) as e:
             M.main(["--runs", str(js), "--out-dir", str(tmp_path / "out"), "--no-compile", "--on-nonfinite",
-                    "stop_process"])
+                    "stop_process", "--resume-every", "none"])
         assert e.value.code == 2 and not (tmp_path / "out").exists()
         with pytest.raises(RuntimeError, match="not full float32"):
             run_all([M.validate_run(json.loads(js.read_text()))], tmp_path / "out3")
@@ -927,7 +928,7 @@ def test_15_an_experiment_condition_has_no_default(tmp_path):
         js.write_text(json.dumps([obj]))
         with pytest.raises(SystemExit) as e:
             M.main(["--runs", str(js), "--out-dir", str(tmp_path / "out"), "--no-compile", "--on-nonfinite",
-                    "stop_process"])
+                    "stop_process", "--resume-every", "none"])
         assert e.value.code == 2
     for argv in ([], ["--runs", "x.json"], ["--out-dir", str(tmp_path)], ["--runs", str(js), "--out-dir",
                                                                              str(tmp_path / "out")]):
@@ -989,7 +990,8 @@ def test_the_command_line_runs(tmp_path):
     js = tmp_path / "runs.json"
     js.write_text(json.dumps(dict(spec("CLI", data, max_steps=1))))
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    args = ["--runs", str(js), "--out-dir", str(tmp_path / "out"), "--no-compile", "--on-nonfinite", "stop_process"]
+    args = ["--runs", str(js), "--out-dir", str(tmp_path / "out"), "--no-compile", "--on-nonfinite", "stop_process",
+            "--resume-every", "none"]
     p = subprocess.run([sys.executable, str(TRAIN), *args], cwd=tmp_path, env=env, capture_output=True, text=True,
                        timeout=600)
     assert p.returncode == 2 and "the val needs 10485762 tokens" in p.stderr, p.stderr[-3000:]

@@ -95,6 +95,22 @@ exp07 part 2b (secs. 3.1 to 3.5 of the part 2 request, 2026-12-22, and the answe
   f. Stops: target_reached (a stop version below target_loss at a val, with stop_at_target) or max_steps; S of each
      stop version (crossing_steps, linear between the two vals around the target) goes to end.json.
   g. Planner: run_all's next_run(done) gives the process's runs after the list; each gets part 1's prechecks.
+
+exp07 part 2c (sec. 4 of the part 2 request, 2026-12-22, and the answers of the same day):
+  h. Checkpoints for the analyses (ckpt_grid 4 or 8: the coarse grid's k that are multiples of it, and the last step):
+     ckpt/step<7 digits>.pt with the parameters (their dtypes), the MuonH momentum when beta > 0 (token-sum unit) and
+     a meta record; ckpt_index.jsonl. The resume state (--resume-every ckpt) after every checkpoint before the last:
+     resume/state.pt with the parameters, the EWA copies, both optimizers' state_dicts, the RNG states, the data
+     position, the stop rules' state and a SHA-256 per part. Both are written to a temp file and renamed.
+  i. Mirror (--mirror-dir): a thread copies the checkpoints, the records and the resume state, in that order, to
+     <mirror-dir>/<run_id>/, each to a temp file read back and renamed when its SHA-256 is the local one (otherwise the
+     run ends as tool_error); a local file is not written while its copy waits; mirror_log.jsonl.
+  j. Resume (--resume-from): the state's parts are checked against its table (tool_error), the run and its settings
+     must be the list's first; the records come from the local run folder, or from the state's folder when there is
+     none; the rows after the state's step go to <name>.pre_resume<n> (the kept rows written back), later
+     checkpoints to ckpt/pre_resume<n>/, later dumps to <name>.pre_resume<n>, end.json to end.pre_resume<n>.json,
+     on the mirror's side too; then config.resume<n>.json. --deterministic: CUBLAS_WORKSPACE_CONFIG=:4096:8 and
+     deterministic algorithms.
 """
 
 import os
@@ -105,8 +121,11 @@ import fnmatch
 import hashlib
 import json
 import math
+import queue
 import re
+import shutil
 import subprocess
+import threading
 import time
 import traceback
 from fractions import Fraction
@@ -256,13 +275,32 @@ class TokenStream:
     the first B, the targets the last B (#37's shift), each viewed as (-1, seq_len). A file is read, with #37's
     _load_data_shard, when the stream reaches it; DataExhausted when the files run out."""
 
-    def __init__(self, files, batch_size: int, seq_len: int, device):
-        assert batch_size > 0 and seq_len > 0 and batch_size % seq_len == 0
+    def __init__(self, files, batch_size: int, seq_len: int, device, start: int = 0):
+        assert batch_size > 0 and seq_len > 0 and batch_size % seq_len == 0 and start >= 0
         self.files = [Path(f) for f in files]
         self.batch_size, self.seq_len, self.device = batch_size, seq_len, device
         self.next_file = 0
         self.segments = []  # [tokens, offset] of the files read and not yet passed, in order
         self.position = 0  # the stream's index of the next batch's first token
+        self._skip(start)
+
+    def _skip(self, n: int):
+        """Part 2c (j): the stream starts at token n (a resume). The files before the one that holds token n are
+        passed by their headers' sizes, unread."""
+        while n:
+            if self.next_file == len(self.files):
+                raise DataExhausted(f"the stream has {self.position} tokens, fewer than the start's"
+                                    f" {self.position + n}")
+            size = _shard_num_tokens(self.files[self.next_file])
+            if n >= size:
+                self.next_file += 1
+                self.position += size
+                n -= size
+            else:
+                self.segments.append([_load_data_shard(self.files[self.next_file]), 0])
+                self.next_file += 1
+                self._advance(n)
+                n = 0
 
     def next_batch(self):
         need = self.batch_size + 1
@@ -705,11 +743,11 @@ def load_runs(path, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS):
     return [validate_run(r, seq_len, val_class_seqs) for r in runs]
 
 
-def precheck(runs, out_dir, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS):
+def precheck(runs, out_dir, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS, resume_run_id=None):
     """exp07 (3, 12, 21): what must hold before the first run starts: one batch and one training microbatch in the
     process, distinct run_ids whose folders do not exist yet, and each run's data folder as check_data wants it with a
     val file (part 2b: every run has a val at step 0) whose first file holds the val's tokens and the 2 more that
-    #37's loader reads."""
+    #37's loader reads. Part 2c (j): the folder of resume_run_id, the resumed run, may exist."""
     for key in ("batch_tokens", "microbatch_seqs"):
         values = sorted({r[key] for r in runs})
         if len(values) != 1:
@@ -718,7 +756,7 @@ def precheck(runs, out_dir, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS):
     if len(set(ids)) != len(ids):
         raise ValueError(f"a run_id is repeated: {ids}")
     for r in runs:
-        if (Path(out_dir) / r["run_id"]).exists():
+        if (Path(out_dir) / r["run_id"]).exists() and r["run_id"] != resume_run_id:
             raise ValueError(f"the run folder {Path(out_dir) / r['run_id']} exists already")
         check_data(r["data_dir"], r["reserved_files"])
         val_files = sorted(Path(r["data_dir"]).glob(VAL_PATTERN))
@@ -735,12 +773,16 @@ def precheck(runs, out_dir, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS):
 ########################################
 
 _logfile = None  # exp07 (21): the current run's log.txt, in place of #37's logs/<uuid>.txt
+_mirror = None  # part 2c (i): the current run's Mirror, or None
+_mirror_test_hook = None  # tests only: called with each copy's temp file before it is read back
 
 def print0(s, console=False, log=True):
     if not _dist() or dist.get_rank() == 0:
         if console:
             print(s)
         if log and _logfile is not None:
+            if _mirror is not None:
+                _mirror.wait_for("log.txt")  # part 2c (i)
             with open(_logfile, "a") as f:
                 print(s, file=f)
 
@@ -937,24 +979,323 @@ class EWACopies:
 
 
 ########################################
+#  exp07 part 2c: checkpoints, mirror  #
+########################################
+
+# part 2c (j): the records whose rows after a resume's step are set aside; every row of them has its step
+RESUME_ROW_FILES = ("train_loss.jsonl", "val.jsonl", "timing.jsonl", "ckpt_index.jsonl", "mirror_log.jsonl")
+STATE_PARTS = ("meta", "params", "ewa", "optim_adamw", "optim_muonh", "rng", "stop")
+RESUME_FORMAT = "exp07-resume-1"
+
+
+def sha256_file(path, chunk=1 << 24):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while block := f.read(chunk):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _canon(h, obj):
+    """The bytes of a resume state's part, the same before the save and after the load: tensors by dtype, shape and
+    bytes; dicts by sorted keys; lists and tuples in order; None, bool, int, float and str by type and repr."""
+    if isinstance(obj, torch.Tensor):
+        t = obj.detach().cpu().contiguous()
+        h.update(f"T:{t.dtype}:{tuple(t.shape)}:".encode())
+        h.update(t.reshape(-1).view(torch.uint8).numpy())
+    elif isinstance(obj, dict):
+        h.update(f"D{len(obj)}:".encode())
+        for k in sorted(obj, key=repr):
+            h.update(f"{k!r}=".encode())
+            _canon(h, obj[k])
+    elif isinstance(obj, (list, tuple)):
+        h.update(f"L{len(obj)}:".encode())
+        for x in obj:
+            _canon(h, x)
+    elif obj is None or isinstance(obj, (bool, int, float, str)):
+        h.update(f"{type(obj).__name__}:{obj!r};".encode())
+    else:
+        raise TypeError(f"no canonical bytes for {type(obj).__name__}")
+
+
+def part_sha256(obj):
+    h = hashlib.sha256()
+    _canon(h, obj)
+    return h.hexdigest()
+
+
+def run_settings_sha256(run):
+    """Part 2c (j): the SHA-256 of a checked run's settings (validate_run's dict, keys sorted)."""
+    return hashlib.sha256(json.dumps(run, sort_keys=True).encode()).hexdigest()
+
+
+def _to_cpu(obj):
+    if isinstance(obj, torch.Tensor):
+        return obj.detach().cpu()
+    if isinstance(obj, dict):
+        return {k: _to_cpu(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return type(obj)(_to_cpu(v) for v in obj)
+    return obj
+
+
+def ckpt_name(step: int) -> str:
+    return f"step{step:07d}.pt"
+
+
+class Mirror:
+    """Part 2c (i): copies files of the run folder to the mirror's run folder, one at a time, in the order they are
+    given, on a thread of its own. A copy goes to a temp file, which is read back and renamed only when its SHA-256 is
+    the local file's; any other outcome sets error, which the training loop turns into tool_error, and the copies
+    after it are skipped. Every copy gets a row in mirror_log.jsonl (with the step at which it was asked for)."""
+
+    def __init__(self, src_dir, dst_dir):
+        self.src, self.dst = Path(src_dir), Path(dst_dir)
+        self.queue = queue.Queue()
+        self.pending = {}  # relative path -> copies asked for and not done
+        self.cv = threading.Condition()
+        self.error = None
+        self.thread = threading.Thread(target=self._work, name="exp07-mirror", daemon=True)
+        self.thread.start()
+
+    def submit(self, rel, step):
+        rel = str(rel)
+        with self.cv:
+            self.pending[rel] = self.pending.get(rel, 0) + 1
+        self.queue.put((rel, step))
+
+    def submit_records(self, step):
+        """The records: the run folder's own files, except the .pt files (dumps), the temp files and the files a
+        resume set aside, which the resume renamed on the mirror's side too."""
+        for f in sorted(self.src.iterdir()):
+            if f.is_file() and f.suffix not in (".pt", ".tmp") and not any(r.fullmatch(f.name) for r in _RESUME_N):
+                self.submit(f.name, step)
+
+    def wait_for(self, rel):
+        """Until no copy of rel is waiting or running (or a copy failed)."""
+        with self.cv:
+            while self.pending.get(str(rel), 0) and self.error is None:
+                self.cv.wait()
+
+    def drain(self):
+        with self.cv:
+            while any(self.pending.values()) and self.error is None:
+                self.cv.wait()
+
+    def close(self):
+        self.queue.put(None)
+        self.thread.join()
+
+    def _work(self):
+        while (item := self.queue.get()) is not None:
+            rel, step = item
+            row, error = dict(file=rel, step=step), None
+            if self.error is not None:
+                row["result"] = "skipped: an earlier copy failed"
+            else:
+                try:
+                    row.update(self._copy(rel))
+                    if row["result"] != "ok":
+                        error = f"{rel}: {row['result']}"
+                except Exception as e:
+                    row["result"] = f"error: {e!r}"
+                    error = f"{rel}: {e!r}"
+            try:
+                with open(self.src / "mirror_log.jsonl", "a") as f:
+                    f.write(json.dumps(row) + "\n")
+            except Exception as e:
+                error = error or f"mirror_log.jsonl: {e!r}"
+            with self.cv:
+                if error is not None and self.error is None:
+                    self.error = error
+                self.pending[rel] -= 1
+                self.cv.notify_all()
+
+    def _copy(self, rel):
+        t = time.perf_counter()
+        src, dst = self.src / rel, self.dst / rel
+        tmp = dst.with_name(dst.name + ".tmp")
+        size, local = src.stat().st_size, sha256_file(src)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, tmp)
+        if _mirror_test_hook is not None:
+            _mirror_test_hook(tmp)
+        copied = sha256_file(tmp)
+        if copied != local:  # the temp file is left as it is, for a look
+            return dict(size=size, sha256=local, copied_sha256=copied, seconds=time.perf_counter() - t,
+                        result="sha256_mismatch")
+        os.replace(tmp, dst)
+        return dict(size=size, sha256=local, seconds=time.perf_counter() - t, result="ok")
+
+
+def load_resume_state(path):
+    """Part 2c (j): the resume state, each part checked against its SHA-256 in the state's table (tool_error)."""
+    try:
+        state = torch.load(path, map_location="cpu", weights_only=True)
+    except Exception as e:
+        raise ToolError(f"the resume state {path} could not be read: {e!r}")
+    if not (isinstance(state, dict) and set(state) == set(STATE_PARTS) | {"sha256"}
+            and isinstance(state["meta"], dict) and state["meta"].get("format") == RESUME_FORMAT):
+        raise ToolError(f"{path} is not an {RESUME_FORMAT} resume state")
+    bad = [part for part in STATE_PARTS if part_sha256(state[part]) != state["sha256"].get(part)]
+    if bad:
+        raise ToolError(f"the resume state {path}: the SHA-256 of {bad} is not the table's")
+    return state
+
+
+_RESUME_N = (re.compile(r".+\.pre_resume(\d+)$"), re.compile(r"end\.pre_resume(\d+)\.json$"))
+
+
+def _resume_numbers(run_dir):
+    """The k of <name>.pre_resume<k>, end.pre_resume<k>.json and ckpt/pre_resume<k>/ in a run folder."""
+    run_dir, ks = Path(run_dir), []
+    if run_dir.is_dir():
+        for f in run_dir.iterdir():
+            for pattern in _RESUME_N:
+                if m := pattern.fullmatch(f.name):
+                    ks.append(int(m.group(1)))
+        if (run_dir / "ckpt").is_dir():
+            ks += [int(d.name[len("pre_resume"):]) for d in (run_dir / "ckpt").iterdir()
+                   if d.is_dir() and re.fullmatch(r"pre_resume\d+", d.name)]
+    return ks
+
+
+def _rows_or_tool_error(path):
+    try:
+        return read_jsonl(path)
+    except ValueError as e:
+        raise ToolError(f"{path} has a line that is not JSON: {e}")
+
+
+def _set_aside(run_dir, step, n, rewrite):
+    """Part 2c (j): in a run folder, the records with rows after step become <name>.pre_resume<n> (rewrite: the rows
+    up to step are written back under the old name, line for line), the checkpoints after step move to
+    ckpt/pre_resume<n>/, the dumps after step become <name>.pre_resume<n> (the resumed run would write them again),
+    and end.json becomes end.pre_resume<n>.json. Nothing is deleted. Every row and every target is checked before
+    anything moves, so a ToolError leaves the folder as it was."""
+    run_dir = Path(run_dir)
+    moves, kept = [], {}
+    for name in RESUME_ROW_FILES:
+        f = run_dir / name
+        if not f.exists():
+            continue
+        moves.append((f, run_dir / f"{name}.pre_resume{n}"))
+        if rewrite:
+            kept[name] = []
+            for i, line in enumerate(f.read_text().splitlines(keepends=True), start=1):
+                if not line.strip():
+                    continue
+                try:
+                    row_step = json.loads(line)["step"]
+                except (ValueError, KeyError, TypeError) as e:
+                    raise ToolError(f"line {i} of {f} is not a row with a step: {e!r}")
+                if row_step <= step:
+                    kept[name].append(line if line.endswith("\n") else line + "\n")
+    ckpt = run_dir / "ckpt"
+    later = sorted(f for f in ckpt.glob("step*.pt") if int(f.stem[len("step"):]) > step) if ckpt.is_dir() else []
+    moves += [(f, ckpt / f"pre_resume{n}" / f.name) for f in later]
+    moves += [(f, f.with_name(f"{f.name}.pre_resume{n}")) for f in sorted(run_dir.glob("dump_step*.pt"))
+              if int(f.stem[len("dump_step"):]) > step]
+    if (run_dir / "end.json").exists():
+        moves.append((run_dir / "end.json", run_dir / f"end.pre_resume{n}.json"))
+    for _, target in moves:
+        if target.exists() or (target.parent.exists() and not target.parent.is_dir()):
+            raise ToolError(f"{target} cannot be made: something is there already")
+    for source, target in moves:
+        target.parent.mkdir(exist_ok=True)
+        os.replace(source, target)
+    for name, lines in kept.items():
+        (run_dir / name).write_text("".join(lines))
+    return [str(t.relative_to(run_dir)) for _, t in moves]
+
+
+def prepare_resume(run, out_dir, state_path, mirror_dir, process):
+    """Part 2c (j): loads and checks the state (tool_error), checks that it is the run's (ValueError), brings the
+    records to the local run folder (from the state's run folder when there is no local one) and checks them
+    (tool_error), sets the rows and checkpoints after the state's step aside on the mirror's side and then on the
+    local side (one n for both: one more than the largest k of either side), and writes config.resume<n>.json.
+    Returns the state and the resume record."""
+    state_path = Path(state_path)
+    if not state_path.is_file():
+        raise ValueError(f"no resume state at {state_path}")
+    state = load_resume_state(state_path)
+    meta = state["meta"]
+    if meta["run_id"] != run["run_id"] or meta["settings_sha256"] != run_settings_sha256(run):
+        raise ValueError(f"the resume state is run {meta['run_id']}'s with settings {meta['settings_sha256']}, not"
+                         f" run {run['run_id']}'s with {run_settings_sha256(run)} (the list's first run)")
+    step = meta["step"]
+    local = Path(out_dir) / run["run_id"]
+    source = state_path.parent.parent  # the state's run folder: <dir>/<run_id>/resume/state.pt
+    mirror = Path(mirror_dir) / run["run_id"] if mirror_dir is not None else None
+    n = 1 + max([0] + [k for d in (local, source, mirror) if d is not None for k in _resume_numbers(d)])
+    if local.is_dir():
+        records_from = dict(kind="local", path=str(local.resolve()))
+    else:  # the answer of 2026-12-22: a new machine; the records come from the state's run folder
+        kind = "mirror" if mirror is not None and source.resolve() == mirror.resolve() else "state_folder"
+        records_from = dict(kind=kind, path=str(source.resolve()))
+        try:
+            local.mkdir(parents=True)
+            for f in sorted(source.iterdir()):
+                if f.is_file() and f.suffix not in (".pt", ".tmp"):
+                    shutil.copyfile(f, local / f.name)
+        except OSError as e:
+            raise ToolError(f"the records of {source} could not be copied to {local}: {e!r}")
+    losses = {r["step"] for r in _rows_or_tool_error(local / "train_loss.jsonl")}
+    missing = sorted(set(range(1, step + 1)) - losses)
+    if missing or not (local / "config.json").is_file():
+        raise ToolError(f"the records in {local} lack the training loss of steps {missing[:10]} (up to the state's"
+                        f" step {step}) or config.json")
+    if not any(r["step"] == step and "extra" not in r["kinds"] for r in _rows_or_tool_error(local / "val.jsonl")):
+        raise ToolError(f"the records in {local} lack the val at the state's step {step}")
+    if (local / f"config.resume{n}.json").exists():
+        raise ToolError(f"{local / f'config.resume{n}.json'} exists already")
+    set_aside = {}
+    if mirror is not None and mirror.is_dir() and mirror.resolve() != local.resolve():
+        try:  # the answer of 2026-12-22: before this run writes anything to the mirror
+            set_aside["mirror"] = _set_aside(mirror, step, n, rewrite=False)
+        except Exception as e:
+            raise ToolError(f"the mirror's records in {mirror} could not be set aside: {e!r}")
+    try:
+        set_aside["local"] = _set_aside(local, step, n, rewrite=True)
+    except Exception as e:
+        raise ToolError(f"the records in {local} could not be set aside: {e!r}")
+    record = dict(n=n, step=step, tokens=meta["tokens"], time=_utc_now(), state=str(state_path.resolve()),
+                  state_sha256=state["sha256"], records_from=records_from, set_aside=set_aside, process=process)
+    config = json.loads((local / "config.json").read_text())
+    (local / f"config.resume{n}.json").write_text(json.dumps(dict(config, resume=record), indent=1) + "\n")
+    return state, record
+
+
+########################################
 #        Training and Validation       #
 ########################################
 
-def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS, on_start=None):
+def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS, on_start=None,
+                  hook=None, resume=None):
     """exp07 (3): one run of the list, the body of #37's num_trials loop. ctx: device, compile, code, code_rec, env,
-    process, on_nonfinite, cpu_model, spare, restore_check. seq_len and val_class_seqs are #37's unless a test makes
-    them small; on_start(model, optimizers), if given, is called once the run's optimizers exist. Returns the end
-    record with the run's settings and folder."""
-    global _logfile
+    process, on_nonfinite, cpu_model, spare, restore_check, resume_every, mirror_dir. seq_len and val_class_seqs are
+    #37's unless a test makes them small; on_start(model, optimizers), if given, is called once the run's optimizers
+    exist; hook(event, step), for the tests, after every step ("step") and after a checkpoint, before its resume state
+    ("ckpt"). resume: prepare_resume's state and record, for a run that goes on from its resume state (the state is
+    taken out of the dict, so its memory goes once it is copied).
+    Returns the end record with the run's settings and folder."""
+    global _logfile, _mirror
     device = ctx["device"]
     batch_size = run["batch_tokens"]
     train_mbs = run["microbatch_seqs"]  # exp07 (14)
     max_steps = run["max_steps"]  # exp07 (20)
     run_dir = Path(out_dir) / run["run_id"]
-    run_dir.mkdir()
+    if resume is None:
+        run_dir.mkdir()
     _logfile = run_dir / "log.txt"
     t_start = time.time()
-    optimizers, initialized = None, False
+    optimizers, initialized, ewa, mirror = None, False, None, None
+    settings_sha = run_settings_sha256(run)
+
+    def mw(rel):
+        """Part 2c (i): a local file is not written while its copy to the mirror waits or runs."""
+        if mirror is not None:
+            mirror.wait_for(rel)
     # exp07 (13, 15): the training loss of every step stays on the device until a write; timing records likewise
     pending, timings = [], []
     # part 2b (c, d, f)
@@ -969,6 +1310,7 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
         bad = None
         if pending:
             sums = torch.stack([s for _, s, _ in pending]).cpu().tolist()
+            mw("train_loss.jsonl")
             with open(run_dir / "train_loss.jsonl", "a") as f:
                 for (k, _, eta), s in zip(pending, sums):
                     loss = s / batch_size
@@ -977,6 +1319,7 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                     f.write(json.dumps(dict(step=k, tokens=k * batch_size, train_loss=loss, lr_mult=eta)) + "\n")
             pending.clear()
         if timings:
+            mw("timing.jsonl")
             with open(run_dir / "timing.jsonl", "a") as f:
                 for rec in timings:
                     f.write(json.dumps(rec) + "\n")
@@ -986,6 +1329,8 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
     status, error, steps_done, stop_reason = None, None, 0, None
     fine_after = -1 if run["fine_from_start"] else None  # part 2b (e): fine vals at the steps after this one
     try:
+        if ctx["mirror_dir"] is not None:  # part 2c (i)
+            mirror = _mirror = Mirror(run_dir, Path(ctx["mirror_dir"]) / run["run_id"])
         # we begin by logging this file itself
         print0(ctx["code"])
         print0("="*100)
@@ -1006,16 +1351,42 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
         val_targets = val_targets.view(val_class_seqs, VAL_CLASSES, seq_len).transpose(0, 1).contiguous()
 
         model.zero_grad(set_to_none=True)
-        init_sha, cpu_init_sha = init_from_cpu(model, ctx["cpu_model"], run["seed"])  # part 2a (a)
-        initialized = True
+        init_sha = cpu_init_sha = None
+        if resume is None:
+            init_sha, cpu_init_sha = init_from_cpu(model, ctx["cpu_model"], run["seed"])  # part 2a (a)
+            initialized = True
         optimizers = build_optimizers(model, hp, mu=run["mu"], polar=run["polar"], fused=device.type == "cuda",
                                       compile_update=ctx["compile"])
         muonh_ids = {id(p) for p in optimizers[1].param_groups[0]["params"]}
         muonh_named = [(name, p) for name, p in model.named_parameters() if id(p) in muonh_ids]
         params = [p for _, p in model.named_parameters()]
         is_muonh = [id(p) in muonh_ids for p in params]
+        start_step = start_position = 0
+        if resume is not None:  # part 2c (j): the run as its resume state has it
+            state = resume.pop("state")
+            if state["meta"]["data_position"] != state["meta"]["step"] * batch_size:
+                raise ToolError(f"the resume state's data position {state['meta']['data_position']} is not step"
+                                f" {state['meta']['step']} x {batch_size}")
+            with torch.no_grad():
+                for name, p in model.named_parameters():
+                    p.copy_(state["params"][name])
+            initialized = True
+            optimizers[0].load_state_dict(state["optim_adamw"])
+            optimizers[1].load_state_dict(state["optim_muonh"])
+            if state["ewa"] is not None:
+                ewa = EWACopies(params, run["ewa_taus"], is_muonh)
+                with torch.no_grad():
+                    for tau in ewa.taus:
+                        for c, saved in zip(ewa.copies[tau], state["ewa"][repr(tau)], strict=True):
+                            c.copy_(saved)
+            torch.set_rng_state(state["rng"]["cpu"])
+            if torch.cuda.is_available() and state["rng"]["cuda"]:
+                torch.cuda.set_rng_state_all(state["rng"]["cuda"])
+            start_step, start_position = state["meta"]["step"], state["meta"]["data_position"]
+            steps_done = start_step
+            fine_after = state["stop"]["fine_after"]
 
-        train_loader = TokenStream(files, batch_size, seq_len, device)
+        train_loader = TokenStream(files, batch_size, seq_len, device, start=start_position)
         if _dist():
             for p in model.parameters():
                 dist.broadcast(p.detach(), 0)
@@ -1057,16 +1428,27 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
             stop=dict(target_loss=target, fine_margin=margin, fine_from_start=run["fine_from_start"],
                       stop_at_target=run["stop_at_target"], stop_versions=stop_versions, max_steps=max_steps),
             train_log_every=TRAIN_LOG_EVERY, init_params_sha256=init_sha, cpu_init_params_sha256=cpu_init_sha,
-            on_nonfinite=ctx["on_nonfinite"], float32=fp32, env=ctx["env"], code=ctx["code_rec"],
-            started_at=_utc_now())
-        (run_dir / "config.json").write_text(json.dumps(config, indent=1) + "\n")
-        print0(f"exp07_run: {run['run_id']} init_params_sha256:{init_sha}", console=True)
-        if init_sha != cpu_init_sha:  # part 2a (a)
-            raise ToolError(f"the initial parameters' SHA-256 {init_sha} differs from the CPU model's {cpu_init_sha}")
+            on_nonfinite=ctx["on_nonfinite"], resume_every=ctx["resume_every"], settings_sha256=settings_sha,
+            deterministic=dict(enabled=torch.are_deterministic_algorithms_enabled(),
+                               cublas_workspace_config=os.environ.get("CUBLAS_WORKSPACE_CONFIG")),
+            float32=fp32, env=ctx["env"], code=ctx["code_rec"], started_at=_utc_now())
+        if resume is None:
+            mw("config.json")
+            (run_dir / "config.json").write_text(json.dumps(config, indent=1) + "\n")
+            print0(f"exp07_run: {run['run_id']} init_params_sha256:{init_sha}", console=True)
+            if init_sha != cpu_init_sha:  # part 2a (a)
+                raise ToolError(f"the initial parameters' SHA-256 {init_sha} differs from the CPU model's"
+                                f" {cpu_init_sha}")
+        else:  # config.json is the first start's; config.resume<n>.json has this start
+            print0(f"exp07_resume: {run['run_id']} from step {start_step} (n {resume['record']['n']}, state"
+                   f" {resume['record']['state']}, records from {resume['record']['records_from']['kind']})",
+                   console=True)
+            if mirror is not None:  # the records cut back to the state's step, before the mirror can lack them long
+                mirror.submit_records(start_step)
+        config_sha = sha256_file(run_dir / "config.json")
         if on_start is not None:
             on_start(model, optimizers)
 
-        ewa = None
         spare = ctx["spare"]
         restore_checked = [False]
 
@@ -1124,20 +1506,82 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
             return row
 
         def write_row(row):
+            mw("val.jsonl")
             with open(run_dir / "val.jsonl", "a") as f:
                 f.write(json.dumps(row) + "\n")
             bad = [v for v, x in row["versions"].items() if x is not None and not math.isfinite(x["loss"])]
             if bad:  # part 2a (b)
                 raise NonFinite(f"val loss of {bad} at step {row['step']} is not finite")
 
+        def write_ckpt(step):
+            """Part 2c (h): the checkpoint of step, its ckpt_index row, and its copy and the records' to the mirror."""
+            t = time.perf_counter()
+            rel = f"ckpt/{ckpt_name(step)}"
+            path = run_dir / rel
+            path.parent.mkdir(exist_ok=True)
+            mw(rel)
+            obj = dict(params={name: p.detach().cpu() for name, p in model.named_parameters()})
+            if run["mu"] > 0:  # before the first step MuonH has no buffer yet: zeros, as for the dumps
+                obj["momentum"] = {name: (optimizers[1].state[p]["momentum"].detach().cpu() if optimizers[1].state[p]
+                                          else torch.zeros_like(p, device="cpu")) for name, p in muonh_named}
+            aux = optimizers[0].param_groups
+            obj["meta"] = dict(
+                run_id=run["run_id"], step=step, tokens=step * batch_size, batch_tokens=batch_size, seed=run["seed"],
+                polar=run["polar"], mu=run["mu"], matrix_lr=optimizers[1].param_groups[0]["lr"],
+                aux_lr=dict(embed=aux[0]["lr"], head=aux[1]["lr"], scalar=aux[2]["lr"]),
+                lr_mult=lr_multiplier(step - 1, W) if step > 0 else None, kappa=hp["kappa"],
+                momentum_unit="the gradient of the sum (not the mean) of the batch's token losses",
+                config_sha256=config_sha, code_sha256=ctx["code_rec"]["sha256"])
+            tmp = path.with_name(path.name + ".tmp")
+            torch.save(obj, tmp)
+            os.replace(tmp, path)
+            row = dict(step=step, tokens=step * batch_size, file=rel, size=path.stat().st_size,
+                       sha256=sha256_file(path), seconds=time.perf_counter() - t)
+            mw("ckpt_index.jsonl")
+            with open(run_dir / "ckpt_index.jsonl", "a") as f:
+                f.write(json.dumps(row) + "\n")
+            if mirror is not None:  # the answer of 2026-12-22: the checkpoint, the records, then the resume state
+                mirror.submit(rel, step)
+                mirror.submit_records(step)
+
+        def write_state(step):
+            """Part 2c (h): the resume state after step (the training losses up to it are written)."""
+            t = time.perf_counter()
+            rel = "resume/state.pt"
+            path = run_dir / rel
+            path.parent.mkdir(exist_ok=True)
+            mw(rel)
+            state = dict(
+                meta=dict(format=RESUME_FORMAT, run_id=run["run_id"], step=step, tokens=step * batch_size,
+                          settings_sha256=settings_sha, data_position=train_loader.position, written_at=_utc_now()),
+                params={name: p.detach().cpu() for name, p in model.named_parameters()},
+                ewa=None if ewa is None else {repr(tau): [c.cpu() for c in ewa.copies[tau]] for tau in ewa.taus},
+                optim_adamw=_to_cpu(optimizers[0].state_dict()), optim_muonh=_to_cpu(optimizers[1].state_dict()),
+                rng=dict(cpu=torch.get_rng_state(),
+                         cuda=list(torch.cuda.get_rng_state_all()) if torch.cuda.is_available() else []),
+                stop=dict(fine_after=fine_after, training_time=training_time, last_val_step=last_val_step))
+            state["sha256"] = {part: part_sha256(state[part]) for part in STATE_PARTS}
+            tmp = path.with_name(path.name + ".tmp")
+            torch.save(state, tmp)
+            os.replace(tmp, path)
+            print0(f"resume_state: step {step} bytes {path.stat().st_size} seconds {time.perf_counter() - t:.3f}",
+                   console=True)
+            if mirror is not None:
+                mirror.submit(rel, step)
+
         # start the clock
         training_time = 0
         last_val_step = 0
+        if resume is not None:
+            training_time, last_val_step = state["stop"]["training_time"], state["stop"]["last_val_step"]
+            del state  # the run's own tensors hold its values now
         if _dist():
             dist.barrier()
         t0 = time.perf_counter()
-        for step in range(max_steps + 1):
-            if step == W:
+        for step in range(start_step, max_steps + 1):
+            if mirror is not None and mirror.error is not None:  # part 2c (i)
+                raise ToolError(f"mirror: {mirror.error}")
+            if step == W and ewa is None:
                 ewa = EWACopies(params, run["ewa_taus"], is_muonh)  # part 2b (d): the weights after W steps
 
             # --------------- VALIDATION SECTION -----------------
@@ -1149,7 +1593,9 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
             if step in ckpt_set:
                 kinds.add("ckpt")
             extras = extra_at.get(step, [])
-            if kinds or step == max_steps or extras:
+            if resume is not None and step == start_step:
+                pass  # part 2c (j): the state's step had its vals, checkpoint and state before the state was written
+            elif kinds or step == max_steps or extras:
                 # stop the clock
                 if _dist():
                     dist.barrier()
@@ -1180,6 +1626,16 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                     row = measure(step, e["subset_m"], versions if e["versions"] == "all" else e["versions"])
                     row["kinds"] = ["extra"]
                     write_row(row)
+                if "ckpt" in kinds:  # part 2c (h)
+                    bad = flush()
+                    if bad is not None:
+                        raise NonFinite(f"training loss at step {bad} is not finite")
+                    write_ckpt(step)
+                    if hook is not None:
+                        hook("ckpt", step)
+                    # none after the last step: the run has ended, and a resume from it would train past its end
+                    if ctx["resume_every"] == "ckpt" and stop_reason is None:
+                        write_state(step)
                 # start the clock again
                 if _dist():
                     dist.barrier()
@@ -1251,6 +1707,8 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                 bad = flush()
                 if bad is not None:  # part 2a (b)
                     raise NonFinite(f"training loss at step {bad} is not finite")
+            if hook is not None:
+                hook("step", steps_done)
             approx_training_time = training_time + (time.perf_counter() - t0)
             print0(f"step:{step+1}/{max_steps} train_time:{approx_training_time:.3f}s"
                    + f" step_avg:{1000*approx_training_time/(step + 1):.2f}ms", console=True, log=False)
@@ -1296,10 +1754,34 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                 end["final_params_sha256"] = params_sha256(model)
             except Exception as e:
                 end["final_params_error"] = repr(e)
+        if resume is not None:
+            end["resume"] = dict(n=resume["record"]["n"], step=resume["record"]["step"])
+        if mirror is not None:  # part 2c (i): the copies asked for during the run
+            mirror.drain()
+            if mirror.error is not None:
+                end["mirror_error"] = mirror.error
+                if status == "complete":
+                    status, end["stop_reason"], end["error"] = "tool_error", None, f"mirror: {mirror.error}"
+                    end["status"] = status
         end.update(ended_at=_utc_now(), wall_s=time.time() - t_start)
+        mw("end.json")
         (run_dir / "end.json").write_text(json.dumps(end, indent=1) + "\n")
         print0(f"exp07_end: {json.dumps(dict((k, v) for k, v in end.items() if k != 'error'))}", console=True)
-        _logfile = None
+        if mirror is not None:  # the records at the run's end; a failed copy here makes a complete run tool_error
+            if mirror.error is None:
+                mirror.submit_records(steps_done)
+            mirror.drain()
+            mirror.close()
+            _mirror = None
+            if mirror.error is not None and "mirror_error" not in end:
+                end["mirror_error"] = mirror.error
+                if status == "complete":
+                    status, end["stop_reason"], end["error"] = "tool_error", None, f"mirror: {mirror.error}"
+                    end["status"] = status
+                (run_dir / "end.json").write_text(json.dumps(end, indent=1) + "\n")
+                print0(f"exp07_end_mirror_error: {mirror.error} (end.json rewritten; status {status})",
+                       console=True)
+        _logfile = _mirror = None
     return dict(end, run=run, run_dir=run_dir)
 
 
@@ -1323,32 +1805,55 @@ def check_next_run(run, first, used_ids, out_dir, seq_len=SEQ_LEN, val_class_seq
     precheck([run], out_dir, seq_len, val_class_seqs)
 
 
-def run_all(runs, out_dir, *, device, compile_on, process, code, on_nonfinite, seq_len=SEQ_LEN,
-            val_class_seqs=VAL_CLASS_SEQS, on_start=None, next_run=None, restore_check="first"):
+def run_all(runs, out_dir, *, device, compile_on, process, code, on_nonfinite, resume_every, mirror_dir=None,
+            resume_from=None, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS, on_start=None, next_run=None,
+            restore_check="first", hook=None):
     """exp07 (3): the process's runs one after another on one compiled model. Part 2a (b): a run that ends as complete
     lets the next one start, and so does nonfinite when on_nonfinite is "next_run"; any other end stops the process
     after the run's records are written. Part 2b (g): after the list, next_run(done), if given, gives the next run
     (None: no more), done being the process's end records so far (each with its run's settings, status,
-    stop_reason and S). restore_check: "first" (each run's first version load) or "always" (the tests)."""
+    stop_reason and S). restore_check: "first" (each run's first version load) or "always" (the tests). Part 2c:
+    resume_every "ckpt" or "none"; mirror_dir, the mirror's folder (None: no mirror); resume_from, a resume state of
+    the list's first run, which then goes on from it (a state that is not its run's stops the process before any run
+    with exit code 2, a state whose parts fail their SHA-256 with 6, as tool_error); hook goes to train_one_run."""
     if on_nonfinite not in ("stop_process", "next_run"):
         raise ValueError(f"on_nonfinite {on_nonfinite!r} is not stop_process or next_run")
+    if resume_every not in ("ckpt", "none"):
+        raise ValueError(f"resume_every {resume_every!r} is not ckpt or none")
     if restore_check not in ("first", "always"):
         raise ValueError(f"restore_check {restore_check!r} is not first or always")
     runs = list(runs)
     if not runs and next_run is None:
         raise ValueError("no run")
+    if resume_from is not None and not runs:
+        raise ValueError("a resume needs its run as the list's first")
     if runs:
-        precheck(runs, out_dir, seq_len, val_class_seqs)
+        precheck(runs, out_dir, seq_len, val_class_seqs,
+                 resume_run_id=runs[0]["run_id"] if resume_from is not None else None)
     check_float32_precision()
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     ctx = dict(device=device, compile=compile_on, code=code, code_rec=code_record(), env=env_record(device),
-               process=process, on_nonfinite=on_nonfinite, restore_check=restore_check)
+               process=process, on_nonfinite=on_nonfinite, restore_check=restore_check, resume_every=resume_every,
+               mirror_dir=None if mirror_dir is None else str(mirror_dir))
+    results = RunResults()
+    resume = None
+    if resume_from is not None:  # part 2c (j)
+        try:
+            state, record = prepare_resume(runs[0], out_dir, resume_from, mirror_dir,
+                                           dict(process, code=ctx["code_rec"], env=ctx["env"]))
+            resume = dict(state=state, record=record)
+            del state
+        except ValueError as e:
+            results.stopped, results.exit_code, results.error = "invalid_resume", 2, str(e)
+            return results
+        except ToolError as e:
+            results.stopped, results.exit_code, results.error = "tool_error", EXIT_CODES["tool_error"], str(e)
+            return results
     model = build_model(device, compile_on)
     # part 2a (a): the CPU model whose init is copied into the training model; never compiled or trained
     ctx["cpu_model"] = GPT(vocab_size=VOCAB_SIZE, num_layers=NUM_LAYERS, model_dim=MODEL_DIM)
     # part 2b (d): the one spare buffer of the raw weights while a version is loaded
     ctx["spare"] = [torch.empty_like(p) for p in model.parameters()]
-    results = RunResults()
     first, used = (runs[0] if runs else None), {r["run_id"] for r in runs}
     while True:
         if runs:
@@ -1368,7 +1873,8 @@ def run_all(runs, out_dir, *, device, compile_on, process, code, on_nonfinite, s
         else:
             break
         end = train_one_run(model, run, out_dir, ctx, seq_len=seq_len, val_class_seqs=val_class_seqs,
-                            on_start=on_start)
+                            on_start=on_start, hook=hook, resume=resume)
+        resume = None
         results.append(end)
         if end["status"] == "complete" or (end["status"] == "nonfinite" and on_nonfinite == "next_run"):
             continue
@@ -1377,41 +1883,58 @@ def run_all(runs, out_dir, *, device, compile_on, process, code, on_nonfinite, s
     return results
 
 
-def main(argv=None, *, on_start=None, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS, restore_check="first"):
-    """The command line. on_start, seq_len, val_class_seqs and restore_check are for the tests only (CPU steps at
-    #37's seq_len take about 46 s); the command line has no way to set them, so a real run always has #37's."""
+def main(argv=None, *, on_start=None, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS, restore_check="first",
+         hook=None):
+    """The command line. on_start, seq_len, val_class_seqs, restore_check and hook are for the tests only (CPU steps
+    at #37's seq_len take about 46 s); the command line has no way to set them, so a real run always has #37's."""
     ap = argparse.ArgumentParser(description="exp07 part 1: MuonH runs from #37 (one process, one GPU).")
     ap.add_argument("--runs", required=True, help="JSON file: a list of runs, or one run (keys: see RUN_KEYS)")
     ap.add_argument("--out-dir", required=True, help="the runs' folders are made in it")
     ap.add_argument("--no-compile", action="store_true", help="exp07 (22): no compile, for the tests")
     ap.add_argument("--on-nonfinite", required=True, choices=("stop_process", "next_run"),
                     help="part 2a (b): after a run that ends as nonfinite, stop the process or start the next run")
+    ap.add_argument("--resume-every", required=True, choices=("ckpt", "none"),
+                    help="part 2c (h): a resume state after every checkpoint but the last, or none")
+    ap.add_argument("--mirror-dir", default=None, help="part 2c (i): the mirror's folder (omitted: no mirror)")
+    ap.add_argument("--resume-from", default=None,
+                    help="part 2c (j): a resume state (local or the mirror's) of the list's first run")
+    ap.add_argument("--deterministic", action="store_true",
+                    help="part 2c (j): CUBLAS_WORKSPACE_CONFIG=:4096:8 and deterministic algorithms")
     args = ap.parse_args(argv)
+    if args.deterministic:  # before any CUDA use
+        os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
+        torch.use_deterministic_algorithms(True)
     with open(__file__) as f:
         code = f.read() # read the code of this file ASAP, for logging
     try:
         runs = load_runs(args.runs, seq_len, val_class_seqs)
-        precheck(runs, args.out_dir, seq_len, val_class_seqs)
+        precheck(runs, args.out_dir, seq_len, val_class_seqs,
+                 resume_run_id=runs[0]["run_id"] if args.resume_from is not None and runs else None)
         check_float32_precision()
     except (ValueError, RuntimeError, OSError) as e:
         ap.error(str(e))
     process = dict(argv=list(sys.argv if argv is None else argv), runs_file=str(Path(args.runs).resolve()),
                    runs_sha256=hashlib.sha256(Path(args.runs).read_bytes()).hexdigest(),
                    out_dir=str(Path(args.out_dir).resolve()), compile=not args.no_compile,
-                   on_nonfinite=args.on_nonfinite)
+                   on_nonfinite=args.on_nonfinite, resume_every=args.resume_every, mirror_dir=args.mirror_dir,
+                   resume_from=args.resume_from, deterministic=args.deterministic)
     device = setup_device()
     try:
         results = run_all(runs, args.out_dir, device=device, compile_on=not args.no_compile, process=process,
-                          code=code, on_nonfinite=args.on_nonfinite, seq_len=seq_len, val_class_seqs=val_class_seqs,
-                          on_start=on_start, restore_check=restore_check)
+                          code=code, on_nonfinite=args.on_nonfinite, resume_every=args.resume_every,
+                          mirror_dir=args.mirror_dir, resume_from=args.resume_from, seq_len=seq_len,
+                          val_class_seqs=val_class_seqs, on_start=on_start, restore_check=restore_check, hook=hook)
     finally:
         if _dist():
             dist.destroy_process_group()
     if results.stopped is not None:  # part 2a (b)
-        end = results[-1]
-        print(f"exp07: run {end['run_id']} ended as {end['status']}; the process stops", file=sys.stderr)
-        if end["error"]:
-            print(end["error"], file=sys.stderr)
+        if results.error is not None:  # a planner's run or a resume state that failed its checks (part 2b, c)
+            print(f"exp07: {results.stopped}: {results.error}; the process stops", file=sys.stderr)
+        else:
+            end = results[-1]
+            print(f"exp07: run {end['run_id']} ended as {end['status']}; the process stops", file=sys.stderr)
+            if end["error"]:
+                print(end["error"], file=sys.stderr)
         sys.exit(results.exit_code)
     return results
 
