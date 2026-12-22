@@ -29,6 +29,12 @@ import numpy as np
 import pytest
 import torch
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+# The answers of 2026-12-22: earlier tests in the same process leave TF32, CUBLAS_WORKSPACE_CONFIG and deterministic
+# algorithms on; full float32 and those off for this module and each test, and the state found put back after
+from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
+                               exp07_process_state_module, exp07_process_state_test)
+
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
 TRAIN = EXP / "train_exp07.py"

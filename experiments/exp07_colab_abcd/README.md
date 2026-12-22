@@ -9,4 +9,16 @@ Status: the designs of Figures A and B (v3) are done; implementation in progress
 - Mac working tree: `~/Documents/soap-cbs-exp07` (branch `feat/exp07-colab-abcd`).
 
 ## TODO
-- todo1: pilot stage 1 (timing, sizes, GPU types and implementation tests): [todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 1).
+- todo1: pilot stage 1 (timing, sizes, GPU types and implementation tests): [todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 3).
+
+## Tools (part 3)
+- `exp07_common.py`: what the tools share (strict JSON records, hashes, processes, the GPU kind, the runtime and boot ids, how a ledger left running is classified).
+- `exp07_group.py`: the planner of a group (line x batch) of Figure A: LR points, the 1.5x rule, seed 2, the edges, restart after a disconnect.
+- `todo1_items.py`: todo1's items as run lists (run ids, the keys of every run, checkpoints, the dump, the extra val rows), the cost rows and the drop order.
+- `todo1_common.py`: todo1's paths on Colab and Drive, sessions and units, ledgers and attempts, the records of setup, ns5gpu and drivecheck.
+- `todo1_run.py`: the Colab tool of todo1 (probe, setup, session, start, watch, stop, classify, ns5gpu, drive, drivecheck) and its detached supervisor.
+- `todo1_gputests.py`: test 1 (NS5 and the SVD polar on the GPU) and test 4 (data), run by `todo1_run.py`.
+- `todo1_resume_entry.py`: the entry of test 3's process that stops `r` with SIGKILL after its resume state is on Drive.
+- `exp07_todo1_check.py`: todo1's summary (measures, tests, decisions, pass criteria) from the records on Drive.
+- `todo1_upload_wandb.py`: uploads todo1's runs and records to W&B (group `exp07-todo1`).
+- `notebooks/todo1_colab.ipynb`: the Colab notebook of todo1's A100 and L4 sessions.

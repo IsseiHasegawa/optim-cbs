@@ -22,6 +22,12 @@ import numpy as np
 import pytest
 import torch
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+# The answers of 2026-12-22: earlier tests in the same process leave TF32, CUBLAS_WORKSPACE_CONFIG and deterministic
+# algorithms on; full float32 and those off for this module and each test, and the state found put back after
+from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
+                               exp07_process_state_module, exp07_process_state_test)
+
 REPO = Path(__file__).resolve().parents[1]
 TRAIN = REPO / "experiments" / "exp07_colab_abcd" / "train_exp07.py"
 CPU = torch.device("cpu")
@@ -1067,7 +1073,8 @@ def test_12_a_stream_started_at_tB_gives_the_batches_from_step_t(tmp_path):
 
 @SLOW
 def test_13_deterministic_is_set_and_recorded(tmp_path, monkeypatch):
-    monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG", raising=False)
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", "unset-me")  # records the state found, so main's setting goes after
+    monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG")
     data = make_data(tmp_path / "d", [200])
     js = tmp_path / "runs.json"
     js.write_text(json.dumps([raw_spec("D", data, max_steps=1)]))
