@@ -577,10 +577,10 @@ def file_sha(path):
 
 
 def no_seconds(rows):
-    """A val row without its times, which are not the run's results."""
+    """A val row without its times (seconds, and part 3a's train_time_s), which are not the run's results."""
     out = []
     for r in rows:
-        r = {k: v for k, v in r.items() if k != "seconds"}
+        r = {k: v for k, v in r.items() if k not in ("seconds", "train_time_s")}
         r["versions"] = {name: None if e is None else {k: v for k, v in e.items() if k != "seconds"}
                          for name, e in r["versions"].items()}
         out.append(r)

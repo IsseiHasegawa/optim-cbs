@@ -111,6 +111,28 @@ exp07 part 2c (sec. 4 of the part 2 request, 2026-12-22, and the answers of the 
      checkpoints to ckpt/pre_resume<n>/, later dumps to <name>.pre_resume<n>, end.json to end.pre_resume<n>.json,
      on the mirror's side too; then config.resume<n>.json. --deterministic: CUBLAS_WORKSPACE_CONFIG=:4096:8 and
      deterministic algorithms.
+
+exp07 part 3a (sec. 2.1 of the part 3 request, 2026-12-22):
+  k. GPU memory: torch.cuda.reset_peak_memory_stats() at a run's start; end.json has max_memory_allocated and
+     max_memory_reserved in bytes (null on the CPU).
+  l. Times (todo1.md 測ること 1, 2): every val row and end.json have train_time_s, the training time so far (the
+     time outside the vals, #37's training_time). After a run's first training step one synchronize; end.json has
+     first_step_s (from the run's start, train_one_run's first line, to the end of that step) and
+     first_step_since_process_start_s (from the start of main to the same point; null when main did not start the
+     process, as in the tests that call run_all).
+  m. state_index.jsonl: a row per resume state written (step, tokens, bytes, the seconds to write it, the SHA-256 of
+     the whole file, the seconds of that SHA-256 and the parts' SHA-256 table), copied to the mirror before the
+     state; a resume sets its rows after the state's step aside as the other records'.
+  n. Compiles: end.json's compiles is the number of frames dynamo compiled during the run (a recompile included),
+     the difference of torch._dynamo.utils.counters["frames"]["ok"] at the run's end and start; compile_counts has
+     the differences of frames total and ok and of stats unique_graphs. Checked on the Mac's torch 2.14.0
+     (2026-12-22) with backend "eager" and dynamic=False: frames ok went +1 at a function's first call, +0 at a
+     second call of the same shape, +1 at a new shape (a recompile) and +1 at a module's compile(). If the counters
+     cannot be read, compiles is null and compiles_error says why.
+  o. Dumps: dump_step<k>.pt goes to the mirror as a checkpoint does (temp file, read back, SHA-256, rename) and has
+     its row in mirror_log.jsonl.
+  p. main(..., next_run=None): the planner of run_all from Python only (the command line has no way to give it, as
+     hook); with a next_run, --runs may be the empty list [].
 """
 
 import os
@@ -734,11 +756,12 @@ def validate_run(obj, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS):
     return run
 
 
-def load_runs(path, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS):
-    """exp07 (3): the JSON file's list of runs (a single object is one run), each checked by validate_run."""
+def load_runs(path, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS, allow_empty=False):
+    """exp07 (3): the JSON file's list of runs (a single object is one run), each checked by validate_run. Part 3a
+    (p): the empty list only with allow_empty (main with a next_run)."""
     obj = json.loads(Path(path).read_text())
     runs = obj if isinstance(obj, list) else [obj]
-    if not runs:
+    if not runs and not allow_empty:
         raise ValueError(f"{path}: no run")
     return [validate_run(r, seq_len, val_class_seqs) for r in runs]
 
@@ -775,6 +798,14 @@ def precheck(runs, out_dir, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS, resu
 _logfile = None  # exp07 (21): the current run's log.txt, in place of #37's logs/<uuid>.txt
 _mirror = None  # part 2c (i): the current run's Mirror, or None
 _mirror_test_hook = None  # tests only: called with each copy's temp file before it is read back
+_process_t0 = None  # part 3a (l): time.perf_counter() at the start of main, or None when main did not start
+
+
+def _compile_counts():
+    """Part 3a (n): dynamo's counters of compiled frames and graphs (torch 2.14's torch._dynamo.utils.counters)."""
+    from torch._dynamo.utils import counters
+    return dict(frames_total=int(counters["frames"]["total"]), frames_ok=int(counters["frames"]["ok"]),
+                unique_graphs=int(counters["stats"]["unique_graphs"]))
 
 def print0(s, console=False, log=True):
     if not _dist() or dist.get_rank() == 0:
@@ -983,7 +1014,8 @@ class EWACopies:
 ########################################
 
 # part 2c (j): the records whose rows after a resume's step are set aside; every row of them has its step
-RESUME_ROW_FILES = ("train_loss.jsonl", "val.jsonl", "timing.jsonl", "ckpt_index.jsonl", "mirror_log.jsonl")
+RESUME_ROW_FILES = ("train_loss.jsonl", "val.jsonl", "timing.jsonl", "ckpt_index.jsonl", "mirror_log.jsonl",
+                    "state_index.jsonl")
 STATE_PARTS = ("meta", "params", "ewa", "optim_adamw", "optim_muonh", "rng", "stop")
 RESUME_FORMAT = "exp07-resume-1"
 
@@ -1289,8 +1321,17 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
         run_dir.mkdir()
     _logfile = run_dir / "log.txt"
     t_start = time.time()
+    t_run0 = time.perf_counter()  # part 3a (l): the run's start
     optimizers, initialized, ewa, mirror = None, False, None, None
     settings_sha = run_settings_sha256(run)
+    if device.type == "cuda":  # part 3a (k)
+        torch.cuda.reset_peak_memory_stats(device)
+    try:  # part 3a (n)
+        compiles_at_start, compiles_error = _compile_counts(), None
+    except Exception as e:
+        compiles_at_start, compiles_error = None, f"the counters could not be read at the run's start: {e!r}"
+    training_time = 0  # part 3a (l): defined before anything can fail, for end.json
+    first_step_s = first_step_since_process_start_s = None
 
     def mw(rel):
         """Part 2c (i): a local file is not written while its copy to the mirror waits or runs."""
@@ -1564,9 +1605,18 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
             tmp = path.with_name(path.name + ".tmp")
             torch.save(state, tmp)
             os.replace(tmp, path)
-            print0(f"resume_state: step {step} bytes {path.stat().st_size} seconds {time.perf_counter() - t:.3f}",
-                   console=True)
-            if mirror is not None:
+            seconds = time.perf_counter() - t
+            print0(f"resume_state: step {step} bytes {path.stat().st_size} seconds {seconds:.3f}", console=True)
+            t_sha = time.perf_counter()
+            whole = sha256_file(path)
+            row = dict(step=step, tokens=step * batch_size, file=rel, bytes=path.stat().st_size, seconds=seconds,
+                       sha256=whole, sha256_seconds=time.perf_counter() - t_sha, parts_sha256=state["sha256"])
+            del state
+            mw("state_index.jsonl")  # part 3a (m)
+            with open(run_dir / "state_index.jsonl", "a") as f:
+                f.write(json.dumps(row) + "\n")
+            if mirror is not None:  # a record, so before the state (the answer of 2026-12-22 on the order)
+                mirror.submit("state_index.jsonl", step)
                 mirror.submit(rel, step)
 
         # start the clock
@@ -1605,6 +1655,7 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                 training_time += time_since_last_val
                 if kinds or step == max_steps:
                     row = measure(step, run["val_subset_m"], versions)
+                    row["train_time_s"] = training_time  # part 3a (l)
                     losses = {v: x["loss"] for v, x in row["versions"].items() if x is not None}
                     # part 2b (f): the target first, so both at one step is target_reached
                     if run["stop_at_target"] and any(losses.get(v, math.inf) < target for v in stop_versions):
@@ -1625,6 +1676,7 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                 for e in extras:  # part 2b (e): extra_val, a row of its own
                     row = measure(step, e["subset_m"], versions if e["versions"] == "all" else e["versions"])
                     row["kinds"] = ["extra"]
+                    row["train_time_s"] = training_time
                     write_row(row)
                 if "ckpt" in kinds:  # part 2c (h)
                     bad = flush()
@@ -1686,6 +1738,8 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                 _sync(device)
                 marks.append(time.perf_counter())
             if dump:
+                dump_rel = f"dump_step{step + 1}.pt"
+                mw(dump_rel)
                 torch.save(dict(
                     step=step + 1, batch_start_token=step * batch_size, batch_tokens=batch_size, mu=run["mu"],
                     polar=run["polar"], names=[name for name, _ in muonh_named],
@@ -1694,10 +1748,18 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                     G_raw={name: before[name][2].cpu() for name, _ in muonh_named},
                     C={name: p.grad.detach().cpu() for name, p in muonh_named},
                     M={name: optimizers[1].state[p]["momentum"].cpu() for name, p in muonh_named}),
-                    run_dir / f"dump_step{step + 1}.pt")
+                    run_dir / dump_rel)
                 del before
+                if mirror is not None:  # part 3a (o): a later session may read it from the mirror
+                    mirror.submit(dump_rel, step + 1)
             model.zero_grad(set_to_none=True)
             steps_done = step + 1
+            if first_step_s is None:  # part 3a (l): the run's first step in this process, compile included
+                _sync(device)
+                now = time.perf_counter()
+                first_step_s = now - t_run0
+                if _process_t0 is not None:
+                    first_step_since_process_start_s = now - _process_t0
             pending.append((step + 1, train_loss, eta))
             if run["timing"]:
                 timings.append(dict(step=step + 1, step_s=marks[5] - marks[0], data_s=marks[1] - marks[0],
@@ -1756,6 +1818,26 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                 end["final_params_error"] = repr(e)
         if resume is not None:
             end["resume"] = dict(n=resume["record"]["n"], step=resume["record"]["step"])
+        end["train_time_s"] = float(training_time)  # part 3a (l): up to the run's last val
+        end["first_step_s"] = first_step_s
+        end["first_step_since_process_start_s"] = first_step_since_process_start_s
+        end["max_memory_allocated"] = end["max_memory_reserved"] = None  # part 3a (k)
+        if device.type == "cuda":
+            try:
+                end["max_memory_allocated"] = int(torch.cuda.max_memory_allocated(device))
+                end["max_memory_reserved"] = int(torch.cuda.max_memory_reserved(device))
+            except Exception as e:
+                end["memory_error"] = repr(e)
+        end["compiles"] = end["compile_counts"] = None  # part 3a (n)
+        if compiles_at_start is not None:
+            try:
+                at_end = _compile_counts()
+                end["compile_counts"] = {k: at_end[k] - compiles_at_start[k] for k in at_end}
+                end["compiles"] = end["compile_counts"]["frames_ok"]
+            except Exception as e:
+                compiles_error = f"the counters could not be read at the run's end: {e!r}"
+        if compiles_error is not None:
+            end["compiles_error"] = compiles_error
         if mirror is not None:  # part 2c (i): the copies asked for during the run
             mirror.drain()
             if mirror.error is not None:
@@ -1884,9 +1966,20 @@ def run_all(runs, out_dir, *, device, compile_on, process, code, on_nonfinite, r
 
 
 def main(argv=None, *, on_start=None, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS, restore_check="first",
-         hook=None):
+         hook=None, next_run=None):
     """The command line. on_start, seq_len, val_class_seqs, restore_check and hook are for the tests only (CPU steps
-    at #37's seq_len take about 46 s); the command line has no way to set them, so a real run always has #37's."""
+    at #37's seq_len take about 46 s); the command line has no way to set them, so a real run always has #37's.
+    next_run (part 3a (p)): run_all's planner, given from Python only (exp07_group.py); with it, --runs may be []."""
+    global _process_t0
+    _process_t0 = time.perf_counter()
+    try:
+        return _main(argv, on_start=on_start, seq_len=seq_len, val_class_seqs=val_class_seqs,
+                     restore_check=restore_check, hook=hook, next_run=next_run)
+    finally:
+        _process_t0 = None  # a later run_all in the same process (the tests) did not start from a main
+
+
+def _main(argv, *, on_start, seq_len, val_class_seqs, restore_check, hook, next_run):
     ap = argparse.ArgumentParser(description="exp07 part 1: MuonH runs from #37 (one process, one GPU).")
     ap.add_argument("--runs", required=True, help="JSON file: a list of runs, or one run (keys: see RUN_KEYS)")
     ap.add_argument("--out-dir", required=True, help="the runs' folders are made in it")
@@ -1907,9 +2000,12 @@ def main(argv=None, *, on_start=None, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_
     with open(__file__) as f:
         code = f.read() # read the code of this file ASAP, for logging
     try:
-        runs = load_runs(args.runs, seq_len, val_class_seqs)
-        precheck(runs, args.out_dir, seq_len, val_class_seqs,
-                 resume_run_id=runs[0]["run_id"] if args.resume_from is not None and runs else None)
+        runs = load_runs(args.runs, seq_len, val_class_seqs, allow_empty=next_run is not None)
+        if args.resume_from is not None and not runs:
+            raise ValueError("--resume-from needs its run as the first of --runs")
+        if runs:
+            precheck(runs, args.out_dir, seq_len, val_class_seqs,
+                     resume_run_id=runs[0]["run_id"] if args.resume_from is not None else None)
         check_float32_precision()
     except (ValueError, RuntimeError, OSError) as e:
         ap.error(str(e))
@@ -1917,13 +2013,14 @@ def main(argv=None, *, on_start=None, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_
                    runs_sha256=hashlib.sha256(Path(args.runs).read_bytes()).hexdigest(),
                    out_dir=str(Path(args.out_dir).resolve()), compile=not args.no_compile,
                    on_nonfinite=args.on_nonfinite, resume_every=args.resume_every, mirror_dir=args.mirror_dir,
-                   resume_from=args.resume_from, deterministic=args.deterministic)
+                   resume_from=args.resume_from, deterministic=args.deterministic, next_run=next_run is not None)
     device = setup_device()
     try:
         results = run_all(runs, args.out_dir, device=device, compile_on=not args.no_compile, process=process,
                           code=code, on_nonfinite=args.on_nonfinite, resume_every=args.resume_every,
                           mirror_dir=args.mirror_dir, resume_from=args.resume_from, seq_len=seq_len,
-                          val_class_seqs=val_class_seqs, on_start=on_start, restore_check=restore_check, hook=hook)
+                          val_class_seqs=val_class_seqs, on_start=on_start, restore_check=restore_check, hook=hook,
+                          next_run=next_run)
     finally:
         if _dist():
             dist.destroy_process_group()
