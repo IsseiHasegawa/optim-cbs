@@ -7,7 +7,9 @@ Tolerances are the request's and are not loosened here.
 
 Part 2a (the part 2 request, sec. 2.3) adds the tests of its fixes 1 and 2 (the init on the CPU copied into the training
 model, and the ends), which are the tests 1 and 2 of that request's sec. 5, and marks the tests that train with
-SLOW: EXP07_QUICK=1 skips them.
+SLOW: EXP07_QUICK=1 skips them. Part 2b changes the tests whose mechanism it changed: the run keys (val_every is gone,
+the val, EWA and stop keys are new; RUN_KEYS_2B gives the part 1 tests' values), the val (8 classes, at step 0 and
+the last step with val_grid "ends"), the timing record's ewa_s, and every data folder has a val file.
 """
 import ast
 import hashlib
@@ -106,7 +108,9 @@ def test_the_parts_the_table_does_not_name_are_37s_text():
     assert "                        dict(params=[p for p in model.parameters() if p.ndim < 2], lr=" in src
     assert "MuonH([p for p in model.blocks.parameters() if p.ndim == 2], lr=" in src
     assert _lines37(327, 328) in src
-    assert "                val_loss /= val_tokens\n" in src
+    # the val (19, replaced by part 2b): #37's clock line around it is kept, one level deeper
+    assert _lines37(373, 373) == "            training_time += time_since_last_val"
+    assert "\n                training_time += time_since_last_val\n" in src
     # #37's decay is gone (8): no cooldown in any function
     tree = ast.parse(src)
     for node in ast.walk(tree):
@@ -363,8 +367,10 @@ def write_shard(path, tokens):
     path.write_bytes(header.tobytes() + np.asarray(tokens, dtype=np.uint16).tobytes())
 
 
-def make_data(root, sizes, *, seed=0, reserved=("fineweb_train_000099.bin",), val_tokens=0, vocab=M.VOCAB_SIZE):
-    """A training folder of fake shards fineweb_train_000001.bin ... and its reserved_files.json beside it."""
+def make_data(root, sizes, *, seed=0, reserved=("fineweb_train_000099.bin",), val_tokens=8200, vocab=M.VOCAB_SIZE):
+    """A training folder of fake shards fineweb_train_000001.bin ... and its reserved_files.json beside it. Part 2b:
+    every run has a val, so the folder has a val file by default (8,200 tokens: 8 sequences of 1,024 and the loader's
+    one more token)."""
     root.mkdir(parents=True)
     rng = np.random.default_rng(seed)
     names, arrays = [], []
@@ -505,16 +511,24 @@ def test_10_size_groups_and_init(model_cpu):
 
 # ----------------------------------------------------------------------------- 11-13: runs in one process
 
+# part 2b: the new keys' values in the part 1 tests (one EWA copy, the val of class 0 at step 0 and the last step)
+RUN_KEYS_2B = dict(ewa_taus=[0.9], ewa_radius=["keep"], val_subset_m=8, val_microbatch_seqs=1, val_grid="ends",
+                   target_loss=None, fine_margin=None, fine_from_start=False, stop_at_target=False, stop_versions=None,
+                   ckpt_grid=None)
+VAL_CLASS_SEQS = 1  # one sequence per val class in these tests
+
+
 def spec(rid, data, **kw):
     r = dict(run_id=rid, polar="ns5", mu=0.95, batch_tokens=2048, lr_ref=0.018, aux_mult=1.0, warmup_steps=2,
              seed=1, microbatch_seqs=1, max_steps=2, data_dir=str(data.dir), reserved_files=str(data.json),
-             val_every=0)
+             **RUN_KEYS_2B)
     r.update(kw)
-    return M.validate_run(r)
+    return M.validate_run(r, val_class_seqs=VAL_CLASS_SEQS)
 
 
 def run_all(runs, out, **kw):
     kw.setdefault("on_nonfinite", "stop_process")
+    kw.setdefault("val_class_seqs", VAL_CLASS_SEQS)
     return M.run_all(runs, out, device=CPU, compile_on=False, process=dict(test=True), code="", **kw)
 
 
@@ -532,20 +546,21 @@ def runs(tmp_path_factory):
     microbatch 1): A, B, C as test 11 (C is A again, after B), F (beta 0, the SVD, with timing and the val), G (beta 0,
     NS5; its data run out after step 1, which stops the process: part 2a), and H, which must not start."""
     root = tmp_path_factory.mktemp("exp07runs")
-    data = make_data(root / "data", [2500, 2500, 2500], val_tokens=3000)
+    data = make_data(root / "data", [2500, 2500, 2500])
     short = make_data(root / "short", [1500, 1500], seed=1)
     starts = []
 
     def on_start(model, optimizers):
-        starts.append(dict(ids=[id(o) for o in optimizers], states=[len(o.state) for o in optimizers],
+        # the optimizers themselves are kept here (part 2b: the end records no longer hold them), so their ids stay
+        starts.append(dict(opts=list(optimizers), states=[len(o.state) for o in optimizers],
                            grads=[p.grad is None for p in model.parameters()]))
 
     out = root / "out"
     specs = [spec("A", data, dump_step=2), spec("B", data, seed=2, dump_step=2), spec("C", data, dump_step=2),
-             spec("F", data, polar="svd", mu=0.0, max_steps=1, dump_step=1, timing=True, val_every=1),
+             spec("F", data, polar="svd", mu=0.0, max_steps=1, dump_step=1, timing=True),
              spec("G", short, mu=0.0, max_steps=2, dump_step=1), spec("H", data, max_steps=1)]
     t = time.time()
-    res = run_all(specs, out, on_start=on_start, val_tokens=1024, val_mbs=1)
+    res = run_all(specs, out, on_start=on_start)
     seconds = time.time() - t
     yield SimpleNamespace(root=root, data=data, out=out, res=res, starts=starts, seconds=seconds)
     for p in out.glob("*/dump_step*.pt"):  # about 0.28 GB each
@@ -576,7 +591,7 @@ def test_11_runs_in_one_process_repeat_bit_for_bit_and_start_clean(runs):
     assert len(runs.starts) == 5
     for s in runs.starts:
         assert s["states"] == [0, 0] and all(s["grads"])
-    assert len({id(o) for r in runs.res for o in r["optimizers"]}) == 2 * len(runs.res)
+    assert len({id(o) for s in runs.starts for o in s["opts"]}) == 2 * len(runs.starts)
 
 
 @SLOW
@@ -599,7 +614,8 @@ def test_11_the_runs_record_their_settings(runs):
     assert c["optimizer_groups"]["muonh"] == [dict(lr=hp["muon_lr"], mu=0.95, polar="ns5", n_params=48)]
     log = (A.dir / "log.txt").read_text()
     assert "Running PyTorch" in log and "exp07_end:" in log and not (A.dir / "timing.jsonl").exists()
-    assert " val_loss:" not in log  # val_every 0
+    # part 2b: val_grid "ends", so a val at step 0 and at the last step only
+    assert [x.split()[0] for x in log.splitlines() if " val_loss:" in x] == ["step:0/2", "step:2/2"]
     assert records(runs.out, "B").config["data"]["order"] == runs.data.names[2:] + runs.data.names[:2]  # 8 mod 3
 
 
@@ -659,25 +675,29 @@ def test_the_data_runs_out_and_the_process_stops(runs):
 def test_15_timing_mode_records_the_parts_of_a_step(runs):
     F = records(runs.out, "F")
     t = [json.loads(x) for x in (F.dir / "timing.jsonl").read_text().splitlines()]
-    assert len(t) == 1 and set(t[0]) == {"step", "step_s", "data_s", "fwd_bwd_s", "adamw_s", "muonh_s"}
-    parts = t[0]["data_s"] + t[0]["fwd_bwd_s"] + t[0]["adamw_s"] + t[0]["muonh_s"]
+    assert len(t) == 1 and set(t[0]) == {"step", "step_s", "data_s", "fwd_bwd_s", "adamw_s", "muonh_s", "ewa_s"}
+    parts = t[0]["data_s"] + t[0]["fwd_bwd_s"] + t[0]["adamw_s"] + t[0]["muonh_s"] + t[0]["ewa_s"]
     assert abs(parts - t[0]["step_s"]) < 1e-9 and min(t[0].values()) >= 0
     measured("test 15 timing of F's step (CPU, SVD), seconds", json.dumps(t[0]))
 
 
 @SLOW
 def test_the_val_runs_on_the_runs_folder_val_file(runs):
+    """Part 2b: the val at step 0 of subset 8 is class 0, here the val file's first sequence."""
     F = records(runs.out, "F")
     lines = [x for x in (F.dir / "log.txt").read_text().splitlines() if " val_loss:" in x]
     assert [x.split()[0] for x in lines] == ["step:0/1", "step:1/1"]
-    assert F.config["val"] == dict(every=1, tokens=1024, microbatch=1, pattern="fineweb_val_*.bin")
+    assert F.config["val"]["tokens"] == 8 * 1024 and F.config["val"]["class_seqs"] == 1
+    assert F.config["val"]["subset_m"] == 8 and F.config["val"]["pattern"] == "fineweb_val_*.bin"
     model = M.GPT(vocab_size=M.VOCAB_SIZE, num_layers=M.NUM_LAYERS, model_dim=M.MODEL_DIM)
     M.init_params(model, 1)
-    x, y = next(M.distributed_data_generator(M.VAL_PATTERN, 1024, 1024, folder=runs.data.dir, device=CPU))
+    x, y = next(M.distributed_data_generator(M.VAL_PATTERN, 8 * 1024, 1024, folder=runs.data.dir, device=CPU))
     model.eval()
     with torch.no_grad():
-        direct = model(x, y) / 1024
+        direct = model(x[:1], y[:1]) / 1024
     assert lines[0].split()[1] == f"val_loss:{direct:.5f}"
+    row = [json.loads(r) for r in (F.dir / "val.jsonl").read_text().splitlines()][0]
+    assert row["step"] == 0 and row["kinds"] == ["initial"] and row["versions"]["raw"]["class_sums"][1:] == [None] * 7
 
 
 @SLOW
@@ -704,9 +724,9 @@ def small(rid, data, **kw):
     """A run of 2 sequences of SEQ tokens, one microbatch, one step."""
     r = dict(run_id=rid, polar="ns5", mu=0.95, batch_tokens=2 * SEQ, lr_ref=0.018, aux_mult=1.0, warmup_steps=0,
              seed=1, microbatch_seqs=2, max_steps=1, data_dir=str(data.dir), reserved_files=str(data.json),
-             val_every=0)
+             **RUN_KEYS_2B)
     r.update(kw)
-    return M.validate_run(r, SEQ)
+    return M.validate_run(r, SEQ, VAL_CLASS_SEQS)
 
 
 def sha37(seed):
@@ -780,7 +800,7 @@ def main_small(tmp_path, specs, on_start=None, on_nonfinite="stop_process"):
     js.write_text(json.dumps([dict(r) for r in specs]))
     try:
         M.main(["--runs", str(js), "--out-dir", str(tmp_path / "out"), "--no-compile", "--on-nonfinite", on_nonfinite],
-               on_start=on_start, seq_len=SEQ)
+               on_start=on_start, seq_len=SEQ, val_class_seqs=VAL_CLASS_SEQS)
     except SystemExit as e:
         return e.code
     return 0
@@ -829,10 +849,11 @@ def _nan_first_run():
 
 
 @SLOW
-def test_nonfinite_follows_on_nonfinite(tmp_path):
-    """Part 2a fix 2: one parameter set to NaN gives a NaN training loss at the end's flush, and the run ends as
-    nonfinite. next_run starts the next run (which ends complete, so the one after it starts too); stop_process
-    stops with a non-zero exit code."""
+def test_nonfinite_follows_on_nonfinite(tmp_path, monkeypatch):
+    """Part 2a fix 2: one parameter set to NaN gives a NaN val loss at step 0 (part 2b: every run has a val there),
+    and the run ends as nonfinite. next_run starts the next run (which ends complete, so the one after it starts
+    too); stop_process stops with a non-zero exit code. A NaN AdamW LR gives a finite loss at step 1 and a NaN one
+    at step 2, found when the losses are written (every step here)."""
     data = make_data(tmp_path / "d", [1000, 1000])
     t = time.time()
     out = tmp_path / "next" / "out"
@@ -841,8 +862,8 @@ def test_nonfinite_follows_on_nonfinite(tmp_path):
                       on_start=_nan_first_run(), on_nonfinite="next_run")
     assert code == 0
     N1, N2, N3 = (records(out, r) for r in ("N1", "N2", "N3"))
-    assert N1.end["status"] == "nonfinite" and "training loss at step 1 is not finite" in N1.end["error"]
-    assert math.isnan(N1.loss[0]["train_loss"]) and N1.end["steps"] == 1
+    assert N1.end["status"] == "nonfinite" and "at step 0 is not finite" in N1.end["error"]
+    assert N1.end["steps"] == 0 and N1.loss == [] and (N1.dir / "val.jsonl").exists()
     assert N2.end["status"] == "complete" and N3.end["status"] == "complete"
     assert math.isfinite(N2.loss[0]["train_loss"])
     (tmp_path / "stop").mkdir()
@@ -850,7 +871,18 @@ def test_nonfinite_follows_on_nonfinite(tmp_path):
     assert code == 5
     assert records(tmp_path / "stop" / "out", "S1").end["status"] == "nonfinite"
     assert not (tmp_path / "stop" / "out" / "S2").exists()
-    measured("part 2a nonfinite test (5 runs of 1 step at seq_len 64), seconds", f"{time.time() - t:.1f}")
+
+    def nan_lr(model, optimizers):
+        for g in optimizers[0].param_groups:
+            g["initial_lr"] = float("nan")
+
+    monkeypatch.setattr(M, "TRAIN_LOG_EVERY", 1)
+    (tmp_path / "train").mkdir()
+    assert main_small(tmp_path / "train", [small("L1", data, max_steps=3)], on_start=nan_lr) == 5
+    L1 = records(tmp_path / "train" / "out", "L1")
+    assert L1.end["status"] == "nonfinite" and L1.end["error"] == "training loss at step 2 is not finite"
+    assert L1.end["steps"] == 2 and math.isfinite(L1.loss[0]["train_loss"]) and math.isnan(L1.loss[1]["train_loss"])
+    measured("part 2a nonfinite test (5 runs, 4 steps at seq_len 64), seconds", f"{time.time() - t:.1f}")
 
 
 # ----------------------------------------------------------------------------- 14-16
@@ -907,7 +939,7 @@ def test_15_an_experiment_condition_has_no_default(tmp_path):
 @pytest.mark.parametrize("change", [
     dict(polar="newton"), dict(mu=1.0), dict(mu=-0.1), dict(mu=True), dict(batch_tokens=3000),
     dict(microbatch_seqs=3), dict(microbatch_seqs=0), dict(lr_ref=0), dict(aux_mult=float("nan")),
-    dict(warmup_steps=-1), dict(seed=0), dict(max_steps=0), dict(val_every=-1), dict(timing=1),
+    dict(warmup_steps=-1), dict(seed=0), dict(max_steps=0), dict(val_subset_m=3), dict(timing=1),
     dict(dump_step=3), dict(dump_step=0), dict(run_id="a/b"), dict(extra=1), dict(seed=1.0)])
 def test_15_bad_values_stop(tmp_path, change):
     data = make_data(tmp_path / "data", [2500, 2500])
@@ -939,17 +971,31 @@ def test_16_the_module_is_this_worktrees_file():
     measured("test 16 module file", str(path))
 
 
+CLI_MAIN = """import importlib.util, sys
+spec = importlib.util.spec_from_file_location("exp07_cli", sys.argv[1])
+M = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(M)
+M.main(sys.argv[3:], **eval(sys.argv[2]))
+"""
+
+
 @SLOW
 def test_the_command_line_runs(tmp_path):
-    """main() from the command line, on data too short for one step (no training: CPU steps are slow). Part 2a (b):
-    data_exhausted stops the process with exit code 3."""
+    """main() in a new process, on data too short for one step (no training: CPU steps are slow). Part 2a (b):
+    data_exhausted stops the process with exit code 3. Part 2b: a run's first val is #37's 10,485,760 val tokens,
+    too many for a CPU test, so the new process calls main(argv) with one val sequence per class (CLI_MAIN); the
+    command line itself runs on the same files, whose val is too short for #37's val, and stops before any run."""
     data = make_data(tmp_path / "data", [1000, 1000])
     js = tmp_path / "runs.json"
     js.write_text(json.dumps(dict(spec("CLI", data, max_steps=1))))
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    p = subprocess.run([sys.executable, str(TRAIN), "--runs", str(js), "--out-dir", str(tmp_path / "out"),
-                        "--no-compile", "--on-nonfinite", "stop_process"], cwd=tmp_path, env=env,
-                       capture_output=True, text=True, timeout=600)
+    args = ["--runs", str(js), "--out-dir", str(tmp_path / "out"), "--no-compile", "--on-nonfinite", "stop_process"]
+    p = subprocess.run([sys.executable, str(TRAIN), *args], cwd=tmp_path, env=env, capture_output=True, text=True,
+                       timeout=600)
+    assert p.returncode == 2 and "the val needs 10485762 tokens" in p.stderr, p.stderr[-3000:]
+    assert not (tmp_path / "out").exists()
+    p = subprocess.run([sys.executable, "-c", CLI_MAIN, str(TRAIN), "dict(val_class_seqs=1)", *args], cwd=tmp_path,
+                       env=env, capture_output=True, text=True, timeout=600)
     assert p.returncode == 3, p.stderr[-3000:]
     assert "run CLI ended as data_exhausted; the process stops" in p.stderr
     R = records(tmp_path / "out", "CLI")

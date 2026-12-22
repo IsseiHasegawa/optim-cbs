@@ -59,8 +59,9 @@ part 1 request (2026-12-22) lists; the designs are experiments/exp07_colab_abcd/
  18. One GPU: when torch.distributed is initialised (torchrun), its world size must be 1 and #37's all_reduce,
      broadcast and all_gather run; when it is not (the CPU tests), they are skipped.
  19. Val: #37's (the first 10,485,760 tokens of fineweb_val_*.bin, the whole of it at fixed steps), from the run's
-     data folder every val_every steps (0: none); distributed_data_generator is kept for it only. Part 2 replaces it.
- 20. Length: the run's max_steps (part 2 adds the target, the caps and the 1.5x rule).
+     data folder every val_every steps (0: none); distributed_data_generator is kept for it only. Part 2 replaces it
+     (part 2b, c and d below).
+ 20. Length: the run's max_steps (part 2 adds the target, the caps and the 1.5x rule; part 2b below).
  21. Records: the run's folder (config.json, log.txt, train_loss.jsonl, end.json; timing.jsonl and dump_step<k>.pt
      when asked) in place of #37's logs/<uuid>.txt; end.json gives the end (part 2a, b).
  22. --no-compile turns off compiling the model and muon_update (for the tests); compiling, as #37, is the default.
@@ -76,6 +77,24 @@ exp07 part 2a (fixes of part 1, sec. 2.1 of the part 2 request, 2026-12-22):
      (EXIT_CODES); nonfinite (a training loss, checked when the losses are written, or a val loss that is NaN or Inf)
      follows --on-nonfinite: stop_process or next_run. interrupted is not written here: a killed process leaves no
      end.json, and part 3's tool tells that case.
+
+exp07 part 2b (secs. 3.1 to 3.5 of the part 2 request, 2026-12-22, and the answers of the same day):
+  c. Run keys: val_every is gone; ewa_taus, ewa_radius, val_subset_m, val_microbatch_seqs, val_grid, target_loss,
+     fine_margin, fine_from_start, stop_at_target, stop_versions and ckpt_grid have no default; extra_val is optional.
+  d. EWA copies (EWACopies): a float32 copy of every parameter per tau, set to the weights after W = warmup_steps
+     steps and then moved after every step by _foreach_lerp_ (w_bar <- tau w_bar + (1 - tau) w). Versions: raw,
+     ewa<tau>:keep (the copy) and ewa<tau>:restore (each of the 48 MuonH matrices scaled to the raw matrix's norm).
+     A version is measured by saving the raw weights to one spare buffer, loading the version, the val, and loading
+     the raw weights back, whose bits are checked (on the first load of a run, or on every load with
+     restore_check="always").
+  e. Val: #37's 10,240 sequences in 8 classes (i mod 8), each summed by itself; subset m is the classes r with
+     r mod m = 0. The vals: step 0, the token grid T_k = round(5,000,000 x 2^(k/8)) at step ceil(T_k / B) (coarse: k a
+     multiple of 4; fine: every k, from the start or after the val at which a version is within fine_margin of
+     target_loss; val_grid "ends" has neither), the checkpoint steps, the last step and extra_val. val.jsonl has a row
+     per val.
+  f. Stops: target_reached (a stop version below target_loss at a val, with stop_at_target) or max_steps; S of each
+     stop version (crossing_steps, linear between the two vals around the target) goes to end.json.
+  g. Planner: run_all's next_run(done) gives the process's runs after the list; each gets part 1's prechecks.
 """
 
 import os
@@ -111,7 +130,10 @@ N_PARAMS = 52_874_112
 SEQ_LEN = 1024
 REF_BATCH = 8 * 64 * 1024  # #37's batch: kappa = B / REF_BATCH
 VAL_TOKENS = 20 * 524288  # #37's val
-VAL_MBS = 64  # #37's microbatch, kept for the val
+VAL_CLASSES = 8  # part 2b (e): sequence i of the val is in class i mod 8
+VAL_CLASS_SEQS = VAL_TOKENS // SEQ_LEN // VAL_CLASSES  # 1,280
+VAL_KINDS = ("initial", "coarse", "fine", "ckpt", "final", "extra")  # the order of a val.jsonl row's kinds
+GRID_T0 = 5_000_000  # part 2b (e): T_0 of the token grid
 TRAIN_LOG_EVERY = 100  # exp07 (13): steps between two writes of the training loss
 TRAIN_PATTERN = "fineweb_train_*.bin"
 VAL_PATTERN = "fineweb_val_*.bin"
@@ -560,10 +582,13 @@ def env_record(device):
 #          exp07: the run list         #
 ########################################
 
-# exp07 (3) and request sec. 3.4: the experiment's conditions have no default; run_id and val_every have none either
+# exp07 (3) and request sec. 3.4: the experiment's conditions have no default; run_id has none either. Part 2b (c):
+# val_every is gone and the val, EWA and stop keys have no default.
 RUN_KEYS = ("run_id", "polar", "mu", "batch_tokens", "lr_ref", "aux_mult", "warmup_steps", "seed", "microbatch_seqs",
-            "max_steps", "data_dir", "reserved_files", "val_every")
-RUN_OPTIONAL = dict(timing=False, dump_step=None)  # exp07 (15, 16): on only when asked
+            "max_steps", "data_dir", "reserved_files",
+            "ewa_taus", "ewa_radius", "val_subset_m", "val_microbatch_seqs", "val_grid", "target_loss", "fine_margin",
+            "fine_from_start", "stop_at_target", "stop_versions", "ckpt_grid")
+RUN_OPTIONAL = dict(timing=False, dump_step=None, extra_val=())  # exp07 (15, 16), part 2b (c): on only when asked
 
 
 def _is_int(x):
@@ -574,9 +599,15 @@ def _is_number(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
-def validate_run(obj, seq_len=SEQ_LEN):
+def version_names(taus, radius):
+    """Part 2b (d): raw, then ewa<repr(tau)>:<radius> for every tau and every radius, in the run's order."""
+    return ["raw"] + [f"ewa{float(t)!r}:{r}" for t in taus for r in radius]
+
+
+def validate_run(obj, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS):
     """One run of the list: every key of RUN_KEYS, the optional keys of RUN_OPTIONAL, nothing else. Returns a new dict
-    with the optional keys filled in and mu, lr_ref and aux_mult as floats."""
+    with the optional keys filled in and mu, lr_ref, aux_mult and the taus as floats. val_class_seqs is #37's 1,280
+    sequences per val class unless a test makes the val small."""
     if not isinstance(obj, dict):
         raise ValueError(f"a run must be a JSON object, not {obj!r}")
     missing = [k for k in RUN_KEYS if k not in obj]
@@ -599,8 +630,7 @@ def validate_run(obj, seq_len=SEQ_LEN):
     for key in ("lr_ref", "aux_mult"):
         if not (_is_number(run[key]) and run[key] > 0):
             bad(key, "is not a positive number")
-    for key, low in (("batch_tokens", 1), ("warmup_steps", 0), ("seed", 1), ("microbatch_seqs", 1), ("max_steps", 1),
-                     ("val_every", 0)):
+    for key, low in (("batch_tokens", 1), ("warmup_steps", 0), ("seed", 1), ("microbatch_seqs", 1), ("max_steps", 1)):
         if not (_is_int(run[key]) and run[key] >= low):
             bad(key, f"is not an integer >= {low}")
     if run["batch_tokens"] % seq_len:
@@ -616,22 +646,70 @@ def validate_run(obj, seq_len=SEQ_LEN):
         bad("dump_step", "is not null or a step in [1, max_steps]")
     for key in ("mu", "lr_ref", "aux_mult"):
         run[key] = float(run[key])
+    # part 2b (c)
+    taus = run["ewa_taus"]
+    if not (isinstance(taus, list) and taus and all(_is_number(t) and 0 < t < 1 for t in taus)
+            and len({float(t) for t in taus}) == len(taus)):
+        bad("ewa_taus", "is not a non-empty list of distinct numbers in (0, 1)")
+    run["ewa_taus"] = [float(t) for t in taus]
+    if run["ewa_radius"] not in (["keep"], ["restore"], ["keep", "restore"]):
+        bad("ewa_radius", 'is not ["keep"], ["restore"] or ["keep", "restore"]')
+    if not (_is_int(run["val_subset_m"]) and run["val_subset_m"] in (1, 2, 4, 8)):
+        bad("val_subset_m", "is not 1, 2, 4 or 8")
+    if not (_is_int(run["val_microbatch_seqs"]) and run["val_microbatch_seqs"] >= 1
+            and val_class_seqs % run["val_microbatch_seqs"] == 0):
+        bad("val_microbatch_seqs", f"is not a positive integer dividing {val_class_seqs}")
+    if run["val_grid"] not in ("grid", "ends"):
+        bad("val_grid", 'is not "grid" or "ends"')
+    if run["target_loss"] is not None and not _is_number(run["target_loss"]):
+        bad("target_loss", "is not a number or null")
+    if run["fine_margin"] is not None and not (_is_number(run["fine_margin"]) and run["fine_margin"] >= 0):
+        bad("fine_margin", "is not a number >= 0 or null")
+    if run["target_loss"] is None and run["fine_margin"] is not None:
+        bad("fine_margin", "must be null when target_loss is null")
+    for key in ("fine_from_start", "stop_at_target"):
+        if not isinstance(run[key], bool):
+            bad(key, "is not true or false")
+    if run["stop_at_target"] and run["target_loss"] is None:
+        bad("stop_at_target", "needs a target_loss")
+    # the answer of 2026-12-22: without the grid's vals neither the fine grid nor the stop at the target can work
+    if run["val_grid"] == "ends" and (run["fine_from_start"] or run["stop_at_target"]):
+        bad("val_grid", "is \"ends\", with which fine_from_start and stop_at_target must be false")
+    versions = version_names(run["ewa_taus"], run["ewa_radius"])
+
+    def names_ok(names):
+        return isinstance(names, list) and names and all(v in versions for v in names) and len(set(names)) == len(names)
+    if run["stop_versions"] is not None and not names_ok(run["stop_versions"]):
+        bad("stop_versions", f"is not null or a list of distinct versions of {versions}")
+    if run["ckpt_grid"] is not None and not (_is_int(run["ckpt_grid"]) and run["ckpt_grid"] in (4, 8)):
+        bad("ckpt_grid", "is not null, 4 or 8")
+    if not isinstance(run["extra_val"], (list, tuple)):
+        bad("extra_val", "is not a list")
+    for e in run["extra_val"]:
+        if not (isinstance(e, dict) and set(e) == {"step", "subset_m", "versions"}
+                and _is_int(e["step"]) and 0 <= e["step"] <= run["max_steps"]
+                and _is_int(e["subset_m"]) and e["subset_m"] in (1, 2, 4, 8)
+                and (e["versions"] == "all" or names_ok(e["versions"]))):
+            bad("extra_val", f"has {e!r}, not {{step in [0, max_steps], subset_m 1, 2, 4 or 8, versions \"all\" or a"
+                f" list of {versions}}}")
+    run["extra_val"] = [dict(e) for e in run["extra_val"]]
     return run
 
 
-def load_runs(path, seq_len=SEQ_LEN):
+def load_runs(path, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS):
     """exp07 (3): the JSON file's list of runs (a single object is one run), each checked by validate_run."""
     obj = json.loads(Path(path).read_text())
     runs = obj if isinstance(obj, list) else [obj]
     if not runs:
         raise ValueError(f"{path}: no run")
-    return [validate_run(r, seq_len) for r in runs]
+    return [validate_run(r, seq_len, val_class_seqs) for r in runs]
 
 
-def precheck(runs, out_dir, seq_len=SEQ_LEN):
+def precheck(runs, out_dir, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS):
     """exp07 (3, 12, 21): what must hold before the first run starts: one batch and one training microbatch in the
-    process, distinct run_ids whose folders do not exist yet, and each run's data folder as check_data wants it (with a
-    val file when it has a val)."""
+    process, distinct run_ids whose folders do not exist yet, and each run's data folder as check_data wants it with a
+    val file (part 2b: every run has a val at step 0) whose first file holds the val's tokens and the 2 more that
+    #37's loader reads."""
     for key in ("batch_tokens", "microbatch_seqs"):
         values = sorted({r[key] for r in runs})
         if len(values) != 1:
@@ -643,8 +721,13 @@ def precheck(runs, out_dir, seq_len=SEQ_LEN):
         if (Path(out_dir) / r["run_id"]).exists():
             raise ValueError(f"the run folder {Path(out_dir) / r['run_id']} exists already")
         check_data(r["data_dir"], r["reserved_files"])
-        if r["val_every"] and not sorted(Path(r["data_dir"]).glob(VAL_PATTERN)):
+        val_files = sorted(Path(r["data_dir"]).glob(VAL_PATTERN))
+        if not val_files:
             raise ValueError(f"run {r['run_id']}: no {VAL_PATTERN} in {r['data_dir']} for its val")
+        need = VAL_CLASSES * val_class_seqs * seq_len + 2
+        if _shard_num_tokens(val_files[0]) < need:
+            raise ValueError(f"run {r['run_id']}: the val needs {need} tokens in {val_files[0]}, which has"
+                             f" {_shard_num_tokens(val_files[0])}")
 
 
 ########################################
@@ -773,14 +856,95 @@ def set_hparams(optimizers, step, warmup_steps):
 
 
 ########################################
+#   exp07 part 2b: grid, S, EWA copies #
+########################################
+
+def grid_tokens(k: int) -> int:
+    """Part 2b (e): T_k = round(5,000,000 x 2^(k/8)) tokens."""
+    return round(GRID_T0 * 2 ** (k / 8))
+
+
+def grid_steps(batch_tokens: int, max_steps: int, every: int):
+    """Part 2b (e): the steps ceil(T_k / B) <= max_steps of the k >= 0 that are multiples of every (1: the fine grid; 4:
+    the coarse grid and ckpt_grid 4; 8: ckpt_grid 8), in order, each step once (points on the same step merged)."""
+    steps, k = [], 0
+    while True:
+        step = -(-grid_tokens(k) // batch_tokens)
+        if step > max_steps:
+            return steps
+        if not steps or steps[-1] != step:
+            steps.append(step)
+        k += every
+
+
+def crossing_step(points, target):
+    """Part 2b (f): points are (step, loss) in step order. The first point (s2, L2) with L2 < target and the point
+    (s1, L1) before it give S = s1 + (s2 - s1)(L1 - target)/(L1 - L2). S is s2 when no point comes before it, and None
+    when no point is below the target."""
+    prev = None
+    for s2, L2 in points:
+        if L2 < target:
+            if prev is None:
+                return float(s2)
+            s1, L1 = prev
+            return s1 + (s2 - s1) * (L1 - target) / (L1 - L2)
+        prev = (s2, L2)
+    return None
+
+
+def crossing_steps(rows, target, versions):
+    """Part 2b (f): S of each version from val.jsonl's rows, for the records and part 3's tools alike. The extra_val
+    rows (another subset) and a version's null values (an EWA copy before step W) are left out."""
+    out = {}
+    for v in versions:
+        points = sorted((r["step"], r["versions"][v]["loss"]) for r in rows
+                        if "extra" not in r["kinds"] and r["versions"].get(v) is not None)
+        out[v] = crossing_step(points, target)
+    return out
+
+
+def read_jsonl(path):
+    path = Path(path)
+    return [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
+
+
+class EWACopies:
+    """Part 2b (d): for each tau, a float32 copy of every parameter (the embedding included), in the order of
+    named_parameters. They are never parameters of the model, so they touch no gradient, optimizer or loss."""
+
+    @torch.no_grad()
+    def __init__(self, params, taus, is_muonh):
+        self.taus = list(taus)
+        self.is_muonh = list(is_muonh)
+        self.copies = {tau: [p.detach().float().clone() for p in params] for tau in self.taus}
+
+    @torch.no_grad()
+    def update(self, params):
+        """After a step: w_bar <- tau w_bar + (1 - tau) w for each tau in order, parameter by parameter."""
+        raw = [p.detach().float() for p in params]  # a float32 copy of the bf16 embedding; the others as they are
+        for tau in self.taus:
+            torch._foreach_lerp_(self.copies[tau], raw, 1 - tau)
+
+    @torch.no_grad()
+    def load(self, params, tau, radius, raw):
+        """Puts version ewa<tau>:<radius> into params (copy_ casts the embedding to bf16). raw: the raw weights, for
+        restore's norms."""
+        for p, c, r, m in zip(params, self.copies[tau], raw, self.is_muonh, strict=True):
+            if radius == "restore" and m:
+                p.copy_(c * (_fro_norm_f32(r) / _fro_norm_f32(c)))
+            else:
+                p.copy_(c)
+
+
+########################################
 #        Training and Validation       #
 ########################################
 
-def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_TOKENS, val_mbs=VAL_MBS,
-                  on_start=None):
+def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS, on_start=None):
     """exp07 (3): one run of the list, the body of #37's num_trials loop. ctx: device, compile, code, code_rec, env,
-    process. seq_len, val_tokens and val_mbs are #37's unless a test makes them small; on_start(model, optimizers), if
-    given, is called once the run's optimizers exist. Returns the end record (and the run's folder and optimizers)."""
+    process, on_nonfinite, cpu_model, spare, restore_check. seq_len and val_class_seqs are #37's unless a test makes
+    them small; on_start(model, optimizers), if given, is called once the run's optimizers exist. Returns the end
+    record with the run's settings and folder."""
     global _logfile
     device = ctx["device"]
     batch_size = run["batch_tokens"]
@@ -793,6 +957,11 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
     optimizers, initialized = None, False
     # exp07 (13, 15): the training loss of every step stays on the device until a write; timing records likewise
     pending, timings = [], []
+    # part 2b (c, d, f)
+    versions = version_names(run["ewa_taus"], run["ewa_radius"])
+    version_of = {f"ewa{t!r}:{r}": (t, r) for t in run["ewa_taus"] for r in run["ewa_radius"]}
+    stop_versions = versions if run["stop_versions"] is None else list(run["stop_versions"])
+    target, margin = run["target_loss"], run["fine_margin"]
 
     def flush():
         """Writes the pending rows; returns the first written step whose training loss is not finite, or None (part
@@ -814,7 +983,8 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
             timings.clear()
         return bad
 
-    status, error, steps_done = None, None, 0
+    status, error, steps_done, stop_reason = None, None, 0, None
+    fine_after = -1 if run["fine_from_start"] else None  # part 2b (e): fine vals at the steps after this one
     try:
         # we begin by logging this file itself
         print0(ctx["code"])
@@ -828,9 +998,12 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
         files = [Path(run["data_dir"]) / name for name in order]
         file_tokens = [_shard_num_tokens(f) for f in files]
         hp = batch_hparams(batch_size, run["lr_ref"], run["aux_mult"])
-        if run["val_every"]:
-            val_inputs, val_targets = next(distributed_data_generator(VAL_PATTERN, val_tokens, seq_len,
-                                                                      folder=run["data_dir"], device=device))
+        # part 2b (e): #37's val tokens; class r holds the sequences r, r + 8, r + 16, ... in index order
+        val_tokens = VAL_CLASSES * val_class_seqs * seq_len
+        val_inputs, val_targets = next(distributed_data_generator(VAL_PATTERN, val_tokens, seq_len,
+                                                                  folder=run["data_dir"], device=device))
+        val_inputs = val_inputs.view(val_class_seqs, VAL_CLASSES, seq_len).transpose(0, 1).contiguous()
+        val_targets = val_targets.view(val_class_seqs, VAL_CLASSES, seq_len).transpose(0, 1).contiguous()
 
         model.zero_grad(set_to_none=True)
         init_sha, cpu_init_sha = init_from_cpu(model, ctx["cpu_model"], run["seed"])  # part 2a (a)
@@ -839,6 +1012,8 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
                                       compile_update=ctx["compile"])
         muonh_ids = {id(p) for p in optimizers[1].param_groups[0]["params"]}
         muonh_named = [(name, p) for name, p in model.named_parameters() if id(p) in muonh_ids]
+        params = [p for _, p in model.named_parameters()]
+        is_muonh = [id(p) in muonh_ids for p in params]
 
         train_loader = TokenStream(files, batch_size, seq_len, device)
         if _dist():
@@ -846,6 +1021,16 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
                 dist.broadcast(p.detach(), 0)
             init_sha = params_sha256(model)
         stream_tokens = sum(file_tokens)
+        # part 2b (e): the grids' steps; val_grid "ends" has no grid val
+        on_grid = run["val_grid"] == "grid"
+        coarse = grid_steps(batch_size, max_steps, 4) if on_grid else []
+        fine = grid_steps(batch_size, max_steps, 1) if on_grid else []
+        ckpts = grid_steps(batch_size, max_steps, run["ckpt_grid"]) if run["ckpt_grid"] else []
+        coarse_set, fine_set, ckpt_set = set(coarse), set(fine), set(ckpts)
+        extra_at = {}
+        for e in run["extra_val"]:
+            extra_at.setdefault(e["step"], []).append(e)
+        W = run["warmup_steps"]
         config = dict(
             run=run, process=ctx["process"],
             model=dict(num_layers=NUM_LAYERS, model_dim=MODEL_DIM, vocab_size=VOCAB_SIZE, seq_len=seq_len,
@@ -864,8 +1049,13 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
                       steps_available=max(stream_tokens - 1, 0) // batch_size,
                       reserved_files=str(run["reserved_files"]),
                       reserved_files_sha256=hashlib.sha256(Path(run["reserved_files"]).read_bytes()).hexdigest()),
-            val=dict(every=run["val_every"], tokens=val_tokens if run["val_every"] else 0, microbatch=val_mbs,
-                     pattern=VAL_PATTERN),
+            val=dict(tokens=val_tokens, classes=VAL_CLASSES, class_seqs=val_class_seqs,
+                     microbatch_seqs=run["val_microbatch_seqs"], subset_m=run["val_subset_m"], grid=run["val_grid"],
+                     pattern=VAL_PATTERN, coarse_steps=coarse, fine_steps=fine, ckpt_steps=ckpts,
+                     restore_check=ctx["restore_check"]),
+            ewa=dict(taus=run["ewa_taus"], radius=run["ewa_radius"], start_step=W, dtype="float32", versions=versions),
+            stop=dict(target_loss=target, fine_margin=margin, fine_from_start=run["fine_from_start"],
+                      stop_at_target=run["stop_at_target"], stop_versions=stop_versions, max_steps=max_steps),
             train_log_every=TRAIN_LOG_EVERY, init_params_sha256=init_sha, cpu_init_params_sha256=cpu_init_sha,
             on_nonfinite=ctx["on_nonfinite"], float32=fp32, env=ctx["env"], code=ctx["code_rec"],
             started_at=_utc_now())
@@ -876,6 +1066,70 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
         if on_start is not None:
             on_start(model, optimizers)
 
+        ewa = None
+        spare = ctx["spare"]
+        restore_checked = [False]
+
+        def class_sums(classes):
+            """Part 2b (e): the loss sum of each class, microbatch by microbatch in index order, added in float64."""
+            vm = run["val_microbatch_seqs"]
+            sums = {}
+            with torch.no_grad():
+                for r in classes:
+                    total = torch.zeros((), dtype=torch.float64, device=device)
+                    for j in range(0, val_class_seqs, vm):
+                        total += model(val_inputs[r, j:j + vm], val_targets[r, j:j + vm]).double()
+                    if _dist():
+                        dist.all_reduce(total, op=dist.ReduceOp.SUM)
+                    sums[r] = total
+            return {r: t.item() for r, t in sums.items()}
+
+        def measure(step, subset_m, names):
+            """Part 2b (d, e): one val row; the versions of names on the classes of subset m."""
+            classes = [r for r in range(VAL_CLASSES) if r % subset_m == 0]
+            n_tokens = len(classes) * val_class_seqs * seq_len
+            model.eval()
+            _sync(device)
+            t_val = time.perf_counter()
+            row = dict(step=step, tokens=step * batch_size, kinds=None, subset_m=subset_m, versions={})
+            for name in names:
+                if name != "raw" and ewa is None:
+                    row["versions"][name] = None  # before step W
+                    continue
+                t_version = time.perf_counter()
+                if name != "raw":
+                    check = ctx["restore_check"] == "always" or not restore_checked[0]
+                    before = params_sha256(model) if check else None
+                    with torch.no_grad():
+                        for sp, p in zip(spare, params, strict=True):
+                            sp.copy_(p)
+                    ewa.load(params, *version_of[name], spare)
+                sums = class_sums(classes)
+                if name != "raw":
+                    with torch.no_grad():
+                        for sp, p in zip(spare, params, strict=True):
+                            p.copy_(sp)
+                    if check:
+                        after = params_sha256(model)
+                        if after != before:
+                            raise ToolError(f"the raw weights after the val of {name} at step {step} are not the ones"
+                                            f" before it: SHA-256 {after}, not {before}")
+                        restore_checked[0] = True
+                _sync(device)
+                row["versions"][name] = dict(class_sums=[sums.get(r) for r in range(VAL_CLASSES)],
+                                             loss=sum(sums[r] for r in classes) / n_tokens,
+                                             seconds=time.perf_counter() - t_version)
+            row["seconds"] = time.perf_counter() - t_val
+            model.train()
+            return row
+
+        def write_row(row):
+            with open(run_dir / "val.jsonl", "a") as f:
+                f.write(json.dumps(row) + "\n")
+            bad = [v for v, x in row["versions"].items() if x is not None and not math.isfinite(x["loss"])]
+            if bad:  # part 2a (b)
+                raise NonFinite(f"val loss of {bad} at step {row['step']} is not finite")
+
         # start the clock
         training_time = 0
         last_val_step = 0
@@ -883,9 +1137,19 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
             dist.barrier()
         t0 = time.perf_counter()
         for step in range(max_steps + 1):
+            if step == W:
+                ewa = EWACopies(params, run["ewa_taus"], is_muonh)  # part 2b (d): the weights after W steps
 
             # --------------- VALIDATION SECTION -----------------
-            if run["val_every"] and (step == max_steps or step % run["val_every"] == 0):
+            kinds = {"initial"} if step == 0 else set()
+            if step in coarse_set:
+                kinds.add("coarse")
+            if step in fine_set and fine_after is not None and step > fine_after:
+                kinds.add("fine")
+            if step in ckpt_set:
+                kinds.add("ckpt")
+            extras = extra_at.get(step, [])
+            if kinds or step == max_steps or extras:
                 # stop the clock
                 if _dist():
                     dist.barrier()
@@ -893,26 +1157,35 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
                 step_avg = time_since_last_val / (step - last_val_step) if step > 0 else float("nan")
                 last_val_step = step
                 training_time += time_since_last_val
-                model.eval()
-                val_loss = 0
-                with torch.no_grad():
-                    assert len(val_inputs) % val_mbs == 0
-                    for i in range(len(val_inputs) // val_mbs):
-                        val_loss += model(val_inputs[i*val_mbs:(i+1)*val_mbs], val_targets[i*val_mbs:(i+1)*val_mbs])
-                if _dist():
-                    dist.all_reduce(val_loss, op=dist.ReduceOp.SUM)
-                val_loss /= val_tokens
-                print0(f"step:{step}/{max_steps} val_loss:{val_loss:.5f} train_time:{training_time:.3f}s"
-                       + f" step_avg:{1000*step_avg:.2f}ms", console=True)
-                if not math.isfinite(val_loss.item()):  # part 2a (b)
-                    raise NonFinite(f"val loss at step {step} is {val_loss.item()}")
-                model.train()
+                if kinds or step == max_steps:
+                    row = measure(step, run["val_subset_m"], versions)
+                    losses = {v: x["loss"] for v, x in row["versions"].items() if x is not None}
+                    # part 2b (f): the target first, so both at one step is target_reached
+                    if run["stop_at_target"] and any(losses.get(v, math.inf) < target for v in stop_versions):
+                        stop_reason = "target_reached"
+                    elif step == max_steps:
+                        stop_reason = "max_steps"
+                    if stop_reason is not None:
+                        kinds.add("final")
+                        if run["ckpt_grid"] is not None:
+                            kinds.add("ckpt")  # the last step's checkpoint (part 2c)
+                    row["kinds"] = [k for k in VAL_KINDS if k in kinds]
+                    print0(f"step:{step}/{max_steps} val_loss:{losses['raw']:.5f} train_time:{training_time:.3f}s"
+                           + f" step_avg:{1000*step_avg:.2f}ms", console=True)
+                    write_row(row)
+                    if (fine_after is None and margin is not None
+                            and any(loss <= target + margin for loss in losses.values())):
+                        fine_after = step  # part 2b (e): never back to the coarse grid
+                for e in extras:  # part 2b (e): extra_val, a row of its own
+                    row = measure(step, e["subset_m"], versions if e["versions"] == "all" else e["versions"])
+                    row["kinds"] = ["extra"]
+                    write_row(row)
                 # start the clock again
                 if _dist():
                     dist.barrier()
                 t0 = time.perf_counter()
 
-            if step == max_steps:
+            if stop_reason is not None:
                 break
 
             # --------------- TRAINING SECTION -----------------
@@ -951,6 +1224,11 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
                 if run["timing"]:
                     _sync(device)
                     marks.append(time.perf_counter())
+            if ewa is not None:
+                ewa.update(params)  # part 2b (d): after both optimizers' steps
+            if run["timing"]:
+                _sync(device)
+                marks.append(time.perf_counter())
             if dump:
                 torch.save(dict(
                     step=step + 1, batch_start_token=step * batch_size, batch_tokens=batch_size, mu=run["mu"],
@@ -966,9 +1244,9 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
             steps_done = step + 1
             pending.append((step + 1, train_loss, eta))
             if run["timing"]:
-                timings.append(dict(step=step + 1, step_s=marks[4] - marks[0], data_s=marks[1] - marks[0],
+                timings.append(dict(step=step + 1, step_s=marks[5] - marks[0], data_s=marks[1] - marks[0],
                                     fwd_bwd_s=marks[2] - marks[1], adamw_s=marks[3] - marks[2],
-                                    muonh_s=marks[4] - marks[3]))
+                                    muonh_s=marks[4] - marks[3], ewa_s=marks[5] - marks[4]))
             if len(pending) >= TRAIN_LOG_EVERY:
                 bad = flush()
                 if bad is not None:  # part 2a (b)
@@ -1000,12 +1278,18 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
         # stops the process, which is the safer of the two
         if bad is not None and status == "complete":
             status, error = "nonfinite", f"training loss at step {bad} is not finite"
-        end = dict(run_id=run["run_id"], status=status, steps=steps_done, tokens=steps_done * batch_size,
-                   error=error)
+        end = dict(run_id=run["run_id"], status=status, stop_reason=stop_reason if status == "complete" else None,
+                   steps=steps_done, tokens=steps_done * batch_size, error=error)
         if bad is not None:
             end["nonfinite_train_loss_step"] = bad
         if flush_error is not None:
             end["flush_error"] = flush_error
+        end["fine_after_step"] = fine_after  # part 2b (e): -1 from the start, null never
+        if target is not None:  # part 2b (f)
+            try:
+                end["S"] = crossing_steps(read_jsonl(run_dir / "val.jsonl"), target, stop_versions)
+            except Exception as e:
+                end["S_error"] = repr(e)
         end["final_params_sha256"] = None  # not this run's parameters unless its init ran
         if initialized:
             try:
@@ -1016,34 +1300,74 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
         (run_dir / "end.json").write_text(json.dumps(end, indent=1) + "\n")
         print0(f"exp07_end: {json.dumps(dict((k, v) for k, v in end.items() if k != 'error'))}", console=True)
         _logfile = None
-    return dict(end, run_dir=run_dir, optimizers=optimizers)
+    return dict(end, run=run, run_dir=run_dir)
 
 
 class RunResults(list):
     """The end records of a process's runs, in order. stopped: the end that stopped the process (None if every run
-    of the list ran); exit_code: the process's exit code (part 2a (b))."""
+    ran; "invalid_next_run" when a planner's run failed its prechecks, with error); exit_code: the process's exit code
+    (part 2a (b))."""
     stopped = None
     exit_code = 0
+    error = None
+
+
+def check_next_run(run, first, used_ids, out_dir, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS):
+    """Part 2b (g): a planner's run gets part 1's prechecks: the first run's batch and microbatch, a run_id not used
+    in the process, and precheck's folder and data checks."""
+    for key in ("batch_tokens", "microbatch_seqs"):
+        if run[key] != first[key]:
+            raise ValueError(f"run {run['run_id']}: {key} {run[key]} is not the process's {first[key]}")
+    if run["run_id"] in used_ids:
+        raise ValueError(f"run_id {run['run_id']} was used in this process")
+    precheck([run], out_dir, seq_len, val_class_seqs)
 
 
 def run_all(runs, out_dir, *, device, compile_on, process, code, on_nonfinite, seq_len=SEQ_LEN,
-            val_tokens=VAL_TOKENS, val_mbs=VAL_MBS, on_start=None):
+            val_class_seqs=VAL_CLASS_SEQS, on_start=None, next_run=None, restore_check="first"):
     """exp07 (3): the process's runs one after another on one compiled model. Part 2a (b): a run that ends as complete
     lets the next one start, and so does nonfinite when on_nonfinite is "next_run"; any other end stops the process
-    after the run's records are written."""
+    after the run's records are written. Part 2b (g): after the list, next_run(done), if given, gives the next run
+    (None: no more), done being the process's end records so far (each with its run's settings, status,
+    stop_reason and S). restore_check: "first" (each run's first version load) or "always" (the tests)."""
     if on_nonfinite not in ("stop_process", "next_run"):
         raise ValueError(f"on_nonfinite {on_nonfinite!r} is not stop_process or next_run")
-    precheck(runs, out_dir, seq_len)
+    if restore_check not in ("first", "always"):
+        raise ValueError(f"restore_check {restore_check!r} is not first or always")
+    runs = list(runs)
+    if not runs and next_run is None:
+        raise ValueError("no run")
+    if runs:
+        precheck(runs, out_dir, seq_len, val_class_seqs)
     check_float32_precision()
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     ctx = dict(device=device, compile=compile_on, code=code, code_rec=code_record(), env=env_record(device),
-               process=process, on_nonfinite=on_nonfinite)
+               process=process, on_nonfinite=on_nonfinite, restore_check=restore_check)
     model = build_model(device, compile_on)
     # part 2a (a): the CPU model whose init is copied into the training model; never compiled or trained
     ctx["cpu_model"] = GPT(vocab_size=VOCAB_SIZE, num_layers=NUM_LAYERS, model_dim=MODEL_DIM)
+    # part 2b (d): the one spare buffer of the raw weights while a version is loaded
+    ctx["spare"] = [torch.empty_like(p) for p in model.parameters()]
     results = RunResults()
-    for run in runs:
-        end = train_one_run(model, run, out_dir, ctx, seq_len=seq_len, val_tokens=val_tokens, val_mbs=val_mbs,
+    first, used = (runs[0] if runs else None), {r["run_id"] for r in runs}
+    while True:
+        if runs:
+            run = runs.pop(0)
+        elif next_run is not None:
+            run = next_run([dict(r) for r in results])
+            if run is None:
+                break
+            try:
+                run = validate_run(run, seq_len, val_class_seqs)
+                check_next_run(run, first or run, used, out_dir, seq_len, val_class_seqs)
+            except ValueError as e:
+                results.stopped, results.exit_code, results.error = "invalid_next_run", 2, str(e)
+                break
+            first = first or run
+            used.add(run["run_id"])
+        else:
+            break
+        end = train_one_run(model, run, out_dir, ctx, seq_len=seq_len, val_class_seqs=val_class_seqs,
                             on_start=on_start)
         results.append(end)
         if end["status"] == "complete" or (end["status"] == "nonfinite" and on_nonfinite == "next_run"):
@@ -1053,9 +1377,9 @@ def run_all(runs, out_dir, *, device, compile_on, process, code, on_nonfinite, s
     return results
 
 
-def main(argv=None, *, on_start=None, seq_len=SEQ_LEN):
-    """The command line. on_start and seq_len are for the tests only (CPU steps at #37's seq_len take about 46 s);
-    the command line has no way to set them, so a real run always has #37's seq_len."""
+def main(argv=None, *, on_start=None, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS, restore_check="first"):
+    """The command line. on_start, seq_len, val_class_seqs and restore_check are for the tests only (CPU steps at
+    #37's seq_len take about 46 s); the command line has no way to set them, so a real run always has #37's."""
     ap = argparse.ArgumentParser(description="exp07 part 1: MuonH runs from #37 (one process, one GPU).")
     ap.add_argument("--runs", required=True, help="JSON file: a list of runs, or one run (keys: see RUN_KEYS)")
     ap.add_argument("--out-dir", required=True, help="the runs' folders are made in it")
@@ -1066,8 +1390,8 @@ def main(argv=None, *, on_start=None, seq_len=SEQ_LEN):
     with open(__file__) as f:
         code = f.read() # read the code of this file ASAP, for logging
     try:
-        runs = load_runs(args.runs, seq_len)
-        precheck(runs, args.out_dir, seq_len)
+        runs = load_runs(args.runs, seq_len, val_class_seqs)
+        precheck(runs, args.out_dir, seq_len, val_class_seqs)
         check_float32_precision()
     except (ValueError, RuntimeError, OSError) as e:
         ap.error(str(e))
@@ -1078,7 +1402,8 @@ def main(argv=None, *, on_start=None, seq_len=SEQ_LEN):
     device = setup_device()
     try:
         results = run_all(runs, args.out_dir, device=device, compile_on=not args.no_compile, process=process,
-                          code=code, on_nonfinite=args.on_nonfinite, seq_len=seq_len, on_start=on_start)
+                          code=code, on_nonfinite=args.on_nonfinite, seq_len=seq_len, val_class_seqs=val_class_seqs,
+                          on_start=on_start, restore_check=restore_check)
     finally:
         if _dist():
             dist.destroy_process_group()
