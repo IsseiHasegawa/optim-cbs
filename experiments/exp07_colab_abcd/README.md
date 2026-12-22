@@ -9,4 +9,4 @@ Status: the designs of Figures A and B (v3) are done; implementation in progress
 - Mac working tree: `~/Documents/soap-cbs-exp07` (branch `feat/exp07-colab-abcd`).
 
 ## TODO
-- todo1: pilot stage 1 (timing, sizes, GPU types and implementation tests). Its pre-registration goes in `todo/todo1.md` once approved.
+- todo1: pilot stage 1 (timing, sizes, GPU types and implementation tests): [todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 1).

@@ -4,6 +4,10 @@
 The numbered tests are the request's 1 to 16; the others check that the parts of #37 the table of sec. 3.2 does not
 name are kept, and run the paths a pilot reaches (val, timing, data exhausted, an exception, the command line).
 Tolerances are the request's and are not loosened here.
+
+Part 2a (the part 2 request, sec. 2.3) adds the tests of its fixes 1 and 2 (the init on the CPU copied into the training
+model, and the ends), which are the tests 1 and 2 of that request's sec. 5, and marks the tests that train with
+SLOW: EXP07_QUICK=1 skips them.
 """
 import ast
 import hashlib
@@ -29,6 +33,8 @@ TRAIN = EXP / "train_exp07.py"
 SRC37 = REPO / "third_party" / "modded_nanogpt" / "track3_37_muonh.py"
 SHA37 = "0e6bec478444692ce83f3c94f98f3ea1b09a899310bd38360f0637d0f7958403"
 CPU = torch.device("cpu")
+# part 2a: a test that trains (or otherwise takes more than a few seconds) is skipped when EXP07_QUICK=1
+SLOW = pytest.mark.skipif(os.environ.get("EXP07_QUICK") == "1", reason="EXP07_QUICK=1 skips the slow tests")
 
 
 def _load():
@@ -508,6 +514,7 @@ def spec(rid, data, **kw):
 
 
 def run_all(runs, out, **kw):
+    kw.setdefault("on_nonfinite", "stop_process")
     return M.run_all(runs, out, device=CPU, compile_on=False, process=dict(test=True), code="", **kw)
 
 
@@ -522,8 +529,8 @@ def records(out, rid):
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory):
     """One process (one run_all) of five runs, 8 CPU steps of the request's test 11 size (2 x 1,024 tokens,
-    microbatch 1): A, B, C as test 11 (C is A again, after B), G (beta 0, NS5; its data run out after step 1), F (beta 0,
-    the SVD, with timing and the val)."""
+    microbatch 1): A, B, C as test 11 (C is A again, after B), F (beta 0, the SVD, with timing and the val), G (beta 0,
+    NS5; its data run out after step 1, which stops the process: part 2a), and H, which must not start."""
     root = tmp_path_factory.mktemp("exp07runs")
     data = make_data(root / "data", [2500, 2500, 2500], val_tokens=3000)
     short = make_data(root / "short", [1500, 1500], seed=1)
@@ -535,8 +542,8 @@ def runs(tmp_path_factory):
 
     out = root / "out"
     specs = [spec("A", data, dump_step=2), spec("B", data, seed=2, dump_step=2), spec("C", data, dump_step=2),
-             spec("G", short, mu=0.0, max_steps=2, dump_step=1),
-             spec("F", data, polar="svd", mu=0.0, max_steps=1, dump_step=1, timing=True, val_every=1)]
+             spec("F", data, polar="svd", mu=0.0, max_steps=1, dump_step=1, timing=True, val_every=1),
+             spec("G", short, mu=0.0, max_steps=2, dump_step=1), spec("H", data, max_steps=1)]
     t = time.time()
     res = run_all(specs, out, on_start=on_start, val_tokens=1024, val_mbs=1)
     seconds = time.time() - t
@@ -545,6 +552,7 @@ def runs(tmp_path_factory):
         p.unlink()
 
 
+@SLOW
 def test_11_runs_in_one_process_repeat_bit_for_bit_and_start_clean(runs):
     A, B, C = (records(runs.out, r) for r in "ABC")
     measured("test 11 the 5 runs of one process (8 steps, CPU, no compile), seconds", f"{runs.seconds:.1f}")
@@ -571,6 +579,7 @@ def test_11_runs_in_one_process_repeat_bit_for_bit_and_start_clean(runs):
     assert len({id(o) for r in runs.res for o in r["optimizers"]}) == 2 * len(runs.res)
 
 
+@SLOW
 def test_11_the_runs_record_their_settings(runs):
     A = records(runs.out, "A")
     c = A.config
@@ -594,6 +603,7 @@ def test_11_the_runs_record_their_settings(runs):
     assert records(runs.out, "B").config["data"]["order"] == runs.data.names[2:] + runs.data.names[:2]  # 8 mod 3
 
 
+@SLOW
 def test_12_the_training_loss_is_the_microbatch_sums_over_B(runs):
     A = records(runs.out, "A")
     model = M.GPT(vocab_size=M.VOCAB_SIZE, num_layers=M.NUM_LAYERS, model_dim=M.MODEL_DIM)
@@ -608,6 +618,7 @@ def test_12_the_training_loss_is_the_microbatch_sums_over_B(runs):
     assert rel <= 1e-6
 
 
+@SLOW
 def test_13_the_dump_rebuilds_M_and_C_bit_for_bit(runs):
     A = records(runs.out, "A")
     d = torch.load(A.dir / "dump_step2.pt")
@@ -622,6 +633,7 @@ def test_13_the_dump_rebuilds_M_and_C_bit_for_bit(runs):
         assert d["W_prev"][n].dtype == torch.float32 and not torch.equal(d["G_raw"][n], d["C"][n])
 
 
+@SLOW
 @pytest.mark.parametrize("rid,polar", [("F", "svd"), ("G", "ns5")])
 def test_13_beta_0_runs_take_the_gradient_itself(runs, rid, polar):
     R = records(runs.out, rid)
@@ -632,14 +644,18 @@ def test_13_beta_0_runs_take_the_gradient_itself(runs, rid, polar):
         assert torch.equal(d["C"][n], d["G_raw"][n]) and torch.equal(d["M"][n], d["G_raw"][n])
 
 
-def test_the_data_runs_out_and_the_next_run_still_starts(runs):
+@SLOW
+def test_the_data_runs_out_and_the_process_stops(runs):
     G = records(runs.out, "G")
     assert G.end["status"] == "data_exhausted" and G.end["steps"] == 1 and "needs 2049 tokens" in G.end["error"]
     assert [x["step"] for x in G.loss] == [1] and G.end["final_params_sha256"]  # step 1's loss written at the end
     assert G.config["data"]["steps_available"] == 1
-    assert records(runs.out, "F").end["status"] == "complete"  # the run after G in the same process
+    # part 2a (b): data_exhausted stops the process; the run after G does not start
+    assert [r["run_id"] for r in runs.res] == ["A", "B", "C", "F", "G"] and not (runs.out / "H").exists()
+    assert runs.res.stopped == "data_exhausted" and runs.res.exit_code == 3
 
 
+@SLOW
 def test_15_timing_mode_records_the_parts_of_a_step(runs):
     F = records(runs.out, "F")
     t = [json.loads(x) for x in (F.dir / "timing.jsonl").read_text().splitlines()]
@@ -649,6 +665,7 @@ def test_15_timing_mode_records_the_parts_of_a_step(runs):
     measured("test 15 timing of F's step (CPU, SVD), seconds", json.dumps(t[0]))
 
 
+@SLOW
 def test_the_val_runs_on_the_runs_folder_val_file(runs):
     F = records(runs.out, "F")
     lines = [x for x in (F.dir / "log.txt").read_text().splitlines() if " val_loss:" in x]
@@ -663,6 +680,7 @@ def test_the_val_runs_on_the_runs_folder_val_file(runs):
     assert lines[0].split()[1] == f"val_loss:{direct:.5f}"
 
 
+@SLOW
 def test_an_exception_writes_the_records_and_ends_the_process(tmp_path):
     data = make_data(tmp_path / "data", [2500, 2500])
 
@@ -670,12 +688,169 @@ def test_an_exception_writes_the_records_and_ends_the_process(tmp_path):
         raise RuntimeError("planted failure")
 
     out = tmp_path / "out"
-    with pytest.raises(RuntimeError, match="planted failure"):
-        run_all([spec("X", data), spec("Y", data)], out, on_start=failing)
+    res = run_all([spec("X", data), spec("Y", data)], out, on_start=failing)
     X = records(out, "X")
     assert X.end["status"] == "exception" and X.end["steps"] == 0 and "planted failure" in X.end["error"]
     assert X.end["final_params_sha256"] == X.config["init_params_sha256"]
-    assert not (out / "Y").exists()
+    assert not (out / "Y").exists() and res.stopped == "exception" and res.exit_code == 1
+
+
+# ----------------------------------------------------------------------------- part 2a: init on the CPU, the ends
+
+SEQ = 64  # the part 2 request's sec. 5: a short seq_len in the tests (one CPU step of 128 tokens takes about 3 s)
+
+
+def small(rid, data, **kw):
+    """A run of 2 sequences of SEQ tokens, one microbatch, one step."""
+    r = dict(run_id=rid, polar="ns5", mu=0.95, batch_tokens=2 * SEQ, lr_ref=0.018, aux_mult=1.0, warmup_steps=0,
+             seed=1, microbatch_seqs=2, max_steps=1, data_dir=str(data.dir), reserved_files=str(data.json),
+             val_every=0)
+    r.update(kw)
+    return M.validate_run(r, SEQ)
+
+
+def sha37(seed):
+    """#37's init lines (296-314) from #37's file, on a new CPU model after torch.manual_seed(seed)."""
+    lines = SRC37.read_text().split("\n")[295:314]
+    model = M.GPT(vocab_size=M.VOCAB_SIZE, num_layers=M.NUM_LAYERS, model_dim=M.MODEL_DIM)
+    torch.manual_seed(seed)
+    exec(textwrap.dedent("\n".join(lines)), {"model": model})
+    return M.params_sha256(model)
+
+
+def test_init_from_cpu_copies_37s_init(model_cpu):
+    """Part 2a fix 1 (the request's sec. 5 test 1): the training model's values after the copy are #37's init lines
+    on a CPU model, for the same seed; the dtypes are kept (the embedding stays bf16)."""
+    cpu_model = M.GPT(vocab_size=M.VOCAB_SIZE, num_layers=M.NUM_LAYERS, model_dim=M.MODEL_DIM)
+    for seed in (1, 3):
+        got, cpu = M.init_from_cpu(model_cpu, cpu_model, seed)
+        assert got == cpu == sha37(seed), seed
+    assert model_cpu.embed.weight.dtype == torch.bfloat16 and model_cpu.proj.weight.dtype == torch.float32
+    # a model whose dtypes are not the CPU model's is refused, not converted
+    other = M.GPT(vocab_size=M.VOCAB_SIZE, num_layers=M.NUM_LAYERS, model_dim=M.MODEL_DIM)
+    other.embed.float()
+    with pytest.raises(M.ToolError, match="is not the training model's"):
+        M.init_from_cpu(other, cpu_model, 1)
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="no MPS on this machine")
+def test_init_from_cpu_on_mps_is_the_cpu_values():
+    """Part 2a fix 1 on another device: the copy on MPS has the CPU model's bits."""
+    mps = M.GPT(vocab_size=M.VOCAB_SIZE, num_layers=M.NUM_LAYERS, model_dim=M.MODEL_DIM).to("mps")
+    cpu_model = M.GPT(vocab_size=M.VOCAB_SIZE, num_layers=M.NUM_LAYERS, model_dim=M.MODEL_DIM)
+    got, cpu = M.init_from_cpu(mps, cpu_model, 1)
+    assert got == cpu == sha37(1) and next(mps.parameters()).device.type == "mps"
+    measured("part 2a MPS init SHA-256", got)
+
+
+def test_a_run_records_the_init_of_both_models(tmp_path):
+    """Part 2a fix 1 in a run: config.json has both SHA-256, equal to #37's lines on a CPU model."""
+    short = make_data(tmp_path / "d", [50, 50])  # too short for a step: no training
+    out = tmp_path / "out"
+    res = run_all([small("I", short, seed=2)], out, seq_len=SEQ)
+    I = records(out, "I")
+    assert I.end["status"] == "data_exhausted" and res.exit_code == 3
+    assert I.config["init_params_sha256"] == I.config["cpu_init_params_sha256"] == sha37(2)
+    assert I.config["on_nonfinite"] == "stop_process"
+
+
+def test_an_init_that_differs_from_the_cpu_model_is_a_tool_error(tmp_path, monkeypatch):
+    """Part 2a fix 1: the run stops before its first step as tool_error, its records written, and the process stops."""
+    data = make_data(tmp_path / "d", [1000, 1000])
+    real = M.init_from_cpu
+
+    def faulty(model, cpu_model, seed):
+        real(model, cpu_model, seed)
+        with torch.no_grad():
+            model.proj.weight[0, 0] += 1  # a copy gone wrong
+        return M.params_sha256(model), M.params_sha256(cpu_model)
+
+    monkeypatch.setattr(M, "init_from_cpu", faulty)
+    out = tmp_path / "out"
+    res = run_all([small("T1", data), small("T2", data)], out, seq_len=SEQ)
+    T1 = records(out, "T1")
+    assert T1.end["status"] == "tool_error" and T1.end["steps"] == 0 and "differs from the CPU model's" in T1.end["error"]
+    assert T1.config["init_params_sha256"] != T1.config["cpu_init_params_sha256"]
+    assert not (out / "T2").exists() and res.stopped == "tool_error" and res.exit_code == 6
+
+
+def main_small(tmp_path, specs, on_start=None, on_nonfinite="stop_process"):
+    """main() as the command line runs it, at SEQ; returns its exit code (0 when it returns)."""
+    js = tmp_path / "runs.json"
+    js.write_text(json.dumps([dict(r) for r in specs]))
+    try:
+        M.main(["--runs", str(js), "--out-dir", str(tmp_path / "out"), "--no-compile", "--on-nonfinite", on_nonfinite],
+               on_start=on_start, seq_len=SEQ)
+    except SystemExit as e:
+        return e.code
+    return 0
+
+
+def _raise(exc):
+    def on_start(model, optimizers):
+        raise exc
+    return on_start
+
+
+@pytest.mark.parametrize("status,exc,code", [
+    ("oom", torch.cuda.OutOfMemoryError("planted: CUDA out of memory"), 4),
+    ("stopped_by_user", KeyboardInterrupt(), 130),
+    ("tool_error", M.ToolError("planted tool failure"), 6),
+    ("exception", RuntimeError("planted failure"), 1)])
+def test_an_end_that_stops_the_process(tmp_path, status, exc, code):
+    """Part 2a fix 2 (the request's sec. 5 test 2): the run's records are written, the next run's folder is not made,
+    and the exit code is not 0."""
+    data = make_data(tmp_path / "d", [1000, 1000])
+    assert main_small(tmp_path, [small("E1", data), small("E2", data)], on_start=_raise(exc)) == code != 0
+    E1 = records(tmp_path / "out", "E1")
+    assert E1.end["status"] == status and E1.end["steps"] == 0 and E1.end["error"]
+    assert E1.end["final_params_sha256"] == E1.config["init_params_sha256"] and (E1.dir / "log.txt").exists()
+    assert not (tmp_path / "out" / "E2").exists()
+
+
+def test_data_exhausted_stops_the_process(tmp_path):
+    short = make_data(tmp_path / "d", [50, 50])
+    data = make_data(tmp_path / "d2", [1000, 1000])
+    assert main_small(tmp_path, [small("D1", short), small("D2", data)]) == 3
+    D1 = records(tmp_path / "out", "D1")
+    assert D1.end["status"] == "data_exhausted" and "needs 129 tokens" in D1.end["error"]
+    assert not (tmp_path / "out" / "D2").exists()
+
+
+def _nan_first_run():
+    calls = []
+
+    def on_start(model, optimizers):
+        calls.append(1)
+        if len(calls) == 1:
+            with torch.no_grad():
+                model.blocks[0].attn.v.weight[0, 0] = float("nan")
+    return on_start
+
+
+@SLOW
+def test_nonfinite_follows_on_nonfinite(tmp_path):
+    """Part 2a fix 2: one parameter set to NaN gives a NaN training loss at the end's flush, and the run ends as
+    nonfinite. next_run starts the next run (which ends complete, so the one after it starts too); stop_process
+    stops with a non-zero exit code."""
+    data = make_data(tmp_path / "d", [1000, 1000])
+    t = time.time()
+    out = tmp_path / "next" / "out"
+    (tmp_path / "next").mkdir()
+    code = main_small(tmp_path / "next", [small("N1", data), small("N2", data), small("N3", data, seed=2)],
+                      on_start=_nan_first_run(), on_nonfinite="next_run")
+    assert code == 0
+    N1, N2, N3 = (records(out, r) for r in ("N1", "N2", "N3"))
+    assert N1.end["status"] == "nonfinite" and "training loss at step 1 is not finite" in N1.end["error"]
+    assert math.isnan(N1.loss[0]["train_loss"]) and N1.end["steps"] == 1
+    assert N2.end["status"] == "complete" and N3.end["status"] == "complete"
+    assert math.isfinite(N2.loss[0]["train_loss"])
+    (tmp_path / "stop").mkdir()
+    code = main_small(tmp_path / "stop", [small("S1", data), small("S2", data)], on_start=_nan_first_run())
+    assert code == 5
+    assert records(tmp_path / "stop" / "out", "S1").end["status"] == "nonfinite"
+    assert not (tmp_path / "stop" / "out" / "S2").exists()
+    measured("part 2a nonfinite test (5 runs of 1 step at seq_len 64), seconds", f"{time.time() - t:.1f}")
 
 
 # ----------------------------------------------------------------------------- 14-16
@@ -690,7 +865,8 @@ def test_14_float32_precision_is_checked_at_the_start(tmp_path):
         with pytest.raises(RuntimeError, match="not full float32"):
             M.check_float32_precision()
         with pytest.raises(SystemExit) as e:
-            M.main(["--runs", str(js), "--out-dir", str(tmp_path / "out"), "--no-compile"])
+            M.main(["--runs", str(js), "--out-dir", str(tmp_path / "out"), "--no-compile", "--on-nonfinite",
+                    "stop_process"])
         assert e.value.code == 2 and not (tmp_path / "out").exists()
         with pytest.raises(RuntimeError, match="not full float32"):
             run_all([M.validate_run(json.loads(js.read_text()))], tmp_path / "out3")
@@ -718,9 +894,11 @@ def test_15_an_experiment_condition_has_no_default(tmp_path):
         js = tmp_path / f"runs_{key}.json"
         js.write_text(json.dumps([obj]))
         with pytest.raises(SystemExit) as e:
-            M.main(["--runs", str(js), "--out-dir", str(tmp_path / "out"), "--no-compile"])
+            M.main(["--runs", str(js), "--out-dir", str(tmp_path / "out"), "--no-compile", "--on-nonfinite",
+                    "stop_process"])
         assert e.value.code == 2
-    for argv in ([], ["--runs", "x.json"], ["--out-dir", str(tmp_path)]):
+    for argv in ([], ["--runs", "x.json"], ["--out-dir", str(tmp_path)], ["--runs", str(js), "--out-dir",
+                                                                             str(tmp_path / "out")]):
         with pytest.raises(SystemExit):
             M.main(argv)
     assert not (tmp_path / "out").exists()
@@ -761,15 +939,19 @@ def test_16_the_module_is_this_worktrees_file():
     measured("test 16 module file", str(path))
 
 
+@SLOW
 def test_the_command_line_runs(tmp_path):
-    """main() from the command line, on data too short for one step (no training: CPU steps are slow)."""
+    """main() from the command line, on data too short for one step (no training: CPU steps are slow). Part 2a (b):
+    data_exhausted stops the process with exit code 3."""
     data = make_data(tmp_path / "data", [1000, 1000])
     js = tmp_path / "runs.json"
     js.write_text(json.dumps(dict(spec("CLI", data, max_steps=1))))
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     p = subprocess.run([sys.executable, str(TRAIN), "--runs", str(js), "--out-dir", str(tmp_path / "out"),
-                        "--no-compile"], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=600)
-    assert p.returncode == 0, p.stderr[-3000:]
+                        "--no-compile", "--on-nonfinite", "stop_process"], cwd=tmp_path, env=env,
+                       capture_output=True, text=True, timeout=600)
+    assert p.returncode == 3, p.stderr[-3000:]
+    assert "run CLI ended as data_exhausted; the process stops" in p.stderr
     R = records(tmp_path / "out", "CLI")
     assert R.end["status"] == "data_exhausted" and R.end["steps"] == 0 and R.loss == []
     assert R.config["process"]["compile"] is False

@@ -27,16 +27,16 @@ part 1 request (2026-12-22) lists; the designs are experiments/exp07_colab_abcd/
      ||X||_F is _fro_norm_f32 (the square root of the float32 sum of squares, the input kept float32) in place of
      X.norm(). The reason (decided 2026-12-22):
      Macのtorch 2.14のCPUでは、float32の.norm()の相対誤差が589,824要素で1.41e-5、147,456要素で2.2e-6だった
-     （2026-12-22、Claude Codeの測定）。式（Frobeniusノルム）とfloat32は変えず、和の取り方だけを変える。
-     二乗の和がfloat32の範囲（約3.4e38）を超えるとinfになる
+     （2026-12-22、Macでの測定）。式（Frobeniusノルム）とfloat32は変えず、和の取り方だけを変える。
+     二乗の和がfloat32の範囲（約3.4e38）を超えるとinfになる。
   5. Exact polar factor (line 1): U V^T from float32 torch.linalg.svd(C, full_matrices=False); not compiled.
   6. Momentum: muon_update's lines are #37's; beta is the run's mu (0 allowed); polar ("ns5" or "svd") chooses the
      map applied to C.
   7. Hyperball: scale_invariant_update_'s formula is #37's; the update is float32 now, so its norms are computed in
      float32, each (p_norm, u_norm, new_norm) by _fro_norm_f32 in place of .norm(). The reason is the one of 4:
      Macのtorch 2.14のCPUでは、float32の.norm()の相対誤差が589,824要素で1.41e-5、147,456要素で2.2e-6だった
-     （2026-12-22、Claude Codeの測定）。式（Frobeniusノルム）とfloat32は変えず、和の取り方だけを変える。
-     二乗の和がfloat32の範囲（約3.4e38）を超えるとinfになる
+     （2026-12-22、Macでの測定）。式（Frobeniusノルム）とfloat32は変えず、和の取り方だけを変える。
+     二乗の和がfloat32の範囲（約3.4e38）を超えるとinfになる。
   8. LR shape: no decay (#37's cooldown_frac and the decay in set_hparams are gone); the multiplier at step t (from 0)
      is min(1, (t + 1) / W) for a warmup of W steps, 1 for W = 0, the same on every group of MuonH and of the
      auxiliary AdamW.
@@ -62,9 +62,20 @@ part 1 request (2026-12-22) lists; the designs are experiments/exp07_colab_abcd/
      data folder every val_every steps (0: none); distributed_data_generator is kept for it only. Part 2 replaces it.
  20. Length: the run's max_steps (part 2 adds the target, the caps and the 1.5x rule).
  21. Records: the run's folder (config.json, log.txt, train_loss.jsonl, end.json; timing.jsonl and dump_step<k>.pt
-     when asked) in place of #37's logs/<uuid>.txt; end.json gives the end: complete, data_exhausted, exception or
-     interrupted.
+     when asked) in place of #37's logs/<uuid>.txt; end.json gives the end (part 2a, b).
  22. --no-compile turns off compiling the model and muon_update (for the tests); compiling, as #37, is the default.
+
+exp07 part 2a (fixes of part 1, sec. 2.1 of the part 2 request, 2026-12-22):
+  a. Init on the CPU: the process keeps a CPU model of the same shape; each run seeds (11) and applies #37's init
+     lines to it, then copies every parameter into the training model (copy_, dtype kept: the embedding stays bf16),
+     so that the initial values do not depend on the GPU's random numbers. The SHA-256 of both models is recorded; if
+     they differ, the run ends as tool_error before its first step.
+  b. Ends (todo1.md "止める規則とやり直し"): complete lets the process's next run start; data_exhausted, oom
+     (torch.cuda.OutOfMemoryError), stopped_by_user (KeyboardInterrupt), tool_error (a failure of this tool itself)
+     and exception (any other) stop the process after the run's records are written, with a non-zero exit code
+     (EXIT_CODES); nonfinite (a training loss, checked when the losses are written, or a val loss that is NaN or Inf)
+     follows --on-nonfinite: stop_process or next_run. interrupted is not written here: a killed process leaves no
+     end.json, and part 3's tool tells that case.
 """
 
 import os
@@ -150,6 +161,19 @@ def distributed_data_generator(filename_pattern: str, batch_size: int, seq_len=1
 class DataExhausted(Exception):
     """exp07 (12): the token stream cannot give the next batch. The run ends as data_exhausted; the reserved files are
     never read."""
+
+
+class ToolError(Exception):
+    """exp07 part 2a (b): a failure of this tool itself (the CPU and the device initial values differ, ...). The run
+    ends as tool_error."""
+
+
+class NonFinite(Exception):
+    """exp07 part 2a (b): a training or val loss is NaN or Inf. The run ends as nonfinite."""
+
+
+# exp07 part 2a (b): the process's exit code when a run's end stops it
+EXIT_CODES = dict(exception=1, data_exhausted=3, oom=4, nonfinite=5, tool_error=6, stopped_by_user=130)
 
 
 def _shard_num_tokens(file: Path) -> int:
@@ -702,6 +726,20 @@ def init_params(model, seed: int):
         elif name.endswith(".mlp.fc.weight"):
             w.mul_(1.5)
 
+def init_from_cpu(model, cpu_model, seed: int):
+    """exp07 part 2a (a): #37's init (init_params, seeded) on the process's CPU model, then every parameter copied into
+    the training model with its dtype kept. PyTorch does not promise the same random numbers from one seed on
+    different GPUs or on a GPU and the CPU, and the GPU type check of todo1.md must not see a difference of initial
+    values. Returns the SHA-256 of the training model's and of the CPU model's parameters."""
+    init_params(cpu_model, seed)
+    with torch.no_grad():
+        for (name, p), (cpu_name, q) in zip(model.named_parameters(), cpu_model.named_parameters(), strict=True):
+            if name != cpu_name or p.dtype != q.dtype or p.shape != q.shape:
+                raise ToolError(f"the CPU model's {cpu_name} {q.dtype} {tuple(q.shape)} is not the training model's"
+                                f" {name} {p.dtype} {tuple(p.shape)}")
+            p.copy_(q)
+    return params_sha256(model), params_sha256(cpu_model)
+
 def build_optimizers(model, hp, *, mu: float, polar: str, fused: bool, compile_update: bool):
     # create the optimizer(s)
     # aux AdamW hyperparameters grafted from the tuned baseline in
@@ -757,18 +795,24 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
     pending, timings = [], []
 
     def flush():
+        """Writes the pending rows; returns the first written step whose training loss is not finite, or None (part
+        2a (b): the losses are checked here, so no synchronize is added to a step)."""
+        bad = None
         if pending:
             sums = torch.stack([s for _, s, _ in pending]).cpu().tolist()
             with open(run_dir / "train_loss.jsonl", "a") as f:
                 for (k, _, eta), s in zip(pending, sums):
-                    f.write(json.dumps(dict(step=k, tokens=k * batch_size, train_loss=s / batch_size, lr_mult=eta))
-                            + "\n")
+                    loss = s / batch_size
+                    if bad is None and not math.isfinite(loss):
+                        bad = k
+                    f.write(json.dumps(dict(step=k, tokens=k * batch_size, train_loss=loss, lr_mult=eta)) + "\n")
             pending.clear()
         if timings:
             with open(run_dir / "timing.jsonl", "a") as f:
                 for rec in timings:
                     f.write(json.dumps(rec) + "\n")
             timings.clear()
+        return bad
 
     status, error, steps_done = None, None, 0
     try:
@@ -789,7 +833,7 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
                                                                       folder=run["data_dir"], device=device))
 
         model.zero_grad(set_to_none=True)
-        init_params(model, run["seed"])
+        init_sha, cpu_init_sha = init_from_cpu(model, ctx["cpu_model"], run["seed"])  # part 2a (a)
         initialized = True
         optimizers = build_optimizers(model, hp, mu=run["mu"], polar=run["polar"], fused=device.type == "cuda",
                                       compile_update=ctx["compile"])
@@ -800,7 +844,7 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
         if _dist():
             for p in model.parameters():
                 dist.broadcast(p.detach(), 0)
-        init_sha = params_sha256(model)
+            init_sha = params_sha256(model)
         stream_tokens = sum(file_tokens)
         config = dict(
             run=run, process=ctx["process"],
@@ -822,10 +866,13 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
                       reserved_files_sha256=hashlib.sha256(Path(run["reserved_files"]).read_bytes()).hexdigest()),
             val=dict(every=run["val_every"], tokens=val_tokens if run["val_every"] else 0, microbatch=val_mbs,
                      pattern=VAL_PATTERN),
-            train_log_every=TRAIN_LOG_EVERY, init_params_sha256=init_sha, float32=fp32, env=ctx["env"],
-            code=ctx["code_rec"], started_at=_utc_now())
+            train_log_every=TRAIN_LOG_EVERY, init_params_sha256=init_sha, cpu_init_params_sha256=cpu_init_sha,
+            on_nonfinite=ctx["on_nonfinite"], float32=fp32, env=ctx["env"], code=ctx["code_rec"],
+            started_at=_utc_now())
         (run_dir / "config.json").write_text(json.dumps(config, indent=1) + "\n")
         print0(f"exp07_run: {run['run_id']} init_params_sha256:{init_sha}", console=True)
+        if init_sha != cpu_init_sha:  # part 2a (a)
+            raise ToolError(f"the initial parameters' SHA-256 {init_sha} differs from the CPU model's {cpu_init_sha}")
         if on_start is not None:
             on_start(model, optimizers)
 
@@ -857,6 +904,8 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
                 val_loss /= val_tokens
                 print0(f"step:{step}/{max_steps} val_loss:{val_loss:.5f} train_time:{training_time:.3f}s"
                        + f" step_avg:{1000*step_avg:.2f}ms", console=True)
+                if not math.isfinite(val_loss.item()):  # part 2a (b)
+                    raise NonFinite(f"val loss at step {step} is {val_loss.item()}")
                 model.train()
                 # start the clock again
                 if _dist():
@@ -921,24 +970,42 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
                                     fwd_bwd_s=marks[2] - marks[1], adamw_s=marks[3] - marks[2],
                                     muonh_s=marks[4] - marks[3]))
             if len(pending) >= TRAIN_LOG_EVERY:
-                flush()
+                bad = flush()
+                if bad is not None:  # part 2a (b)
+                    raise NonFinite(f"training loss at step {bad} is not finite")
             approx_training_time = training_time + (time.perf_counter() - t0)
             print0(f"step:{step+1}/{max_steps} train_time:{approx_training_time:.3f}s"
                    + f" step_avg:{1000*approx_training_time/(step + 1):.2f}ms", console=True, log=False)
         status = "complete"
+    # part 2a (b): every end is recorded here and none is raised further; run_all decides whether the next run starts
     except DataExhausted as e:
         status, error = "data_exhausted", str(e)
+    except NonFinite as e:
+        status, error = "nonfinite", str(e)
+    except ToolError as e:
+        status, error = "tool_error", "".join(traceback.format_exception(e))
+    except torch.cuda.OutOfMemoryError as e:
+        status, error = "oom", "".join(traceback.format_exception(e))
+    except KeyboardInterrupt as e:
+        status, error = "stopped_by_user", "".join(traceback.format_exception(e))
     except BaseException as e:
-        status = "interrupted" if isinstance(e, KeyboardInterrupt) else "exception"
-        error = "".join(traceback.format_exception(e))
-        raise
+        status, error = "exception", "".join(traceback.format_exception(e))
     finally:
+        flush_error = bad = None
+        try:
+            bad = flush()
+        except Exception as e:
+            flush_error = repr(e)
+        # a non-finite loss found by the last flush makes a complete run nonfinite; another end is kept, since it
+        # stops the process, which is the safer of the two
+        if bad is not None and status == "complete":
+            status, error = "nonfinite", f"training loss at step {bad} is not finite"
         end = dict(run_id=run["run_id"], status=status, steps=steps_done, tokens=steps_done * batch_size,
                    error=error)
-        try:
-            flush()
-        except Exception as e:
-            end["flush_error"] = repr(e)
+        if bad is not None:
+            end["nonfinite_train_loss_step"] = bad
+        if flush_error is not None:
+            end["flush_error"] = flush_error
         end["final_params_sha256"] = None  # not this run's parameters unless its init ran
         if initialized:
             try:
@@ -952,43 +1019,76 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_tokens=VAL_T
     return dict(end, run_dir=run_dir, optimizers=optimizers)
 
 
-def run_all(runs, out_dir, *, device, compile_on, process, code, seq_len=SEQ_LEN, val_tokens=VAL_TOKENS,
-            val_mbs=VAL_MBS, on_start=None):
-    """exp07 (3): the process's runs one after another on one compiled model. A run that ends as data_exhausted lets
-    the next one start; an exception ends the process after the run's records are written."""
+class RunResults(list):
+    """The end records of a process's runs, in order. stopped: the end that stopped the process (None if every run
+    of the list ran); exit_code: the process's exit code (part 2a (b))."""
+    stopped = None
+    exit_code = 0
+
+
+def run_all(runs, out_dir, *, device, compile_on, process, code, on_nonfinite, seq_len=SEQ_LEN,
+            val_tokens=VAL_TOKENS, val_mbs=VAL_MBS, on_start=None):
+    """exp07 (3): the process's runs one after another on one compiled model. Part 2a (b): a run that ends as complete
+    lets the next one start, and so does nonfinite when on_nonfinite is "next_run"; any other end stops the process
+    after the run's records are written."""
+    if on_nonfinite not in ("stop_process", "next_run"):
+        raise ValueError(f"on_nonfinite {on_nonfinite!r} is not stop_process or next_run")
     precheck(runs, out_dir, seq_len)
     check_float32_precision()
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     ctx = dict(device=device, compile=compile_on, code=code, code_rec=code_record(), env=env_record(device),
-               process=process)
+               process=process, on_nonfinite=on_nonfinite)
     model = build_model(device, compile_on)
-    return [train_one_run(model, run, out_dir, ctx, seq_len=seq_len, val_tokens=val_tokens, val_mbs=val_mbs,
-                          on_start=on_start) for run in runs]
+    # part 2a (a): the CPU model whose init is copied into the training model; never compiled or trained
+    ctx["cpu_model"] = GPT(vocab_size=VOCAB_SIZE, num_layers=NUM_LAYERS, model_dim=MODEL_DIM)
+    results = RunResults()
+    for run in runs:
+        end = train_one_run(model, run, out_dir, ctx, seq_len=seq_len, val_tokens=val_tokens, val_mbs=val_mbs,
+                            on_start=on_start)
+        results.append(end)
+        if end["status"] == "complete" or (end["status"] == "nonfinite" and on_nonfinite == "next_run"):
+            continue
+        results.stopped, results.exit_code = end["status"], EXIT_CODES[end["status"]]
+        break
+    return results
 
 
-def main(argv=None):
+def main(argv=None, *, on_start=None, seq_len=SEQ_LEN):
+    """The command line. on_start and seq_len are for the tests only (CPU steps at #37's seq_len take about 46 s);
+    the command line has no way to set them, so a real run always has #37's seq_len."""
     ap = argparse.ArgumentParser(description="exp07 part 1: MuonH runs from #37 (one process, one GPU).")
     ap.add_argument("--runs", required=True, help="JSON file: a list of runs, or one run (keys: see RUN_KEYS)")
     ap.add_argument("--out-dir", required=True, help="the runs' folders are made in it")
     ap.add_argument("--no-compile", action="store_true", help="exp07 (22): no compile, for the tests")
+    ap.add_argument("--on-nonfinite", required=True, choices=("stop_process", "next_run"),
+                    help="part 2a (b): after a run that ends as nonfinite, stop the process or start the next run")
     args = ap.parse_args(argv)
     with open(__file__) as f:
         code = f.read() # read the code of this file ASAP, for logging
     try:
-        runs = load_runs(args.runs)
-        precheck(runs, args.out_dir)
+        runs = load_runs(args.runs, seq_len)
+        precheck(runs, args.out_dir, seq_len)
         check_float32_precision()
     except (ValueError, RuntimeError, OSError) as e:
         ap.error(str(e))
     process = dict(argv=list(sys.argv if argv is None else argv), runs_file=str(Path(args.runs).resolve()),
                    runs_sha256=hashlib.sha256(Path(args.runs).read_bytes()).hexdigest(),
-                   out_dir=str(Path(args.out_dir).resolve()), compile=not args.no_compile)
+                   out_dir=str(Path(args.out_dir).resolve()), compile=not args.no_compile,
+                   on_nonfinite=args.on_nonfinite)
     device = setup_device()
     try:
-        return run_all(runs, args.out_dir, device=device, compile_on=not args.no_compile, process=process, code=code)
+        results = run_all(runs, args.out_dir, device=device, compile_on=not args.no_compile, process=process,
+                          code=code, on_nonfinite=args.on_nonfinite, seq_len=seq_len, on_start=on_start)
     finally:
         if _dist():
             dist.destroy_process_group()
+    if results.stopped is not None:  # part 2a (b)
+        end = results[-1]
+        print(f"exp07: run {end['run_id']} ended as {end['status']}; the process stops", file=sys.stderr)
+        if end["error"]:
+            print(end["error"], file=sys.stderr)
+        sys.exit(results.exit_code)
+    return results
 
 
 if __name__ == "__main__":
