@@ -29,8 +29,8 @@ locally and in MyDrive/optim-cbs/exp07/data/, where a later setup must give the 
 sessions: the units left, typed by a person from Colab's page, as exp04's session.py.
 start: the item's runs (todo1_items: every key is the tool's, none comes from the command line), after the checks: the
 repository, an open session, setup done in this runtime with test 4 passed, the GPU kind of the item, no run left
-running, no run that ended so that stage 1 stops for a talk, the warmup check (決めること 4, every attempt), the item's
-prerequisites, and the cost: the
+running, no run that ended so that stage 1 stops for a talk, the warmup check (決めること 4, revision 5: the mean over
+2,621,440 tokens up to 26,214,400 tokens at the run's batch; every attempt), the item's prerequisites, and the cost: the
 units used by every session of stage 1 plus the rows of todo1.md's cost table not finished (a row stays until all its
 items are complete) must be at most 30; otherwise nothing starts and todo1.md's drop order is shown. A person may drop
 the head of that order (--drop), recorded with its time in the session and in drops.jsonl; the estimate is never
@@ -549,7 +549,9 @@ def ask_problems(drive, st=None):
     """todo1.md "止める規則とやり直し": a run whose last attempt ended so that stage 1 stops for a talk (mbfit's oom
     with mbfit_oom_phase train and detprobe's exception are results; an oom of mbfit in a val stops), a run left
     running, and the warmup check (決めること 4: "全部のrunで") on every attempt's training loss, an interrupted one
-    too (the part 5 request, sec. 1.6: the summary's decide4 reads the same)."""
+    too (the part 5 request, sec. 1.6: the summary's decide4 reads the same). Revision 5: the moving average over
+    2,621,440 tokens (2,621,440 / B steps) up to 26,214,400 tokens (step 26,214,400 / B), B the run's batch from its run
+    id, checked against its config.json on Drive when there is one (todo1_items.run_batch)."""
     st = unit_statuses(drive) if st is None else st
     out = []
     for unit, (status, att, rid) in sorted(st.items()):
@@ -567,10 +569,12 @@ def ask_problems(drive, st=None):
     for unit in sorted(st):
         for _, rid in TC.attempts(drive, unit):
             rows = C.read_jsonl(Path(drive) / rid / "train_loss.jsonl")
-            bad = I.ma5_violation({r["step"]: r["train_loss"] for r in rows if I.finite(r.get("train_loss"))})
+            batch = I.run_batch(drive, rid)
+            bad = I.warmup_violation({r["step"]: r["train_loss"] for r in rows if I.finite(r.get("train_loss"))},
+                                     batch)
             if bad is not None:
-                out.append(f"{rid}: the warmup check fails at step {bad[0]} (5-step average {bad[1]}, least before "
-                           f"{bad[2]})")
+                out.append(f"{rid}: the warmup check fails at step {bad[0]} ({I.warmup_window(batch)[0]}-step average "
+                           f"{bad[1]}, least before {bad[2]})")
     return out
 
 

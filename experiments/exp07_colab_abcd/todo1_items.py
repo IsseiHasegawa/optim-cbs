@@ -20,7 +20,12 @@ The run keys come from sec. 3.2 of the part 3 request (2026-12-22) and todo1.md,
     process of its own, stopping at the first that fits.
   - the training microbatch is 64 on the A100 and mbfit's result on the L4 (gpucheck_l4 and timing_l4).
 """
+import importlib.util
+import json
 import math
+import re
+import sys
+from pathlib import Path
 
 GROUP = "exp07-todo1"
 EXPERIMENT = "exp07"
@@ -276,9 +281,9 @@ def cost_sum(used, done_items):
 
 
 def ma5_violation(losses):
-    """todo1.md 決めること 4: step 1 to 50's training loss as a 5-step moving average (from step 5 on); the first
-    step whose average is 0.1 or more above the least average before it, as (step, average, least) with Decimals,
-    or None. losses: {step: loss}."""
+    """todo1.md 決めること 4 up to revision 4 (kept as the reference: warmup_violation at 524,288 gives the same):
+    step 1 to 50's training loss as a 5-step moving average (from step 5 on); the first step whose average is 0.1 or
+    more above the least average before it, as (step, average, least) with Decimals, or None. losses: {step: loss}."""
     from decimal import Decimal
     least = None
     for t in range(5, 51):
@@ -290,6 +295,75 @@ def ma5_violation(losses):
             return t, avg, least
         least = avg if least is None else min(least, avg)
     return None
+
+
+# todo1.md 決めること 4, revision 5: the warmup check's mean and range in tokens, those of 524,288 up to revision 4
+WARMUP_WINDOW_TOKENS = 2_621_440  # 524,288 x 5 steps
+WARMUP_RANGE_TOKENS = 26_214_400  # 524,288 x 50 steps
+RUN_ID_BATCH = re.compile(r"_b([0-9]+)_")
+
+
+def _common():
+    """exp07_common under the alias todo1_common gives it, so that its ToolError is the tools' (C.ToolError)."""
+    if "exp07_common" in sys.modules:
+        return sys.modules["exp07_common"]
+    spec = importlib.util.spec_from_file_location("exp07_common", Path(__file__).resolve().parent / "exp07_common.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["exp07_common"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def warmup_window(batch_tokens):
+    """(w, T) of todo1.md 決めること 4 (revision 5) for a run of batch B: the mean over w = 2,621,440 / B steps, seen up
+    to step T = 26,214,400 / B (5 and 50 at 524,288, 40 and 400 at 65,536). A batch that divides either token count
+    unevenly is a ToolError (stage 1's batches are 65,536 and 524,288)."""
+    if (not isinstance(batch_tokens, int) or isinstance(batch_tokens, bool) or batch_tokens <= 0
+            or WARMUP_WINDOW_TOKENS % batch_tokens or WARMUP_RANGE_TOKENS % batch_tokens):
+        raise _common().ToolError(f"the warmup check needs a batch that divides {WARMUP_WINDOW_TOKENS:,} and "
+                                  f"{WARMUP_RANGE_TOKENS:,} tokens, not {batch_tokens!r}")
+    return WARMUP_WINDOW_TOKENS // batch_tokens, WARMUP_RANGE_TOKENS // batch_tokens
+
+
+def warmup_violation(losses, batch_tokens):
+    """todo1.md 決めること 4 (revision 5): the training loss's moving average over 2,621,440 tokens (w steps) from step
+    w to step T (warmup_window; a run shorter than T is seen to its last step, one shorter than w not at all); the
+    first step t whose average of steps t - w + 1 to t is 0.1 or more above the least average before it, as (t,
+    average, least) with Decimals, or None. A window with a step missing is skipped. losses: {step: loss}. At 524,288
+    it is ma5_violation for every input."""
+    from decimal import Decimal
+    w, last = warmup_window(batch_tokens)
+    least = None
+    for t in range(w, last + 1):
+        window = [losses.get(s) for s in range(t - w + 1, t + 1)]
+        if any(x is None for x in window):
+            continue
+        avg = sum((Decimal(repr(float(x))) for x in window), Decimal(0)) / w
+        if least is not None and avg - least >= Decimal("0.1"):
+            return t, avg, least
+        least = avg if least is None else min(least, avg)
+    return None
+
+
+def run_batch(drive, rid):
+    """The batch of a run for the warmup check: the run id's _b<tokens>_ (todo1.md "記録"), and, when the run's Drive
+    folder has config.json, its run.batch_tokens, which must be the same; any other case is a ToolError (neither is
+    taken over the other)."""
+    found = RUN_ID_BATCH.findall(rid)
+    if len(found) != 1 or found[0].startswith("0"):
+        raise _common().ToolError(f"{rid}: the run id has no single _b<tokens>_ to read the batch from")
+    batch = int(found[0])
+    cfg = Path(drive) / rid / "config.json"
+    if cfg.exists():
+        try:
+            got = json.loads(cfg.read_text())["run"]["batch_tokens"]
+        except (ValueError, KeyError, TypeError) as e:
+            raise _common().ToolError(f"{rid}: run.batch_tokens of {cfg} cannot be read ({type(e).__name__}: {e}); "
+                                      f"the run id's batch is {batch}") from e
+        if not isinstance(got, int) or isinstance(got, bool) or got != batch:
+            raise _common().ToolError(f"{rid}: the run id's batch is {batch}, config.json's run.batch_tokens is "
+                                      f"{got!r}")
+    return batch
 
 
 def finite(x):

@@ -29,7 +29,9 @@ The rules are todo1.md's, computed as written, in Decimal (28 digits) from the f
     which must agree): 1 is todo1.md's "外したときは、本番はA100だけで走らせる" (no mixing); 2 uses the A100's seeds 1
     and 2 (12 points, n - 1 = 11) and 3 the A100's two deltas, by the same rules (todo1.md revision 3). Not dropped
     and no complete L4 gpucheck: 1 to 3 are not yet, with the reason.
-  - 決めること 4: todo1_items.ma5_violation of every run's training loss.
+  - 決めること 4 (todo1.md revision 5): todo1_items.warmup_violation of every attempt's training loss at its batch
+    (todo1_items.run_batch: the run id's, checked against config.json): the moving average over 2,621,440 tokens up to
+    26,214,400 tokens (5 steps up to step 50 at 524,288, 40 steps up to step 400 at 65,536).
   - 決めること 5: the setup records' sum of the 17 training files' tokens >= 1.6e9.
   - test 3: deterministic mode (detprobe complete): u1 = u2 and r = u1 bit for bit (every val row's every version's loss
     and class sums, every step's training loss, final_params_sha256); else max |L_r - L_u1| <= max(3 max |L_u2 -
@@ -660,12 +662,15 @@ def decide4(drive, runs):
     for unit, info in sorted(runs.items()):
         for a in info["attempts"]:
             losses = {k: v for k, v in losses_of(drive, a["run_id"]).items() if I.finite(v)}
-            v = I.ma5_violation(losses)
+            batch = I.run_batch(drive, a["run_id"])
+            v = I.warmup_violation(losses, batch)
             if v is not None:
-                bad.append(dict(run_id=a["run_id"], step=v[0], average=str(v[1]), least_before=str(v[2])))
+                bad.append(dict(run_id=a["run_id"], step=v[0], average=str(v[1]), least_before=str(v[2]),
+                                batch_tokens=batch, window_steps=I.warmup_window(batch)[0]))
             out[a["run_id"]] = None if v is None else v[0]
     return dict(runs=len(out), violations=bad, passed=not bad,
-                rule="the 5-step average of steps 1 to 50 never 0.1 or more above its least before")
+                rule="revision 5: the mean of the training loss over 2,621,440 tokens (2,621,440 / B steps), up to "
+                     "26,214,400 tokens (step 26,214,400 / B), never 0.1 or more above its least before")
 
 
 def decide5(drive):

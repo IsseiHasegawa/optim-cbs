@@ -481,7 +481,9 @@ def loss_rows(bad):
 
 def test_08_the_warmup_check_reads_every_attempt(tmp_path, monkeypatch):
     env = fake_env(monkeypatch, tmp_path)
-    unit = I.unit_name("timing", 1, I.B_SMALL, 1, "a100")
+    # part 7 (todo1.md revision 5): the rise is put in a 524,288 run, where the check is revision 4's (5 steps up to
+    # step 50); in a 65,536 run (40 steps up to step 400) the same rise does not stop stage 1 (checked at the end)
+    unit = I.unit_name("timing", 1, I.B_BIG, 1, "a100")
     a1 = put_run(env.drive, unit, "interrupted", end=False)
     a2 = put_run(env.drive, unit, "complete", attempt=2)
     (Path(env.drive) / a1 / "train_loss.jsonl").write_text(loss_rows(bad=True))
@@ -499,6 +501,15 @@ def test_08_the_warmup_check_reads_every_attempt(tmp_path, monkeypatch):
     assert env.probes == [] and no_starts(env)
     (Path(env.drive) / a1 / "train_loss.jsonl").write_text(loss_rows(bad=False))
     assert R.ask_problems(env.drive) == []
+    # part 7: the same rise in every attempt of a 65,536 run stops nothing, in start's check and in decide4
+    small = I.unit_name("timing", 1, I.B_SMALL, 1, "a100")
+    s1 = put_run(env.drive, small, "interrupted", end=False)
+    s2 = put_run(env.drive, small, "complete", attempt=2)
+    for rid in (s1, s2):
+        (Path(env.drive) / rid / "train_loss.jsonl").write_text(loss_rows(bad=True))
+    assert R.ask_problems(env.drive) == []
+    d4 = K.decide4(env.drive, K.last_attempts(env.drive))
+    assert d4["passed"] is True and d4["violations"] == [] and d4["runs"] == 4
 
 
 # ----------------------------------------------------------------------------- test 9: 測ること 2
@@ -555,6 +566,20 @@ PART6_CHANGES = ((None, "（改定4）", "（改定3）"), (None, "別のVMで�
                   "初めてのときは Google のアカウントの許可を求める画面が出る。"))
 
 
+# Part 7 (todo1.md revision 5): cell 0's (改定5); tests/test_exp07_part7.py test 7 checks that nothing else changed
+# since c8eead7
+PART7_CHANGES = ((None, "（改定5）", "（改定4）"),)
+
+
+def undo_part7(nb):
+    """The notebook of c8eead7 (part 6) from today's: part 7's change undone, found exactly once."""
+    for head, now, before in PART7_CHANGES:
+        src = nb["cells"][0 if head is None else heading(nb, head)]["source"]
+        hits = [i for i, line in enumerate(src) if now in line]
+        assert len(hits) == 1 and src[hits[0]].count(now) == 1, now
+        src[hits[0]] = src[hits[0]].replace(now, before)
+
+
 def undo_part6(nb):
     """The notebook of 4153e31 (part 5) from today's: part 6's changes undone, each found exactly once."""
     k = heading(nb, "### 0-2b. ")
@@ -571,6 +596,7 @@ def test_10_the_notebook_changed_only_in_revision_3_and_the_summary_after_the_l4
     text = NOTEBOOK.read_text(encoding="utf-8")
     nb = json.loads(text)
     assert json.dumps(nb, indent=1, ensure_ascii=False) + "\n" == text
+    undo_part7(nb)  # part 7's change first (c8eead7's notebook), then part 6's
     undo_part6(nb)  # the checks below are part 5's, on its notebook (4153e31)
     cells = nb["cells"]
     first = "".join(cells[0]["source"])

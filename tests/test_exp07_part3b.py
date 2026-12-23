@@ -158,6 +158,22 @@ def small(unit, data, *, attempt=1, max_steps=6, **kw):
     return dict(run, run_id=I.run_id(unit, attempt), unit=unit, attempt=attempt, retry_of=None)
 
 
+def warmup_batch_from_run_id(monkeypatch, tmp_path):
+    """Part 7 (todo1.md revision 5): the small runs here train at B = SEQ under stage 1's run ids (_b524288_,
+    _b65536_), so their config.json on Drive differs from the run id by design, and todo1_items.run_batch refuses them
+    (each test checks that first). After that, for the checks that follow, the warmup check takes the run id's batch,
+    read by the tool itself, once this has asserted that config.json's run.batch_tokens is SEQ."""
+    real = I.run_batch
+    nowhere = tmp_path / "no_config_here"
+
+    def run_batch(drive, rid):
+        cfg = Path(drive) / rid / "config.json"
+        if cfg.exists():
+            assert json.loads(cfg.read_text())["run"]["batch_tokens"] == SEQ, rid
+        return real(nowhere, rid)
+    monkeypatch.setattr(I, "run_batch", run_batch)
+
+
 def drop_pt(root):
     for f in list(Path(root).rglob("*.pt")) + list(Path(root).rglob("*.pt.tmp")):
         if f.is_file():
@@ -437,8 +453,15 @@ def test_08_ask_statuses_and_the_warmup_check_stop_stage_1(tmp_path, monkeypatch
     rows = [dict(step=k, train_loss=10.0 - 0.01 * k) for k in range(1, 51)]
     rows[29]["train_loss"] = 10.0 - 0.01 * 30 + 1.0  # the 5-step average of 26-30 is 0.19 above that of 25-29
     (env.drive / I.run_id(t, 1) / "train_loss.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    # part 7 (todo1.md revision 5): t is a 65,536 run, whose average is over 40 steps from step 40 on (every window
+    # holds step 30), so the rise stops nothing there; in a 524,288 run (5 steps up to step 50, revision 4's) it does
+    assert R.ask_problems(env.drive) == []
+    big = I.unit_name("timing", 1, I.B_BIG, 1, "a100")
+    end_json(env.drive, I.run_id(big, 1), "complete")
+    (env.drive / I.run_id(big, 1) / "train_loss.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     probs = R.ask_problems(env.drive)
     assert len(probs) == 1 and "the warmup check fails at step 30" in probs[0]
+    assert probs[0].startswith(f"{I.run_id(big, 1)}: the warmup check fails at step 30 (5-step average ")
 
 
 def test_08_sessions_and_the_units_used(tmp_path, monkeypatch):
@@ -925,6 +948,11 @@ def test_10_r_is_killed_moved_resumed_and_equal_to_an_uninterrupted_run(tmp_path
         assert t3["mode"] == "deterministic" and t3["passed"] is True
         # the whole summary reads these records, writes its two files and never writes over them
         monkeypatch.setattr(K, "safe_commit", lambda: "test")
+        # part 7: u1, u2 and r trained at B = SEQ under their 65,536 run ids; decide4 refuses to take either batch
+        with pytest.raises(C.ToolError, match=rf": the run id's batch is 65536, config.json's run.batch_tokens is "
+                                              rf"{SEQ}$"):
+            K.summarize(env.drive)
+        warmup_batch_from_run_id(monkeypatch, tmp_path)
         res = K.summarize(env.drive)
         assert res["tests"]["test3"]["passed"] is True and res["tests"]["test2"] == K.NOT_YET
         assert res["stage1_done"] is False and res["criteria"]["1 測ること1〜9"]["passed"] is False
@@ -982,6 +1010,11 @@ sys.exit(4)
         assert TC.read_ledger(env.drive, runs[1]["run_id"])["status"] == "complete"
         assert TC.read_ledger(env.drive, runs[2]["run_id"]) is None
         assert R.mbfit_result(env.drive) == (32, "m32 complete")
+        # part 7: m32 trained at B = SEQ under its 524,288 run id; start's check refuses to take either batch
+        with pytest.raises(C.ToolError, match=rf"^{runs[1]['run_id']}: the run id's batch is 524288, config.json's "
+                                              rf"run.batch_tokens is {SEQ}$"):
+            R.ask_problems(env.drive)
+        warmup_batch_from_run_id(monkeypatch, tmp_path)
         assert R.ask_problems(env.drive) == []
     finally:
         drop_pt(tmp_path)

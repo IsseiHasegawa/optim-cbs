@@ -30,6 +30,9 @@ from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_te
                                exp07_process_state_module, exp07_process_state_test)
 # part 5's fake VM, fake exp04 fetch_data.py and records in todo1_run's form
 from test_exp07_part5 import BIG, fake_env, fake_fetch, put_session, put_setup  # noqa: E402
+# part 7 (todo1.md revision 5) undone first in tests 3 and 4: the notebook (part 5's helper), todo1.md and the README
+from test_exp07_part5 import undo_part7  # noqa: E402
+from test_exp07_part7 import undo_part7_readme, undo_part7_todo1  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -349,6 +352,7 @@ def test_03_the_notebook_adds_0_2b_and_changes_cell_0_and_a1_4_only():
     text = NOTEBOOK.read_text(encoding="utf-8")
     nb = json.loads(text)
     assert json.dumps(nb, indent=1, ensure_ascii=False) + "\n" == text
+    undo_part7(nb)  # the checks below are part 6's, on its notebook (c8eead7)
     cells = nb["cells"]
     k02, k02b, k03 = heading(cells, "### 0-2. "), heading(cells, "### 0-2b. "), heading(cells, "### 0-3. ")
     assert "".join(cells[k02 + 1]["source"]) == 'from google.colab import drive\ndrive.mount("/content/drive")'
@@ -415,7 +419,7 @@ D_NEW = "   - 【改定4】線1のpolarは、float64のthin SVDで計算した$U
 
 
 def test_04_todo1_md_has_revision_4_in_its_four_places_only():
-    text = TODO1.read_text(encoding="utf-8")
+    text = undo_part7_todo1(TODO1.read_text(encoding="utf-8"))  # the checks below are part 6's, on c8eead7's file
     lines = text.splitlines(keepends=True)
     for part in (A_NEW, B_NEW, C_NEW, D_NEW):
         assert text.count(part) == 1, part[:40]
@@ -429,7 +433,7 @@ def test_04_todo1_md_has_revision_4_in_its_four_places_only():
     # the four undone: every byte is revision 3's file
     before = text.replace(A_NEW, A_OLD).replace(B_NEW, "").replace(C_NEW, C_OLD).replace(D_NEW, "")
     assert hashlib.sha256(before.encode("utf-8")).hexdigest() == TODO1_BEFORE_SHA256
-    readme = (EXP / "README.md").read_text(encoding="utf-8")
+    readme = undo_part7_readme((EXP / "README.md").read_text(encoding="utf-8"))
     assert readme.count("[todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 4).") == 1
     assert "revision 3" not in readme
 
