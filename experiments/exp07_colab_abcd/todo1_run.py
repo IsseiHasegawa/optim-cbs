@@ -13,6 +13,8 @@ used only in the processes it starts (train_exp07.py, todo1_resume_entry.py, tod
     python -u todo1_run.py stop --run-id <run_id>
     python -u todo1_run.py classify --run-id <run_id>
     python -u todo1_run.py ns5gpu --part random|real
+    python -u todo1_run.py momtest --units-now <left>
+    python -u todo1_run.py esttime --probe 8|32 --units-now <left>
     python -u todo1_run.py drive --when <name>
     python -u todo1_run.py drivecheck
     (each takes --drive <dir>; default /content/drive/MyDrive/optim-cbs/exp07/todo1)
@@ -46,8 +48,19 @@ an oom in a val stops for a talk). At each process's end the complete local mirr
 watch shows the step and the time, never a loss. stop is the only way a person stops a run (stopped_by_user). classify
 closes a run left running by exp04 TODO3's rule.
 ns5gpu: test 1 (todo1_gputests.py); real uses gpucheck s1's dump_step109.pt, its SHA-256 checked against the last ok
-row of mirror_log. drive: todo1.md 測ること 9 by the Drive API (read only). drivecheck: test 5, refused on a machine
-with the boot id of an A100 session. Their records: exp07-todo1-ns5gpu_a<k>, exp07-todo1-drivecheck_<gpu>_a<k>.
+row of mirror_log, and records (never judges) figb_estimate's gains against the NS5 output's (the part 4 request, sec.
+3.4). drive: todo1.md 測ること 9 by the Drive API (read only). drivecheck: test 5, refused on a machine with the boot
+id of an A100 session. Their records: exp07-todo1-ns5gpu_a<k>, exp07-todo1-drivecheck_<gpu>_a<k>.
+momtest and esttime (todo1.md "何をするか" 4; the part 4 request of 2026-12-22, secs. 3.2 and 3.3) first make start's
+checks (the repository, no todo1 process here, the units in the open session, the cost cap with start's lines, no run
+that stops stage 1 for a talk, the probe on an A100, setup in this runtime). momtest: test 2 in a torch process
+(todo1_gputests.py momtest) on gpucheck s1's config.json, ckpt/step0000108.pt and dump_step109.pt (gpucheck_files: the
+last attempt complete, each file's SHA-256 the last ok copy's and, for a checkpoint, its ckpt_index.jsonl row's); record
+exp07-todo1-momtest_a<k>. esttime: 測ること 7, figb_estimate.py's time mode in a child process on gpucheck s1's
+ckpt/step0000200.pt with probe_seqs.json (made by figb_probe's rule when Drive has none and written there and locally;
+else the bytes rebuilt here must be Drive's, or the record ends tool_error); record exp07-todo1-esttime_p<8|32>_a<k>,
+whose keys are ESTTIME_KEYS only; no value of the estimate is shown or kept (the child's output is discarded), the
+screen has 4 lines: the status, the total seconds, the first microbatch's seconds and the largest GPU memory.
 """
 import argparse
 import datetime
@@ -81,11 +94,19 @@ def _load(name, alias):
 
 TC = _load("todo1_common", "exp07_todo1_common")
 C, I = TC.C, TC.I
+FP = _load("figb_probe", "exp07_figb_probe")  # standard library only, as this file
 
 FETCH_DATA = TC.REPO / "experiments" / "exp04_small_scale_colab" / "fetch_data.py"
 GPUTESTS = HERE / "todo1_gputests.py"
 ENTRY_RESUME = HERE / "todo1_resume_entry.py"
 TRAIN = HERE / "train_exp07.py"
+FIGB = HERE / "figb_estimate.py"
+GPUCHECK_KEYS = ("dump", "ckpt_prev", "ckpt_last", "config")
+ESTTIME_TIME_KEYS = ("stages", "seconds_total", "gpu_memory", "settings", "material_bytes", "materials_finite")
+ESTTIME_KEYS = ("record_id", "role", "gpu", "attempt", "experiment", "status", "started_at", "ended_at", "runtime_id",
+                "boot_id", "commit", "test_mode", "session_id", "probe_mbs", "probe", "ckpt", "ckpt_sha256",
+                "probe_seqs_sha256", "reserved_file", "reserved_file_sha256", "exit_code", "exception_type",
+                "exception_text", "time")
 VERSIONS_PY = r'''
 import json, sys
 def get(f):
@@ -1371,23 +1392,223 @@ def ns5gpu(part, drive):
     return 0 if part_rec.get("passed") else 1
 
 
-def real_dump(drive):
-    """gpucheck s1 (A100)'s dump_step109.pt, local or on Drive, its SHA-256 the last ok row of its copies."""
+def gpucheck_rels():
+    return dict(dump=f"dump_step{I.DUMP_STEP}.pt", ckpt_prev=f"ckpt/step{I.DUMP_STEP - 1:07d}.pt",
+                ckpt_last=f"ckpt/step{I.GPUCHECK_STEPS:07d}.pt", config="config.json")
+
+
+def gpucheck_files(drive, want=GPUCHECK_KEYS):
+    """The part 4 request, sec. 3.1: gpucheck seed 1 (A100)'s dump_step109.pt, ckpt/step0000108.pt,
+    ckpt/step0000200.pt and config.json (want: which of them), local or on Drive, after its last attempt is found
+    complete. Each file's SHA-256 is the last ok row of the run's copies (mirror_ok_rows); a checkpoint's is also its
+    last ckpt_index.jsonl row in the folder it was found in. Returns dict(unit, run_id, files={key: dict(rel, path,
+    sha256, mirror_row[, index_row])})."""
     unit = I.unit_name("gpucheck", 3, I.B_BIG, 1, "a100")
     status, att, rid, _ = TC.unit_state(drive, unit)
     if status != "complete":
         raise C.Refused(f"{unit}: its last attempt is {status}, not complete")
-    name = f"dump_step{I.DUMP_STEP}.pt"
-    row = mirror_ok_rows(drive, rid).get(name)
-    if row is None:
-        raise C.Refused(f"{rid}: no ok copy of {name} in its mirror logs")
-    for path in (C.runs_root() / rid / name, Path(drive) / rid / name):
-        if path.exists():
+    ok = mirror_ok_rows(drive, rid)
+    rels = gpucheck_rels()
+    out = dict(unit=unit, run_id=rid, files={})
+    for key in want:
+        rel = rels[key]
+        row = ok.get(rel)
+        if row is None:
+            raise C.Refused(f"{rid}: no ok copy of {rel} in its mirror logs")
+        for base in (C.runs_root() / rid, Path(drive) / rid):
+            path = base / rel
+            if not path.exists():
+                continue
             sha = C.sha256_file(path)
             if sha != row["sha256"]:
                 raise C.Refused(f"{path}: SHA-256 {sha}, mirror_log has {row['sha256']}")
-            return dict(path=str(path), sha256=sha, run_id=rid, mirror_row=row)
-    raise C.Refused(f"{rid}: {name} is neither local nor on Drive")
+            entry = dict(rel=rel, path=str(path), sha256=sha, mirror_row=row)
+            if key.startswith("ckpt"):
+                rows = [r for r in C.read_jsonl(base / "ckpt_index.jsonl") if r.get("file") == rel]
+                if not rows:
+                    raise C.Refused(f"{base / 'ckpt_index.jsonl'} has no row of {rel}")
+                if rows[-1]["sha256"] != sha:
+                    raise C.Refused(f"{path}: SHA-256 {sha}, ckpt_index.jsonl has {rows[-1]['sha256']}")
+                entry["index_row"] = rows[-1]
+            out["files"][key] = entry
+            break
+        else:
+            raise C.Refused(f"{rid}: {rel} is neither local nor on Drive")
+    return out
+
+
+def real_dump(drive):
+    """ns5gpu real's dump (gpucheck_files' dump, in the form ns5gpu has recorded since part 3)."""
+    got = gpucheck_files(drive, ("dump",))
+    f = got["files"]["dump"]
+    return dict(path=f["path"], sha256=f["sha256"], run_id=got["run_id"], mirror_row=f["mirror_row"])
+
+
+def torch_python():
+    """The Python of momtest's and esttime's torch processes: this one. In test mode EXP07_TORCH_PYTHON may name a
+    wrapper that runs them on the CPU at small sizes."""
+    if C.test_mode() and os.environ.get("EXP07_TORCH_PYTHON"):
+        return os.environ["EXP07_TORCH_PYTHON"]
+    return sys.executable
+
+
+def probe_size():
+    """(N, seq_len) of probe_seqs.json: figb_probe's 8,192 and 1,024; in test mode EXP07_TEST_PROBE_N and
+    EXP07_TEST_PROBE_SEQ_LEN may make them small."""
+    n, seq = FP.PROBE_N, FP.SEQ_LEN
+    if C.test_mode():
+        n = int(os.environ.get("EXP07_TEST_PROBE_N", n))
+        seq = int(os.environ.get("EXP07_TEST_PROBE_SEQ_LEN", seq))
+    return n, seq
+
+
+def item_prechecks(drive, units_now, source, show_cost=True):
+    """The part 4 request, sec. 3.2: start's checks before momtest and esttime, in start's order. Returns (session,
+    probe) or None when the cost is over the cap (start's lines are then shown and nothing starts); show_cost=False
+    shows them only then (esttime's screen keeps to its four lines)."""
+    TC.require_drive()
+    if not C.test_mode() and TC.REPO.resolve() != TC.colab_repo().resolve():
+        raise C.ToolError(f"the tools run from {TC.REPO}, not {TC.colab_repo()}")
+    if not C.test_mode() and TC.repo_problems():
+        raise C.ToolError("; ".join(TC.repo_problems()))
+    here = processes_here()
+    if here:
+        raise C.Refused(f"a todo1 process still runs here: {here} (watch it, or stop it)")
+    sess = session_add(drive, "units", units_now, source=source)
+    st = unit_statuses(drive)
+    used, total, rows = cost_report(drive, st)
+    if show_cost or total > I.UNITS_CAP:
+        print("\n".join(cost_lines(used, total, rows, drive)))
+    if total > I.UNITS_CAP:
+        return None
+    problems = ask_problems(drive, st)
+    if problems:
+        raise C.Refused("stage 1 stops for a talk (todo1.md 止める規則とやり直し): " + "; ".join(problems))
+    info = probe()
+    if info["failures"]:
+        raise C.Refused("probe: " + "; ".join(info["failures"]))
+    if info["gpu_kind"] != "a100":
+        raise C.Refused(f"{source} runs on an A100, this GPU is {info['gpu_name']}")
+    bad = setup_problems(drive)
+    if bad:
+        raise C.Refused("setup: " + "; ".join(bad))
+    return sess, info
+
+
+def momtest(drive, units_now):
+    """Test 2 (the part 4 request, sec. 3.2) in a torch process; its record exp07-todo1-momtest_a<k>."""
+    pre = item_prechecks(drive, units_now, "momtest")
+    if pre is None:
+        return 3
+    sess, info = pre
+    files = gpucheck_files(drive, ("config", "ckpt_prev", "dump"))
+    folder, k = TC.new_record_folder(drive, "momtest")
+    rec = dict(record_id=folder.name, role="momtest", attempt=k, experiment=I.EXPERIMENT, status="running",
+               started_at=C.iso(), runtime_id=C.runtime_id(), boot_id=C.boot_id(), commit=TC.commit(),
+               test_mode=C.test_mode(), session_id=sess["session_id"], probe=info,
+               inputs={key: dict(run_id=files["run_id"], file=f["rel"], sha256=f["sha256"])
+                       for key, f in files["files"].items()})
+    TC.drive_write(folder / "record.json", C.json_text(rec), create=True)
+    out_json = C.tmp_dir() / f"momtest_{C.compact()}.json"
+    f = files["files"]
+    cmd = [torch_python(), "-u", str(GPUTESTS), "momtest", "--config", f["config"]["path"], "--ckpt",
+           f["ckpt_prev"]["path"], "--dump", f["dump"]["path"], "--data", str(TC.data_dir()), "--reserved",
+           str(TC.reserved_json_local()), "--step", str(I.DUMP_STEP), "--out", str(out_json)]
+    res = subprocess.run(cmd, capture_output=True, text=True, env=TC.child_env(), check=False)
+    rec.update(exit_code=res.returncode, output=(res.stdout + res.stderr)[-3000:], ended_at=C.iso())
+    if out_json.exists():
+        rec["result"] = C.read_json(out_json)
+        rec["passed"] = rec["result"]["passed"]
+        rec["status"] = "complete"
+    else:
+        rec.update(passed=False, status="failed")
+    TC.drive_write(folder / "record.json", C.json_text(rec))
+    r = rec.get("result") or {}
+    print(f"momtest: {rec['status']}, passed {rec['passed']}; record {folder}")
+    if r:
+        a, b, c = r["a"], r["b"], r["c"]
+        print(f"(a) e_a {a['e_a']:.3e}, e11 {a['e11']:.3e}: {'passed' if a['passed'] else 'failed'}")
+        print(f"(b) M {b['rel_M']:.3e}, C {b['rel_C']:.3e}: {'passed' if b['passed'] else 'failed'}")
+        print(f"(c) step {I.DUMP_STEP + 1} {c['e_c']:.3e}: {'passed' if c['passed'] else 'failed'}")
+        print("(d) " + ", ".join(f"b_mb {bm} {v:.3e}" for bm, v in r["d"].items()))
+        print(f"(e) params bit-equal {r['e']['params_equal']}, momentum bit-equal {r['e']['momentum_equal']}")
+    return 0 if rec["passed"] else 1
+
+
+def probe_seqs_file():
+    """probe_seqs.json (the part 4 request, sec. 3.3): made by figb_probe's rule from the reserved file; written to
+    Drive when Drive has none, else the bytes made here must be Drive's (ToolError otherwise, as reserved_files.json);
+    then written locally. Returns the local path."""
+    n, seq = probe_size()
+    text = FP.record_text(FP.make_record(TC.reserved_dir(), TC.reserved_json_local(), n=n, seq_len=seq))
+    local, shared = TC.data_root() / "probe_seqs.json", TC.data_drive() / "probe_seqs.json"
+    if shared.exists():
+        if shared.read_text() != text:
+            raise C.ToolError(f"{shared} differs from the probe_seqs.json rebuilt in this runtime")
+    else:
+        TC.drive_write(shared, text, create=True)
+    C.write_checked(local, text)
+    return local
+
+
+def esttime_lines(probe_mbs, rec):
+    t = rec.get("time") or {}
+    mem = t.get("gpu_memory") or {}
+
+    def sec(x):
+        return "-" if x is None else f"{x:.3f}"
+    return [f"esttime p{probe_mbs}: {rec['status']}", f"seconds_total: {sec(t.get('seconds_total'))}",
+            f"seconds_first_microbatch: {sec((t.get('stages') or {}).get('first_microbatch'))}",
+            f"max_gpu_memory_allocated_bytes: {mem.get('max_allocated', '-')}"]
+
+
+def esttime(drive, probe_mbs, units_now):
+    """測ること 7 (the part 4 request, sec. 3.3): figb_estimate.py time in a child process; record
+    exp07-todo1-esttime_p<probe_mbs>_a<k> with the keys of ESTTIME_KEYS only."""
+    pre = item_prechecks(drive, units_now, f"esttime p{probe_mbs}", show_cost=False)
+    if pre is None:
+        return 3
+    sess, info = pre
+    files = gpucheck_files(drive, ("ckpt_last",))
+    ck = files["files"]["ckpt_last"]
+    gpu = f"p{probe_mbs}"
+    folder, k = TC.new_record_folder(drive, "esttime", gpu)
+    rec = dict.fromkeys(ESTTIME_KEYS)
+    rec.update(record_id=folder.name, role="esttime", gpu=gpu, attempt=k, experiment=I.EXPERIMENT, status="running",
+               started_at=C.iso(), runtime_id=C.runtime_id(), boot_id=C.boot_id(), commit=TC.commit(),
+               test_mode=C.test_mode(), session_id=sess["session_id"], probe_mbs=probe_mbs, probe=info,
+               ckpt=dict(run_id=files["run_id"], file=ck["rel"]), ckpt_sha256=ck["sha256"])
+    TC.drive_write(folder / "record.json", C.json_text(rec), create=True)
+    try:
+        local = probe_seqs_file()
+        rec["probe_seqs_sha256"] = C.sha256_file(local)
+        _, name, sha = FP.checked_file(TC.reserved_dir(), TC.reserved_json_local())
+        rec.update(reserved_file=name, reserved_file_sha256=sha)
+        out_json = C.tmp_dir() / f"esttime_{gpu}_{C.compact()}.json"
+        cmd = [torch_python(), "-u", str(FIGB), "time", "--ckpt", ck["path"], "--probe-seqs", str(local),
+               "--reserved-dir", str(TC.reserved_dir()), "--reserved-json", str(TC.reserved_json_local()),
+               "--probe-mbs", str(probe_mbs), "--out-record", str(out_json)]
+        # the child's screen is not kept: only its record's fixed keys reach this record
+        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=TC.child_env(),
+                             check=False)
+        rec["exit_code"] = res.returncode
+        child = C.read_json(out_json) if out_json.exists() else None
+        if child is None:
+            rec.update(status="failed", exception_type="no_record",
+                       exception_text=f"figb_estimate.py time wrote no record (exit code {res.returncode})")
+        else:
+            rec["time"] = {key: child.get(key) for key in ESTTIME_TIME_KEYS}
+            rec.update(exception_type=child.get("exception_type"), exception_text=child.get("exception_text"),
+                       status="complete" if child.get("status") == "complete" and res.returncode == 0 else "failed")
+            out_json.unlink()
+    except C.ToolError as e:
+        rec.update(status="tool_error", exception_type=type(e).__name__, exception_text=str(e))
+    except (OSError, ValueError) as e:  # FP.ProbeError is a ValueError
+        rec.update(status="failed", exception_type=type(e).__name__, exception_text=str(e))
+    rec["ended_at"] = C.iso()
+    TC.drive_write(folder / "record.json", C.json_text({key: rec[key] for key in ESTTIME_KEYS}))
+    print("\n".join(esttime_lines(probe_mbs, rec)))
+    return 0 if rec["status"] == "complete" else 1
 
 
 def drive_record(drive, gpu):
@@ -1544,12 +1765,17 @@ def parse(argv):
         p.add_argument("--run-id", required=True)
     n = sub.add_parser("ns5gpu")
     n.add_argument("--part", required=True, choices=("random", "real"))
+    mt = sub.add_parser("momtest")
+    mt.add_argument("--units-now", required=True, type=units_arg)
+    et = sub.add_parser("esttime")
+    et.add_argument("--probe", required=True, type=int, choices=(8, 32))
+    et.add_argument("--units-now", required=True, type=units_arg)
     d = sub.add_parser("drive")
     d.add_argument("--when", required=True)
     sub.add_parser("drivecheck")
     sv = sub.add_parser("supervise")
     sv.add_argument("--process", required=True)
-    for p in (st, w, sub.choices["stop"], sub.choices["classify"], n, d, sub.choices["drivecheck"],
+    for p in (st, w, sub.choices["stop"], sub.choices["classify"], n, mt, et, d, sub.choices["drivecheck"],
               sub.choices["setup"], sub.choices["probe"]):
         p.add_argument("--drive")
     args = ap.parse_args(argv)
@@ -1612,6 +1838,10 @@ def main(argv=None):
             return 0
         if args.cmd == "ns5gpu":
             return ns5gpu(args.part, drive)
+        if args.cmd == "momtest":
+            return momtest(drive, args.units_now)
+        if args.cmd == "esttime":
+            return esttime(drive, args.probe, args.units_now)
         if args.cmd == "drive":
             TC.require_drive()
             return drive_usage(args.when, drive)

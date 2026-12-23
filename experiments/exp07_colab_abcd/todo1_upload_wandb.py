@@ -4,12 +4,12 @@
 
 As exp04's todo5_upload_wandb.py (not changed): one trial is one W&B run, entity hasegawa01-allegheny-college, project
 soap-cbs, group exp07-todo1, name and id the run id, job_type the role (gpucheck, timing, resume, mbfit, detprobe; the
-records setup, ns5gpu, drivecheck), resume="allow". A training run: config = its ledger's fields (the probe without the
+records setup, ns5gpu, momtest, esttime, drivecheck), resume="allow". A training run: config = its ledger's fields (the probe without the
 environment's names) and its config.json (todo1.md "記録": the line, the batch, LR_ref and the learning rates, the aux
 rule, W, the seed, the microbatch, the data order, reserved_files.json's SHA-256, the initial parameters' SHA-256, the
 start); history against the step = every step's training loss and LR multiplier, and at each val row every version's
 loss (val/m<subset>/<version>; "whole" for the whole val), the row's seconds and train_time_s; summary = end.json. A
-record (setup, ns5gpu, drivecheck): config = the record. Each run and record gets wandb_status (ok or failed) and
+record (setup, ns5gpu, momtest, esttime p8 and p32, drivecheck; the part 4 request, sec. 3.6): config = the record. Each run and record gets wandb_status (ok or failed) and
 wandb_url in its ledger or record.json; one with wandb_status ok is skipped. Nothing is uploaded while a TODO1 run is
 running. WANDB_DIR is /content/wandb (outside the repository); the API key comes from the environment the notebook gives
 this process only.
@@ -38,7 +38,9 @@ C, I = TC.C, TC.I
 
 ENTITY, PROJECT = "hasegawa01-allegheny-college", "soap-cbs"
 MAX_ID = 64  # exp04's: W&B's limit on a run id
-RECORD_ROLES = ("setup", "ns5gpu", "drivecheck")
+RECORD_ROLES = ("setup", "ns5gpu", "momtest", "esttime", "drivecheck")
+# the second part of a record's folder name (exp07-todo1-<role>[_<gpu>]_a<k>): the GPU kind, none, or esttime's probe
+RECORD_GPUS = dict(setup=I.GPU_KINDS, ns5gpu=(None,), momtest=(None,), esttime=("p8", "p32"), drivecheck=I.GPU_KINDS)
 
 
 def version_key(name):
@@ -168,14 +170,14 @@ def upload_record(drive, folder):
 
 
 def targets(drive):
-    """[(kind, id, path)]: every training run with a ledger, then every record of setup, ns5gpu and drivecheck."""
+    """[(kind, id, path)]: every training run with a ledger, then every record of RECORD_ROLES."""
     out = []
     for p in sorted(Path(drive).glob(f"{I.PREFIX}*/supervisor/ledger.json")):
         rid = p.parent.parent.name
         if I.parse_run_id(rid) is not None:
             out.append(("run", rid, p))
     for role in RECORD_ROLES:
-        for gpu in ((None,) if role == "ns5gpu" else I.GPU_KINDS):
+        for gpu in RECORD_GPUS[role]:
             for f in TC.record_folders(drive, role, gpu):
                 out.append(("record", f.name, f))
     return out

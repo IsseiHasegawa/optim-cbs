@@ -5,7 +5,7 @@ Drive. Standard library only; reads, never changes a record.
 
 Writes MyDrive/optim-cbs/exp07/todo1/check/todo1_<UTC>.json and .md (a name already there is never written over) and
 prints the .md. For each unit of stage 1 it uses the last attempt (an interrupted attempt is counted in the units, its
-values are not used). What is not there yet is shown as "まだない" (test 2 and 測ること 7 are part 4's).
+values are not used). What is not there yet is shown as "まだない".
 
 The rules are todo1.md's, computed as written, in Decimal (28 digits) from the floats' shortest repr:
   - 測ること 1: the median step time over steps 12 and on (step 1 compiles; the next 10 are left out), in each run,
@@ -35,6 +35,12 @@ The rules are todo1.md's, computed as written, in Decimal (28 digits) from the f
     and class sums, every step's training loss, final_params_sha256); else max |L_r - L_u1| <= max(3 max |L_u2 -
     L_u1|, 0.001) over every val loss; both: r's resume record has the parts' SHA-256 of the state_index row of its
     step, and that row's SHA-256 is the last ok copy of resume/state.pt at that step.
+  - test 2 (the part 4 request, sec. 3.5): the latest momtest record, (a) to (c) with their values and verdicts, (d),
+    (e) and passed. Test 1's real input is the C of the same dump: a run_id or SHA-256 of test 1 real's dump that is not
+    test 2's is marked, never judged.
+  - 測ること 7: the latest esttime_p8 and esttime_p32 records, their stages' seconds, the total and the largest GPU
+    memory; which microbatch to use is not decided here (todo1.md: the user decides by time and units alone).
+  - 合格基準 1 holds 測ること 1 to 9 with both esttime records complete; 合格基準 2's test 2 is momtest's passed.
 """
 import argparse
 import importlib.util
@@ -62,7 +68,7 @@ TC = _load("todo1_common", "exp07_todo1_common")
 C, I = TC.C, TC.I
 
 NOT_YET = "まだない"
-ESTTIME_DONE = False  # 測ること 7 and test 2 come with part 4
+ESTTIME_PROBES = ("p8", "p32")
 SEQ_LEN, VAL_CLASS_SEQS, VAL_CLASSES = 1024, 1280, 8  # train_exp07's (test 9 compares them)
 STEP_SKIP = 11  # 測ること 1: step 1 (the compile) and the 10 after it, in each run (a later run may compile again)
 TRAIN_LOG_EVERY = 100  # train_exp07's: its training-loss write (a synchronize and a wait for the copy) is on the clock
@@ -353,8 +359,51 @@ def test1(drive):
             parts[name] = dict(record=rec["record_id"], status=p.get("status"), passed=p.get("passed"),
                                worst=(p.get("result") or {}).get("worst"),
                                precision=((p.get("result") or {}).get("precision")))
+            if name == "real":
+                dump = p.get("dump") or {}
+                parts[name].update(dump=dict(run_id=dump.get("run_id"), sha256=dump.get("sha256")),
+                                   gains=((p.get("result") or {}).get("gains") or {}).get("max"))
     out = {name: parts.get(name, NOT_YET) for name in ("random", "real")}
     out["passed"] = all(isinstance(parts.get(n), dict) and parts[n]["passed"] is True for n in ("random", "real"))
+    return out
+
+
+def test2(drive):
+    """The latest momtest record (the part 4 request, sec. 3.5), or NOT_YET."""
+    recs = record_list(drive, "momtest")
+    if not recs:
+        return NOT_YET
+    rec = recs[-1]
+    r = rec.get("result") or {}
+    dump = (rec.get("inputs") or {}).get("dump") or {}
+    return dict(record=rec["record_id"], status=rec.get("status"), a=r.get("a"), b=r.get("b"), c=r.get("c"),
+                d=r.get("d"), e=r.get("e"), dump=dict(run_id=dump.get("run_id"), sha256=dump.get("sha256")),
+                passed=rec.get("passed") is True and rec.get("status") == "complete")
+
+
+def dump_link(t1, t2):
+    """Test 1 real's dump against test 2's: same run_id and SHA-256, or the two pairs, marked."""
+    real = t1.get("real") if isinstance(t1, dict) else None
+    if not isinstance(real, dict) or not isinstance(t2, dict):
+        return NOT_YET
+    a, b = real.get("dump") or {}, t2.get("dump") or {}
+    return dict(same=a == b and a.get("sha256") is not None, test1_real=a, test2=b)
+
+
+def esttime(drive):
+    """測ること 7 from the latest esttime_p8 and esttime_p32 records: status, stages' seconds, total, largest GPU
+    memory; NOT_YET for a probe with no record."""
+    out = {}
+    for p in ESTTIME_PROBES:
+        recs = record_list(drive, "esttime", p)
+        if not recs:
+            out[p] = NOT_YET
+            continue
+        rec = recs[-1]
+        t = rec.get("time") or {}
+        out[p] = dict(record=rec["record_id"], status=rec.get("status"), stages=t.get("stages"),
+                      seconds_total=t.get("seconds_total"), gpu_memory=t.get("gpu_memory"),
+                      exception_type=rec.get("exception_type"))
     return out
 
 
@@ -651,7 +700,12 @@ def summarize(drive):
     usage = [dict(record=r["record_id"], **u) for gpu in I.GPU_KINDS for r in record_list(drive, "drivecheck", gpu)
              for u in r.get("drive_usage", [])]
     gc = gpucheck_rows(drive, runs)
-    tests = dict(test1=test1(drive), test2=NOT_YET, test3=test3(drive, runs), test4=test4(drive), test5=test5(drive))
+    tests = dict(test1=test1(drive), test2=test2(drive), test3=test3(drive, runs), test4=test4(drive),
+                 test5=test5(drive))
+    link = dump_link(tests["test1"], tests["test2"])
+    est = esttime(drive)
+    est_missing = [f"esttime_{p}" for p in ESTTIME_PROBES if not (isinstance(est[p], dict) and est[p]["status"] ==
+                                                                   "complete")]
     decisions = dict(decide_gpu(drive, gc), d4=decide4(drive, runs), d5=decide5(drive))
     measures_missing = [u for u in planned if u not in runs or runs[u]["status"] not in ("complete",)
                         and not (u.endswith("_r") and runs[u]["status"] == I.KILLED)]
@@ -661,8 +715,8 @@ def summarize(drive):
              and not (I.role_of(unit) == "detprobe" and info["status"] == "exception")]
     wandb_missing = [rid for rid, r in per_run.items() if r["wandb_status"] != "ok"]
     criteria = {
-        "1 測ること1〜9": dict(passed=not measures_missing and ESTTIME_DONE, missing_runs=measures_missing,
-                            not_yet=[] if ESTTIME_DONE else ["測ること7 (esttime, part 4)"]),
+        "1 測ること1〜9": dict(passed=not measures_missing and not est_missing, missing_runs=measures_missing,
+                            not_yet=["測ること7 (" + ", ".join(est_missing) + ")"] if est_missing else []),
         "2 テスト1〜5": dict(passed=all(isinstance(t, dict) and t.get("passed") for t in tests.values())),
         "3 oom・nonfinite・exception・tool_errorなし": dict(passed=not stray, runs=stray),
         "4 warmupの確かめ": dict(passed=decisions["d4"]["passed"]),
@@ -673,7 +727,7 @@ def summarize(drive):
     return dict(made_at=C.iso(), drive=str(drive), commit=safe_commit(), planned_units=planned, dropped=dropped,
                 runs=per_run, mbfit=dict(microbatch=mb, why=why), sessions=sessions, units_used=str(used),
                 setup=setups, data_tokens=decide5(drive), drive_usage=usage,
-                esttime=NOT_YET, tests=tests, decisions=decisions, criteria=criteria,
+                esttime=est, dump_link=link, tests=tests, decisions=decisions, criteria=criteria,
                 stage1_done=all(c["passed"] for c in criteria.values()))
 
 
@@ -757,7 +811,21 @@ def markdown(res):
     for s in res["sessions"]:
         L.append(f"- {s['session_id']}: ユニット {s['units_used']}, 接続 {fmt(s['connected_s'])} s, 学習token "
                  f"{s['tokens_trained']}, 閉じた {s['closed']}")
-    L += ["", f"- 測ること7（推定1回の時間）: {res['esttime']}",
+    L += ["", "## 推定1回の時間（測ること7、esttime。どちらにするかはユーザーが時間とユニットで決める）", ""]
+    for p, e in res["esttime"].items():
+        if isinstance(e, str):
+            L.append(f"- {p}: {e}")
+            continue
+        mem = e["gpu_memory"] or {}
+        alloc = mem.get("max_allocated")
+        L.append(f"- {p}: {e['status']}, 合計 {fmt(e['seconds_total'])} s, 最大allocated "
+                 f"{fmt(None if alloc is None else alloc / 2**20)} MiB; 段階 " + json.dumps(
+                     {k: round(v, 3) for k, v in (e["stages"] or {}).items()}, ensure_ascii=False)
+                 + (f"; 例外 {e['exception_type']}" if e["exception_type"] else ""))
+    link = res["dump_link"]
+    L += ["", "- テスト1の実際の入力とテスト2のdump: " + (link if isinstance(link, str) else (
+        "同じ " if link["same"] else "**違う** ") + json.dumps({k: v for k, v in link.items() if k != "same"},
+                                                              ensure_ascii=False)),
           f"- 測ること8（token数）: {json.dumps(res['data_tokens'], ensure_ascii=False)}", "",
           "## Driveの使用量（測ること9）", ""]
     for u in res["drive_usage"]:

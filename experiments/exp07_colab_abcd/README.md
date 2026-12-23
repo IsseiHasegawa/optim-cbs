@@ -22,3 +22,9 @@ Status: the designs of Figures A and B (v3) are done; implementation in progress
 - `exp07_todo1_check.py`: todo1's summary (measures, tests, decisions, pass criteria) from the records on Drive.
 - `todo1_upload_wandb.py`: uploads todo1's runs and records to W&B (group `exp07-todo1`).
 - `notebooks/todo1_colab.ipynb`: the Colab notebook of todo1's A100 and L4 sessions.
+
+## Tools (part 4)
+- `figb_estimate.py`: Figure B's estimator from an analysis checkpoint and the fixed probe (numerator, denominators U and L, the realized NS5 constants on 8 blocks, extra records, composites); `estimate` writes the materials and composites, `time` keeps only the stages' seconds, the GPU memory and the settings.
+- `figb_probe.py`: the probe's 8,192 sequences of the first reserved file by their SHA-256 keys (`probe_seqs.json`), standard library only.
+- `todo1_run.py momtest`: test 2 on gpucheck seed 1's checkpoint of step 108 and its dump of step 109, with the estimator's gradient path.
+- `todo1_run.py esttime --probe 8|32`: 測ること7, the estimator's time mode on gpucheck seed 1's last checkpoint; no value of the estimate is shown or kept.
