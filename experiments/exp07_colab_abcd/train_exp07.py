@@ -29,7 +29,8 @@ part 1 request (2026-12-22) lists; the designs are experiments/exp07_colab_abcd/
      Macのtorch 2.14のCPUでは、float32の.norm()の相対誤差が589,824要素で1.41e-5、147,456要素で2.2e-6だった
      （2026-12-22、Macでの測定）。式（Frobeniusノルム）とfloat32は変えず、和の取り方だけを変える。
      二乗の和がfloat32の範囲（約3.4e38）を超えるとinfになる。
-  5. Exact polar factor (line 1): U V^T from float32 torch.linalg.svd(C, full_matrices=False); not compiled.
+  5. Exact polar factor (line 1): U V^T from the float64 torch.linalg.svd(C, full_matrices=False), returned in float32
+     (todo1.md revision 4); not compiled.
   6. Momentum: muon_update's lines are #37's; beta is the run's mu (0 allowed); polar ("ns5" or "svd") chooses the
      map applied to C.
   7. Hyperball: scale_invariant_update_'s formula is #37's; the update is float32 now, so its norms are computed in
@@ -493,10 +494,11 @@ def zeropower_via_newtonschulz5(G: Tensor) -> Tensor:
     return X
 
 def polar_via_svd(G: Tensor) -> Tensor:
-    """exp07 (5): line 1's exact polar factor U V^T, from the float32 thin SVD."""
+    """exp07 (5): line 1's exact polar factor U V^T, from the float64 thin SVD, returned in float32 (todo1.md
+    revision 4: the float32 SVD (gesvdj on the A100) missed test 1's 1e-5 on the GPU)."""
     assert G.ndim == 2
-    U, S, Vh = torch.linalg.svd(G.float(), full_matrices=False)
-    return U @ Vh
+    U, S, Vh = torch.linalg.svd(G.double(), full_matrices=False)
+    return (U @ Vh).float()
 
 def muon_update(grad, momentum, mu=0.95, nesterov=True, *, polar):
     momentum.lerp_(grad, 1 - mu)

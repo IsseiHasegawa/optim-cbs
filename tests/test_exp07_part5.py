@@ -548,10 +548,30 @@ def heading(nb, head):
         line.startswith(head) for line in c["source"]))
 
 
+# Part 6 (todo1.md revision 4): 0-2b's two cells added, cell 0's (改定4) and 別のVMで行う, A1-4's sentence on the
+# account's permission; tests/test_exp07_part6.py test 3 checks them and that nothing else changed since 4153e31
+PART6_CHANGES = ((None, "（改定4）", "（改定3）"), (None, "別のVMで行う）", "別のVMでもう一度行う）"),
+                 ("### A1-4. ", "許可は0-2bで済ませてある。`WARNING ... httplib2 ...` の行が出ても正常。",
+                  "初めてのときは Google のアカウントの許可を求める画面が出る。"))
+
+
+def undo_part6(nb):
+    """The notebook of 4153e31 (part 5) from today's: part 6's changes undone, each found exactly once."""
+    k = heading(nb, "### 0-2b. ")
+    assert nb["cells"][k + 1]["source"][1] == "auth.authenticate_user()\n"
+    del nb["cells"][k:k + 2]
+    for head, now, before in PART6_CHANGES:
+        src = nb["cells"][0 if head is None else heading(nb, head)]["source"]
+        hits = [i for i, line in enumerate(src) if now in line]
+        assert len(hits) == 1 and src[hits[0]].count(now) == 1, now
+        src[hits[0]] = src[hits[0]].replace(now, before)
+
+
 def test_10_the_notebook_changed_only_in_revision_3_and_the_summary_after_the_l4_session():
     text = NOTEBOOK.read_text(encoding="utf-8")
     nb = json.loads(text)
     assert json.dumps(nb, indent=1, ensure_ascii=False) + "\n" == text
+    undo_part6(nb)  # the checks below are part 5's, on its notebook (4153e31)
     cells = nb["cells"]
     first = "".join(cells[0]["source"])
     assert first.count("事前登録：`experiments/exp07_colab_abcd/todo/todo1.md`（改定3）。") == 1

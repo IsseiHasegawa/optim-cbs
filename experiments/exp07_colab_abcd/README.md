@@ -9,7 +9,7 @@ Status: the designs of Figures A and B (v3) are done; implementation in progress
 - Mac working tree: `~/Documents/soap-cbs-exp07` (branch `feat/exp07-colab-abcd`).
 
 ## TODO
-- todo1: pilot stage 1 (timing, sizes, GPU types and implementation tests): [todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 3).
+- todo1: pilot stage 1 (timing, sizes, GPU types and implementation tests): [todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 4).
 
 ## Tools (part 3)
 - `exp07_common.py`: what the tools share (strict JSON records, hashes, processes, the GPU kind, the runtime and boot ids, how a ledger left running is classified).

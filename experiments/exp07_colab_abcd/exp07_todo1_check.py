@@ -376,8 +376,11 @@ def record_list(drive, role, gpu=None):
 # ----------------------------------------------------------------------------- tests
 
 def test1(drive):
+    """Each part (random, real) judged by its last record in folder order; the parts that a later record replaced are
+    listed in earlier (record, part, status, passed, worst), in folder order, and not used for passed (todo1.md
+    revision 4 (4): stage 1 again after attempt 1)."""
     recs = record_list(drive, "ns5gpu")
-    parts = {}
+    parts, seen = {}, []
     for rec in recs:
         for name, p in (rec.get("parts") or {}).items():
             parts[name] = dict(record=rec["record_id"], status=p.get("status"), passed=p.get("passed"),
@@ -387,8 +390,11 @@ def test1(drive):
                 dump = p.get("dump") or {}
                 parts[name].update(dump=dict(run_id=dump.get("run_id"), sha256=dump.get("sha256")),
                                    gains=((p.get("result") or {}).get("gains") or {}).get("max"))
+            seen.append((name, parts[name]))
     out = {name: parts.get(name, NOT_YET) for name in ("random", "real")}
     out["passed"] = all(isinstance(parts.get(n), dict) and parts[n]["passed"] is True for n in ("random", "real"))
+    out["earlier"] = [dict(record=row["record"], part=name, status=row["status"], passed=row["passed"],
+                           worst=row["worst"]) for name, row in seen if row is not parts[name]]
     return out
 
 
@@ -989,6 +995,9 @@ def markdown(res):
                  f"{u['trashed']['bytes']} bytes")
     L += ["", "## テスト", ""]
     for k, t in res["tests"].items():
+        if k == "test1":
+            L += test1_lines(t)
+            continue
         L.append(f"- {k}: " + (t if isinstance(t, str) else json.dumps(t, ensure_ascii=False)))
     L += ["", "## 決めること（規則で決まる）", ""]
     for k, d in res["decisions"].items():
@@ -1002,6 +1011,18 @@ def markdown(res):
             {a: b for a, b in c.items() if a != 'passed'}, ensure_ascii=False))
     L.append(f"- 段1を終えた: {res['stage1_done']}")
     return "\n".join(L) + "\n"
+
+
+def test1_lines(t):
+    """テスト1 judged by each part's last record, then the records of earlier attempts that later ones replaced
+    (todo1.md revision 4 (4)), listed and not judged."""
+    L = ["- test1: " + json.dumps({k: v for k, v in t.items() if k != "earlier"}, ensure_ascii=False)]
+    if not t["earlier"]:
+        L.append("  - 前の試行: なし")
+    for e in t["earlier"]:
+        L.append(f"  - 前の試行（合否には使わない）: `{e['record']}` {e['part']}: status {e['status']}, passed "
+                 f"{e['passed']}, worst " + json.dumps(e["worst"], ensure_ascii=False))
+    return L
 
 
 def criterion1_lines(name, c):

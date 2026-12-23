@@ -151,19 +151,22 @@ def test_no_bfloat16_in_ns5_polar_momentum_and_hyperball():
 
 
 class DtypeLog(torch.overrides.TorchFunctionMode):
-    """Every dtype of a tensor going into or out of a torch function inside the mode."""
+    """Every dtype of a tensor going into or out of a torch function inside the mode, also by the function's name."""
 
     def __init__(self):
         super().__init__()
         self.dtypes = set()
+        self.by_func = {}
 
     def __torch_function__(self, func, types, args=(), kwargs=None):
         out = func(*args, **(kwargs or {}))
         todo = [args, kwargs or {}, out]
+        here = self.by_func.setdefault(getattr(func, "__name__", repr(func)), set())
         while todo:
             x = todo.pop()
             if isinstance(x, torch.Tensor):
                 self.dtypes.add(x.dtype)
+                here.add(x.dtype)
             elif isinstance(x, (list, tuple)):
                 todo.extend(x)
             elif isinstance(x, dict):
@@ -173,12 +176,21 @@ class DtypeLog(torch.overrides.TorchFunctionMode):
 
 @pytest.mark.parametrize("polar", ["ns5", "svd"])
 def test_the_matrix_step_computes_in_float32_only(polar):
-    """Failure 5 of the request: no bf16 (and on CUDA no TF32, test 14) in NS5, the SVD and the Hyperball norms."""
+    """Failure 5 of the request: no bf16 (and on CUDA no TF32, test 14) in NS5, the SVD and the Hyperball norms.
+    todo1.md revision 4 (part 6): line 1's SVD runs in float64 inside polar_via_svd (its input made float64, U V^T made
+    float32 again); every other function of the step stays float32."""
     grad, mom, W = randn((96, 64), 1), randn((96, 64), 2), randn((96, 64), 3)
     with DtypeLog() as log:
         upd = M.muon_update(grad, mom, mu=0.95, polar=polar)
         M.scale_invariant_update_(W, upd, 0.018)
-    assert log.dtypes == {torch.float32}, log.dtypes
+    if polar == "ns5":
+        assert log.dtypes == {torch.float32}, log.dtypes
+    else:
+        assert log.dtypes == {torch.float32, torch.float64}, log.dtypes
+        assert {f for f, d in log.by_func.items() if torch.float64 in d} == {"double", "linalg_svd", "matmul", "float"}
+        assert log.by_func["linalg_svd"] == log.by_func["matmul"] == {torch.float64}
+        assert log.by_func["double"] == log.by_func["float"] == {torch.float32, torch.float64}
+    assert upd.dtype == W.dtype == torch.float32
 
 
 # ----------------------------------------------------------------------------- 1-4: NS5 and the polar factor

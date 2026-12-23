@@ -1640,14 +1640,45 @@ def this_gpu():
     return C.gpu_kind(gpu_state().get("gpu_name"))
 
 
+DRIVE_AUTH_HINT = ("0-2b（`from google.colab import auth; auth.authenticate_user()`）をこのランタイムで、0-2のmountと"
+                   "同じアカウントで実行してから、もう一度")
+DRIVE_FOLDER_MIME = "application/vnd.google-apps.folder"
+
+
+def drive_api_folder(svc, parent, name):
+    """The id of a folder named name directly in parent ("root": My Drive), not in the trash, or None."""
+    q = f"'{parent}' in parents and name = '{name}' and mimeType = '{DRIVE_FOLDER_MIME}' and trashed = false"
+    files = svc.files().list(q=q, fields="files(id)", pageSize=10).execute().get("files", [])
+    return files[0]["id"] if files else None
+
+
 def drive_usage(when, drive):
     """todo1.md 測ること 9: Drive's storageQuota and the trashed state.pt and *.tmp under MyDrive/optim-cbs/exp07/
-    (read only). Colab only: the person allows the access on the page."""
-    from google.colab import auth
+    (read only). Colab only.
+
+    The Google account is allowed in the notebook's kernel (cell 0-2b, auth.authenticate_user()), not here: that call
+    works only inside the IPython kernel, and in this tool's process (run by `!python`) it failed with AttributeError
+    in stage 1's attempt 1 (todo1.md revision 4). On 2026-12-23, on a CPU runtime, a child process read Drive's
+    about.get(fields="storageQuota") and files.list(q="trashed = true") with build("drive", "v3",
+    cache_discovery=False) after the kernel had run auth.authenticate_user() (only the warning "httplib2 transport
+    does not support per-request timeout" was shown). So build or about.get failing here means the kernel has not
+    allowed it (ToolError naming 0-2b), and the API's Drive must hold MyDrive/optim-cbs/exp07 (not in the trash), so
+    that the usage is that of the account whose Drive 0-2 mounted (ToolError otherwise). Neither writes a record, and
+    no value naming the account is recorded."""
     from googleapiclient.discovery import build
-    auth.authenticate_user()
-    svc = build("drive", "v3", cache_discovery=False)
-    quota = svc.about().get(fields="storageQuota").execute()["storageQuota"]
+    try:
+        svc = build("drive", "v3", cache_discovery=False)
+        quota = svc.about().get(fields="storageQuota").execute()["storageQuota"]
+    except Exception as e:  # the credentials or the request: the kernel has not allowed the access
+        raise C.ToolError(f"Drive APIを読めない（{type(e).__name__}: {e}）。{DRIVE_AUTH_HINT}") from e
+    try:
+        top = drive_api_folder(svc, "root", "optim-cbs")
+        exp = drive_api_folder(svc, top, "exp07") if top else None
+    except Exception as e:
+        raise C.ToolError(f"Drive APIでMyDrive/optim-cbs/exp07を探せない（{type(e).__name__}: {e}）") from e
+    if exp is None:
+        raise C.ToolError("Drive APIのアカウントにMyDrive/optim-cbs/exp07がない。"
+                          "0-2のmountと同じアカウントで0-2bを実行する")
     parents = {}
 
     def path_of(fid):
