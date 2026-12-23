@@ -47,12 +47,18 @@ def _train():
 T = _train()
 
 
-def f_ns5(s):
-    a, b, c = T.NS5_COEFFS
-    x = s.clone()
-    for _ in range(T.NS5_STEPS):
-        x = a * x + b * x ** 3 + c * x ** 5
-    return x
+def _figb():
+    if "exp07_figb_estimate" in sys.modules:
+        return sys.modules["exp07_figb_estimate"]
+    spec = importlib.util.spec_from_file_location("exp07_figb_estimate", HERE / "figb_estimate.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["exp07_figb_estimate"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+FE = _figb()
+f_ns5 = FE.f_ns5  # the part 4 request, sec. 2.5: one f for test 1 and Figure B's estimator, defined there
 
 
 def svals64(x):
