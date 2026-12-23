@@ -176,7 +176,8 @@ def session(env, units="25"):
 
 def install_inputs(env, inputs, *, setup_record=True):
     """setup's output in this runtime: the data and reserved folders, reserved_files.json here and on Drive, and a
-    complete setup record of this machine."""
+    complete setup record of this machine with test 4 passed (the part 5 request, sec. 1.5: the checks before
+    momtest and esttime read it)."""
     shutil.copytree(inputs.dir, TC.data_dir())
     shutil.copytree(inputs.reserved, TC.reserved_dir())
     shutil.copyfile(inputs.json, TC.reserved_json_local())
@@ -184,7 +185,8 @@ def install_inputs(env, inputs, *, setup_record=True):
     if setup_record:
         folder, _ = TC.new_record_folder(env.drive, "setup", "a100")
         TC.drive_write(folder / "record.json", C.json_text(dict(
-            record_id=folder.name, role="setup", gpu="a100", status="complete", boot_id=env.boot, test_mode=True)))
+            record_id=folder.name, role="setup", gpu="a100", status="complete", boot_id=env.boot, test_mode=True,
+            test4=dict(passed=True, tests=dict(a=dict(passed=True), b=dict(passed=True), c=dict(passed=True))))))
 
 
 def mirror_rows(drive, rid, rows, name="mirror_log_20261223T000000Z.jsonl"):
@@ -620,10 +622,34 @@ def fake_records(env, *, real_sha="d" * 64, mom_sha="d" * 64, probes=("p8",)):
         TC.drive_write(et / "record.json", C.json_text(rec))
 
 
+def measures_6_8_9(env):
+    """The part 5 request, sec. 1.2: 測ること 6, 8 and 9 recorded, so that criterion 1's not_yet here is 測ること 7's
+    alone: a closed session of each GPU kind (start and end readings) with its complete setup record (the 21 token
+    counts, test 4 passed), and the notebook's three drive --when records."""
+    for gpu, sid, whens in (("a100", "20261223T140000Z", ("gpucheck_before", "gpucheck_after")),
+                            ("l4", "20261224T020000Z", ("l4_start",))):
+        TC.drive_write(TC.session_path(env.drive, sid), C.json_text(dict(
+            session_id=sid, closed=True, purchases=[], drops=[], readings=[
+                dict(kind="start", units="50", at="2026-12-23T14:00:00Z", epoch=1.0),
+                dict(kind="end", units="45", at="2026-12-23T16:00:00Z", epoch=2.0)])))
+        folder, _ = TC.new_record_folder(env.drive, "setup", gpu)
+        TC.drive_write(folder / "record.json", C.json_text(dict(
+            record_id=folder.name, role="setup", gpu=gpu, status="complete", session_id=sid, probe=dict(gpu_kind=gpu),
+            tokens={n: 10 ** 8 for n in TC.DATA_FILES}, train_tokens=17 * 10 ** 8, train_tokens_ok=True,
+            reserved=dict(train_files=[], reserved=[dict(name=n, sha256="0" * 64) for n in TC.RESERVED]),
+            test4=dict(passed=True, tests={}))))
+        folder, _ = TC.new_record_folder(env.drive, "drivecheck", gpu)
+        TC.drive_write(folder / "record.json", C.json_text(dict(
+            record_id=folder.name, role="drivecheck", gpu=gpu, parts={}, drive_usage=[
+                dict(when=w, at="2026-12-23T14:10:00Z", storage_quota={}, trashed=dict(count=0, bytes=0, files=[]))
+                for w in whens])))
+
+
 def test_14_the_summary_shows_test_2_measure_7_and_the_dump_mark(tmp_path, monkeypatch):
     env = fake_env(monkeypatch, tmp_path)
     monkeypatch.setattr(K, "safe_commit", lambda: "test")
     fake_records(env)
+    measures_6_8_9(env)
     res = K.summarize(env.drive)
     t2 = res["tests"]["test2"]
     assert t2["passed"] is True and t2["a"]["e_a"] == 1e-8 and t2["d"] == {"8": 1e-7, "32": 1e-7}

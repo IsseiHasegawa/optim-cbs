@@ -40,7 +40,28 @@ The rules are todo1.md's, computed as written, in Decimal (28 digits) from the f
     test 2's is marked, never judged.
   - 測ること 7: the latest esttime_p8 and esttime_p32 records, their stages' seconds, the total and the largest GPU
     memory; which microbatch to use is not decided here (todo1.md: the user decides by time and units alone).
-  - 合格基準 1 holds 測ること 1 to 9 with both esttime records complete; 合格基準 2's test 2 is momtest's passed.
+  - 測ること 2 (the part 5 request, sec. 1.7): compile_s is end.json's first_step_since_process_start_s of a process's
+    first run only (the last segment of its ledger has index 0; a resumed r is the first run of its process); a later
+    run of a process counts the runs before it, so its compile_s is null and the value is kept as
+    since_process_start_s.
+  - 合格基準 1 (the part 5 request, secs. 1.1 and 1.2): every planned run (the dropped ones left out) has its last
+    attempt complete, r's killed_for_test3 also counts, and:
+      mbfit: m* is the first of 64, 32, 16 whose last attempt is complete; a larger size is met with its reason when
+      its last attempt is an oom with the ledger's mbfit_oom_phase train ("学習中のoom（入らない）") and is missing
+      otherwise, a smaller one is not needed; with no m* none of the three is met (so criterion 1 holds on mbfit
+      exactly when mbfit_from finds its size);
+      detprobe: complete, or exception, met with its reason "決定的なモードは使えない（改定2）";
+    and 測ること 6 (every session closed with a start and an end reading, and a session of each GPU kind, the kind
+    from the session's setup records' probe; a session with no setup record, such as the second L4 VM's when the L4
+    session comes first, needs no kind: the answer of 2026-12-23), 7 (both esttime records complete), 8 (a complete
+    setup record of each GPU kind with the 21 token counts) and 9 (drive --when gpucheck_before, gpucheck_after and
+    l4_start in the drivecheck records' drive_usage) are each named in not_yet until they hold. The L4 session's
+    setup, drivecheck and mbfit cannot be dropped, so 6, 8 and 9 need both sessions whatever was dropped.
+  - 合格基準 2's test 2 is momtest's passed; test 4 (the part 5 request, sec. 1.4) passes only when the latest complete
+    setup record of the A100 and that of the L4 both have test 4 passed; a GPU kind with none is "まだない".
+  - 合格基準 3 (the part 5 request, sec. 1.3): the last attempts that ended oom, nonfinite, exception, tool_error,
+    data_exhausted or stopped_by_user, leaving out mbfit's oom whose ledger has mbfit_oom_phase train (an oom in a val,
+    or with no phase, stays in) and detprobe's exception: todo1_run.ask_problems' rule.
 """
 import argparse
 import importlib.util
@@ -77,6 +98,9 @@ SD_MAX = Decimal("0.001")
 DELTA_KEEP, DELTA_STEP = Decimal("0.1"), Decimal("0.05")
 NONDET_FLOOR = Decimal("0.001")
 STEP_LINE = re.compile(r"^step:(\d+)/(\d+) train_time:([0-9.]+)s step_avg")
+MBFIT_OOM_REASON = "学習中のoom（入らない）"  # the part 5 request, sec. 1.1
+DETPROBE_REASON = "決定的なモードは使えない（改定2）"
+DRIVE_WHENS = ("gpucheck_before", "gpucheck_after", "l4_start")  # 測ること 9: the notebook's three drive --when
 
 
 def D(x):
@@ -489,13 +513,15 @@ def state_check(drive, rid):
 
 
 def test4(drive):
+    """Test 4 in both sessions' setup (the part 5 request, sec. 1.4): the latest complete setup record of each GPU kind;
+    passed only when both have test 4 passed."""
     out = {}
     for gpu in I.GPU_KINDS:
         recs = [r for r in record_list(drive, "setup", gpu) if r.get("status") == "complete"]
-        out[gpu] = NOT_YET if not recs else dict(record=recs[-1]["record_id"], passed=recs[-1]["test4"].get("passed"),
-                                                 tests={k: v.get("passed") for k, v in
-                                                        recs[-1]["test4"].get("tests", {}).items()})
-    out["passed"] = any(isinstance(v, dict) and v["passed"] is True for v in out.values())
+        t4 = (recs[-1].get("test4") or {}) if recs else {}
+        out[gpu] = NOT_YET if not recs else dict(record=recs[-1]["record_id"], passed=t4.get("passed"),
+                                                 tests={k: v.get("passed") for k, v in t4.get("tests", {}).items()})
+    out["passed"] = all(isinstance(out[g], dict) and out[g]["passed"] is True for g in I.GPU_KINDS)
     return out
 
 
@@ -669,6 +695,132 @@ def planned_units(drive):
     return out, sorted(dropped)
 
 
+def mbfit_units():
+    return {m: I.unit_name("mbfit", 3, I.B_BIG, 1, "l4", f"m{m}") for m in I.MBFIT_SIZES}
+
+
+def oom_phase(drive, rid):
+    return (TC.read_ledger(drive, rid) or {}).get("mbfit_oom_phase")
+
+
+def planned_check(drive, runs, planned):
+    """合格基準 1's runs (the part 5 request, sec. 1.1): dict(missing {unit: why}, met_with_reason {unit: reason},
+    not_needed [units], m_star). mbfit: m* is the first of 64, 32, 16 whose last attempt is complete; a larger size is
+    met with its reason when its last attempt is an oom in training, and missing otherwise; a smaller one is not
+    needed; with no m* none is met. Criterion 1 holds on mbfit exactly when mbfit_from finds its size. detprobe's
+    exception is met with its reason. r's killed_for_test3 counts as before."""
+    sizes = {u: m for m, u in mbfit_units().items()}
+    status = {u: runs[u]["status"] if u in runs else None for u in planned}
+    m_star = next((m for m in I.MBFIT_SIZES if status.get(mbfit_units()[m]) == "complete"), None)
+    det = I.unit_name("detprobe", 3, I.B_SMALL, 1, "a100")
+    missing, reasons, not_needed = {}, {}, []
+    for u in planned:
+        if u in sizes:
+            m, st = sizes[u], status[u]
+            phase = oom_phase(drive, runs[u]["run_id"]) if st == "oom" else None
+            what = NOT_YET if st is None else MBFIT_OOM_REASON if phase == "train" else st + (
+                f"（mbfit_oom_phase {phase}）" if st == "oom" else "")
+            if m_star is None:
+                missing[u] = f"{what}。入った大きさがない（m*がない）"
+            elif m > m_star and what == MBFIT_OOM_REASON:
+                reasons[u] = MBFIT_OOM_REASON
+            elif m > m_star:
+                missing[u] = what
+            elif m < m_star:
+                not_needed.append(u)
+            continue
+        status_u = status[u]
+        if u == det and status_u == "exception":
+            reasons[u] = DETPROBE_REASON
+        elif status_u == "complete" or (u.endswith("_r") and status_u == I.KILLED):
+            continue
+        else:
+            missing[u] = NOT_YET if status_u is None else status_u
+    return dict(missing=missing, met_with_reason=reasons, not_needed=not_needed, m_star=m_star)
+
+
+def session_kinds(drive):
+    """{session_id: [GPU kinds]} from the setup records of each session (their probe's GPU kind, else the record's)."""
+    out = {}
+    for gpu in I.GPU_KINDS:
+        for rec in record_list(drive, "setup", gpu):
+            kind = (rec.get("probe") or {}).get("gpu_kind") or rec.get("gpu")
+            if rec.get("session_id") and kind in I.GPU_KINDS:
+                out.setdefault(rec["session_id"], set()).add(kind)
+    return {sid: sorted(k) for sid, k in out.items()}
+
+
+def measure6(drive):
+    """測ること 6 (the part 5 request, sec. 1.2): every session closed with a start and an end reading of the units, and
+    a session of the A100 and one of the L4, known by the setup records; a session with no setup record needs no kind
+    (the answer of 2026-12-23)."""
+    kinds, problems = session_kinds(drive), []
+    sessions = TC.sessions(drive)
+    for s in sessions:
+        sid, readings = s["session_id"], {r.get("kind") for r in s.get("readings", [])}
+        if not s.get("closed"):
+            problems.append(f"セッション {sid} が閉じていない")
+        problems += [f"セッション {sid} に{name}の読みがない" for kind, name in (("start", "初め"), ("end", "終わり"))
+                     if kind not in readings]
+    for gpu in I.GPU_KINDS:
+        if not any(gpu in kinds.get(s["session_id"], ()) for s in sessions):
+            problems.append(f"{gpu}のセッションがない")
+    return dict(passed=not problems, problems=problems, kinds={s["session_id"]: kinds.get(s["session_id"], [])
+                                                               for s in sessions})
+
+
+def measure8(drive):
+    """測ること 8: a complete setup record of the A100 and of the L4, each with the 21 files' token counts."""
+    problems = []
+    for gpu in I.GPU_KINDS:
+        recs = [r for r in record_list(drive, "setup", gpu) if r.get("status") == "complete"]
+        if not recs:
+            problems.append(f"{gpu}: completeのsetupがない")
+            continue
+        tokens = recs[-1].get("tokens") or {}
+        if sorted(tokens) != sorted(TC.DATA_FILES) or not all(
+                isinstance(v, int) and not isinstance(v, bool) for v in tokens.values()):
+            problems.append(f"{gpu}: {recs[-1]['record_id']} に21個のtoken数がない")
+    return dict(passed=not problems, problems=problems)
+
+
+def measure9(usage):
+    """測ること 9: the three drive --when records the notebook makes, in the drivecheck records' drive_usage."""
+    have = {u.get("when") for u in usage}
+    missing = [w for w in DRIVE_WHENS if w not in have]
+    return dict(passed=not missing, missing=missing)
+
+
+def criterion1(check, est_missing, m6, m8, m9):
+    not_yet = []
+    if not m6["passed"]:
+        not_yet.append("測ること6 (" + "; ".join(m6["problems"]) + ")")
+    if est_missing:
+        not_yet.append("測ること7 (" + ", ".join(est_missing) + ")")
+    if not m8["passed"]:
+        not_yet.append("測ること8 (" + "; ".join(m8["problems"]) + ")")
+    if not m9["passed"]:
+        not_yet.append("測ること9 (" + ", ".join(f"drive --when {w}" for w in m9["missing"]) + ")")
+    return dict(passed=not check["missing"] and not not_yet, missing_runs=list(check["missing"]),
+                why=check["missing"], met_with_reason=check["met_with_reason"], not_needed=check["not_needed"],
+                not_yet=not_yet)
+
+
+def stray_runs(drive, runs):
+    """合格基準 3 (the part 5 request, sec. 1.3): todo1_run.ask_problems' rule on the last attempts."""
+    out = []
+    for unit, info in runs.items():
+        status = info["status"]
+        if status not in I.ASK_STATUSES:
+            continue
+        phase = oom_phase(drive, info["run_id"]) if I.role_of(unit) == "mbfit" and status == "oom" else None
+        if phase == "train" or (I.role_of(unit) == "detprobe" and status == "exception"):
+            continue
+        out.append(dict(run_id=info["run_id"], status=status, **(
+            dict(mbfit_oom_phase=phase) if I.role_of(unit) == "mbfit" and status == "oom" else {})))
+    return out
+
+
 def summarize(drive):
     drive = Path(drive)
     runs = last_attempts(drive)
@@ -680,11 +832,14 @@ def summarize(drive):
         led = files["ledger"]
         rows = val_rows(drive, rid)
         end = files["end"] or {}
+        # 測ること 2 on a process's first run only: a later run's time since the process start holds the runs before
+        index = (((led or {}).get("segments") or [{}])[-1] or {}).get("index")
+        since = end.get("first_step_since_process_start_s")
         per_run[rid] = dict(
             unit=unit, status=info["status"], attempts=info["attempts"], gpu=(led or {}).get("gpu_model"),
             step_time=step_times(drive, unit, rid, led) if info["status"] == "complete" else None,
-            first_step_s=end.get("first_step_s"),
-            compile_s=end.get("first_step_since_process_start_s"), compiles=end.get("compiles"),
+            first_step_s=end.get("first_step_s"), process_index=index,
+            compile_s=since if index == 0 else None, since_process_start_s=since, compiles=end.get("compiles"),
             val_time=val_times(rows) if I.role_of(rid) == "gpucheck" else None,
             checkpoints=ckpt_measures(drive, rid) if I.role_of(rid) in ("gpucheck", "resume") else None,
             memory=gpu_memory(drive, rid, files), train_time_s=end.get("train_time_s"), steps=end.get("steps"),
@@ -707,16 +862,12 @@ def summarize(drive):
     est_missing = [f"esttime_{p}" for p in ESTTIME_PROBES if not (isinstance(est[p], dict) and est[p]["status"] ==
                                                                    "complete")]
     decisions = dict(decide_gpu(drive, gc), d4=decide4(drive, runs), d5=decide5(drive))
-    measures_missing = [u for u in planned if u not in runs or runs[u]["status"] not in ("complete",)
-                        and not (u.endswith("_r") and runs[u]["status"] == I.KILLED)]
-    stray = [dict(run_id=info["run_id"], status=info["status"]) for unit, info in runs.items()
-             if info["status"] in ("oom", "nonfinite", "exception", "tool_error", "data_exhausted", "stopped_by_user")
-             and not (I.role_of(unit) == "mbfit" and info["status"] == "oom")
-             and not (I.role_of(unit) == "detprobe" and info["status"] == "exception")]
+    measures = dict(m6=measure6(drive), m8=measure8(drive), m9=measure9(usage))
+    stray = stray_runs(drive, runs)
     wandb_missing = [rid for rid, r in per_run.items() if r["wandb_status"] != "ok"]
     criteria = {
-        "1 測ること1〜9": dict(passed=not measures_missing and not est_missing, missing_runs=measures_missing,
-                            not_yet=["測ること7 (" + ", ".join(est_missing) + ")"] if est_missing else []),
+        "1 測ること1〜9": criterion1(planned_check(drive, runs, planned), est_missing, measures["m6"], measures["m8"],
+                                 measures["m9"]),
         "2 テスト1〜5": dict(passed=all(isinstance(t, dict) and t.get("passed") for t in tests.values())),
         "3 oom・nonfinite・exception・tool_errorなし": dict(passed=not stray, runs=stray),
         "4 warmupの確かめ": dict(passed=decisions["d4"]["passed"]),
@@ -726,7 +877,7 @@ def summarize(drive):
     }
     return dict(made_at=C.iso(), drive=str(drive), commit=safe_commit(), planned_units=planned, dropped=dropped,
                 runs=per_run, mbfit=dict(microbatch=mb, why=why), sessions=sessions, units_used=str(used),
-                setup=setups, data_tokens=decide5(drive), drive_usage=usage,
+                setup=setups, data_tokens=decide5(drive), drive_usage=usage, measures_6_8_9=measures,
                 esttime=est, dump_link=link, tests=tests, decisions=decisions, criteria=criteria,
                 stage1_done=all(c["passed"] for c in criteria.values()))
 
@@ -785,7 +936,10 @@ def markdown(res):
                  f"{fmt(st.get('adamw_s'))} | {fmt(r['compile_s'])} | {fmt(r['compiles'])} | "
                  f"{fmt(None if alloc is None else alloc / 2**20)} | {fmt(mem.get('nvidia_smi_max_used_mib'))} |")
     L += ["", "1 stepの時間は run ごとに step 1〜11 を除く。画面の行の差（gpucheck）は、学習のlossを書くstep "
-          f"（{TRAIN_LOG_EVERY}の倍数）も除く。", "", "### 画面の行の差と、valの行の train_time_s（同期）の比べ（判定には使わない）", ""]
+          f"（{TRAIN_LOG_EVERY}の倍数）も除く。",
+          "compile s（測ること2）は process の最初のrunだけに出す（2本目以降は前のrunの時間を含むので「-」。元の値は"
+          "JSONの since_process_start_s）。", "",
+          "### 画面の行の差と、valの行の train_time_s（同期）の比べ（判定には使わない）", ""]
     for rid, r in res["runs"].items():
         sc = (r["step_time"] or {}).get("sync_check")
         if sc:
@@ -841,10 +995,27 @@ def markdown(res):
         L.append(f"- {k}: " + json.dumps(d, ensure_ascii=False))
     L += ["", "## 合格基準", ""]
     for k, c in res["criteria"].items():
+        if k.startswith("1 "):
+            L += criterion1_lines(k, c)
+            continue
         L.append(f"- {k}: {'満たした' if c['passed'] else '満たしていない'} " + json.dumps(
             {a: b for a, b in c.items() if a != 'passed'}, ensure_ascii=False))
     L.append(f"- 段1を終えた: {res['stage1_done']}")
     return "\n".join(L) + "\n"
+
+
+def criterion1_lines(name, c):
+    """合格基準 1 with the runs met by their reason, the sizes not needed and what is missing, by name."""
+    L = [f"- {name}: {'満たした' if c['passed'] else '満たしていない'}"]
+    for unit, reason in c["met_with_reason"].items():
+        L.append(f"  - 理由を記録して満たした: `{unit}`（{reason}）")
+    for unit in c["not_needed"]:
+        L.append(f"  - 要らない（入った大きさより小さい）: `{unit}`")
+    for unit, why in c["why"].items():
+        L.append(f"  - 足りないrun: `{unit}`（{why}）")
+    for line in c["not_yet"]:
+        L.append(f"  - まだない: {line}")
+    return L
 
 
 def write_outputs(drive, res):

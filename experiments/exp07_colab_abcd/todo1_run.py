@@ -28,8 +28,9 @@ locally and in MyDrive/optim-cbs/exp07/data/, where a later setup must give the 
 /content/track3data/reserved/), the 17 training files' sum of at least 1.6e9 tokens, test 4 and the versions.
 sessions: the units left, typed by a person from Colab's page, as exp04's session.py.
 start: the item's runs (todo1_items: every key is the tool's, none comes from the command line), after the checks: the
-repository, an open session, setup done in this runtime, the GPU kind of the item, no run left running, no run that
-ended so that stage 1 stops for a talk, the warmup check (決めること 4), the item's prerequisites, and the cost: the
+repository, an open session, setup done in this runtime with test 4 passed, the GPU kind of the item, no run left
+running, no run that ended so that stage 1 stops for a talk, the warmup check (決めること 4, every attempt), the item's
+prerequisites, and the cost: the
 units used by every session of stage 1 plus the rows of todo1.md's cost table not finished (a row stays until all its
 items are complete) must be at most 30; otherwise nothing starts and todo1.md's drop order is shown. A person may drop
 the head of that order (--drop), recorded with its time in the session and in drops.jsonl; the estimate is never
@@ -545,8 +546,10 @@ def done_items(drive, st=None):
 
 
 def ask_problems(drive, st=None):
-    """todo1.md "止める規則とやり直し": a run that ended so that stage 1 stops for a talk (mbfit's oom in training and
-    detprobe's exception are results), a run left running, and the warmup check (決めること 4)."""
+    """todo1.md "止める規則とやり直し": a run whose last attempt ended so that stage 1 stops for a talk (mbfit's oom
+    with mbfit_oom_phase train and detprobe's exception are results; an oom of mbfit in a val stops), a run left
+    running, and the warmup check (決めること 4: "全部のrunで") on every attempt's training loss, an interrupted one
+    too (the part 5 request, sec. 1.6: the summary's decide4 reads the same)."""
     st = unit_statuses(drive) if st is None else st
     out = []
     for unit, (status, att, rid) in sorted(st.items()):
@@ -561,12 +564,13 @@ def ask_problems(drive, st=None):
     m, why = mbfit_result(drive, st)
     if m is None and why == "none of 64, 32 and 16 fits":
         out.append("mbfit: " + why)
-    for unit, (_, _, rid) in sorted(st.items()):
-        rows = C.read_jsonl(Path(drive) / rid / "train_loss.jsonl")
-        bad = I.ma5_violation({r["step"]: r["train_loss"] for r in rows if I.finite(r.get("train_loss"))})
-        if bad is not None:
-            out.append(f"{rid}: the warmup check fails at step {bad[0]} (5-step average {bad[1]}, least before "
-                       f"{bad[2]})")
+    for unit in sorted(st):
+        for _, rid in TC.attempts(drive, unit):
+            rows = C.read_jsonl(Path(drive) / rid / "train_loss.jsonl")
+            bad = I.ma5_violation({r["step"]: r["train_loss"] for r in rows if I.finite(r.get("train_loss"))})
+            if bad is not None:
+                out.append(f"{rid}: the warmup check fails at step {bad[0]} (5-step average {bad[1]}, least before "
+                           f"{bad[2]})")
     return out
 
 
@@ -699,6 +703,10 @@ def plan_item(item, drive, *, data_dir, reserved, st=None):
 
 
 def setup_problems(drive):
+    """Why nothing may start here, or []: setup's files in this runtime (reserved_files.json here and on Drive the same
+    bytes, the training folder holding exactly its 17 files and none of the reserved), and this machine's last complete
+    setup record with test 4 passed (the part 5 request, sec. 1.5: setup writes complete whatever test 4 gives, so the
+    checks before start, momtest and esttime read it)."""
     out = []
     local, shared = TC.reserved_json_local(), TC.data_drive() / "reserved_files.json"
     if not local.exists():
@@ -712,9 +720,14 @@ def setup_problems(drive):
     if any((TC.data_dir() / r["name"]).exists() for r in spec["reserved"]):
         out.append("a reserved file is in the training folder")
     boot = C.boot_id()
-    if not any(C.read_json(f / "record.json").get("boot_id") == boot and C.read_json(f / "record.json").get(
-            "status") == "complete" for gpu in I.GPU_KINDS for f in TC.record_folders(drive, "setup", gpu)):
+    # a machine has one GPU kind, so the last of its records in folder order is its latest
+    recs = [C.read_json(f / "record.json") for gpu in I.GPU_KINDS for f in TC.record_folders(drive, "setup", gpu)]
+    mine = [rec for rec in recs if rec.get("boot_id") == boot and rec.get("status") == "complete"]
+    if not mine:
         out.append("no complete setup record of this machine")
+    elif (mine[-1].get("test4") or {}).get("passed") is not True:
+        out.append(f"test 4 did not pass in this machine's last complete setup record ({mine[-1].get('record_id')}): "
+                   "nothing starts until a setup here passes it (todo1.md テスト4)")
     return out
 
 
