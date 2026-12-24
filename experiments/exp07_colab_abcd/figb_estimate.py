@@ -416,13 +416,27 @@ def settings_of(meta, n, b_mb, seq_len, n_blocks):
                 polar=meta["polar"], run_id=meta["run_id"], quantiles=list(QUANTILES), small_s=SMALL_S)
 
 
+def reset_cuda_peak(device):
+    """The CUDA allocator's peak statistics start here, so the largest GPU memory is the estimate's.
+
+    PyTorch 2.14's torch.cuda.reset_peak_memory_stats does not initialize CUDA: called before the CUDA allocator
+    exists it fails with "Invalid device argument" (todo1 stage 1, 2026-12-23, esttime_p8_a1). Before CUDA is
+    initialized there is nothing to reset: the allocator is made at the first CUDA call and its statistics, the peak
+    included, start at 0. time and estimate run only run() in a new process, so the peak stays the largest during the
+    estimate. Once CUDA is initialized (an earlier GPU use in the same process) the peak is reset as before. This is
+    PyTorch's own rule for torch.cuda.memory_stats ({} before initialization) and for
+    torch.accelerator.memory.reset_peak_memory_stats (documented to do nothing before initialization).
+    """
+    if device.type == "cuda" and torch.cuda.is_initialized():
+        torch.cuda.reset_peak_memory_stats(device)
+
+
 def run(ckpt_path, probe_path, reserved_dir, reserved_json, *, b_mb, device, compile_on=True, n=FP.PROBE_N,
         seq_len=T.SEQ_LEN, n_blocks=N_BLOCKS, stages=None):
     """2.2 to 2.7, the same for both modes. Returns (materials, composites, info)."""
     st = stages if stages is not None else Stages(device)
     precision = T.check_float32_precision()
-    if device.type == "cuda":
-        torch.cuda.reset_peak_memory_stats(device)
+    reset_cuda_peak(device)
     ckpt = load_ckpt(ckpt_path)
     meta = ckpt["meta"]
     cfg = settings_of(meta, n, b_mb, seq_len, n_blocks)
