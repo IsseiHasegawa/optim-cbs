@@ -634,7 +634,10 @@ def composites(materials):
 # ----------------------------------------------------------------------------- the two modes
 
 def gpu_memory(device):
-    if device is None or device.type != "cuda":
+    """The largest GPU memory allocated and reserved since reset_cuda_peak, or None when it was not measured: no
+    device, not CUDA, or CUDA not initialized yet. Before initialization torch.cuda.memory_stats is {}, so
+    max_memory_allocated would give a 0 that was never measured (esttime_p8_a1's record had max_allocated 0)."""
+    if device is None or device.type != "cuda" or not torch.cuda.is_initialized():
         return None
     return dict(max_allocated=torch.cuda.max_memory_allocated(device),
                 max_reserved=torch.cuda.max_memory_reserved(device))

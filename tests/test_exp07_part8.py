@@ -5,6 +5,7 @@ needs no GPU, and the CUDA functions are replaced by recorders.
 """
 import ast
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -15,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # The answers of 2026-12-22: full float32 and the process state put back, as in the other exp07 tests
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
+# part 4b's fake Colab VM and its records in todo1_run's form (the summary reads them)
+import test_exp07_part4b as P4B  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -34,6 +37,7 @@ def _load(name, alias):
 
 FE = _load("figb_estimate", "exp07_figb_estimate")
 T = FE.T
+R, K, TC, C = P4B.R, P4B.K, P4B.TC, P4B.C
 
 
 class Stop(Exception):
@@ -104,3 +108,79 @@ def test_8a_3_the_only_cuda_resets_are_reset_cuda_peaks_and_train_one_runs():
     # the counting sees calls only: both files also name the function in text
     for name in ("figb_estimate.py", "train_exp07.py"):
         assert (EXP / name).read_text().count("torch.cuda.reset_peak_memory_stats") > 1
+
+
+# ----------------------------------------------------------------------------- part 8b
+
+def memory_recorders(monkeypatch, initialized):
+    """torch.cuda.is_initialized answers `initialized`; the two largest-memory functions record their device and
+    answer 3 GiB and 4 GiB."""
+    calls = []
+
+    def allocated(device=None):
+        calls.append(("allocated", device))
+        return 3 * 2 ** 30
+
+    def reserved(device=None):
+        calls.append(("reserved", device))
+        return 4 * 2 ** 30
+    monkeypatch.setattr(torch.cuda, "is_initialized", lambda: initialized)
+    monkeypatch.setattr(torch.cuda, "max_memory_allocated", allocated)
+    monkeypatch.setattr(torch.cuda, "max_memory_reserved", reserved)
+    return calls
+
+
+def test_8b_1_gpu_memory_is_none_unless_cuda_is_initialized(monkeypatch):
+    calls = memory_recorders(monkeypatch, True)
+    assert FE.gpu_memory(None) is None and FE.gpu_memory(CPU) is None and calls == []
+    calls = memory_recorders(monkeypatch, False)
+    assert FE.gpu_memory(CUDA0) is None and calls == []
+    calls = memory_recorders(monkeypatch, True)
+    assert FE.gpu_memory(CUDA0) == dict(max_allocated=3 * 2 ** 30, max_reserved=4 * 2 ** 30)
+    assert calls == [("allocated", CUDA0), ("reserved", CUDA0)]
+
+
+def time_args(tmp_path):
+    """The time command's arguments; the files need not exist when time_mode or load_ckpt is replaced."""
+    return FE.parse(["time", "--ckpt", str(tmp_path / "ckpt.pt"), "--probe-seqs", str(tmp_path / "probe_seqs.json"),
+                     "--reserved-dir", str(tmp_path / "reserved"), "--reserved-json",
+                     str(tmp_path / "reserved_files.json"), "--probe-mbs", "8", "--out-record",
+                     str(tmp_path / "time_record.json")])
+
+
+@pytest.mark.parametrize("initialized", [False, True], ids=["before_init", "after_init"])
+def test_8b_2_a_failed_time_records_memory_only_once_cuda_is_initialized(monkeypatch, tmp_path, capsys, initialized):
+    calls = memory_recorders(monkeypatch, initialized)
+
+    def failing(*args, **kw):
+        raise RuntimeError("stopped here")
+    monkeypatch.setattr(FE, "time_mode", failing)
+    assert FE.time_command(time_args(tmp_path), n=8, seq_len=64, compile_on=False, device=CUDA0) == 1
+    cap = capsys.readouterr()
+    lines = cap.out.strip().splitlines()
+    assert cap.err == "" and len(lines) == 4 and lines[0] == "status: failed"
+    rec = json.loads((tmp_path / "time_record.json").read_text())
+    assert tuple(rec) == FE.TIME_RECORD_KEYS and rec["status"] == "failed" and rec["exception_type"] == "RuntimeError"
+    if initialized:
+        assert rec["gpu_memory"] == dict(max_allocated=3 * 2 ** 30, max_reserved=4 * 2 ** 30)
+        assert lines[3] == f"max_gpu_memory_allocated_bytes: {3 * 2 ** 30}"
+    else:
+        assert rec["gpu_memory"] is None and calls == []
+        assert lines[3] == "max_gpu_memory_allocated_bytes: -"
+
+
+def test_8b_3_the_summary_shows_no_memory_as_a_dash(tmp_path, monkeypatch):
+    """An esttime record whose time.gpu_memory is None (a failure before CUDA is initialized, as esttime_p8_a1):
+    the summary's line of measure 7 shows "-" for the largest allocated memory."""
+    env = P4B.fake_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(K, "safe_commit", lambda: "test")
+    P4B.measures_6_8_9(env)
+    folder, _ = TC.new_record_folder(env.drive, "esttime", "p8")
+    rec = dict.fromkeys(R.ESTTIME_KEYS)
+    rec.update(record_id=folder.name, role="esttime", gpu="p8", status="failed", exception_type="RuntimeError",
+               time=dict(stages={}, seconds_total=0.17, gpu_memory=None, settings=None, material_bytes=None,
+                         materials_finite=None))
+    TC.drive_write(folder / "record.json", C.json_text(rec))
+    res = K.summarize(env.drive)
+    assert res["esttime"]["p8"]["gpu_memory"] is None
+    assert "- p8: failed, 合計 0.17 s, 最大allocated - MiB; 段階 {}; 例外 RuntimeError" in K.markdown(res).splitlines()
