@@ -5,7 +5,8 @@ only: no GPU, no network, nothing run.
 
 The request's texts are kept here once, as written: undo_part9_todo1 and undo_part9_readme give back c8410c7's files
 (part 8c) byte for byte, and tests/test_exp07_part6.py and tests/test_exp07_part7.py undo part 9 first. This file
-imports neither of them (they import it).
+imports neither of them (they import it). Part 10 (the README's status, todo2 line and part 10 tools) is undone first
+in test 2, by tests/test_exp07_part10.py's undo_part10_readme.
 """
 import hashlib
 import importlib.util
@@ -18,6 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # The answers of 2026-12-22: full float32 and the process state put back, as in the other exp07 tests
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
+# part 10 (the README's status, todo2 line and part 10 tools) undone first in test 2
+from test_exp07_part10 import undo_part10_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -210,7 +213,7 @@ def test_01_todo1_md_has_the_results_in_its_last_section_only():
 # ----------------------------------------------------------------------------- test 2: the README
 
 def test_02_readme_has_part_9_in_its_three_places_only():
-    text = README.read_text(encoding="utf-8")
+    text = undo_part10_readme(README.read_text(encoding="utf-8"))  # the checks below are part 9's, on 1e4afdb's file
     assert sha(text) == README_SHA256
     for part in (STATUS_NEW, TODO1_LINE_NEW, DATA + TOOLS3):
         assert text.count(part) == 1, part[:40]

@@ -134,8 +134,19 @@ exp07 part 3a (sec. 2.1 of the part 3 request, 2026-12-22):
      its row in mirror_log.jsonl.
   p. main(..., next_run=None): the planner of run_all from Python only (the command line has no way to give it, as
      hook); with a next_run, --runs may be the empty list [].
+
+exp07 part 10 (sec. 2 of the part 10 request, 2026-12-24; todo/todo2.md "線1のpolarの候補と受け入れの規則"):
+  q. The run key polar_impl (line 1 only: polar "svd"), one of POLAR_IMPLS, todo2.md's six candidates for the exact
+     polar factor U V^T, whose settings are fixed here before they are measured (polar_many). It is not in
+     RUN_OPTIONAL and has no default, so a run without it has the checked dict and the settings SHA-256 it had before.
+     With it, MuonH makes the inputs of all its matrices first (muon_update's lines, in their order), takes their
+     polar factors in one call of polar_many, then scales and applies each step; without it, MuonH's step is the
+     one before (polar_via_svd, one matrix at a time). The dump of a run with the key has polar_impl.
+  r. env_record: the CPU's model, count and affinity, torch's thread count, torch.__config__.show() and
+     torch.__config__.parallel_info().
 """
 
+import concurrent.futures
 import os
 import sys
 import argparse
@@ -500,6 +511,223 @@ def polar_via_svd(G: Tensor) -> Tensor:
     U, S, Vh = torch.linalg.svd(G.double(), full_matrices=False)
     return (U @ Vh).float()
 
+
+# part 10 (q): todo2.md's candidates for line 1's U V^T, in the order B1a, B1b, B2, B3a, B3b, B4. Their settings are the
+# part 10 request's sec. 2.3 and are not changed once they are measured.
+POLAR_IMPLS = ("svd_batched", "svd_cpu", "eigh_gram", "ns_converged", "qdwh", "gesvda")
+POLAR_IMPL_SYMBOLS = dict(svd_batched="B1a", svd_cpu="B1b", eigh_gram="B2", ns_converged="B3a", qdwh="B3b",
+                          gesvda="B4")
+NS_CONVERGED_TOL = 1e-10  # ||X X^T - I||_F of every matrix of the batch
+NS_CONVERGED_MAX_ITER = 100
+QDWH_L0 = 1e-15  # the lower bound l_0 of sigma_min(X_0)
+QDWH_TOL = 1e-14  # stop when 1 - l_{k+1} <= QDWH_TOL
+QDWH_MAX_ITER = 10
+QDWH_QR_ABOVE = 100  # c_k > 100: the QR form; otherwise the Cholesky form
+# qdwh against the paper: the user's answer of 2026-12-24 (the part 10 request: "この式が論文と違えば、止めて聞く"), word
+# for word, in the record's settings and in _qdwh's docstring
+QDWH_NOTES = (
+    "反復の式・重み・ℓの更新・QRの形は、Nakatsukasa, Bai & Gygi (2010)の(3.3)(3.14)(3.15)(3.16)(4.6)と同じ。"
+    "Choleskyの形は、同じ反復を(4.5)の形で計算したもの。"
+    "c_k≤100でCholeskyに切り替えることは2010年の論文にはなく、後の文献で提案されたもの（arXiv 1608.01164の2.2節が、その文献の[39]の提案として説明している。"
+    "元の文献の本文は照合していない）。",
+    "止め方1−ℓ_{k+1}≤1e-14は、論文の止め方(3.21)ではなく、論文の評価‖X_k−U‖_2≤|1−ℓ_k|（ℓ_0がσ_min(X_0)の下界のとき）を使ったもの。"
+    "ℓ_0=1e-15では、反復の回数は入力によらず6回（QR 2回、Cholesky 4回）。",
+)
+POLAR_IMPL_SETTINGS = dict(
+    svd_batched=dict(orientation="wide", grouped_by_shape=True, dtype="float64",
+                     call="torch.linalg.svd(X64, full_matrices=False) on the inputs' device", driver="default",
+                     P="U V^T"),
+    svd_cpu=dict(orientation="wide", grouped_by_shape=True, dtype="float64",
+                 copies="the batch to the CPU once, P (float32) back to the device once",
+                 call="torch.linalg.svd(X64, full_matrices=False) on the CPU, one matrix per task",
+                 executor="concurrent.futures.ThreadPoolExecutor, made at the first use and kept",
+                 workers="len(os.sched_getaffinity(0))", torch_num_threads_during_call=1, P="U V^T"),
+    eigh_gram=dict(orientation="wide", grouped_by_shape=True, dtype="float64", A="X X^T", call="torch.linalg.eigh(A)",
+                   P="V diag(w^(-1/2)) V^T X", fails_when="some w_i <= 0, or P has NaN or Inf"),
+    ns_converged=dict(orientation="wide", grouped_by_shape=True, dtype="float64", X0="X / ||X||_F",
+                      iteration="X_{k+1} = 1.5 X_k - 0.5 (X_k X_k^T) X_k",
+                      stop="||X_k X_k^T - I||_F <= tol for every matrix of the batch", tol=NS_CONVERGED_TOL,
+                      max_iter=NS_CONVERGED_MAX_ITER, fails_when="the stop is not met after max_iter iterations"),
+    qdwh=dict(orientation="tall", grouped_by_shape=True, dtype="float64",
+              reference="Nakatsukasa, Bai & Gygi (2010), SIAM J. Matrix Anal. Appl. 31(5)", alpha="||X||_F",
+              l0=QDWH_L0, qr_when_c_above=QDWH_QR_ABOVE, stop="1 - l_{k+1} <= tol", tol=QDWH_TOL,
+              max_iter=QDWH_MAX_ITER, fails_when="the stop is not met after max_iter iterations, or NaN or Inf",
+              notes=list(QDWH_NOTES)),
+    gesvda=dict(orientation="tall", grouped_by_shape=True, dtype="float64",
+                call="torch.linalg.svd(X64, full_matrices=False, driver=\"gesvda\")", cuda_only=True, P="U V^T"),
+)
+
+
+class PolarImplError(RuntimeError):
+    """Part 10 (q): a candidate could not make P in this call (the part 10 request's sec. 2.3 "失敗"). In a run it ends
+    the run as exception."""
+
+
+def _polar_inputs(mats):
+    if not all(isinstance(m, torch.Tensor) and m.ndim == 2 and m.dtype == torch.float32 for m in mats):
+        raise ValueError("polar_many takes 2-D float32 matrices")
+    if len({m.device for m in mats}) > 1:
+        raise ValueError(f"polar_many takes matrices on one device, not {sorted({str(m.device) for m in mats})}")
+
+
+def _by_shape(mats, wide):
+    """The matrices turned wide (rows <= cols) or tall (rows >= cols), grouped by their new shape in the order of first
+    appearance: {shape: [(index, transposed, matrix), ...]}."""
+    groups = {}
+    for i, m in enumerate(mats):
+        flip = m.size(0) > m.size(1) if wide else m.size(0) < m.size(1)
+        x = m.mT if flip else m
+        groups.setdefault(tuple(x.shape), []).append((i, flip, x))
+    return groups
+
+
+def _fro64(X):
+    """The Frobenius norm of each matrix of a float64 batch (keepdim), as the square root of the sum of squares: the
+    code calls no .norm() (exp07 (4, 7))."""
+    return X.square().sum(dim=(-2, -1), keepdim=True).sqrt()
+
+
+def _finite_or_raise(P, name):
+    if not bool(torch.isfinite(P).all()):
+        raise PolarImplError(f"{name}: P has NaN or Inf")
+
+
+def _svd_uvt(X):
+    U, S, Vh = torch.linalg.svd(X, full_matrices=False)
+    return U @ Vh
+
+
+def _gesvda_uvt(X):
+    U, S, Vh = torch.linalg.svd(X, full_matrices=False, driver="gesvda")
+    return U @ Vh
+
+
+def _eigh_gram(X):
+    """X: (b, r, c), r <= c. P = V diag(w^(-1/2)) V^T X from X X^T = V diag(w) V^T."""
+    w, V = torch.linalg.eigh(X @ X.mT)
+    if not bool((w > 0).all()):
+        raise PolarImplError(f"eigh_gram: an eigenvalue of X X^T is not > 0 (the smallest is {w.min().item()!r})")
+    P = (V * w.rsqrt().unsqueeze(-2)) @ V.mT @ X
+    _finite_or_raise(P, "eigh_gram")
+    return P
+
+
+def _ns_converged(X, max_iter):
+    """X: (b, r, c), r <= c. Newton-Schulz from X / ||X||_F until every matrix of the batch has ||X X^T - I||_F <= the
+    tolerance, at most max_iter iterations."""
+    X = X / _fro64(X)
+    eye = torch.eye(X.size(-2), dtype=X.dtype, device=X.device)
+    for k in range(max_iter + 1):
+        A = X @ X.mT
+        if bool((_fro64(A - eye) <= NS_CONVERGED_TOL).all()):
+            return X
+        if k == max_iter:
+            break
+        X = 1.5 * X - 0.5 * (A @ X)
+    raise PolarImplError(f"ns_converged: ||X X^T - I||_F <= {NS_CONVERGED_TOL} not met after {max_iter} iterations")
+
+
+def qdwh_weights(ell):
+    """(a_k, b_k, c_k) of QDWH at the lower bound l_k (Nakatsukasa, Bai & Gygi 2010, eqs. (3.14), (3.15))."""
+    d = (4 * (1 - ell * ell) / ell ** 4) ** (1 / 3)
+    a = math.sqrt(1 + d) + 0.5 * math.sqrt(8 - 4 * d + 8 * (2 - ell * ell) / (ell * ell * math.sqrt(1 + d)))
+    b = (a - 1) ** 2 / 4
+    return a, b, a + b - 1
+
+
+def _qdwh(X):
+    """X: (b, m, n), m >= n. QDWH from X / ||X||_F with l_0 = QDWH_L0: the QR form while c_k > QDWH_QR_ABOVE, the
+    Cholesky form after, until 1 - l_{k+1} <= QDWH_TOL, at most QDWH_MAX_ITER iterations. Against the paper (the user's
+    answer of 2026-12-24, QDWH_NOTES):
+    1. 反復の式・重み・ℓの更新・QRの形は、Nakatsukasa, Bai & Gygi (2010)の(3.3)(3.14)(3.15)(3.16)(4.6)と同じ。
+       Choleskyの形は、同じ反復を(4.5)の形で計算したもの。
+       c_k≤100でCholeskyに切り替えることは2010年の論文にはなく、後の文献で提案されたもの
+       （arXiv 1608.01164の2.2節が、その文献の[39]の提案として説明している。元の文献の本文は照合していない）。
+    2. 止め方1−ℓ_{k+1}≤1e-14は、論文の止め方(3.21)ではなく、
+       論文の評価‖X_k−U‖_2≤|1−ℓ_k|（ℓ_0がσ_min(X_0)の下界のとき）を使ったもの。
+       ℓ_0=1e-15では、反復の回数は入力によらず6回（QR 2回、Cholesky 4回）。
+    """
+    m, n = X.size(-2), X.size(-1)
+    X = X / _fro64(X)
+    eye = torch.eye(n, dtype=X.dtype, device=X.device)
+    ell = QDWH_L0
+    for _ in range(QDWH_MAX_ITER):
+        a, b, c = qdwh_weights(ell)
+        if c > QDWH_QR_ABOVE:
+            Q, _ = torch.linalg.qr(torch.cat([math.sqrt(c) * X, eye.expand(X.size(0), n, n)], dim=-2))
+            X = (b / c) * X + (1 / math.sqrt(c)) * (a - b / c) * (Q[..., :m, :] @ Q[..., m:, :].mT)
+        else:
+            W, info = torch.linalg.cholesky_ex(eye + c * (X.mT @ X))  # Z = W W^T
+            if bool((info != 0).any()):
+                raise PolarImplError("qdwh: the Cholesky factorization of I + c X^T X failed")
+            Y = torch.linalg.solve_triangular(W, X.mT, upper=False)  # W^-1 X^T
+            X_Zinv = torch.linalg.solve_triangular(W.mT, Y, upper=True).mT  # (W^-T W^-1 X^T)^T = X Z^-1
+            X = (b / c) * X + (a - b / c) * X_Zinv
+        ell = ell * (a + b * ell * ell) / (1 + c * ell * ell)
+        if 1 - ell <= QDWH_TOL:
+            _finite_or_raise(X, "qdwh")
+            return X
+    raise PolarImplError(f"qdwh: 1 - l <= {QDWH_TOL} not met after {QDWH_MAX_ITER} iterations")
+
+
+_svd_cpu_pool = None
+
+
+def _polar_svd_cpu(mats):
+    """svd_cpu: each batch to the CPU in one copy, one thin SVD per matrix on the executor's threads with torch at one
+    thread, P back to the device in one copy per batch."""
+    global _svd_cpu_pool
+    if _svd_cpu_pool is None:
+        _svd_cpu_pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(os.sched_getaffinity(0)))
+    out = [None] * len(mats)
+    threads = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        for items in _by_shape(mats, wide=True).values():
+            batch = torch.stack([x for _, _, x in items]).cpu()
+            P = torch.stack([f.result() for f in [_svd_cpu_pool.submit(_svd_one_cpu, x) for x in batch.unbind(0)]])
+            P = P.to(mats[0].device)
+            for (i, flip, _), p in zip(items, P.unbind(0), strict=True):
+                out[i] = (p.mT if flip else p).contiguous()
+    finally:
+        torch.set_num_threads(threads)
+    return out
+
+
+def _svd_one_cpu(x):
+    return _svd_uvt(x.double()).float()
+
+
+def polar_many(impl, mats, *, ns_max_iter=None):
+    """Part 10 (q): U V^T of each float32 matrix of mats (one device), as float32 matrices of the same shapes on the
+    same device, computed in float64 by todo2.md's candidate impl (POLAR_IMPLS), or by polar_via_svd one matrix at a
+    time when impl is None (line 1's method before part 10). Raises PolarImplError when the candidate cannot make P.
+    ns_max_iter: the tests' smaller cap of ns_converged (None: NS_CONVERGED_MAX_ITER)."""
+    mats = list(mats)
+    if impl is None:
+        return [polar_via_svd(m) for m in mats]
+    if impl not in POLAR_IMPLS:
+        raise ValueError(f"polar_impl {impl!r} is not one of {list(POLAR_IMPLS)}")
+    if not mats:
+        return []
+    _polar_inputs(mats)
+    if impl == "gesvda" and mats[0].device.type != "cuda":
+        raise PolarImplError(f"gesvda is CUDA only (torch.linalg.svd's driver= is for CUDA inputs); the inputs are on"
+                             f" {mats[0].device}")
+    if impl == "svd_cpu":
+        return _polar_svd_cpu(mats)
+    max_iter = NS_CONVERGED_MAX_ITER if ns_max_iter is None else ns_max_iter
+    fn, wide = dict(svd_batched=(_svd_uvt, True), eigh_gram=(_eigh_gram, True),
+                    ns_converged=(lambda X: _ns_converged(X, max_iter), True), qdwh=(_qdwh, False),
+                    gesvda=(_gesvda_uvt, False))[impl]
+    out = [None] * len(mats)
+    for items in _by_shape(mats, wide).values():
+        P = fn(torch.stack([x for _, _, x in items]).double())
+        for (i, flip, _), p in zip(items, P.unbind(0), strict=True):
+            out[i] = (p.mT if flip else p).float().contiguous()
+    return out
+
+
 def muon_update(grad, momentum, mu=0.95, nesterov=True, *, polar):
     momentum.lerp_(grad, 1 - mu)
     update = grad.lerp_(momentum, mu) if nesterov else momentum
@@ -533,17 +761,22 @@ class MuonH(torch.optim.Optimizer):
     """MuonH: same Newton-Schulz orthogonalised direction as Muon, applied via a Frobenius-
     norm-preserving hyperball projection. Used here for ALL hidden 2D weight matrices —
     q, k, v, mlp.fc, attn.proj, mlp.proj — under non-zero (Kaiming-derived) init."""
-    def __init__(self, params, lr=0.014, mu=0.95, *, polar, compile_update):
+    def __init__(self, params, lr=0.014, mu=0.95, *, polar, compile_update, polar_impl=None):
         assert isinstance(params, list) and len(params) >= 1 and isinstance(params[0], torch.nn.Parameter)
         assert polar in ("ns5", "svd") and 0 <= mu < 1
+        assert polar_impl is None or (polar_impl in POLAR_IMPLS and polar == "svd")  # part 10 (q)
         params = sorted(params, key=lambda x: x.size(), reverse=True)
         defaults = dict(lr=lr, mu=mu, polar=polar)
         super().__init__(params, defaults)
         # exp07 (5, 22): the compiled update for NS5 when compiling, else the plain function
         self.update_fn = muon_update_compiled if compile_update and polar == "ns5" else muon_update
+        # part 10 (q): an attribute, not a default, so param_groups and state_dict stay as they were without it
+        self.polar_impl = polar_impl
 
     @torch.no_grad()
     def step(self):
+        if self.polar_impl is not None:  # part 10 (q)
+            return self._step_polar_many()
         # exp07 (18): one GPU; #37's all_gather only when its process group is up
         world_size, rank = (dist.get_world_size(), dist.get_rank()) if _dist() else (1, 0)
         for group in self.param_groups:
@@ -559,6 +792,30 @@ class MuonH(torch.optim.Optimizer):
                     scale_invariant_update_(p, update, group["lr"])
                 if _dist():
                     dist.all_gather(params_pad[base_i:base_i + world_size], params_pad[base_i + rank])
+
+    @torch.no_grad()
+    def _step_polar_many(self):
+        """Part 10 (q): the inputs C of all the group's matrices by muon_update's lines in their order (p.grad holds C
+        afterwards, as before), their U V^T in one call of polar_many, then each update scaled and applied."""
+        world_size = dist.get_world_size() if _dist() else 1
+        if world_size != 1:
+            raise RuntimeError(f"polar_impl runs on one GPU, not world size {world_size}")
+        for group in self.param_groups:
+            params, mu = group["params"], group["mu"]
+            inputs = []
+            for p in params:
+                state = self.state[p]
+                if len(state) == 0:
+                    state["momentum"] = torch.zeros_like(p)
+                state["momentum"].lerp_(p.grad, 1 - mu)
+                inputs.append(p.grad.lerp_(state["momentum"], mu))  # MuonH's muon_update is always Nesterov
+            for p, P in zip(params, polar_many(self.polar_impl, inputs), strict=True):
+                update = P * max(1, p.grad.size(-2) / p.grad.size(-1))**0.5
+                scale_invariant_update_(p, update, group["lr"])
+            if _dist():  # #37's all_gather, as step's with world size 1
+                params_pad = params + [torch.empty_like(params[-1])]
+                for i in range(len(params)):
+                    dist.all_gather(params_pad[i:i + 1], params_pad[i])
 
 
 ########################################
@@ -633,11 +890,28 @@ def code_record():
     return rec
 
 
+def _cpu_model():
+    """Part 10 (r): the first "model name" of /proc/cpuinfo, or None when it cannot be read."""
+    try:
+        with open("/proc/cpuinfo") as f:
+            for line in f:
+                if line.startswith("model name") and ":" in line:
+                    return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return None
+
+
 def env_record(device):
     return dict(python=sys.version.split()[0], torch=torch.__version__, cuda=torch.version.cuda,
                 cudnn=torch.backends.cudnn.version() if torch.backends.cudnn.is_available() else None,
                 device=str(device), gpu=torch.cuda.get_device_name(device) if device.type == "cuda" else None,
-                world_size=dist.get_world_size() if _dist() else None)
+                world_size=dist.get_world_size() if _dist() else None,
+                # part 10 (r): the CPU and the BLAS/LAPACK settings (todo2.md's B1b uses the CPU)
+                cpu_model=_cpu_model(), cpu_count=os.cpu_count(),
+                cpu_affinity=len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None,
+                torch_num_threads=torch.get_num_threads(), torch_config=torch.__config__.show(),
+                torch_parallel_info=torch.__config__.parallel_info())
 
 
 ########################################
@@ -651,6 +925,8 @@ RUN_KEYS = ("run_id", "polar", "mu", "batch_tokens", "lr_ref", "aux_mult", "warm
             "ewa_taus", "ewa_radius", "val_subset_m", "val_microbatch_seqs", "val_grid", "target_loss", "fine_margin",
             "fine_from_start", "stop_at_target", "stop_versions", "ckpt_grid")
 RUN_OPTIONAL = dict(timing=False, dump_step=None, extra_val=())  # exp07 (15, 16), part 2b (c): on only when asked
+# part 10 (q): keys allowed and never filled in, so a run without them is checked and hashed as before
+RUN_IF_GIVEN = ("polar_impl",)
 
 
 def _is_int(x):
@@ -675,7 +951,7 @@ def validate_run(obj, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS):
     missing = [k for k in RUN_KEYS if k not in obj]
     if missing:
         raise ValueError(f"run {obj.get('run_id')!r}: missing {missing} (no default)")
-    unknown = sorted(set(obj) - set(RUN_KEYS) - set(RUN_OPTIONAL))
+    unknown = sorted(set(obj) - set(RUN_KEYS) - set(RUN_OPTIONAL) - set(RUN_IF_GIVEN))
     if unknown:
         raise ValueError(f"run {obj.get('run_id')!r}: unknown keys {unknown}")
     run = dict(RUN_OPTIONAL, **obj)
@@ -687,6 +963,11 @@ def validate_run(obj, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS):
         raise ValueError(f"run {rid}: {key} {run[key]!r} {why}")
     if run["polar"] not in ("ns5", "svd"):
         bad("polar", "is not ns5 or svd")
+    if "polar_impl" in run:  # part 10 (q)
+        if not (isinstance(run["polar_impl"], str) and run["polar_impl"] in POLAR_IMPLS):
+            bad("polar_impl", f"is not one of {list(POLAR_IMPLS)}")
+        if run["polar"] != "svd":
+            bad("polar_impl", f"is given with polar {run['polar']!r}: only line 1 (polar svd) takes it")
     if not (_is_number(run["mu"]) and 0 <= run["mu"] < 1):
         bad("mu", "is not in [0, 1)")
     for key in ("lr_ref", "aux_mult"):
@@ -898,7 +1179,7 @@ def init_from_cpu(model, cpu_model, seed: int):
             p.copy_(q)
     return params_sha256(model), params_sha256(cpu_model)
 
-def build_optimizers(model, hp, *, mu: float, polar: str, fused: bool, compile_update: bool):
+def build_optimizers(model, hp, *, mu: float, polar: str, fused: bool, compile_update: bool, polar_impl=None):
     # create the optimizer(s)
     # aux AdamW hyperparameters grafted from the tuned baseline in
     # https://github.com/KellerJordan/modded-nanogpt/pull/323 (embed 0.3->0.7,
@@ -911,7 +1192,7 @@ def build_optimizers(model, hp, *, mu: float, polar: str, fused: bool, compile_u
                        betas=(hp["adam_beta1"], hp["adam_beta2"]), eps=hp["adam_eps"],
                        weight_decay=hp["adam_weight_decay"], fused=fused)
     optimizer2 = MuonH([p for p in model.blocks.parameters() if p.ndim == 2], lr=hp["muon_lr"], mu=mu, polar=polar,
-                       compile_update=compile_update)
+                       compile_update=compile_update, polar_impl=polar_impl)  # part 10 (q): None without the key
     optimizers = [optimizer1, optimizer2]
     assert set(p for opt in optimizers for group in opt.param_groups
                for p in group["params"]) == set(model.parameters())
@@ -1399,7 +1680,7 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
             init_sha, cpu_init_sha = init_from_cpu(model, ctx["cpu_model"], run["seed"])  # part 2a (a)
             initialized = True
         optimizers = build_optimizers(model, hp, mu=run["mu"], polar=run["polar"], fused=device.type == "cuda",
-                                      compile_update=ctx["compile"])
+                                      compile_update=ctx["compile"], polar_impl=run.get("polar_impl"))
         muonh_ids = {id(p) for p in optimizers[1].param_groups[0]["params"]}
         muonh_named = [(name, p) for name, p in model.named_parameters() if id(p) in muonh_ids]
         params = [p for _, p in model.named_parameters()]
@@ -1749,7 +2030,8 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                     M_prev={name: before[name][1].cpu() for name, _ in muonh_named},
                     G_raw={name: before[name][2].cpu() for name, _ in muonh_named},
                     C={name: p.grad.detach().cpu() for name, p in muonh_named},
-                    M={name: optimizers[1].state[p]["momentum"].cpu() for name, p in muonh_named}),
+                    M={name: optimizers[1].state[p]["momentum"].cpu() for name, p in muonh_named},
+                    **({"polar_impl": run["polar_impl"]} if "polar_impl" in run else {})),  # part 10 (q)
                     run_dir / dump_rel)
                 del before
                 if mirror is not None:  # part 3a (o): a later session may read it from the mirror

@@ -32,3 +32,7 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 - `figb_probe.py`: the probe's 8,192 sequences of the first reserved file by their SHA-256 keys (`probe_seqs.json`), standard library only.
 - `todo1_run.py momtest`: test 2 on gpucheck seed 1's checkpoint of step 108 and its dump of step 109, with the estimator's gradient path.
 - `todo1_run.py esttime --probe 8|32`: 測ること7, the estimator's time mode on gpucheck seed 1's last checkpoint; no value of the estimate is shown or kept.
+
+## Tools (part 10)
+- `train_exp07.py`: the optional run key `polar_impl` (line 1 only) picks one of todo2.md's six candidates for the exact polar factor U V^T; a run without the key is computed as before.
+- `todo2_polar.py`: todo2.md's line-1 polar candidates: `measure` (the accuracy on 99 matrices, the time of the 48 matrices and the rule's choice), `detcall` (one call of each in the deterministic mode) and `postcheck` (a line-1 run's last-step dump).
