@@ -5,9 +5,14 @@ needs no GPU, and the CUDA functions are replaced by recorders.
 """
 import ast
 import importlib.util
+import inspect
 import json
+import os
+import re
+import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -16,13 +21,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # The answers of 2026-12-22: full float32 and the process state put back, as in the other exp07 tests
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
-# part 4b's fake Colab VM and its records in todo1_run's form (the summary reads them)
+# part 4a's small estimate inputs; part 4b's fake Colab VM, its records in todo1_run's form and its small gpucheck run
+import test_exp07_part4a as P4A  # noqa: E402
 import test_exp07_part4b as P4B  # noqa: E402
+from test_exp07_part4b import gc_run  # noqa: E402,F401
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
 CPU = torch.device("cpu")
 CUDA0 = torch.device("cuda", 0)
+SEQ = 64
+SLOW = pytest.mark.skipif(os.environ.get("EXP07_QUICK") == "1", reason="EXP07_QUICK=1 skips the slow tests")
 
 
 def _load(name, alias):
@@ -36,7 +45,7 @@ def _load(name, alias):
 
 
 FE = _load("figb_estimate", "exp07_figb_estimate")
-T = FE.T
+T, FP = FE.T, FE.FP
 R, K, TC, C = P4B.R, P4B.K, P4B.TC, P4B.C
 
 
@@ -184,3 +193,176 @@ def test_8b_3_the_summary_shows_no_memory_as_a_dash(tmp_path, monkeypatch):
     res = K.summarize(env.drive)
     assert res["esttime"]["p8"]["gpu_memory"] is None
     assert "- p8: failed, 合計 0.17 s, 最大allocated - MiB; 段階 {}; 例外 RuntimeError" in K.markdown(res).splitlines()
+
+
+# ----------------------------------------------------------------------------- part 8c
+
+@pytest.fixture(scope="module")
+def small(tmp_path_factory):
+    """Part 4a's test 8 inputs: N = 8 sequences, B = 64 tokens (b_B = 1), a checkpoint of train_exp07's form."""
+    root = tmp_path_factory.mktemp("small8")
+    res = P4A.reserved_files(root, SEQ * 20 + 3)
+    ckpt = P4A.fake_ckpt(root / "in" / "ckpt.pt")
+    probe = root / "in" / "probe_seqs.json"
+    probe.write_text(FP.record_text(FP.make_record(res.dir, res.json, n=8, seq_len=SEQ)))
+    yield SimpleNamespace(root=root, res=res, ckpt=ckpt, probe=probe)
+    P4A.drop_pt(root)
+
+
+def where_parts(where):
+    """[(file name, line, function)] of exception_where's elements."""
+    out = []
+    for x in where:
+        place, func = x.split(" ")
+        name, line = place.rsplit(":", 1)
+        out.append((name, int(line), func))
+    return out
+
+
+def in_function(mod, func, line):
+    lines, start = inspect.getsourcelines(getattr(mod, func))
+    return start <= line < start + len(lines)
+
+
+def test_8c_1_a_time_exception_keeps_where_it_was_raised(small, tmp_path):
+    rec_path = tmp_path / "r.json"
+    args = FE.parse(P4A.time_argv(small, rec_path))
+    args.probe_mbs = 2  # R = 4: settings_of refuses it
+    assert FE.time_command(args, n=8, seq_len=SEQ, compile_on=False, device=CPU) == 1
+    rec = json.loads(rec_path.read_text())
+    assert tuple(rec) == FE.TIME_RECORD_KEYS and FE.TIME_RECORD_KEYS[-1] == "exception_where"
+    assert rec["exception_type"] == "ValueError" and rec["exception_text"].startswith("N 8 with b_mb 2: R must be")
+    where = rec["exception_where"]
+    assert isinstance(where, list) and where[0].endswith(" time_command")
+    assert where[-1].startswith("figb_estimate.py:") and where[-1].endswith(" settings_of")
+    assert not any(re.search(r"\d\.\d", x) for x in where)
+    parts = where_parts(where)
+    assert [(name, func) for name, _, func in parts] == [
+        ("figb_estimate.py", func) for func in ("time_command", "time_mode", "run", "settings_of")]
+    assert all(in_function(FE, func, line) for _, line, func in parts)
+
+
+def test_8c_2_an_exception_outside_exp07_keeps_its_last_frames(monkeypatch, tmp_path):
+    def load(path):
+        return json.loads("{")  # raised inside the standard library's json
+    monkeypatch.setattr(FE, "load_ckpt", load)
+    assert FE.time_command(time_args(tmp_path), n=8, seq_len=SEQ, compile_on=False, device=CPU) == 1
+    rec = json.loads((tmp_path / "time_record.json").read_text())
+    assert rec["exception_type"] == "JSONDecodeError"
+    where = rec["exception_where"]
+    parts = where_parts(where)
+    assert any(x.startswith("figb_estimate.py:") and x.endswith(" run") for x in where)
+    assert [func for name, _, func in parts if name == "figb_estimate.py"] == ["time_command", "time_mode", "run"]
+    json_files = {p.name for p in Path(json.__file__).parent.glob("*.py")}
+    others = [name for name, _, _ in parts if name != "figb_estimate.py"]
+    assert len(others) == FE.WHERE_LAST and set(others) <= json_files
+    assert where[-1].startswith(Path(json.decoder.__file__).name + ":")
+    # the replaced load_ckpt's frame (this file) is neither in exp07's folder nor one of the last three
+    assert not any(x.startswith(Path(__file__).name + ":") for x in where)
+    assert not any(re.search(r"\d\.\d", x) for x in where)
+
+
+def test_8c_3_a_complete_time_has_no_exception_where(monkeypatch, tmp_path, capsys):
+    out = dict(stages={s: 0.5 for s in FE.STAGES}, seconds_total=5.0, gpu_memory=None,
+               settings=dict(n=8, b_mb=8, R=1, b_B=1, n_blocks=8, n_matrices=48, compiled=False),
+               material_bytes=dict(total=1), materials_finite=True)
+    assert tuple(out) == FE.TIME_KEYS
+    monkeypatch.setattr(FE, "time_mode", lambda *args, **kw: dict(out))
+    assert FE.time_command(time_args(tmp_path), n=8, seq_len=SEQ, compile_on=False, device=CPU) == 0
+    rec = json.loads((tmp_path / "time_record.json").read_text())
+    assert tuple(rec) == FE.TIME_RECORD_KEYS and rec["status"] == "complete"
+    assert rec["exception_type"] is None and rec["exception_text"] is None and rec["exception_where"] is None
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert len(lines) == 4 and lines[0] == "status: complete"
+
+
+WHERE = ["figb_estimate.py:11 time_command", "figb_estimate.py:22 time_mode", "figb_estimate.py:33 run",
+         "linalg_stand_in.py:44 svd"]  # exception_where's form, made-up places
+
+
+def fake_child(monkeypatch, write):
+    """subprocess.run as esttime calls it: figb_estimate.py's child is replaced by write(the --out-record path), which
+    returns the exit code; any other command runs for real. Returns the child calls' keywords."""
+    real = subprocess.run
+    calls = []
+
+    def run(cmd, *args, **kw):
+        if str(R.FIGB) not in [str(x) for x in cmd]:
+            return real(cmd, *args, **kw)
+        calls.append(kw)
+        return subprocess.CompletedProcess(cmd, write(Path(cmd[cmd.index("--out-record") + 1])))
+    monkeypatch.setattr(R.subprocess, "run", run)
+    return calls
+
+
+def child_record(path, where):
+    rec = dict.fromkeys(FE.TIME_RECORD_KEYS)
+    rec.update(status="failed", stages={}, seconds_total=0.1, exception_type="RuntimeError",
+               exception_text="a text", exception_where=where)
+    path.write_text(json.dumps(rec))
+    return 1
+
+
+def test_8c_4_esttime_copies_exception_where(tmp_path, monkeypatch, capsys):
+    keys = list(R.ESTTIME_KEYS)
+    assert keys[keys.index("exception_text") + 1] == "exception_where"
+    env = P4B.fake_env(monkeypatch, tmp_path)
+    P4B.install_inputs(env, P4B.make_inputs(tmp_path / "inputs"))
+    folder, _, _ = P4B.fake_gpucheck(env)
+    # start's checks read Drive's config.json for the warmup check's batch (part 7, todo1_items.run_batch); esttime
+    # reads only ckpt_last, whose bytes and hashes stay fake_gpucheck's
+    (folder / "config.json").write_text(json.dumps(dict(run=dict(batch_tokens=R.I.B_BIG))))
+    P4B.session(env)
+    capsys.readouterr()
+    # the child's record: its exception_where copied, the screen still its four lines, the child's screen discarded
+    calls = fake_child(monkeypatch, lambda out: child_record(out, WHERE))
+    assert R.esttime(env.drive, 8, "25") == 1
+    assert capsys.readouterr().out.strip().splitlines() == [
+        "esttime p8: failed", "seconds_total: 0.100", "seconds_first_microbatch: -",
+        "max_gpu_memory_allocated_bytes: -"]
+    assert len(calls) == 1 and calls[0]["stdout"] == calls[0]["stderr"] == subprocess.DEVNULL
+    rec = TC.latest_record(env.drive, "esttime", "p8")
+    assert tuple(rec) == R.ESTTIME_KEYS and rec["record_id"] == "exp07-todo1-esttime_p8_a1"
+    assert rec["exception_type"] == "RuntimeError" and rec["exception_where"] == WHERE
+    # no record from the child
+    fake_child(monkeypatch, lambda out: 1)
+    assert R.esttime(env.drive, 8, "25") == 1
+    rec = TC.latest_record(env.drive, "esttime", "p8")
+    assert tuple(rec) == R.ESTTIME_KEYS and rec["record_id"] == "exp07-todo1-esttime_p8_a2"
+    assert rec["exception_type"] == "no_record" and rec["exception_where"] is None
+    # a child record that is not JSON: the tool's own ValueError
+    fake_child(monkeypatch, lambda out: out.write_text("{") and 1)
+    assert R.esttime(env.drive, 8, "25") == 1
+    rec = TC.latest_record(env.drive, "esttime", "p8")
+    assert tuple(rec) == R.ESTTIME_KEYS and rec["record_id"] == "exp07-todo1-esttime_p8_a3"
+    assert rec["status"] == "failed" and rec["exception_type"] == "JSONDecodeError" and rec["exception_where"] is None
+    # Drive's probe_seqs.json differs: tool_error, no child
+    shared = TC.data_drive() / "probe_seqs.json"
+    shared.write_text(shared.read_text() + " ")
+    calls = fake_child(monkeypatch, lambda out: pytest.fail("the child ran"))
+    assert R.esttime(env.drive, 8, "25") == 1
+    rec = TC.latest_record(env.drive, "esttime", "p8")
+    assert tuple(rec) == R.ESTTIME_KEYS and rec["record_id"] == "exp07-todo1-esttime_p8_a4"
+    assert rec["status"] == "tool_error" and rec["exception_where"] is None and calls == []
+
+
+@SLOW
+def test_8c_5_esttime_through_the_real_child(gc_run, tmp_path, monkeypatch, capsys):
+    """Part 4b's test 12's tools: p32 fails in the child (N 64 with b_mb 32 gives R = 2), p8 is complete."""
+    env = P4B.fake_env(monkeypatch, tmp_path)
+    P4B.install_inputs(env, gc_run.inputs)
+    P4B.install_run(env, gc_run)
+    P4B.session(env)
+    capsys.readouterr()
+    assert R.esttime(env.drive, 32, "25") == 1
+    rec = TC.latest_record(env.drive, "esttime", "p32")
+    assert tuple(rec) == R.ESTTIME_KEYS and rec["exception_type"] == "ValueError"
+    where = rec["exception_where"]
+    assert where[0].endswith(" time_command") and where[-1].startswith("figb_estimate.py:")
+    assert where[-1].endswith(" settings_of")
+    assert [func for _, _, func in where_parts(where)] == ["time_command", "time_mode", "run", "settings_of"]
+    assert R.esttime(env.drive, 8, "25") == 0
+    rec = TC.latest_record(env.drive, "esttime", "p8")
+    assert tuple(rec) == R.ESTTIME_KEYS and rec["status"] == "complete" and rec["exception_where"] is None
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert lines[0] == "esttime p32: failed" and lines[4] == "esttime p8: complete" and len(lines) == 8

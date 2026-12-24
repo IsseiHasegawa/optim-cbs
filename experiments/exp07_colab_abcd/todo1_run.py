@@ -60,8 +60,10 @@ last attempt complete, each file's SHA-256 the last ok copy's and, for a checkpo
 exp07-todo1-momtest_a<k>. esttime: 測ること 7, figb_estimate.py's time mode in a child process on gpucheck s1's
 ckpt/step0000200.pt with probe_seqs.json (made by figb_probe's rule when Drive has none and written there and locally;
 else the bytes rebuilt here must be Drive's, or the record ends tool_error); record exp07-todo1-esttime_p<8|32>_a<k>,
-whose keys are ESTTIME_KEYS only; no value of the estimate is shown or kept (the child's output is discarded), the
-screen has 4 lines: the status, the total seconds, the first microbatch's seconds and the largest GPU memory.
+whose keys are ESTTIME_KEYS only; the child's record gives exception_type, exception_text and exception_where (where
+its exception was raised: file name, line and function of frames, no value; None without a child record and for this
+tool's own exceptions); no value of the estimate is shown or kept (the child's output is discarded), the screen has 4
+lines: the status, the total seconds, the first microbatch's seconds and the largest GPU memory.
 """
 import argparse
 import datetime
@@ -107,7 +109,7 @@ ESTTIME_TIME_KEYS = ("stages", "seconds_total", "gpu_memory", "settings", "mater
 ESTTIME_KEYS = ("record_id", "role", "gpu", "attempt", "experiment", "status", "started_at", "ended_at", "runtime_id",
                 "boot_id", "commit", "test_mode", "session_id", "probe_mbs", "probe", "ckpt", "ckpt_sha256",
                 "probe_seqs_sha256", "reserved_file", "reserved_file_sha256", "exit_code", "exception_type",
-                "exception_text", "time")
+                "exception_text", "exception_where", "time")
 VERSIONS_PY = r'''
 import json, sys
 def get(f):
@@ -1612,16 +1614,18 @@ def esttime(drive, probe_mbs, units_now):
         child = C.read_json(out_json) if out_json.exists() else None
         if child is None:
             rec.update(status="failed", exception_type="no_record",
-                       exception_text=f"figb_estimate.py time wrote no record (exit code {res.returncode})")
+                       exception_text=f"figb_estimate.py time wrote no record (exit code {res.returncode})",
+                       exception_where=None)
         else:
             rec["time"] = {key: child.get(key) for key in ESTTIME_TIME_KEYS}
             rec.update(exception_type=child.get("exception_type"), exception_text=child.get("exception_text"),
+                       exception_where=child.get("exception_where"),
                        status="complete" if child.get("status") == "complete" and res.returncode == 0 else "failed")
             out_json.unlink()
     except C.ToolError as e:
-        rec.update(status="tool_error", exception_type=type(e).__name__, exception_text=str(e))
+        rec.update(status="tool_error", exception_type=type(e).__name__, exception_text=str(e), exception_where=None)
     except (OSError, ValueError) as e:  # FP.ProbeError is a ValueError
-        rec.update(status="failed", exception_type=type(e).__name__, exception_text=str(e))
+        rec.update(status="failed", exception_type=type(e).__name__, exception_text=str(e), exception_where=None)
     rec["ended_at"] = C.iso()
     TC.drive_write(folder / "record.json", C.json_text({key: rec[key] for key in ESTTIME_KEYS}))
     print("\n".join(esttime_lines(probe_mbs, rec)))

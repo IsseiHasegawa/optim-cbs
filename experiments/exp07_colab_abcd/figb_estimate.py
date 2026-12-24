@@ -27,8 +27,11 @@ tokens (meta.batch_tokens), b_B = B / seq_len (a block's sequences). With g_j th
   - composites (2.7, composites()): from the materials only.
 Both modes run the same function (run()). values returns the materials and the composites; time returns only the
 stages' seconds, the largest GPU memory, the settings, the materials' byte counts from shapes and dtypes, and whether
-every material is finite. No exception raised here carries a material or composite value (names, shapes, steps and
-file names only).
+every material is finite. The time command's record (TIME_RECORD_KEYS) adds the status and, for an exception, its
+type, its text and where it was raised: exception_where, "<file name>:<line> <function>" of the traceback's frames in
+this folder and of its last 3 frames, each frame once, outermost first (None when complete). No exception raised here
+carries a material or composite value (names, shapes, steps and file names only), and exception_where holds file
+names, lines and function names only.
 """
 import argparse
 import importlib.util
@@ -36,6 +39,7 @@ import math
 import os
 import sys
 import time
+import traceback
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -71,7 +75,7 @@ EPS32 = torch.finfo(torch.float32).eps
 MATERIALS_FORMAT = "exp07-figb-materials-1"
 TIME_SETTINGS = ("n", "b_mb", "R", "b_B", "n_blocks", "n_matrices", "compiled")
 TIME_KEYS = ("stages", "seconds_total", "gpu_memory", "settings", "material_bytes", "materials_finite")
-TIME_RECORD_KEYS = ("status",) + TIME_KEYS + ("exception_type", "exception_text")
+TIME_RECORD_KEYS = ("status",) + TIME_KEYS + ("exception_type", "exception_text", "exception_where")
 STAGES = ("ckpt_load", "probe_data", "model", "first_microbatch", "other_microbatches", "eigenvalues",
           "denominator_svd", "block_constants", "composite_sums", "weights_check")
 
@@ -732,6 +736,22 @@ def time_lines(rec):
             f"max_gpu_memory_allocated_bytes: {mem.get('max_allocated', '-')}"]
 
 
+WHERE_LAST = 3  # exception_where keeps the innermost frames wherever they are (torch, the standard library)
+
+
+def exception_where(e):
+    """Where e was raised, with no value: "<file name>:<line> <function>" of the traceback's frames whose file is in
+    this folder (figb_estimate.py, train_exp07.py, ...) and of its last WHERE_LAST frames, each frame once, outermost
+    first."""
+    frames = traceback.extract_tb(e.__traceback__)
+    keep = set(range(max(0, len(frames) - WHERE_LAST), len(frames)))
+    for i, f in enumerate(frames):
+        # a name such as "<frozen ...>" is no path: resolved, it would land in the working directory
+        if Path(f.filename).is_absolute() and Path(f.filename).resolve().parent == HERE:
+            keep.add(i)
+    return [f"{Path(frames[i].filename).name}:{frames[i].lineno} {frames[i].name}" for i in sorted(keep)]
+
+
 def time_command(args, *, n, seq_len, compile_on, device):
     t0 = time.perf_counter()
     st = None
@@ -740,12 +760,12 @@ def time_command(args, *, n, seq_len, compile_on, device):
         st = Stages(device)
         out = time_mode(args.ckpt, args.probe_seqs, args.reserved_dir, args.reserved_json, b_mb=args.probe_mbs,
                         device=device, compile_on=compile_on, n=n, seq_len=seq_len, stages=st)
-        rec = dict(status="complete", **out, exception_type=None, exception_text=None)
-    except Exception as e:  # noqa: BLE001 - the record keeps the type and the text, the screen only the status
+        rec = dict(status="complete", **out, exception_type=None, exception_text=None, exception_where=None)
+    except Exception as e:  # noqa: BLE001 - the record keeps the type, the text and where; the screen only the status
         rec = dict(status="failed", stages=dict(st.seconds) if st else {}, seconds_total=time.perf_counter() - t0,
                    gpu_memory=gpu_memory(device if isinstance(device, torch.device) else None), settings=None,
                    material_bytes=None, materials_finite=None, exception_type=type(e).__name__,
-                   exception_text=str(e))
+                   exception_text=str(e), exception_where=exception_where(e))
     C.write_checked(args.out_record, C.json_text({k: rec[k] for k in TIME_RECORD_KEYS}))
     print("\n".join(time_lines(rec)))
     return 0 if rec["status"] == "complete" else 1
