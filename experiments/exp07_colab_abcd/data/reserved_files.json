@@ -1,0 +1,35 @@
+{
+ "train_files": [
+  "fineweb_train_000001.bin",
+  "fineweb_train_000002.bin",
+  "fineweb_train_000003.bin",
+  "fineweb_train_000004.bin",
+  "fineweb_train_000005.bin",
+  "fineweb_train_000006.bin",
+  "fineweb_train_000007.bin",
+  "fineweb_train_000008.bin",
+  "fineweb_train_000009.bin",
+  "fineweb_train_000010.bin",
+  "fineweb_train_000011.bin",
+  "fineweb_train_000012.bin",
+  "fineweb_train_000013.bin",
+  "fineweb_train_000014.bin",
+  "fineweb_train_000015.bin",
+  "fineweb_train_000016.bin",
+  "fineweb_train_000017.bin"
+ ],
+ "reserved": [
+  {
+   "name": "fineweb_train_000018.bin",
+   "sha256": "8a35ee9b00834e085e20383711d1fa13efe9d05d3d20161cebd60d73ac935fe9"
+  },
+  {
+   "name": "fineweb_train_000019.bin",
+   "sha256": "e4c82c17c1805a8d946580bb09f10575add3fb56dc3305729d75eae083fa2856"
+  },
+  {
+   "name": "fineweb_train_000020.bin",
+   "sha256": "bbdb7866974ce4389c888fce7394a2c05e71cb6a0f1ada2e2a37520a03302b6c"
+  }
+ ]
+}

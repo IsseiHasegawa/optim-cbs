@@ -33,6 +33,8 @@ from test_exp07_part5 import BIG, fake_env, fake_fetch, put_session, put_setup  
 # part 7 (todo1.md revision 5) undone first in tests 3 and 4: the notebook (part 5's helper), todo1.md and the README
 from test_exp07_part5 import undo_part7  # noqa: E402
 from test_exp07_part7 import undo_part7_readme, undo_part7_todo1  # noqa: E402
+# part 9 (stage 1's results in todo1.md; the README's status, todo1 line and Data section) undone first in test 4
+from test_exp07_part9 import undo_part9_readme, undo_part9_todo1  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -419,7 +421,8 @@ D_NEW = "   - 【改定4】線1のpolarは、float64のthin SVDで計算した$U
 
 
 def test_04_todo1_md_has_revision_4_in_its_four_places_only():
-    text = undo_part7_todo1(TODO1.read_text(encoding="utf-8"))  # the checks below are part 6's, on c8eead7's file
+    # the checks below are part 6's, on c8eead7's file: part 9, then part 7, undone
+    text = undo_part7_todo1(undo_part9_todo1(TODO1.read_text(encoding="utf-8")))
     lines = text.splitlines(keepends=True)
     for part in (A_NEW, B_NEW, C_NEW, D_NEW):
         assert text.count(part) == 1, part[:40]
@@ -433,7 +436,7 @@ def test_04_todo1_md_has_revision_4_in_its_four_places_only():
     # the four undone: every byte is revision 3's file
     before = text.replace(A_NEW, A_OLD).replace(B_NEW, "").replace(C_NEW, C_OLD).replace(D_NEW, "")
     assert hashlib.sha256(before.encode("utf-8")).hexdigest() == TODO1_BEFORE_SHA256
-    readme = undo_part7_readme((EXP / "README.md").read_text(encoding="utf-8"))
+    readme = undo_part7_readme(undo_part9_readme((EXP / "README.md").read_text(encoding="utf-8")))
     assert readme.count("[todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 4).") == 1
     assert "revision 3" not in readme
 

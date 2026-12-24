@@ -23,6 +23,8 @@ from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_te
                                exp07_process_state_module, exp07_process_state_test)
 # part 5's fake VM and records in todo1_run's form; its loss rows with the one-step rise; part 7's notebook undone
 from test_exp07_part5 import fake_env, loss_rows, put_run, undo_part7  # noqa: E402
+# part 9 (stage 1's results in todo1.md, the README's status, todo1 line and Data section) undone first in test 6
+from test_exp07_part9 import undo_part9_readme, undo_part9_todo1  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -368,7 +370,7 @@ def test_05_decide4_reads_the_same(tmp_path, monkeypatch):
 # ----------------------------------------------------------------------------- tests 6 and 7: todo1.md, README, notebook
 
 def test_06_todo1_md_has_revision_5_in_its_three_places_only():
-    text = TODO1.read_text(encoding="utf-8")
+    text = undo_part9_todo1(TODO1.read_text(encoding="utf-8"))  # the checks below are part 7's, on c8410c7's file
     lines = text.splitlines(keepends=True)
     assert lines[2] == A_NEW
     b = B_NEW.splitlines(keepends=True)
@@ -386,7 +388,7 @@ def test_06_todo1_md_has_revision_5_in_its_three_places_only():
     assert "\\b" not in B_NEW.replace("\\beta", "")  # no backspace or other escape slipped in
     # the three undone: every byte is revision 4's file
     assert sha(undo_part7_todo1(text)) == TODO1_BEFORE_SHA256
-    readme = README.read_text(encoding="utf-8")
+    readme = undo_part9_readme(README.read_text(encoding="utf-8"))
     assert readme.count(README_NEW) == 1 and "revision 4" not in readme
     assert sha(undo_part7_readme(readme)) == README_BEFORE_SHA256
 
