@@ -36,3 +36,11 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 ## Tools (part 10)
 - `train_exp07.py`: the optional run key `polar_impl` (line 1 only) picks one of todo2.md's six candidates for the exact polar factor U V^T; a run without the key is computed as before.
 - `todo2_polar.py`: todo2.md's line-1 polar candidates: `measure` (the accuracy on 99 matrices, the time of the 48 matrices and the rule's choice), `detcall` (one call of each in the deterministic mode) and `postcheck` (a line-1 run's last-step dump).
+
+## Tools (part 11)
+- `todo2_items.py`: todo2's runs (keys, run ids, the LR grids, the process flags), items, prerequisites, GPU rules and cost rows.
+- `todo2_rules.py`: todo2's rules A to H as pure functions (scores, the edge and divergence runs, the parabola's center, the radius, the auxiliary multiplier, the top tau, the mode).
+- `todo2_run.py`: the Colab tool of todo2 (probe, session, setup, polar, start, watch, stop, classify, postcheck, drivecheck, decisions, finish-check, close-todo1-drivecheck) and its detached supervisor.
+- `exp07_todo2_check.py`: todo2's summary (runs, rules, decisions, tests, pass criteria, units) from the records on Drive.
+- `todo2_upload_wandb.py`: uploads todo2's runs and records to W&B (group `exp07-todo2`).
+- `notebooks/todo2_colab.ipynb`: the Colab notebook of todo2's sessions.

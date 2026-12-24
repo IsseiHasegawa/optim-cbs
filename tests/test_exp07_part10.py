@@ -25,6 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # The answers of 2026-12-22: full float32 and the process state put back, as in the other exp07 tests
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
+# part 11 (the README's part 11 tools) undone first in the README's test
+from test_exp07_part11b import undo_part11_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -101,7 +103,7 @@ def test_01_todo2_md_is_the_approved_bytes():
 
 
 def test_01_b_readme_has_part_10_in_its_three_places_only():
-    text = README.read_text(encoding="utf-8")
+    text = undo_part11_readme(README.read_text(encoding="utf-8"))  # the checks below are part 10's, on commit 18's file
     assert sha(text) == README_SHA256 and len(text.splitlines()) == 38
     for part in (STATUS_NEW, TODO2_LINE, TOOLS10):
         assert text.count(part) == 1, part[:40]

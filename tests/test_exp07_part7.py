@@ -27,6 +27,8 @@ from test_exp07_part5 import fake_env, loss_rows, put_run, undo_part7  # noqa: E
 from test_exp07_part9 import undo_part9_readme, undo_part9_todo1  # noqa: E402
 # part 10 (the README's status, todo2 line and part 10 tools) undone before part 9 in test 6
 from test_exp07_part10 import undo_part10_readme  # noqa: E402
+# part 11 (the README's part 11 tools) undone first in the README's test
+from test_exp07_part11b import undo_part11_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -390,7 +392,7 @@ def test_06_todo1_md_has_revision_5_in_its_three_places_only():
     assert "\\b" not in B_NEW.replace("\\beta", "")  # no backspace or other escape slipped in
     # the three undone: every byte is revision 4's file
     assert sha(undo_part7_todo1(text)) == TODO1_BEFORE_SHA256
-    readme = undo_part9_readme(undo_part10_readme(README.read_text(encoding="utf-8")))
+    readme = undo_part9_readme(undo_part10_readme(undo_part11_readme(README.read_text(encoding="utf-8"))))
     assert readme.count(README_NEW) == 1 and "revision 4" not in readme
     assert sha(undo_part7_readme(readme)) == README_BEFORE_SHA256
 

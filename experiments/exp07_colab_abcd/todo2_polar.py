@@ -2,7 +2,7 @@
 request of 2026-12-24, sec. 2.6), run in a process of their own (torch).
 
     python -u todo2_polar.py measure --dump <dump_step109.pt> --dump-sha256 <hex> --out <json>
-    python -u todo2_polar.py detcall --dump <dump> --dump-sha256 <hex> --impls <name,...> --out <json>
+    python -u todo2_polar.py detcall --dump <dump> --dump-sha256 <hex> [--impls <name,...>] --out <json>
     python -u todo2_polar.py postcheck --dump <dump_step382.pt> --dump-sha256 <hex> --impl <name> --out <json>
 
 The candidates are train_exp07.POLAR_IMPLS (todo2.md's B1a, B1b, B2, B3a, B3b, B4) with the settings fixed there;
@@ -19,8 +19,8 @@ the CPU and back are in the call); a method that raises has no time. The rule: o
 on all 99 matrices and whose median time is shorter than the current method's, the shortest median, ties to the
 earlier in POLAR_IMPLS; none: null (the current method stays).
 detcall (決め方 H): CUBLAS_WORKSPACE_CONFIG=:4096:8 and deterministic algorithms first (as train_exp07.py
---deterministic), then the current method and each of --impls called once on G_raw's 48 matrices; whether each raised
-is recorded, P is not judged.
+--deterministic), then the current method and each of --impls (none when omitted) called once on G_raw's 48 matrices;
+whether each raised is recorded, P is not judged.
 postcheck (todo2.md "方法を替えた場合は…"): a line-1 run's dump (polar "svd", mu 0.0, polar_impl --impl); --impl and the
 current method on its 48 G_raw, judged by 2 and 3; passed only when every matrix meets both.
 
@@ -350,7 +350,8 @@ def main(argv=None, *, ns_max_iter=None):
         p.add_argument("--dump", required=True)
         p.add_argument("--dump-sha256", required=True)
         p.add_argument("--out", required=True)
-    parsers["detcall"].add_argument("--impls", required=True, type=_impl_list)
+    # part 11: optional, so that the current method alone is called when no candidate met 2 and 3 (rule H needs it)
+    parsers["detcall"].add_argument("--impls", default=[], type=_impl_list)
     parsers["postcheck"].add_argument("--impl", required=True, type=_impl)
     args = ap.parse_args(argv)
     deterministic = set_deterministic() if args.cmd == "detcall" else None  # before any CUDA use
