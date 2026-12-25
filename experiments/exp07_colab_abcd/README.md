@@ -4,6 +4,7 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 
 - Aim (the user's words, translated): reproduce the formulas used in the draft "Critical Batch Sizes of Stateful Non-Euclidean Optimizers" as faithfully as possible and show the results in the four-panel figure; the settings may keep the draft from being reproduced completely.
 - Designs: `design/newexp_figA_design_v3_2026-12-22.md` (Figure A), `design/newexp_figB_design_v3_2026-12-22.md` (Figure B). Figures C and D are not designed yet.
+- Precedence: where they differ, `todo/todo4.md` and rows 8 onward of the change log (the Project document `claude/exp07_change_log.md`, section 3) take precedence over the two design files above, which are not edited (todo4.md's decision 9).
 - Lines (all MuonH on the #37 code with 8 layers and width 384): line 1 = no momentum, exact polar factor (SVD); line 2 = no momentum, NS5; line 3 = Nesterov beta 0.95, NS5.
 - exp04 and exp05 are used as reference only; exp06 is a separate experiment.
 - Mac working tree: `~/Documents/soap-cbs-exp07` (branch `feat/exp07-colab-abcd`).
@@ -12,6 +13,7 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 - todo1: pilot stage 1 (timing, sizes, GPU types and implementation tests): [todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 5). Passed on 2026-12-24 (the results are in its last section).
 - todo2: pilot stage 2 (the three lines' LR centers, the auxiliary AdamW's multiplier, the EWA radius, the top tau, line 1's polar method and the deterministic mode): [todo/todo2.md](todo/todo2.md) (approved 2026-12-24). Passed on 2026-12-24 (the results are in its last section).
 - todo3: pilot stage 3 (the target loss and the common token count, from one run of each line at 524,288 for 763 steps): [todo/todo3.md](todo/todo3.md) (approved 2026-12-24). Passed on 2026-12-25 (the results are in its last section).
+- todo4: production (all groups of Figure A, the analysis checkpoints that Figure B uses, the auxiliary AdamW check and rule 13's added batches): [todo/todo4.md](todo/todo4.md) (approved 2026-12-25, v4). Not started.
 
 ## Data
 - `data/reserved_files.json`: the 17 training files and the 3 reserved files (names and SHA-256) that stage 1's `setup` fixed (todo1.md 決めること 5), the same bytes as `MyDrive/optim-cbs/exp07/data/reserved_files.json` (SHA-256 `637e34c65b4e0674c76d04183d1d56b36a4ffb64392cbbaf47f3b8c61e08defd`).
