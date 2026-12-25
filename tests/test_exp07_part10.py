@@ -31,6 +31,8 @@ from test_exp07_part11b import undo_part11_readme  # noqa: E402
 from test_exp07_stage2_results import undo_stage2_readme, undo_stage2_todo2  # noqa: E402
 # part 13 (the README's status, todo3 line and part 12 and 13 tools) undone first in the README's test
 from test_exp07_part13b import undo_part13_readme  # noqa: E402
+# stage 3's results (the README's status line and todo3 line) undone first in the README's test
+from test_exp07_stage3_results import undo_stage3_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -109,7 +111,8 @@ def test_01_todo2_md_is_the_approved_bytes():
 
 def test_01_b_readme_has_part_10_in_its_three_places_only():
     # the checks below are part 10's, on commit 18's file
-    text = undo_part11_readme(undo_stage2_readme(undo_part13_readme(README.read_text(encoding="utf-8"))))
+    text = undo_part11_readme(undo_stage2_readme(undo_part13_readme(undo_stage3_readme(
+        README.read_text(encoding="utf-8")))))
     assert sha(text) == README_SHA256 and len(text.splitlines()) == 38
     for part in (STATUS_NEW, TODO2_LINE, TOOLS10):
         assert text.count(part) == 1, part[:40]

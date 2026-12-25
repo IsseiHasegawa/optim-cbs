@@ -1,6 +1,6 @@
 # exp07: the mentor's four-panel figure (A-D) on Colab Pro+ (an independent experiment)
 
-Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was run on Colab Pro+ (an A100 and an L4) and passed on 2026-12-24; pilot stage 2 (todo2) was run on Colab Pro+ (an A100) and passed on 2026-12-24; stage 3 (todo3) was approved on 2026-12-24 and its tools were built (parts 12 and 13).
+Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was run on Colab Pro+ (an A100 and an L4) and passed on 2026-12-24; pilot stage 2 (todo2) was run on Colab Pro+ (an A100) and passed on 2026-12-24; pilot stage 3 (todo3) was run on Colab Pro+ (an A100) and passed on 2026-12-25.
 
 - Aim (the user's words, translated): reproduce the formulas used in the draft "Critical Batch Sizes of Stateful Non-Euclidean Optimizers" as faithfully as possible and show the results in the four-panel figure; the settings may keep the draft from being reproduced completely.
 - Designs: `design/newexp_figA_design_v3_2026-12-22.md` (Figure A), `design/newexp_figB_design_v3_2026-12-22.md` (Figure B). Figures C and D are not designed yet.
@@ -11,7 +11,7 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 ## TODO
 - todo1: pilot stage 1 (timing, sizes, GPU types and implementation tests): [todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 5). Passed on 2026-12-24 (the results are in its last section).
 - todo2: pilot stage 2 (the three lines' LR centers, the auxiliary AdamW's multiplier, the EWA radius, the top tau, line 1's polar method and the deterministic mode): [todo/todo2.md](todo/todo2.md) (approved 2026-12-24). Passed on 2026-12-24 (the results are in its last section).
-- todo3: pilot stage 3 (the target loss and the common token count, from one run of each line at 524,288 for 763 steps): [todo/todo3.md](todo/todo3.md) (approved 2026-12-24).
+- todo3: pilot stage 3 (the target loss and the common token count, from one run of each line at 524,288 for 763 steps): [todo/todo3.md](todo/todo3.md) (approved 2026-12-24). Passed on 2026-12-25 (the results are in its last section).
 
 ## Data
 - `data/reserved_files.json`: the 17 training files and the 3 reserved files (names and SHA-256) that stage 1's `setup` fixed (todo1.md 決めること 5), the same bytes as `MyDrive/optim-cbs/exp07/data/reserved_files.json` (SHA-256 `637e34c65b4e0674c76d04183d1d56b36a4ffb64392cbbaf47f3b8c61e08defd`).

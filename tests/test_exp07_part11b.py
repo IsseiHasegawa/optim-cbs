@@ -5,7 +5,8 @@ replaced).
 
 The supervisor runs as on Colab, as its own process, with a fake torchrun (train_exp07.py, or todo2_run.py's sweep
 entry, in-process at seq_len 64), a fake nvidia-smi and a fake torch probe, as stage 1's tests do (this file keeps its
-own copy: it imports no other part's test file but tests/test_exp07_stage2_results.py's undo of the README). The runs
+own copy: it imports no other part's test file but the README's undos of tests/test_exp07_stage3_results.py,
+test_exp07_part13b.py and test_exp07_stage2_results.py). The runs
 keep their stage-2 names and keys but are made small by EXP07_TEST_TODO2_SHRINK (B = 64 tokens, 4 steps, det 14 steps,
 one EWA tau); EXP07_TEST_TODO2_PATCH gives the tool's processes the same small version set (raw and tau 0.9 with both
 radii) and, where a test says so, a stand-in rule.
@@ -37,6 +38,8 @@ from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_te
 from test_exp07_stage2_results import undo_stage2_readme  # noqa: E402
 # part 13 (the README's status, todo3 line and part 12 and 13 tools) undone first in the README's test
 from test_exp07_part13b import undo_part13_readme  # noqa: E402
+# stage 3's results (the README's status line and todo3 line) undone first in the README's test
+from test_exp07_stage3_results import undo_stage3_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -1096,8 +1099,8 @@ def test_07_a_notebook_is_valid_and_its_commands_parse():
 
 
 def test_07_b_readme_has_part_11_after_its_last_line():
-    text = undo_stage2_readme(undo_part13_readme(
-        README.read_text(encoding="utf-8")))  # the checks below are part 11's
+    text = undo_stage2_readme(undo_part13_readme(undo_stage3_readme(
+        README.read_text(encoding="utf-8"))))  # the checks below are part 11's
     assert sha(text) == README_SHA256 and len(text.splitlines()) == 46
     before = undo_part11_readme(text)
     assert sha(before) == README_PART10_SHA256 and len(before.splitlines()) == 38

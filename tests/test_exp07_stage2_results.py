@@ -4,7 +4,8 @@ on 2026-12-24 21:35 EST) and the README's status and todo2 lines. Text only: no 
 The request's texts are kept here once, as written: undo_stage2_todo2 gives back the todo2.md the user approved and
 undo_stage2_readme part 11's README, byte for byte. tests/test_exp07_part10.py, test_exp07_part11b.py,
 test_exp07_part9.py, test_exp07_part7.py and test_exp07_part6.py undo these first. This file imports no other test
-file but tests/test_exp07_part13b.py's undo_part13_readme, which test 3 applies first (the others import this file).
+file but tests/test_exp07_stage3_results.py's undo_stage3_readme and tests/test_exp07_part13b.py's
+undo_part13_readme, which test 3 applies first, in that order (the others import this file).
 """
 import hashlib
 import re
@@ -16,6 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
 from test_exp07_part13b import undo_part13_readme  # noqa: E402
+# stage 3's results (the README's status line and todo3 line) undone first in the README's test
+from test_exp07_stage3_results import undo_stage3_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -170,7 +173,7 @@ def test_02_the_results_lines_and_formulas_as_written():
 # ----------------------------------------------------------------------------- test 3: the README
 
 def test_03_readme_has_stage_2_in_its_two_places_only():
-    data = undo_part13_readme(README.read_bytes().decode("utf-8")).encode("utf-8")
+    data = undo_part13_readme(undo_stage3_readme(README.read_bytes().decode("utf-8"))).encode("utf-8")
     text = data.decode("utf-8")
     assert hashlib.sha256(data).hexdigest() == README_SHA256 and len(text.splitlines()) == README_LINES
     for part in (STATUS_NEW, TODO2_LINE_NEW):
