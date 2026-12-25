@@ -1,6 +1,6 @@
 # exp07: the mentor's four-panel figure (A-D) on Colab Pro+ (an independent experiment)
 
-Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was run on Colab Pro+ (an A100 and an L4) and passed on 2026-12-24; pilot stage 2 (todo2) was run on Colab Pro+ (an A100) and passed on 2026-12-24; stage 3 (todo3) was approved on 2026-12-24 and its tools are being built.
+Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was run on Colab Pro+ (an A100 and an L4) and passed on 2026-12-24; pilot stage 2 (todo2) was run on Colab Pro+ (an A100) and passed on 2026-12-24; stage 3 (todo3) was approved on 2026-12-24 and its tools were built (parts 12 and 13).
 
 - Aim (the user's words, translated): reproduce the formulas used in the draft "Critical Batch Sizes of Stateful Non-Euclidean Optimizers" as faithfully as possible and show the results in the four-panel figure; the settings may keep the draft from being reproduced completely.
 - Designs: `design/newexp_figA_design_v3_2026-12-22.md` (Figure A), `design/newexp_figB_design_v3_2026-12-22.md` (Figure B). Figures C and D are not designed yet.
@@ -11,6 +11,7 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 ## TODO
 - todo1: pilot stage 1 (timing, sizes, GPU types and implementation tests): [todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 5). Passed on 2026-12-24 (the results are in its last section).
 - todo2: pilot stage 2 (the three lines' LR centers, the auxiliary AdamW's multiplier, the EWA radius, the top tau, line 1's polar method and the deterministic mode): [todo/todo2.md](todo/todo2.md) (approved 2026-12-24). Passed on 2026-12-24 (the results are in its last section).
+- todo3: pilot stage 3 (the target loss and the common token count, from one run of each line at 524,288 for 763 steps): [todo/todo3.md](todo/todo3.md) (approved 2026-12-24).
 
 ## Data
 - `data/reserved_files.json`: the 17 training files and the 3 reserved files (names and SHA-256) that stage 1's `setup` fixed (todo1.md 決めること 5), the same bytes as `MyDrive/optim-cbs/exp07/data/reserved_files.json` (SHA-256 `637e34c65b4e0674c76d04183d1d56b36a4ffb64392cbbaf47f3b8c61e08defd`).
@@ -44,3 +45,15 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 - `exp07_todo2_check.py`: todo2's summary (runs, rules, decisions, tests, pass criteria, units) from the records on Drive.
 - `todo2_upload_wandb.py`: uploads todo2's runs and records to W&B (group `exp07-todo2`).
 - `notebooks/todo2_colab.ipynb`: the Colab notebook of todo2's sessions.
+
+## Tools (part 12)
+- `train_exp07.py`: the resume slots (`resume/state_a.pt` and `resume/state_b.pt`, written in place on the mirror) by `--state-every-minutes` and `--state-at-steps`, the resume from them by `--resume-from-slots`, and the slots blanked after a complete run; a process without these flags runs as before.
+- `todo3_items.py`: todo3's runs (keys, run ids, the whole-val rows, the process flags), the values read from stage 2's summary, items, prerequisites and cost rows.
+- `todo3_rules.py`: todo3's rules T, E, C and F and the reported values as pure functions.
+
+## Tools (part 13)
+- `todo3_run.py`: the Colab tool of todo3 (probe, session, setup, start, watch, stop, classify, statecheck-wait, statecheck-judge, trash, decisions, drivecheck, finish-check) and its detached supervisor.
+- `todo3_statecheck_entry.py`: the entry of statecheck r's first process, which stops it with SIGKILL after step 50 once step 45's slot is on Drive.
+- `exp07_todo3_check.py`: todo3's summary (runs, stage 2's values used, rules T, E, C and F, the reported values, statecheck, pass criteria, units) from the records on Drive.
+- `todo3_upload_wandb.py`: uploads todo3's runs and records to W&B (group `exp07-todo3`) and writes the W&B fields to the local ledger too.
+- `notebooks/todo3_colab.ipynb`: the Colab notebook of todo3's A100 session and of the CPU runtime after it.

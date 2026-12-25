@@ -35,6 +35,8 @@ from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_te
                                exp07_process_state_module, exp07_process_state_test)
 # stage 2's results (the README's status and todo2 line) undone first in test 7 b
 from test_exp07_stage2_results import undo_stage2_readme  # noqa: E402
+# part 13 (the README's status, todo3 line and part 12 and 13 tools) undone first in the README's test
+from test_exp07_part13b import undo_part13_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -1094,7 +1096,8 @@ def test_07_a_notebook_is_valid_and_its_commands_parse():
 
 
 def test_07_b_readme_has_part_11_after_its_last_line():
-    text = undo_stage2_readme(README.read_text(encoding="utf-8"))  # the checks below are part 11's
+    text = undo_stage2_readme(undo_part13_readme(
+        README.read_text(encoding="utf-8")))  # the checks below are part 11's
     assert sha(text) == README_SHA256 and len(text.splitlines()) == 46
     before = undo_part11_readme(text)
     assert sha(before) == README_PART10_SHA256 and len(before.splitlines()) == 38
