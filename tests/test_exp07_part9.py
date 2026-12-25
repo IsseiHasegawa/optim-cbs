@@ -23,6 +23,8 @@ from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_te
 from test_exp07_part10 import undo_part10_readme  # noqa: E402
 # part 11 (the README's part 11 tools) undone first in the README's test
 from test_exp07_part11b import undo_part11_readme  # noqa: E402
+# stage 2's results (the README's status and todo2 line) undone first in the README's test
+from test_exp07_stage2_results import undo_stage2_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -216,7 +218,7 @@ def test_01_todo1_md_has_the_results_in_its_last_section_only():
 
 def test_02_readme_has_part_9_in_its_three_places_only():
     # the checks below are part 9's, on 1e4afdb's file
-    text = undo_part10_readme(undo_part11_readme(README.read_text(encoding="utf-8")))
+    text = undo_part10_readme(undo_part11_readme(undo_stage2_readme(README.read_text(encoding="utf-8"))))
     assert sha(text) == README_SHA256
     for part in (STATUS_NEW, TODO1_LINE_NEW, DATA + TOOLS3):
         assert text.count(part) == 1, part[:40]

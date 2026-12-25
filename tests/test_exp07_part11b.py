@@ -5,9 +5,10 @@ replaced).
 
 The supervisor runs as on Colab, as its own process, with a fake torchrun (train_exp07.py, or todo2_run.py's sweep
 entry, in-process at seq_len 64), a fake nvidia-smi and a fake torch probe, as stage 1's tests do (this file keeps its
-own copy: it imports no other part's test file). The runs keep their stage-2 names and keys but are made small by
-EXP07_TEST_TODO2_SHRINK (B = 64 tokens, 4 steps, det 14 steps, one EWA tau); EXP07_TEST_TODO2_PATCH gives the tool's
-processes the same small version set (raw and tau 0.9 with both radii) and, where a test says so, a stand-in rule.
+own copy: it imports no other part's test file but tests/test_exp07_stage2_results.py's undo of the README). The runs
+keep their stage-2 names and keys but are made small by EXP07_TEST_TODO2_SHRINK (B = 64 tokens, 4 steps, det 14 steps,
+one EWA tau); EXP07_TEST_TODO2_PATCH gives the tool's processes the same small version set (raw and tau 0.9 with both
+radii) and, where a test says so, a stand-in rule.
 Tests that train are SLOW (skipped with EXP07_QUICK=1).
 
 undo_part11_readme gives back part 10's README (commit 18) from today's; the README tests of parts 6, 7, 9 and 10
@@ -32,6 +33,8 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
+# stage 2's results (the README's status and todo2 line) undone first in test 7 b
+from test_exp07_stage2_results import undo_stage2_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -1091,7 +1094,7 @@ def test_07_a_notebook_is_valid_and_its_commands_parse():
 
 
 def test_07_b_readme_has_part_11_after_its_last_line():
-    text = README.read_text(encoding="utf-8")
+    text = undo_stage2_readme(README.read_text(encoding="utf-8"))  # the checks below are part 11's
     assert sha(text) == README_SHA256 and len(text.splitlines()) == 46
     before = undo_part11_readme(text)
     assert sha(before) == README_PART10_SHA256 and len(before.splitlines()) == 38
