@@ -529,7 +529,8 @@ def test_02_b_setup_fails_without_a_usable_summary(monkeypatch, tmp_path):
 
 @pytest.fixture(scope="module")
 def flow(tmp_path_factory):
-    """The statecheck as on Colab: phase 1, the waits, phase 2 refused and then started, the judge."""
+    """The statecheck as on Colab: phase 1, phase 2 refused before the wait, the one wait of (r)'s attempt (matched on
+    its third read), a second wait refused before the Drive API is read, phase 2, the judge."""
     if QUICK:
         pytest.skip("EXP07_QUICK=1 skips the slow tests")
     tmp = tmp_path_factory.mktemp("flow")
@@ -546,20 +547,16 @@ def flow(tmp_path_factory):
         out.killed_files = sorted(p.name for p in (killed / "resume").iterdir()) if killed.is_dir() else None
         out.local_r_after_kill = (C.runs_root() / r).exists()
         out.r_drive_slots = M.slots_on_drive(env.drive, r)
-        # the wait: never matching within the limit, then a duplicate name, then phase 2 refused
-        mp.setenv("EXP07_TEST_WAIT_MAX_S", "0.4")
-        env.fake.stale_reads = 10 ** 6
-        out.wait1 = run_tool("statecheck-wait")
-        env.fake.stale_reads = 0
-        rid_resume = env.fake.rel(env.drive / r / "resume")
-        env.fake.extra[rid_resume] = [dict(id="dup", name="state_a.pt", size="1", md5Checksum="1" * 32)]
-        out.wait2 = run_tool("statecheck-wait")
-        env.fake.extra.clear()
-        out.refused = run_tool("start", "statecheck", "--units-now", "98")
-        mp.setenv("EXP07_TEST_WAIT_MAX_S", "30")
-        env.fake.stale_reads = 2
-        out.wait3 = run_tool("statecheck-wait")
+        out.refused = run_tool("start", "statecheck", "--units-now", "98")  # no wait yet
+        env.fake.stale_reads = 2  # the one wait matches on its third read
+        out.wait = run_tool("statecheck-wait")
         out.waits = M.wait_results(env.drive, r)
+        calls, queries = [], len(env.fake.queries)
+        mp.setattr(M, "api_service", lambda: calls.append(1) or env.fake)
+        out.wait_again = run_tool("statecheck-wait")
+        out.wait_again_reads = (len(calls), len(env.fake.queries) - queries)
+        mp.setattr(M, "api_service", lambda: env.fake)
+        out.waits_after = M.wait_results(env.drive, r)
         out.p2_pid, out.p2_spec, out.p2_text = start_and_wait("statecheck", "97")
         out.r2 = ledger(env.drive, r)
         out.again = run_tool("start", "statecheck", "--units-now", "96")
@@ -602,21 +599,25 @@ def test_03_a_phase_1_runs_u_then_stops_r_and_moves_its_folder(flow):
 
 
 @SLOW
-def test_03_b_the_wait_times_out_refuses_a_duplicate_then_matches(flow):
-    code, text = flow.wait1
-    assert code == 1 and "matched False" in text
-    code, text = flow.wait2
-    assert code == 1 and "matched False" in text
-    code, text = flow.wait3
-    assert code == 0 and "matched True" in text
-    w1, w2, w3 = flow.waits
-    assert w1["matched"] is False and w1["reads"] >= 2 and w1["seconds"] >= 0.4
-    assert w2["matched"] is False and w2["drive_last"]["files"]["state_a.pt"]["count"] == 2
-    assert w3["matched"] is True and w3["reads"] == 3 and w3["run_id"] == sc_rid("r")
-    assert w3["local"]["state_a.pt"]["md5"] == w3["drive_last"]["files"]["state_a.pt"]["md5"]
-    assert len({w["file"] for w in flow.waits}) == 3  # each a new file
+def test_03_b_one_wait_matches_and_a_second_is_refused_unread(flow):
+    r = sc_rid("r")
     code, text = flow.refused
-    assert code == M.EXIT_REFUSED and "not matched true" in text
+    assert code == M.EXIT_REFUSED
+    assert "the first statecheck-wait result of this attempt is None, not matched true" in text
+    code, text = flow.wait
+    assert code == 0 and "matched True" in text
+    (w,) = flow.waits
+    assert w["matched"] is True and w["reads"] == 3 and w["run_id"] == r and w["attempt"] == 1
+    assert w["local"]["state_a.pt"]["md5"] == w["drive_last"]["files"]["state_a.pt"]["md5"]
+    assert re.fullmatch(rf"wait_{re.escape(r)}_\d{{8}}T\d{{6}}Z\.json", w["file"])
+    # reported only: the seconds from the kill (the entry's marker, in the ledger) to the wait's start
+    assert w["kill_epoch"] == flow.r1["kill"]["epoch"] and isinstance(w["since_kill_at_start_s"], float)
+    assert 0 <= w["since_kill_at_start_s"] and w["kill_epoch"] + w["since_kill_at_start_s"] <= w["epoch"]
+    # a second wait of the attempt: refused, the Drive API never read, no new result
+    code, text = flow.wait_again
+    assert code == M.EXIT_REFUSED and flow.wait_again_reads == (0, 0) and flow.waits_after == flow.waits
+    assert f"{w['file']} (matched True, " in text
+    assert "statecheck-waitは(r)を止めるごとに1回（todo3.md）。matched Falseなら相談する" in text
 
 
 @SLOW
@@ -643,6 +644,9 @@ def test_03_d_the_judge_passes_criteria_1_to_4(flow):
     rec = flow.judge_rec
     assert code == 0, text
     assert rec["kind"] == "judge" and rec["criteria"] == {"1": True, "2": True, "3": True, "4": True, "5": None}
+    (w,) = flow.waits
+    assert rec["details"]["3"] == dict(file=w["file"], matched=True, seconds=w["seconds"], limit_s=600, results=1,
+                                       kill_epoch=w["kill_epoch"], since_kill_at_start_s=w["since_kill_at_start_s"])
     assert rec["record_id"] == "exp07-todo3-statecheck_a100_a1" and rec["passed_1to4"] is True
     assert rec["details"]["1"]["losses_u"] == rec["details"]["1"]["losses_r"] and \
         sorted(rec["details"]["1"]["losses_u"]) == sorted(V3)
@@ -729,6 +733,105 @@ def test_03_g_the_entry_stops_only_after_the_slots_ok_copy(tmp_path):
     assert killed == [1]
     with pytest.raises(ValueError):
         E.make_hook(fake_t, "rid_r", marker, 50, 45, "c")
+
+
+def killed_r(env, *, kill_epoch=None):
+    """Made-up records of phase 1's end: (u) complete, (r) killed_for_statecheck (with the entry's marker as its
+    ledger's kill when kill_epoch is given), (r)'s moved folder with its two slots, and the same two on Drive."""
+    u, r = sc_rid("u"), sc_rid("r")
+    put_ledger(env.drive, u, "complete")
+    put_complete_end(env.drive, u)
+    put_ledger(env.drive, r, M.KILLED, **({} if kill_epoch is None else dict(kill=dict(
+        run_id=r, after_step=7, state_step=6, slot="a", epoch=kill_epoch))))
+    for name, fill in (("state_a.pt", b"a"), ("state_b.pt", b"b")):
+        for root in (TC.killed_root(), env.drive):
+            (root / r / "resume").mkdir(parents=True, exist_ok=True)
+            (root / r / "resume" / name).write_bytes(fill * 4096)
+    return r
+
+
+TALK_WAIT = "statecheck-waitは(r)を止めるごとに1回（todo3.md）。matched Falseなら相談する"
+
+
+def test_03_h_a_wait_that_times_out_refuses_phase_2_and_a_second_wait_unread(monkeypatch, tmp_path):
+    env = fake_env(monkeypatch, tmp_path)
+    kill_epoch = time.time() - 5
+    r = killed_r(env, kill_epoch=kill_epoch)
+    monkeypatch.setenv("EXP07_TEST_WAIT_MAX_S", "0.4")
+    env.fake.stale_reads = 10 ** 6
+    code, text = run_tool("statecheck-wait")
+    assert code == 1 and "matched False" in text
+    (w,) = M.wait_results(env.drive, r)
+    assert w["matched"] is False and w["reads"] >= 2 and w["seconds"] >= 0.4
+    assert w["kill_epoch"] == kill_epoch and w["since_kill_at_start_s"] >= 5
+    code, text = run_tool("start", "statecheck", "--units-now", "98")
+    assert code == M.EXIT_REFUSED and "the first statecheck-wait result of this attempt is False, not matched true" \
+        in text and nothing_started()
+    # the second wait: refused before the Drive API is read, even with Drive's slots now readable
+    env.fake.stale_reads = 0
+    calls, queries = [], len(env.fake.queries)
+    monkeypatch.setattr(M, "api_service", lambda: calls.append(1) or env.fake)
+    code, text = run_tool("statecheck-wait")
+    assert code == M.EXIT_REFUSED and calls == [] and len(env.fake.queries) == queries
+    assert f"{r} already has a statecheck-wait result: {w['file']} (matched False, " in text and TALK_WAIT in text
+    assert M.wait_results(env.drive, r) == [w]
+    code, text = run_tool("start", "statecheck", "--units-now", "97")
+    assert code == M.EXIT_REFUSED and "is False, not matched true" in text and nothing_started()
+
+
+def test_03_i_a_duplicate_name_on_drive_is_not_matched_and_refuses_phase_2(monkeypatch, tmp_path):
+    env = fake_env(monkeypatch, tmp_path)
+    r = killed_r(env)  # no kill in the ledger: the reported seconds are null
+    monkeypatch.setenv("EXP07_TEST_WAIT_MAX_S", "0.4")
+    env.fake.extra[env.fake.rel(env.drive / r / "resume")] = [dict(id="dup", name="state_a.pt", size="1",
+                                                                   md5Checksum="1" * 32)]
+    code, text = run_tool("statecheck-wait")
+    assert code == 1 and "matched False" in text
+    (w,) = M.wait_results(env.drive, r)
+    assert w["matched"] is False and w["drive_last"]["files"]["state_a.pt"]["count"] == 2
+    assert w["drive_last"]["files"]["state_b.pt"]["count"] == 1 and w["reads"] >= 2
+    assert w["kill_epoch"] is None and w["since_kill_at_start_s"] is None
+    code, text = run_tool("start", "statecheck", "--units-now", "98")
+    assert code == M.EXIT_REFUSED and "is False, not matched true" in text and nothing_started()
+
+
+def put_wait(drive, rid, name, **fields):
+    folder = M.statecheck_dir(drive)
+    folder.mkdir(parents=True, exist_ok=True)
+    rec = dict(run_id=rid, attempt=1, file=name, **fields)
+    (folder / name).write_text(json.dumps(rec))
+    return rec
+
+
+def test_03_j_phase_2_and_criterion_3_use_the_attempts_first_wait(monkeypatch, tmp_path):
+    env = fake_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("EXP07_TEST_BLANK_MAX_S", "0.3")
+    u, r = sc_rid("u"), killed_r(env, kill_epoch=990.0)
+    # the first by epoch, though its name sorts after the other's
+    first = put_wait(env.drive, r, f"wait_{r}_20261225T160000Z.json", matched=False, seconds=600.1, reads=60,
+                     epoch=1000.0, kill_epoch=990.0, since_kill_at_start_s=10.0)
+    put_wait(env.drive, r, f"wait_{r}_20261225T150000Z.json", matched=True, seconds=2.0, reads=2, epoch=2000.0,
+             kill_epoch=990.0, since_kill_at_start_s=1008.0)
+    assert M.first_wait(env.drive, r) == first
+    code, text = run_tool("start", "statecheck", "--units-now", "98")
+    assert code == M.EXIT_REFUSED and "is False, not matched true" in text and nothing_started()
+    code, text = run_tool("statecheck-wait")
+    assert code == M.EXIT_REFUSED and first["file"] in text and TALK_WAIT in text
+    # the judge, with (u) and (r) complete (made-up records)
+    for rid in (u, r):
+        put_ledger(env.drive, rid, "complete")
+        (env.drive / rid / "end.json").write_text(json.dumps(dict(run_id=rid, status="complete",
+                                                                  final_params_sha256="f" * 64)))
+        (env.drive / rid / "val.jsonl").write_text(json.dumps(dict(step=M.sc_steps(), kinds=["final"],
+                                                                   versions={"raw": dict(loss=3.5)})) + "\n")
+    code, text = run_tool("statecheck-judge")
+    rec = M.records(env.drive, "statecheck")[-1][1]
+    assert code == 1 and M.TALK_SC in text and rec["kind"] == "judge"
+    assert rec["criteria"]["1"] is True and rec["criteria"]["3"] is False
+    assert rec["details"]["3"] == dict(file=first["file"], matched=False, seconds=600.1, limit_s=600, results=2,
+                                       kill_epoch=990.0, since_kill_at_start_s=10.0)
+    assert f"statecheck/{first['file']}" in rec["files"]
+    assert "since_kill_at_start_s" in text.split("criterion 3:")[1].splitlines()[0]
 
 
 # ----------------------------------------------------------------------------- test 4: trash

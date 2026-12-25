@@ -31,14 +31,15 @@ and the A100; (6) setup passed in this runtime and todo3_items.prereq_problems i
 most DRIVE_STOP_BYTES (written into the ledgers); (8) stage 2's summary chosen again is the file and SHA-256 of this
 runtime's setup record. trash is its own command (start trash is refused).
 
-statecheck's phase is decided from the records: with (r)'s last attempt killed_for_statecheck, phase 2 resumes it
-(same run id, --resume-from-slots <todo3>/<r>/resume) once the latest statecheck-wait result of that attempt has
-matched true, and is refused otherwise; else phase 1 runs (u) from scratch (its next attempt) unless its last attempt
-is complete, and then (r)'s first process (todo3_statecheck_entry.py, its next attempt); with both complete nothing
-starts. A target run whose last attempt is interrupted resumes in the same attempt when its Drive resume/ folder holds
-a slot that is not SLOT_BLANK; a resume that train_exp07 refuses (exp07_resume_select: chosen null, exit code 2) adds
-that JSON to the old ledger as resume_refused (it stays interrupted) and the next attempt runs from scratch in the same
-start; with no such slot the next attempt runs from scratch.
+statecheck's phase is decided from the records: with (r)'s last attempt killed_for_statecheck, phase 2 resumes it (same
+run id, --resume-from-slots <todo3>/<r>/resume) once the first statecheck-wait result of that attempt has matched true,
+and is refused otherwise (statecheck-wait runs once per (r) attempt: a second one is refused without reading the Drive
+API, since todo3.md's 10-minute wait is one wait per stop); else phase 1 runs (u) from scratch (its next attempt) unless
+its last attempt is complete, and then (r)'s first process (todo3_statecheck_entry.py, its next attempt); with both
+complete nothing starts. A target run whose last attempt is interrupted resumes in the same attempt when its Drive
+resume/ folder holds a slot that is not SLOT_BLANK; a resume that train_exp07 refuses (exp07_resume_select: chosen null,
+exit code 2) adds that JSON to the old ledger as resume_refused (it stays interrupted) and the next attempt runs from
+scratch in the same start; with no such slot the next attempt runs from scratch.
 
 The Drive API is read only in this tool's own process (statecheck-wait, statecheck-judge, trash, setup's and start's
 storageQuota), never in the detached supervisor (the request, sec. 1). The local and Drive ledgers are compared with
@@ -747,9 +748,11 @@ def wait_results(drive, rid):
     return sorted(found, key=lambda w: (w.get("epoch", 0), w.get("at", "")))
 
 
-def last_wait(drive, rid):
+def first_wait(drive, rid):
+    """The result that counts (the request of 2026-12-25): the attempt's first, by epoch. statecheck-wait writes one per
+    attempt; a file put there by hand does not replace it."""
     found = wait_results(drive, rid)
-    return found[-1] if found else None
+    return found[0] if found else None
 
 
 def run_spec(keys, kind, meta):
@@ -789,11 +792,11 @@ def statecheck_plan(drive, vals, runs_root=None):
             raise C.Refused(f"{rrid} is {KILLED} but (u)'s last attempt is {us}: phase 2 waits for a complete (u) "
                             "(a talk)")
         led = TC.read_ledger(drive, rrid) or {}
-        wait = last_wait(drive, rrid)
+        wait = first_wait(drive, rrid)
         if wait is None or wait.get("matched") is not True:
-            raise C.Refused(f"{rrid}: the latest statecheck-wait result is {None if wait is None else wait.get('matched')}"
-                            ", not matched true: (r) is not resumed until Drive's slots are known to be the local ones "
-                            "(the request's sec. 2.5; a talk)")
+            raise C.Refused(f"{rrid}: the first statecheck-wait result of this attempt is "
+                            f"{None if wait is None else wait.get('matched')}, not matched true: (r) is not resumed "
+                            "until Drive's slots are known to be the local ones (the request's sec. 2.5; a talk)")
         cmd = dict(entry="resume", tag="r", resume=True, phase=2, wait=dict(file=wait.get("file"),
                                                                             matched=True, seconds=wait.get("seconds")),
                    kill=led.get("kill"), runs=[run_spec(keys("r", ratt), "statecheck", dict(meta, tag="r",
@@ -1503,11 +1506,22 @@ def new_file(folder, stem):
 
 def statecheck_wait(drive):
     """The request's sec. 2.5: the size and MD5 of the moved folder's two slots against Drive's (by the API), read every
-    WAIT_EVERY_S seconds for at most WAIT_MAX_S; the result goes to a new todo3/statecheck/wait_<r>_<UTC>.json."""
+    WAIT_EVERY_S seconds for at most WAIT_MAX_S; the result goes to a new todo3/statecheck/wait_<r>_<UTC>.json.
+    Once per (r) attempt (the request of 2026-12-25): todo3.md waits once per stop, so a second wait cannot extend the
+    10-minute limit; with a result of the attempt already there it is refused before the API is read. The seconds
+    from the kill to the wait's start are reported only (criterion 3 counts from the wait's start)."""
     TC.require_drive()
     status, att, rid, _ = unit_state(drive, sc_unit("r"), C.runs_root())
     if status != KILLED:
         raise C.Refused(f"(r)'s last attempt {rid} is {status}, not {KILLED}: statecheck-wait follows phase 1")
+    before = wait_results(drive, rid)
+    if before:
+        shown = "; ".join(f"{w.get('file')} (matched {w.get('matched')}, "
+                          + (f"{w['seconds']:.1f} s" if isinstance(w.get("seconds"), (int, float)) else
+                             f"{w.get('seconds')} s") + ")" for w in before)
+        raise C.Refused(f"{rid} already has a statecheck-wait result: {shown}. "
+                        "statecheck-waitは(r)を止めるごとに1回（todo3.md）。matched Falseなら相談する")
+    kill_epoch = ((TC.read_ledger(drive, rid) or {}).get("kill") or {}).get("epoch")
     folder = TC.killed_root() / rid / "resume"
     local = {}
     for name in SLOT_FILES:
@@ -1517,6 +1531,7 @@ def statecheck_wait(drive):
         local[name] = dict(size=p.stat().st_size, md5=md5_file(p))
     svc = api_service()
     t0, reads, last, matched = time.monotonic(), 0, None, False
+    since_kill = None if kill_epoch is None else time.time() - kill_epoch
     every, most = tv3("WAIT_EVERY_S"), tv3("WAIT_MAX_S")
     while True:
         fid = api_folder(svc, drive, rid, "resume")
@@ -1531,7 +1546,8 @@ def statecheck_wait(drive):
         time.sleep(min(every, max(0.0, most - secs)))
     out = new_file(statecheck_dir(drive), f"wait_{rid}_{C.compact()}")
     rec = dict(run_id=rid, attempt=att, local=local, local_folder=str(folder), drive_last=last, reads=reads,
-               seconds=secs, matched=matched, every_s=every, max_s=most, file=out.name, at=C.iso(),
+               seconds=secs, matched=matched, every_s=every, max_s=most, kill_epoch=kill_epoch,
+               since_kill_at_start_s=since_kill, file=out.name, at=C.iso(),
                epoch=time.time(), runtime_id=C.runtime_id(), boot_id=C.boot_id(), commit=TC.commit(),
                test_mode=C.test_mode())
     TC.drive_write(out, C.json_text(rec), create=True)
@@ -1616,14 +1632,17 @@ def statecheck_judge(drive):
         d2, criteria["2"] = dict(error=f"{type(e).__name__}: {e}"), False
     details["2"] = d2
     # 3
-    wait = last_wait(drive, rrid)
+    waits = wait_results(drive, rrid)
+    wait = waits[0] if waits else None
     if wait is not None:
         wf = statecheck_dir(drive) / wait["file"]
         if wf.exists():
             files[f"statecheck/{wait['file']}"] = C.sha256_file(wf)
     details["3"] = dict(file=None if wait is None else wait.get("file"),
                         matched=None if wait is None else wait.get("matched"),
-                        seconds=None if wait is None else wait.get("seconds"), limit_s=WAIT_LIMIT_S)
+                        seconds=None if wait is None else wait.get("seconds"), limit_s=WAIT_LIMIT_S,
+                        results=len(waits), kill_epoch=None if wait is None else wait.get("kill_epoch"),
+                        since_kill_at_start_s=None if wait is None else wait.get("since_kill_at_start_s"))
     criteria["3"] = wait is not None and wait.get("matched") is True and wait.get("seconds") is not None \
         and wait["seconds"] <= WAIT_LIMIT_S
     # 4
