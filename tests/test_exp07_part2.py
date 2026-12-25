@@ -957,12 +957,17 @@ def _fake_run(d, *, steps=4, ckpts=(1, 2, 4)):
 def _fake_state(monkeypatch, run, step):
     meta = dict(format=M.RESUME_FORMAT, run_id=run["run_id"], step=step, tokens=step * B,
                 settings_sha256=M.run_settings_sha256(run), data_position=step * B)
-    monkeypatch.setattr(M, "load_resume_state", lambda path: dict(meta=meta, sha256={}))
+    # part 12: a real state has a stop part (write_state's keys); prepare_resume reads fine_after from it
+    stop = dict(fine_after=None, training_time=0.0, last_val_step=step)
+    monkeypatch.setattr(M, "load_resume_state", lambda path: dict(meta=meta, stop=stop, sha256={}))
 
 
 def test_a_resume_sets_rows_aside_on_both_sides_with_one_n(tmp_path, monkeypatch):
     data = make_data(tmp_path / "d", [200])
-    run = spec("F", data, max_steps=6)
+    # part 12: a real state has stop, checkpoints fall on ckpt_grid's points only, and 2.6 reads val steps from the keys
+    monkeypatch.setattr(M, "GRID_T0", T0)
+    run = spec("F", data, max_steps=6, ckpt_grid=8)
+    assert M.grid_steps(B, 6, 8) == [1, 2, 4]  # the fake run's checkpoints
     _fake_state(monkeypatch, run, 2)
     out, mir = tmp_path / "out", tmp_path / "mir"
     local, side = out / "F", mir / "F"
@@ -997,7 +1002,10 @@ def test_a_resume_sets_rows_aside_on_both_sides_with_one_n(tmp_path, monkeypatch
 
 def test_a_resume_checks_the_records_before_it_changes_anything(tmp_path, monkeypatch):
     data = make_data(tmp_path / "d", [200])
-    run = spec("F", data, max_steps=6)
+    # part 12: a real state has stop, checkpoints fall on ckpt_grid's points only, and 2.6 reads val steps from the keys
+    monkeypatch.setattr(M, "GRID_T0", T0)
+    run = spec("F", data, max_steps=6, ckpt_grid=8)
+    assert M.grid_steps(B, 6, 8) == [1, 2, 4]  # the fake run's checkpoints
     _fake_state(monkeypatch, run, 2)
 
     def case(name, change=None, local=False):
