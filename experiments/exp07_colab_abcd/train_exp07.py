@@ -172,6 +172,23 @@ exp07 part 12 (sec. 2 of the part 12 request, 2026-12-24, with the answers of th
      state_index.jsonl gets a "blank" row and goes to the mirror; the local mirror_log.jsonl gets a row for each mirror
      slot (mode "blank") and for that copy. A failure there is recorded and printed and changes neither the run's end
      nor end.json.
+
+exp07 part 14a (sec. 2 of the part 14a request, 2026-12-25; todo/todo4.md "本番の道具" 2, approved 2026-12-25 12:03
+EST):
+  w. Line 1's polar input: MuonH with polar_impl makes the inputs C of all its matrices, then raises NonFinite (the run
+     ends as nonfinite, naming polar_impl) when any element of any of them is NaN or Inf, before polar_many is called;
+     the check reads the inputs only and synchronizes once (the stacked isfinite(C).all() copied to the host in one
+     call). MuonH without polar_impl is as before.
+  x. The run key common_step C (todo3.md rule X; todo4.md "固定する条件" 共通の長さ), in RUN_IF_GIVEN, so a run
+     without it is checked and hashed as before. It needs 1 <= C < max_steps, target_loss not null, stop_at_target
+     false, val_grid "grid", ckpt_grid and stop_versions not null. Step C always has a val (kind "common") and a
+     checkpoint. The stops, judged on the vals that are not extra_val's: before C none at the target; at C,
+     "common_step" when a stop version was below target_loss at any val up to C (C's checkpoint is then the last),
+     else the run goes on (extended); after C, target_reached at the first val where a stop version is below
+     target_loss; max_steps as before. A resumed run computes "below at a val up to its step" again from its kept
+     val.jsonl rows, so it stops as the run without a break. config.json's stop has common_step, and end.json has
+     common = {step, reached (steps >= C), crossed_by_common_step (null before C), extended (steps > C)}; neither is
+     there for a run without the key.
 """
 
 import concurrent.futures
@@ -213,7 +230,8 @@ REF_BATCH = 8 * 64 * 1024  # #37's batch: kappa = B / REF_BATCH
 VAL_TOKENS = 20 * 524288  # #37's val
 VAL_CLASSES = 8  # part 2b (e): sequence i of the val is in class i mod 8
 VAL_CLASS_SEQS = VAL_TOKENS // SEQ_LEN // VAL_CLASSES  # 1,280
-VAL_KINDS = ("initial", "coarse", "fine", "ckpt", "final", "extra")  # the order of a val.jsonl row's kinds
+# the order of a val.jsonl row's kinds; part 14a (x): "common" at a run's common_step
+VAL_KINDS = ("initial", "coarse", "fine", "ckpt", "common", "final", "extra")
 GRID_T0 = 5_000_000  # part 2b (e): T_0 of the token grid
 TRAIN_LOG_EVERY = 100  # exp07 (13): steps between two writes of the training loss
 TRAIN_PATTERN = "fineweb_train_*.bin"
@@ -837,6 +855,12 @@ class MuonH(torch.optim.Optimizer):
                     state["momentum"] = torch.zeros_like(p)
                 state["momentum"].lerp_(p.grad, 1 - mu)
                 inputs.append(p.grad.lerp_(state["momentum"], mu))  # MuonH's muon_update is always Nesterov
+            # part 14a (w): one synchronize (one copy of the stacked flags to the host), reading the inputs only
+            finite = torch.stack([torch.isfinite(x).all() for x in inputs]).tolist()
+            if not all(finite):
+                bad = finite.count(False)
+                raise NonFinite(f"MuonH's polar input C has NaN or Inf in {bad} of {len(inputs)} matrices (polar_impl"
+                                f" {self.polar_impl}); polar_many was not called")
             for p, P in zip(params, polar_many(self.polar_impl, inputs), strict=True):
                 update = P * max(1, p.grad.size(-2) / p.grad.size(-1))**0.5
                 scale_invariant_update_(p, update, group["lr"])
@@ -953,8 +977,8 @@ RUN_KEYS = ("run_id", "polar", "mu", "batch_tokens", "lr_ref", "aux_mult", "warm
             "ewa_taus", "ewa_radius", "val_subset_m", "val_microbatch_seqs", "val_grid", "target_loss", "fine_margin",
             "fine_from_start", "stop_at_target", "stop_versions", "ckpt_grid")
 RUN_OPTIONAL = dict(timing=False, dump_step=None, extra_val=())  # exp07 (15, 16), part 2b (c): on only when asked
-# part 10 (q): keys allowed and never filled in, so a run without them is checked and hashed as before
-RUN_IF_GIVEN = ("polar_impl",)
+# part 10 (q), part 14a (x): keys allowed and never filled in, so a run without them is checked and hashed as before
+RUN_IF_GIVEN = ("polar_impl", "common_step")
 
 
 def _is_int(x):
@@ -1064,6 +1088,16 @@ def validate_run(obj, seq_len=SEQ_LEN, val_class_seqs=VAL_CLASS_SEQS):
             bad("extra_val", f"has {e!r}, not {{step in [0, max_steps], subset_m 1, 2, 4 or 8, versions \"all\" or a"
                 f" list of {versions}}}")
     run["extra_val"] = [dict(e) for e in run["extra_val"]]
+    if "common_step" in run:  # part 14a (x)
+        if not (_is_int(run["common_step"]) and 1 <= run["common_step"] < run["max_steps"]):
+            bad("common_step", f"is not an integer in [1, max_steps {run['max_steps']})")
+        for key, ok, why in (("target_loss", run["target_loss"] is not None, "not null"),
+                             ("stop_at_target", run["stop_at_target"] is False, "false"),
+                             ("val_grid", run["val_grid"] == "grid", '"grid"'),
+                             ("ckpt_grid", run["ckpt_grid"] is not None, "not null"),
+                             ("stop_versions", run["stop_versions"] is not None, "not null")):
+            if not ok:
+                bad("common_step", f"needs {key} {why}, not {run[key]!r}")
     return run
 
 
@@ -1655,6 +1689,8 @@ def val_rows_needed(run, step, fine_after):
         main = main or (fine_after is not None and step > fine_after and step in grid_steps(batch, max_steps, 1))
     if run["ckpt_grid"]:
         main = main or step in grid_steps(batch, max_steps, run["ckpt_grid"])
+    if run.get("common_step") is not None:  # part 14a (x): step C has its val
+        main = main or step == run["common_step"]
     extra = {}
     for e in run["extra_val"]:
         if e["step"] == step:
@@ -1849,6 +1885,11 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
     version_of = {f"ewa{t!r}:{r}": (t, r) for t in run["ewa_taus"] for r in run["ewa_radius"]}
     stop_versions = versions if run["stop_versions"] is None else list(run["stop_versions"])
     target, margin = run["target_loss"], run["fine_margin"]
+    common = run.get("common_step")  # part 14a (x): None for a run without the key
+
+    def below(losses):
+        """Part 14a (x): a stop version below target_loss in a val row's losses."""
+        return any(losses.get(v, math.inf) < target for v in stop_versions)
 
     def flush():
         """Writes the pending rows; returns the first written step whose training loss is not finite, or None (part
@@ -1874,6 +1915,7 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
 
     status, error, steps_done, stop_reason = None, None, 0, None
     fine_after = -1 if run["fine_from_start"] else None  # part 2b (e): fine vals at the steps after this one
+    crossed = False  # part 14a (x): a stop version below target_loss at a val up to common_step
     try:
         if ctx["mirror_dir"] is not None:  # part 2c (i)
             mirror = _mirror = Mirror(run_dir, Path(ctx["mirror_dir"]) / run["run_id"])
@@ -1931,6 +1973,11 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
             start_step, start_position = state["meta"]["step"], state["meta"]["data_position"]
             steps_done = start_step
             fine_after = state["stop"]["fine_after"]
+        # part 14a (x): the resumed run's from its kept rows (prepare_resume keeps those up to the state's step)
+        if common is not None and resume is not None:
+            crossed = any(below({v: x["loss"] for v, x in r["versions"].items() if x is not None})
+                          for r in _rows_or_tool_error(run_dir / "val.jsonl")
+                          if "extra" not in r["kinds"] and r["step"] <= min(start_step, common))
 
         train_loader = TokenStream(files, batch_size, seq_len, device, start=start_position)
         if _dist():
@@ -1972,7 +2019,8 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                      restore_check=ctx["restore_check"]),
             ewa=dict(taus=run["ewa_taus"], radius=run["ewa_radius"], start_step=W, dtype="float32", versions=versions),
             stop=dict(target_loss=target, fine_margin=margin, fine_from_start=run["fine_from_start"],
-                      stop_at_target=run["stop_at_target"], stop_versions=stop_versions, max_steps=max_steps),
+                      stop_at_target=run["stop_at_target"], stop_versions=stop_versions, max_steps=max_steps,
+                      **({} if common is None else dict(common_step=common))),  # part 14a (x)
             train_log_every=TRAIN_LOG_EVERY, init_params_sha256=init_sha, cpu_init_params_sha256=cpu_init_sha,
             on_nonfinite=ctx["on_nonfinite"], resume_every=ctx["resume_every"], settings_sha256=settings_sha,
             deterministic=dict(enabled=torch.are_deterministic_algorithms_enabled(),
@@ -2169,6 +2217,8 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                 kinds.add("fine")
             if step in ckpt_set:
                 kinds.add("ckpt")
+            if common is not None and step == common:  # part 14a (x): a val and a checkpoint at C, always
+                kinds.update(("common", "ckpt"))
             extras = extra_at.get(step, [])
             clock_stopped = False
             if resume is not None and step == start_step:
@@ -2186,8 +2236,14 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                     row = measure(step, run["val_subset_m"], versions)
                     row["train_time_s"] = training_time  # part 3a (l)
                     losses = {v: x["loss"] for v, x in row["versions"].items() if x is not None}
+                    if common is not None and step <= common and below(losses):  # part 14a (x)
+                        crossed = True
                     # part 2b (f): the target first, so both at one step is target_reached
                     if run["stop_at_target"] and any(losses.get(v, math.inf) < target for v in stop_versions):
+                        stop_reason = "target_reached"
+                    elif common is not None and step == common and crossed:  # part 14a (x): S is known by C
+                        stop_reason = "common_step"
+                    elif common is not None and step > common and below(losses):  # part 14a (x): extended
                         stop_reason = "target_reached"
                     elif step == max_steps:
                         stop_reason = "max_steps"
@@ -2372,6 +2428,10 @@ def train_one_run(model, run, out_dir, ctx, *, seq_len=SEQ_LEN, val_class_seqs=V
                 end["final_params_error"] = repr(e)
         if resume is not None:
             end["resume"] = dict(n=resume["record"]["n"], step=resume["record"]["step"])
+        if common is not None:  # part 14a (x)
+            end["common"] = dict(step=common, reached=steps_done >= common,
+                                 crossed_by_common_step=crossed if steps_done >= common else None,
+                                 extended=steps_done > common)
         end["train_time_s"] = float(training_time)  # part 3a (l): up to the run's last val
         end["first_step_s"] = first_step_s
         end["first_step_since_process_start_s"] = first_step_since_process_start_s

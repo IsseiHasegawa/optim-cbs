@@ -353,12 +353,16 @@ def test_04_seed2_stops_on_the_selected_version_only(tmp_path):
 
 
 def test_04_seed2_with_common_tokens(tmp_path):
+    """Part 14a (the request of 2026-12-25, sec. 4.1 (d) and 7.2): seed 2 runs to the token cap's steps with
+    common_step at the common tokens' step (rule X extends it), not stopping at the target."""
     S = dict(UNIMODAL, seed2=130)
     decisions, _ = drive(tmp_path, group(seed2_common_tokens=300_000_000), by_point(S))
     r = decisions[-1]["run"]
     assert math.ceil(300_000_000 / B) == 573
-    assert r["max_steps"] == 573 and r["stop_at_target"] is False and r["fine_from_start"] is True
-    assert r["stop_versions"] == ["raw"] and decisions[-1]["cap"]["decided_by"] == "seed2_common_tokens"
+    assert r["max_steps"] == CAP_STEPS == 1525 and r["common_step"] == 573
+    assert r["stop_at_target"] is False and r["fine_from_start"] is True
+    assert r["stop_versions"] == ["raw"] and decisions[-1]["cap"]["decided_by"] == "token_cap"
+    assert decisions[-1]["cap"] == dict(rule_applied=False, max_steps=1525, decided_by="token_cap", common_step=573)
     with pytest.raises(ValueError, match="needs more than token_cap"):
         checked(group(seed2_common_tokens=CAP + 1))
 
@@ -375,8 +379,10 @@ def test_04_after_selection(tmp_path, cap_after):
     assert roles == ["point"] * 8 + ["seed2", "after", "after"] and stop["state"] == "done"
     for d, m in zip(decisions[9:], (0.5, 2.0)):
         r = d["run"]
-        assert r["aux_mult"] == 0.5 * m and r["seed"] == 1 and r["lr_ref"] == LR[4] and r["ckpt_grid"] == 8
-        assert r["stop_versions"] == VERSIONS and r["stop_at_target"] and not r["fine_from_start"]
+        # part 14a (sec. 4.1 (i)): seed 2, stopping on the selected version only
+        assert r["aux_mult"] == 0.5 * m and r["seed"] == 2 and r["lr_ref"] == LR[4] and r["ckpt_grid"] == 8
+        assert r["stop_versions"] == ["raw"] == [stop["selected"]["version"]]
+        assert r["stop_at_target"] and not r["fine_from_start"] and "common_step" not in r
         assert r["max_steps"] == (min(CAP_STEPS, math.ceil(1.5 * 120)) if cap_after else CAP_STEPS)
         assert d["cap"]["S_min"] == (120 if cap_after else None) and d["cap"]["rule_applied"] is cap_after
     assert decisions[9]["run"]["run_id"].endswith("_x0p2500_a1") and decisions[10]["run"]["run_id"].endswith(
@@ -504,12 +510,20 @@ def entry_env(monkeypatch, tmp_path):
     monkeypatch.setenv("EXP07_BOOT_ID_FILE", str(boot))
 
 
+def inputs_file(tmp_path, **kw):
+    """Part 14a: a process's inputs file (sec. 4.2)."""
+    js = tmp_path / "inputs.json"
+    js.write_text(json.dumps(dict(dict(drive_usage_bytes=0, drive_read_at="2026-12-25T00:00:00Z", first_check=None),
+                                  **kw)))
+    return js
+
+
 def test_05_the_entry_refuses_another_gpu_kind_and_a_changed_group(tmp_path, monkeypatch, capsys):
     entry_env(monkeypatch, tmp_path)
     js = tmp_path / "group.json"
     js.write_text(json.dumps(group()))
     argv = ["--group", str(js), "--out-dir", str(tmp_path / "out"), "--mirror-dir", str(tmp_path / "m"),
-            "--on-nonfinite", "stop_process", "--resume-every", "ckpt"]
+            "--on-nonfinite", "stop_process", "--state-every-minutes", "30", "--inputs", str(inputs_file(tmp_path))]
     assert G.main(argv, gpu=("NVIDIA L4", "l4")) == 2
     log = C.read_jsonl(G.group_dir(tmp_path / "m", "l3_b524288") / "plan.jsonl")
     assert log[-1]["kind"] == "refused" and "not the group's gpu_kind a100" in log[-1]["reason"]
@@ -522,20 +536,45 @@ def test_05_the_entry_refuses_another_gpu_kind_and_a_changed_group(tmp_path, mon
     assert C.gpu_kind("Tesla T4") is None
 
 
-def test_05_the_entry_stops_a_resume_without_a_state(tmp_path, monkeypatch):
+def test_05_the_entry_refuses_a_resume_without_a_slot_and_runs_the_next_attempt(tmp_path, monkeypatch, capsys):
+    """Part 14a (sec. 4.5 and 7.2; the test that was test_05_the_entry_stops_a_resume_without_a_state): no slot on
+    the mirror is a resume_refused row and the next attempt from the start, in the same process; train_exp07.main is
+    a stub that takes the planner's run (B = 524,288 cannot train on the CPU), so the run never starts and the
+    process's end classifies it not_started."""
     entry_env(monkeypatch, tmp_path)
     gc, d = interrupted_group(tmp_path / "m", on_interrupted="resume")
-    ledger(tmp_path / "m", d["run"]["run_id"])
+    rid = d["run"]["run_id"]
+    ledger(tmp_path / "m", rid)
     js = tmp_path / "group.json"
     js.write_text((G.group_dir(tmp_path / "m", gc["group_id"]) / "group.json").read_text())
     argv = ["--group", str(js), "--out-dir", str(tmp_path / "out"), "--mirror-dir", str(tmp_path / "m"),
-            "--on-nonfinite", "stop_process", "--resume-every", "ckpt"]
-    assert G.main(argv, gpu=("NVIDIA A100-SXM4-80GB", "a100"), now=2601.0) == 2
+            "--on-nonfinite", "stop_process", "--state-every-minutes", "30", "--inputs", str(inputs_file(tmp_path))]
+    seen = {}
+
+    def stub(targv, *, next_run, **kw):
+        seen.update(argv=list(targv), kw=kw, run=next_run([]))
+        return SimpleNamespace(stopped=None)
+    monkeypatch.setattr(T, "main", stub)
+    assert G.main(argv, gpu=("NVIDIA A100-SXM4-80GB", "a100"), now=2601.0) == 0
     gdir = G.group_dir(tmp_path / "m", gc["group_id"])
+    log = C.read_jsonl(gdir / "plan.jsonl")
+    assert [r["kind"] for r in log][-6:] == ["process_start", "classified", "resume_refused", "run", "classified",
+                                             "process_end"]
+    refused = log[-4]
+    assert refused["run_id"] == rid and refused["dir"] == str(tmp_path / "m" / rid / "resume")
+    assert refused["slots"] == []
+    assert "exp07_resume_select" in capsys.readouterr().out
+    run = log[-3]
+    assert run["point"] == 3 and run["attempt"] == 2 and run["run_id"] == rid[:-len("_a1")] + "_a2"
+    assert "its resume was refused (no usable slot): attempt 2 from the start" in run["reason"]
+    assert run["drive_estimate"] == dict(usage=0, copied=0, estimate=0, limit=350 * 10**9, run_ids=[])
+    assert seen["run"]["run_id"] == run["run_id"]
+    assert seen["argv"][seen["argv"].index("--resume-every") + 1] == "none"
+    assert seen["argv"][seen["argv"].index("--state-every-minutes") + 1] == "30.0"
+    assert "--resume-from-slots" not in seen["argv"] and "--resume-from" not in seen["argv"]
+    assert log[-2]["status"] == "not_started"
     state = json.loads((gdir / "state.json").read_text())
-    assert state["state"] == "ask" and "no resume state" in state["reason"]
-    kinds = [r["kind"] for r in C.read_jsonl(gdir / "plan.jsonl")]
-    assert kinds[-3:] == ["process_start", "classified", "refused"]
+    assert state["state"] == "ask" and "not_started" in state["reason"]
 
 
 def test_05_the_group_json_checks():
@@ -550,8 +589,11 @@ def test_05_the_group_json_checks():
         checked(group(run_template=dict(TEMPLATE, max_steps=10)))
     with pytest.raises(ValueError, match="run_template must hold"):
         checked(group(run_template={k: v for k, v in TEMPLATE.items() if k != "fine_margin"}))
-    with pytest.raises(ValueError, match="lacks \\['attempt'\\]"):
+    # part 14a (sec. 4.1 (g)): a run_id names every field, the batch included
+    with pytest.raises(ValueError, match="lacks \\['polar', 'mu4', 'batch', 'gpu', 'attempt'\\]: a run_id names all"):
         checked(group(run_id_format="x_{lr}_{seed}_{aux}"))
+    with pytest.raises(ValueError, match="lacks \\['batch'\\]"):
+        checked(group(run_id_format=FORMAT.replace("_b{batch}", "")))
     with pytest.raises(ValueError, match="select_versions"):
         checked(group(select_versions=["raw", "ewa0.5:restore"]))
     with pytest.raises(ValueError, match="not a line of Figure A"):
@@ -717,7 +759,7 @@ def test_07_the_entry_runs_a_small_group_in_one_process(tmp_path, monkeypatch):
     js = tmp_path / "group.json"
     js.write_text(json.dumps(g))
     argv = ["--group", str(js), "--out-dir", str(tmp_path / "out"), "--mirror-dir", str(mirror), "--on-nonfinite",
-            "stop_process", "--resume-every", "none", "--no-compile"]
+            "stop_process", "--state-every-minutes", "30", "--inputs", str(inputs_file(tmp_path)), "--no-compile"]
     calls = []
     real = G.plan
 
