@@ -5,9 +5,9 @@ GPU, no network, nothing trained.
 The README's part-13 texts are kept here once, as written in the request (sec. 3.4): undo_part13_readme gives back
 commit 24's README byte for byte. The README tests of parts 6, 7, 9, 10 and 11b and test 3 of
 tests/test_exp07_stage2_results.py import it and undo part 13 first. This file imports no other part's test file but
-tests/test_exp07_part14b_docs.py's undo_part14b_readme, tests/test_exp07_todo4.py's undo_todo4_readme and
-tests/test_exp07_stage3_results.py's undo_stage3_readme, which test 4 applies first, in that order (the helpers it
-shares with part 13a are copied).
+tests/test_exp07_todo5.py's undo_todo5_readme, tests/test_exp07_part14b_docs.py's undo_part14b_readme,
+tests/test_exp07_todo4.py's undo_todo4_readme and tests/test_exp07_stage3_results.py's undo_stage3_readme, which test
+4 applies first, in that order (the helpers it shares with part 13a are copied).
 """
 import contextlib
 import hashlib
@@ -32,6 +32,8 @@ from test_exp07_stage3_results import undo_stage3_readme  # noqa: E402
 from test_exp07_todo4 import undo_todo4_readme  # noqa: E402
 # part 14b (README line 8 and the tools of parts 14a and 14b) undone first in the README's test
 from test_exp07_part14b_docs import undo_part14b_readme  # noqa: E402
+# todo5 (the README's todo5 line) undone first in the README's test
+from test_exp07_todo5 import undo_todo5_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -535,8 +537,8 @@ def test_03_the_notebook_is_valid_its_commands_parse_and_its_cells_are_in_order(
 # ----------------------------------------------------------------------------- test 4: the README
 
 def test_04_the_readme_has_part_13_in_its_three_places_and_undoes_to_commit_24():
-    data = undo_stage3_readme(undo_todo4_readme(undo_part14b_readme(
-        README.read_bytes().decode("utf-8")))).encode("utf-8")
+    data = undo_stage3_readme(undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(
+        README.read_bytes().decode("utf-8"))))).encode("utf-8")
     text = data.decode("utf-8")
     assert hashlib.sha256(data).hexdigest() == README_SHA256
     assert len(text.splitlines()) == README_LINES and len(data) == README_BYTES
