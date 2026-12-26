@@ -58,7 +58,13 @@ Ckpt grid: 8 for the LR point and after_selection runs, 4 for seed 2 (Figure A v
 Records in <mirror>/groups/<group_id>/ (the fine format is this file's): group.json (the input, byte for byte),
 plan.jsonl (a row per event: process_start, line3_check, classified, first_check, run, resume, resume_refused,
 drive_stop, stop, refused, process_end; a run row has the point table, the reason and the 1.5x rule's numbers with
-S_min and its run_id), state.json (running, done, ask or unreached, the reason, the marks, the selected point, the
+S_min and its run_id; part 14b (F3): every process that wrote process_start ends with exactly one process_end row, its
+last, of kind, process, at, exit_code, ended_by, stopped, error and, when the state could not be written, state_error,
+where ended_by is refused (after the refused row, exit code 2), stop (the first plan is a stop, 0), drive_stop (the
+Drive estimate before a resume, after the drive_stop row, 0), trained (train_exp07.main was started) or exception (any
+other exception, its traceback in error, exit code tool_error); a refusal before process_start, such as another
+group.json or bad arguments, writes neither, and a process_end row that cannot be written ends the process with that
+exception), state.json (running, done, ask or unreached, the reason, the marks, the selected point, the
 first run's GPU and the result), process_<UTC>.runs.json (the --runs file of a process). A run that has config.json
 and no end.json on the mirror is closed by exp04 TODO3's rule from its supervisor's <run_id>/supervisor/ledger.json
 (exp07_common.classify_ledger), once; interrupted runs follow on_interrupted (restart: the next attempt from the
@@ -781,153 +787,170 @@ def main(argv=None, *, seq_len=T.SEQ_LEN, val_class_seqs=T.VAL_CLASS_SEQS, resto
         C.append_checked(gdir / "plan.jsonl", dict(kind="refused", process=process, at=C.iso(), reason=why,
                                                    **({"record": extra} if extra else {})))
         print(f"exp07_group: refused: {why}", file=sys.stderr)
-        return 2
+        return 2, "refused", {}
 
-    if inputs_error is not None:
-        return refuse(f"--inputs {args.inputs}: {inputs_error}")
-    state = C.read_json(gdir / "state.json") if (gdir / "state.json").is_file() else {}
-    # request sec. 2.3: the group's GPU kind is the first run's; never another kind (Figure A v3 "GPU")
-    if kind != g["gpu_kind"]:
-        return refuse(f"this GPU is {name!r} (kind {kind}), not the group's gpu_kind {g['gpu_kind']}")
-    if state.get("gpu") is not None and state["gpu"]["kind"] != kind:
-        return refuse(f"the group's first run ran on {state['gpu']['kind']} ({state['gpu']['name']}); this GPU is "
-                      f"{kind} ({name})")
-    gpu_rec = state.get("gpu") or dict(kind=kind, name=name, process=process, at=C.iso())
-    if line_of(g) in (1, 2):
-        try:
-            rec = line3_check(g, mirror, seq_len, val_class_seqs)
-        except C.Refused as e:
-            return refuse(str(e.args[0]), e.args[1] if len(e.args) > 1 else None)
-        C.append_checked(gdir / "plan.jsonl", dict(rec, process=process, at=C.iso()))
-    first_logged = []
+    def body():
+        """Everything after the process_start row: (exit code, ended_by, the process_end row's stopped, error and
+        state_error). Part 14b (F3): main writes the process_end row from it."""
+        if inputs_error is not None:
+            return refuse(f"--inputs {args.inputs}: {inputs_error}")
+        state = C.read_json(gdir / "state.json") if (gdir / "state.json").is_file() else {}
+        # request sec. 2.3: the group's GPU kind is the first run's; never another kind (Figure A v3 "GPU")
+        if kind != g["gpu_kind"]:
+            return refuse(f"this GPU is {name!r} (kind {kind}), not the group's gpu_kind {g['gpu_kind']}")
+        if state.get("gpu") is not None and state["gpu"]["kind"] != kind:
+            return refuse(f"the group's first run ran on {state['gpu']['kind']} ({state['gpu']['name']}); this GPU is "
+                          f"{kind} ({name})")
+        gpu_rec = state.get("gpu") or dict(kind=kind, name=name, process=process, at=C.iso())
+        if line_of(g) in (1, 2):
+            try:
+                rec = line3_check(g, mirror, seq_len, val_class_seqs)
+            except C.Refused as e:
+                return refuse(str(e.args[0]), e.args[1] if len(e.args) > 1 else None)
+            C.append_checked(gdir / "plan.jsonl", dict(rec, process=process, at=C.iso()))
+        first_logged = []
 
-    def planned(attempts):
-        """plan with this process's first check; its record's first computation in this process gets a row."""
-        d = plan(g, attempts, first_check=inputs["first_check"])
-        if d.get("first_check") is not None and not first_logged:
-            C.append_checked(gdir / "plan.jsonl", dict(kind="first_check", process=process, at=C.iso(),
-                                                       first_check=d["first_check"]))
-            first_logged.append(True)
-        return d
+        def planned(attempts):
+            """plan with this process's first check; its record's first computation in this process gets a row."""
+            d = plan(g, attempts, first_check=inputs["first_check"])
+            if d.get("first_check") is not None and not first_logged:
+                C.append_checked(gdir / "plan.jsonl", dict(kind="first_check", process=process, at=C.iso(),
+                                                           first_check=d["first_check"]))
+                first_logged.append(True)
+            return d
 
-    drive_stopped = []
+        drive_stopped = []
 
-    def drive_stop(est, attempts, d):
-        """Part 14a: the next run is not started; ask, which the process's end keeps."""
-        why = (f"todo4.md 止める条件 5: the Drive estimate {est['estimate']} bytes (usage {est['usage']} read at "
-               f"{inputs['drive_read_at']} + {est['copied']} copied by this process) is {est['limit']} or more; "
-               f"the next run ({d.get('reason')}) is not started")
-        C.append_checked(gdir / "plan.jsonl", dict(kind="drive_stop", process=process, at=C.iso(), usage=est["usage"],
-                                                   copied=est["copied"], estimate=est["estimate"], limit=est["limit"],
-                                                   run_ids=est["run_ids"], reason=why))
-        write_state(gdir, g, "ask", why, marks=d.get("marks", ()), selected=d.get("selected"), process=process,
-                    result=result_of(g, attempts, d))
-        drive_stopped.append(why)
-        print(f"exp07_group: {g['group_id']} is ask: {why}")
-
-    try:
-        attempts = rebuild(g, mirror)
-        classify_pending(g, mirror, attempts, now=now, current_runtime=runtime, process=process)
-        first = planned(attempts)
-    except C.Refused as e:
-        return refuse(str(e))
-    resume_extra = None
-    while first["kind"] == "resume":  # part 14a: the slots, else the next attempt from the start
-        cfg = C.read_json(Path(mirror) / first["run_id"] / "config.json")
-        if cfg.get("settings_sha256") != first["settings_sha256"]:
-            return refuse(f"{first['run_id']}: the mirror's config.json is not the decided run")
-        est = drive_estimate(inputs, args.out_dir, [])
-        if est["estimate"] >= DRIVE_LIMIT_BYTES:
-            drive_stop(est, attempts, first)
-            return 0
-        slots_dir = Path(mirror) / first["run_id"] / "resume"
-        chosen, slots, states = T.select_slot(T.validate_run(first["run"], seq_len, val_class_seqs), args.out_dir,
-                                              slots_dir)
-        states.clear()  # the chosen state is loaded again by train_exp07; this one goes before the training
-        del states
-        if chosen is not None:
-            resume_extra = dict(slot=chosen, slots=slots, slots_dir=str(slots_dir), drive_estimate=est)
-            break
-        C.append_checked(gdir / "plan.jsonl", dict(kind="resume_refused", run_id=first["run_id"], dir=str(slots_dir),
-                                                   slots=slots, process=process, at=C.iso()))
-        print(f"exp07_group: {first['run_id']}: no usable slot in {slots_dir}; the next attempt starts from the start")
-        attempts = rebuild(g, mirror)
-        first = planned(attempts)
-    if first["kind"] == "stop":
-        write_state(gdir, g, first["state"], first["reason"], marks=first["marks"], selected=first["selected"],
-                    gpu=state.get("gpu"), process=process, result=result_of(g, attempts, first))
-        C.append_checked(gdir / "plan.jsonl", dict(_jsonable(first), process=process, at=C.iso(),
-                                                   result=result_of(g, attempts, first)))
-        print(f"exp07_group: {g['group_id']} is {first['state']}: {first['reason']}")
-        return 0
-    runs = []
-    if first["kind"] == "resume":
-        runs = [first["run"]]
-        C.append_checked(gdir / "plan.jsonl", dict(_jsonable(first), process=process, at=C.iso(), **resume_extra))
-    write_state(gdir, g, "running", "a process runs the group's next runs", gpu=gpu_rec, process=process)
-    decided_here = [first["run_id"]] if first["kind"] == "resume" else []
-
-    def next_run(done):
-        """Rule 12: the next run from the mirror's records only (done, the process's own ends, is not used)."""
-        attempts = rebuild(g, mirror)
-        d = planned(attempts)
-        if d["kind"] == "stop":
-            result = result_of(g, attempts, d)
-            write_state(gdir, g, d["state"], d["reason"], marks=d["marks"], selected=d["selected"], process=process,
-                        result=result)
-            C.append_checked(gdir / "plan.jsonl", dict(_jsonable(d), process=process, at=C.iso(), result=result))
-            return None
-        if d["kind"] == "resume":  # a resume is only the first run of a process
-            raise C.ToolError(f"{d['run_id']} needs a resume in the middle of a process: {d['reason']}")
-        est = drive_estimate(inputs, args.out_dir, decided_here)  # every run of decided_here has run
-        if est["estimate"] >= DRIVE_LIMIT_BYTES:
-            drive_stop(est, attempts, d)
-            return None
-        decided_here.append(d["run"]["run_id"])
-        return record_decision(g, mirror, d, process=process, drive_estimate=est, seq_len=seq_len,
-                               val_class_seqs=val_class_seqs)
-
-    runs_file = gdir / f"process_{process}.runs.json"
-    C.write_checked(runs_file, C.json_text(runs))
-    targv = ["--runs", str(runs_file), "--out-dir", args.out_dir, "--on-nonfinite", args.on_nonfinite,
-             "--resume-every", "none", "--state-every-minutes", repr(args.state_every_minutes),
-             "--mirror-dir", str(mirror)]
-    if args.no_compile:
-        targv.append("--no-compile")
-    if resume_extra is not None:
-        targv += ["--resume-from-slots", resume_extra["slots_dir"]]
-    code, stopped, error = 0, None, None
-    try:
-        res = T.main(targv, next_run=next_run, seq_len=seq_len, val_class_seqs=val_class_seqs,
-                     restore_check=restore_check, hook=hook)
-        stopped = res.stopped
-    except SystemExit as e:
-        code = e.code if isinstance(e.code, int) else 1
-        stopped = f"exit {code}"
-    except BaseException as e:  # noqa: BLE001 - recorded, then the process ends as a tool error
-        code, error = C_TOOL_ERROR, "".join(traceback.format_exception(e))
-        traceback.print_exc()
-    end_row = dict(kind="process_end", process=process, at=C.iso(), exit_code=code, stopped=stopped, error=error)
-    try:
-        attempts = rebuild(g, mirror)
-        for a in attempts:
-            if a["status"] is None and a["run_id"] in decided_here:
-                C.append_checked(gdir / "plan.jsonl", dict(own_end(a["run_id"], args.out_dir, code), process=process,
-                                                           at=C.iso()))
-        attempts = rebuild(g, mirror)
-        d = planned(attempts)
-        if drive_stopped:  # part 14a: the Drive's ask stays
-            write_state(gdir, g, "ask", drive_stopped[0], marks=d.get("marks", ()), selected=d.get("selected"),
-                        process=process, result=result_of(g, attempts, d))
-        elif d["kind"] == "stop":
-            write_state(gdir, g, d["state"], d["reason"], marks=d["marks"], selected=d["selected"], process=process,
+        def drive_stop(est, attempts, d):
+            """Part 14a: the next run is not started; ask, which the process's end keeps."""
+            why = (f"todo4.md 止める条件 5: the Drive estimate {est['estimate']} bytes (usage {est['usage']} read at "
+                   f"{inputs['drive_read_at']} + {est['copied']} copied by this process) is {est['limit']} or more; "
+                   f"the next run ({d.get('reason')}) is not started")
+            C.append_checked(gdir / "plan.jsonl", dict(kind="drive_stop", process=process, at=C.iso(),
+                                                       usage=est["usage"], copied=est["copied"],
+                                                       estimate=est["estimate"], limit=est["limit"],
+                                                       run_ids=est["run_ids"], reason=why))
+            write_state(gdir, g, "ask", why, marks=d.get("marks", ()), selected=d.get("selected"), process=process,
                         result=result_of(g, attempts, d))
-        else:
-            write_state(gdir, g, "running", f"the process ended with exit code {code}; next: {d['reason']}",
-                        process=process)
-    except Exception as e:  # noqa: BLE001 - the end row says why the state could not be written
-        end_row["state_error"] = repr(e)
-    C.append_checked(gdir / "plan.jsonl", end_row)
+            drive_stopped.append(why)
+            print(f"exp07_group: {g['group_id']} is ask: {why}")
+
+        try:
+            attempts = rebuild(g, mirror)
+            classify_pending(g, mirror, attempts, now=now, current_runtime=runtime, process=process)
+            first = planned(attempts)
+        except C.Refused as e:
+            return refuse(str(e))
+        resume_extra = None
+        while first["kind"] == "resume":  # part 14a: the slots, else the next attempt from the start
+            cfg = C.read_json(Path(mirror) / first["run_id"] / "config.json")
+            if cfg.get("settings_sha256") != first["settings_sha256"]:
+                return refuse(f"{first['run_id']}: the mirror's config.json is not the decided run")
+            est = drive_estimate(inputs, args.out_dir, [])
+            if est["estimate"] >= DRIVE_LIMIT_BYTES:
+                drive_stop(est, attempts, first)
+                return 0, "drive_stop", {}
+            slots_dir = Path(mirror) / first["run_id"] / "resume"
+            chosen, slots, states = T.select_slot(T.validate_run(first["run"], seq_len, val_class_seqs),
+                                                  args.out_dir, slots_dir)
+            states.clear()  # the chosen state is loaded again by train_exp07; this one goes before the training
+            del states
+            if chosen is not None:
+                resume_extra = dict(slot=chosen, slots=slots, slots_dir=str(slots_dir), drive_estimate=est)
+                break
+            C.append_checked(gdir / "plan.jsonl", dict(kind="resume_refused", run_id=first["run_id"],
+                                                       dir=str(slots_dir), slots=slots, process=process, at=C.iso()))
+            print(f"exp07_group: {first['run_id']}: no usable slot in {slots_dir}; the next attempt starts from the "
+                  "start")
+            attempts = rebuild(g, mirror)
+            first = planned(attempts)
+        if first["kind"] == "stop":
+            write_state(gdir, g, first["state"], first["reason"], marks=first["marks"], selected=first["selected"],
+                        gpu=state.get("gpu"), process=process, result=result_of(g, attempts, first))
+            C.append_checked(gdir / "plan.jsonl", dict(_jsonable(first), process=process, at=C.iso(),
+                                                       result=result_of(g, attempts, first)))
+            print(f"exp07_group: {g['group_id']} is {first['state']}: {first['reason']}")
+            return 0, "stop", {}
+        runs = []
+        if first["kind"] == "resume":
+            runs = [first["run"]]
+            C.append_checked(gdir / "plan.jsonl", dict(_jsonable(first), process=process, at=C.iso(), **resume_extra))
+        write_state(gdir, g, "running", "a process runs the group's next runs", gpu=gpu_rec, process=process)
+        decided_here = [first["run_id"]] if first["kind"] == "resume" else []
+
+        def next_run(done):
+            """Rule 12: the next run from the mirror's records only (done, the process's own ends, is not used)."""
+            attempts = rebuild(g, mirror)
+            d = planned(attempts)
+            if d["kind"] == "stop":
+                result = result_of(g, attempts, d)
+                write_state(gdir, g, d["state"], d["reason"], marks=d["marks"], selected=d["selected"],
+                            process=process, result=result)
+                C.append_checked(gdir / "plan.jsonl", dict(_jsonable(d), process=process, at=C.iso(), result=result))
+                return None
+            if d["kind"] == "resume":  # a resume is only the first run of a process
+                raise C.ToolError(f"{d['run_id']} needs a resume in the middle of a process: {d['reason']}")
+            est = drive_estimate(inputs, args.out_dir, decided_here)  # every run of decided_here has run
+            if est["estimate"] >= DRIVE_LIMIT_BYTES:
+                drive_stop(est, attempts, d)
+                return None
+            decided_here.append(d["run"]["run_id"])
+            return record_decision(g, mirror, d, process=process, drive_estimate=est, seq_len=seq_len,
+                                   val_class_seqs=val_class_seqs)
+
+        runs_file = gdir / f"process_{process}.runs.json"
+        C.write_checked(runs_file, C.json_text(runs))
+        targv = ["--runs", str(runs_file), "--out-dir", args.out_dir, "--on-nonfinite", args.on_nonfinite,
+                 "--resume-every", "none", "--state-every-minutes", repr(args.state_every_minutes),
+                 "--mirror-dir", str(mirror)]
+        if args.no_compile:
+            targv.append("--no-compile")
+        if resume_extra is not None:
+            targv += ["--resume-from-slots", resume_extra["slots_dir"]]
+        code, stopped, error = 0, None, None
+        try:
+            res = T.main(targv, next_run=next_run, seq_len=seq_len, val_class_seqs=val_class_seqs,
+                         restore_check=restore_check, hook=hook)
+            stopped = res.stopped
+        except SystemExit as e:
+            code = e.code if isinstance(e.code, int) else 1
+            stopped = f"exit {code}"
+        except BaseException as e:  # noqa: BLE001 - recorded, then the process ends as a tool error
+            code, error = C_TOOL_ERROR, "".join(traceback.format_exception(e))
+            traceback.print_exc()
+        extra = dict(stopped=stopped, error=error)
+        try:
+            attempts = rebuild(g, mirror)
+            for a in attempts:
+                if a["status"] is None and a["run_id"] in decided_here:
+                    C.append_checked(gdir / "plan.jsonl", dict(own_end(a["run_id"], args.out_dir, code),
+                                                               process=process, at=C.iso()))
+            attempts = rebuild(g, mirror)
+            d = planned(attempts)
+            if drive_stopped:  # part 14a: the Drive's ask stays
+                write_state(gdir, g, "ask", drive_stopped[0], marks=d.get("marks", ()), selected=d.get("selected"),
+                            process=process, result=result_of(g, attempts, d))
+            elif d["kind"] == "stop":
+                write_state(gdir, g, d["state"], d["reason"], marks=d["marks"], selected=d["selected"],
+                            process=process, result=result_of(g, attempts, d))
+            else:
+                write_state(gdir, g, "running", f"the process ended with exit code {code}; next: {d['reason']}",
+                            process=process)
+        except Exception as e:  # noqa: BLE001 - the end row says why the state could not be written
+            extra["state_error"] = repr(e)
+        return code, "trained", extra
+
+    try:
+        code, ended_by, extra = body()
+    except BaseException as e:  # noqa: BLE001 - part 14b (F3): an exit after process_start still has its end row
+        code, ended_by = C_TOOL_ERROR, "exception"
+        extra = dict(stopped=None, error="".join(traceback.format_exception(e)))
+        traceback.print_exc()
+    end_row = dict(kind="process_end", process=process, at=C.iso(), exit_code=code, ended_by=ended_by,
+                   stopped=extra.get("stopped"), error=extra.get("error"))
+    if "state_error" in extra:
+        end_row["state_error"] = extra["state_error"]
+    C.append_checked(gdir / "plan.jsonl", end_row)  # outside the try: a failure here ends the process with it
     return code
 
 

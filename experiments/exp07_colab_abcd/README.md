@@ -5,7 +5,7 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 - Aim (the user's words, translated): reproduce the formulas used in the draft "Critical Batch Sizes of Stateful Non-Euclidean Optimizers" as faithfully as possible and show the results in the four-panel figure; the settings may keep the draft from being reproduced completely.
 - Designs: `design/newexp_figA_design_v3_2026-12-22.md` (Figure A), `design/newexp_figB_design_v3_2026-12-22.md` (Figure B). Figures C and D are not designed yet.
 - Precedence: where they differ, `todo/todo4.md` and rows 8 onward of the change log (the Project document `claude/exp07_change_log.md`, section 3) take precedence over the two design files above, which are not edited (todo4.md's decision 9).
-- Lines (all MuonH on the #37 code with 8 layers and width 384): line 1 = no momentum, exact polar factor (SVD); line 2 = no momentum, NS5; line 3 = Nesterov beta 0.95, NS5.
+- Lines (all MuonH on the #37 code with 8 layers and width 384): line 1 = no momentum, exact polar factor (legend "MuonH, exact polar"; computed by ns_converged, the method stage 2 adopted: todo2.md, change log row 4); line 2 = no momentum, NS5; line 3 = Nesterov beta 0.95, NS5.
 - exp04 and exp05 are used as reference only; exp06 is a separate experiment.
 - Mac working tree: `~/Documents/soap-cbs-exp07` (branch `feat/exp07-colab-abcd`).
 
@@ -59,3 +59,18 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 - `exp07_todo3_check.py`: todo3's summary (runs, stage 2's values used, rules T, E, C and F, the reported values, statecheck, pass criteria, units) from the records on Drive.
 - `todo3_upload_wandb.py`: uploads todo3's runs and records to W&B (group `exp07-todo3`) and writes the W&B fields to the local ledger too.
 - `notebooks/todo3_colab.ipynb`: the Colab notebook of todo3's A100 session and of the CPU runtime after it.
+
+## Tools (part 14a)
+- `exp07_group_rules.py`: a group's LR-point rules as pure functions (moved from `exp07_group.py`), with the stopping check (the point the adaptive rule selects within 1.03 times the least S of every point the group ran) and the first check (points 4 and 5 against stage 3's S, 0.85 to 1.15).
+- `todo4_items.py`: production's groups (their `group.json`), group and run ids, the five input files with their SHA-256, the values taken from stages 2 and 3, a group process's inputs and the cost table's form.
+- `todo4_rules.py`: production's judgements (the stopping check, rule 13, the 5% rule of the auxiliary runs), the cost rule and the Drive and disk limits as pure functions.
+- `train_exp07.py` (part 14a): a non-finite input to line 1's polar factor ends the run as nonfinite, and the optional run key `common_step` writes the val row and checkpoint of rule X's common length and lets seed 2 run on past it until a stop version is below the target (end.json's `common`).
+- `exp07_group.py` (part 14a): `polar_impl` in the run template, the stopping check, the resume from the two slots, rule X, the Drive estimate before each run, the S of a run that went non-finite after the target, run ids with every field, the first check, the auxiliary runs on seed 2 and the result in `state.json`.
+
+## Tools (part 14b)
+- `todo4_run.py`: the Colab tool of production (probe, session, setup, next, decide, ack, start, watch, stop, classify, drivecheck, finish-check): start's ordered checks (cost, trash, Drive's storageQuota, the local checkpoints and free disk, the input files) and the detached supervisor of one group process, which opens and closes the run ledgers from the group's records.
+- `todo4_rules.py` (part 14b): the decisions (when each is due and its value), `next_step` (what production does next) and `group_units` (each group's units from the sessions).
+- `exp07_todo4_check.py`: production's summary (groups, decisions, runs, units, Drive and trash readings, local deletions, W&B, drivecheck, pass criteria 1 to 5) from the records on Drive.
+- `todo4_upload_wandb.py`: uploads production's runs and records to W&B (group `exp07-todo4`) and writes the W&B fields to the local ledger too.
+- `notebooks/todo4_colab.ipynb`: the Colab notebook of production's A100 sessions and of the CPU runtime after them.
+- Part 14b's fixes: `todo4_items.read_cost_table` takes any finite number of runs of at least 0 in a group row, and `exp07_group.py` writes one `process_end` row (with `ended_by`) as the last row of every exit after `process_start`.

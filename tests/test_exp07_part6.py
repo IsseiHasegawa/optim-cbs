@@ -47,6 +47,8 @@ from test_exp07_part13b import undo_part13_readme  # noqa: E402
 from test_exp07_stage3_results import undo_stage3_readme  # noqa: E402
 # todo4 (the README's precedence note and todo4 line) undone first in the README's test
 from test_exp07_todo4 import undo_todo4_readme  # noqa: E402
+# part 14b (README line 8 and the tools of parts 14a and 14b) undone first in the README's test
+from test_exp07_part14b_docs import undo_part14b_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -449,8 +451,8 @@ def test_04_todo1_md_has_revision_4_in_its_four_places_only():
     before = text.replace(A_NEW, A_OLD).replace(B_NEW, "").replace(C_NEW, C_OLD).replace(D_NEW, "")
     assert hashlib.sha256(before.encode("utf-8")).hexdigest() == TODO1_BEFORE_SHA256
     readme = undo_part7_readme(undo_part9_readme(undo_part10_readme(undo_part11_readme(undo_stage2_readme(
-        undo_part13_readme(undo_stage3_readme(undo_todo4_readme(
-            (EXP / "README.md").read_text(encoding="utf-8")))))))))
+        undo_part13_readme(undo_stage3_readme(undo_todo4_readme(undo_part14b_readme(
+            (EXP / "README.md").read_text(encoding="utf-8"))))))))))
     assert readme.count("[todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 4).") == 1
     assert "revision 3" not in readme
 

@@ -293,7 +293,8 @@ def read_cost_table(obj):
     """The cost table (todo4.md "費用の規則"; schema exp07_todo4_cost_table/v1) checked, its numbers as Decimals (from
     their repr): groups {(line, batch, variant): {units, runs}}, aux {(line, batch): {units, runs}}, aux_always,
     figB_estimates {name: units}, session_prep and outside_sessions_units_per_session. Other keys are allowed and
-    not read. ValueError for any other form."""
+    not read. A groups row's runs is a finite number >= 0, whole or not (part 14b, F1), kept as written; an aux row's
+    runs is exactly 2. ValueError for any other form."""
     if not isinstance(obj, dict) or obj.get("schema") != COST_SCHEMA:
         raise ValueError(f"cost table: schema is not {COST_SCHEMA}")
     groups = {}
@@ -305,8 +306,8 @@ def read_cost_table(obj):
                              f"a variant of {want}")
         if key in groups:
             raise ValueError(f"cost table: groups has {key} twice")
-        if not (_is_int(r["runs"]) and r["runs"] >= 0):
-            raise ValueError(f"cost table: groups {key}: runs {r['runs']!r} is not an integer >= 0")
+        if not (_number(r["runs"]) and r["runs"] >= 0):
+            raise ValueError(f"cost table: groups {key}: runs {r['runs']!r} is not a finite number >= 0")
         groups[key] = dict(units=_units(r["units"], f"groups {key}"), runs=r["runs"])
     if len(groups) != 30:  # line 3 one variant, lines 1 and 2 two, at 6 batches
         raise ValueError(f"cost table: groups has {len(groups)} rows, not 30")

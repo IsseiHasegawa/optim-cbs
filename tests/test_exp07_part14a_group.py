@@ -401,7 +401,8 @@ def test_4_3_the_entry_asks_again_in_the_next_process(tmp_path, monkeypatch):
         log = log_of(mirror, g)
         start = max(i for i, r in enumerate(log) if r["kind"] == "process_start")
         tail = log[start:]
-        assert [r["kind"] for r in tail] == ["process_start", "first_check", "stop"]
+        assert [r["kind"] for r in tail] == ["process_start", "first_check", "stop", "process_end"]  # F3 (part 14b)
+        assert tail[3]["ended_by"] == "stop" and tail[3]["exit_code"] == 0
         assert tail[0]["inputs"]["first_check"] == FC and tail[0]["inputs_sha256"] == hashlib.sha256(
             inputs.read_bytes()).hexdigest() and tail[0]["state_every_minutes"] == 30.0
         assert tail[1]["first_check"] == tail[2]["first_check"] == state["result"]["first_check"]
@@ -501,8 +502,9 @@ def test_4_4_the_estimate_before_a_resume(tmp_path, monkeypatch):
     assert G.main(entry_argv(js, tmp_path / "out", mirror, inputs_file(tmp_path, drive_usage_bytes=LIMIT)),
                   gpu=A100, now=2601.0) == 0
     log = log_of(mirror, g)
-    assert [r["kind"] for r in log][-3:] == ["process_start", "classified", "drive_stop"] and called == []
-    assert log[-1]["estimate"] == LIMIT and log[-1]["run_ids"] == [] and "resume" not in [r["kind"] for r in log]
+    assert [r["kind"] for r in log][-4:] == ["process_start", "classified", "drive_stop", "process_end"]  # F3
+    assert called == [] and log[-1]["ended_by"] == "drive_stop" and log[-1]["exit_code"] == 0
+    assert log[-2]["estimate"] == LIMIT and log[-2]["run_ids"] == [] and "resume" not in [r["kind"] for r in log]
     assert state_of(mirror, g)["state"] == "ask"
 
 
@@ -536,7 +538,8 @@ def test_4_2_the_inputs_are_refused(tmp_path, monkeypatch, text, why):
     inputs.write_text(text)
     assert G.main(entry_argv(js, tmp_path / "out", tmp_path / "m", inputs), gpu=A100) == 2
     log = log_of(tmp_path / "m", g)
-    assert [r["kind"] for r in log] == ["process_start", "refused"]
+    assert [r["kind"] for r in log] == ["process_start", "refused", "process_end"]  # F3 (part 14b)
+    assert log[2]["ended_by"] == "refused" and log[2]["exit_code"] == 2
     assert log[0]["inputs"] is None and log[0]["inputs_sha256"] == hashlib.sha256(text.encode()).hexdigest()
     assert log[1]["reason"].startswith(f"--inputs {inputs}: ") and why in log[1]["reason"]
     assert not (G.group_dir(tmp_path / "m", g["group_id"]) / "state.json").exists()

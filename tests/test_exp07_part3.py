@@ -526,7 +526,10 @@ def test_05_the_entry_refuses_another_gpu_kind_and_a_changed_group(tmp_path, mon
             "--on-nonfinite", "stop_process", "--state-every-minutes", "30", "--inputs", str(inputs_file(tmp_path))]
     assert G.main(argv, gpu=("NVIDIA L4", "l4")) == 2
     log = C.read_jsonl(G.group_dir(tmp_path / "m", "l3_b524288") / "plan.jsonl")
-    assert log[-1]["kind"] == "refused" and "not the group's gpu_kind a100" in log[-1]["reason"]
+    # part 14b (F3): the refused row, then the process_end row as the last
+    assert [r["kind"] for r in log][-2:] == ["refused", "process_end"]
+    assert "not the group's gpu_kind a100" in log[-2]["reason"]
+    assert log[-1]["ended_by"] == "refused" and log[-1]["exit_code"] == 2
     assert G.main(argv, gpu=("Tesla T4", None)) == 2
     assert not (G.group_dir(tmp_path / "m", "l3_b524288") / "state.json").exists()
     js.write_text(json.dumps(group(token_cap=CAP // 2)))
