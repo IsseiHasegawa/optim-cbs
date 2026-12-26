@@ -47,7 +47,9 @@ Part 14a's rules:
   starts nothing (a drive_stop row, ask, kept at the process's end). Every decision row has the estimate.
   Resume (todo4.md 止める条件 2): an interrupted run with on_interrupted resume goes on from its usable slot of the
   larger step (train_exp07.select_slot on <mirror>/<run_id>/resume, then --resume-from-slots); with no usable slot, a
-  resume_refused row and the next attempt from the start.
+  resume_refused row and the next attempt from the start. Commit 32: a run whose config.json is not on the mirror (the
+  VM was lost before the run's first copy there) has no state there either, since its records go to the mirror before
+  its first state, so it is refused the same way, by a resume_refused row with slots null and its reason.
   S_2 missing: after seed 2 and every after_selection run have finished, a seed 2 whose S is +inf while
   after_selection is not empty is ask (todo4.md "runの組み立て": the 5% rule cannot be compared).
   Result: state.json (done, ask, unreached) and the stop rows carry result (the finished points, the selected point,
@@ -350,7 +352,8 @@ def rebuild(g, mirror):
     """The group's attempts, in the order they were decided, each with its status and S from the mirror's records
     (rule 12): end.json (its S checked against val.jsonl), else the recorded classification, else None (not
     classified yet). settings_sha256 of a run's config.json must be the one decided. Part 14a: refused, an attempt
-    with a resume_refused row (no usable slot); after_target_nonfinite, a nonfinite run whose S was reached first."""
+    with a resume_refused row (no usable slot, or, commit 32, no config.json on the mirror); after_target_nonfinite, a
+    nonfinite run whose S was reached first."""
     gdir = group_dir(mirror, g["group_id"])
     attempts, order = {}, []
     for row in read_log(gdir):
@@ -843,7 +846,21 @@ def main(argv=None, *, seq_len=T.SEQ_LEN, val_class_seqs=T.VAL_CLASS_SEQS, resto
             return refuse(str(e))
         resume_extra = None
         while first["kind"] == "resume":  # part 14a: the slots, else the next attempt from the start
-            cfg = C.read_json(Path(mirror) / first["run_id"] / "config.json")
+            cfg_path = Path(mirror) / first["run_id"] / "config.json"
+            if not cfg_path.is_file():  # commit 32: no records on the mirror, so no state there either
+                slots_dir = Path(mirror) / first["run_id"] / "resume"
+                why = (f"todo4.md 止める条件 2: {cfg_path} is not a file; train_exp07 copies a run's records "
+                       "(config.json among them) to the mirror before its first resume state, so the mirror has no "
+                       "usable slot for it")
+                C.append_checked(gdir / "plan.jsonl", dict(kind="resume_refused", run_id=first["run_id"],
+                                                           dir=str(slots_dir), slots=None, reason=why,
+                                                           process=process, at=C.iso()))
+                print(f"exp07_group: {first['run_id']}: no config.json on the mirror; the next attempt starts from "
+                      "the start")
+                attempts = rebuild(g, mirror)
+                first = planned(attempts)
+                continue
+            cfg = C.read_json(cfg_path)
             if cfg.get("settings_sha256") != first["settings_sha256"]:
                 return refuse(f"{first['run_id']}: the mirror's config.json is not the decided run")
             est = drive_estimate(inputs, args.out_dir, [])

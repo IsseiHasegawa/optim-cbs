@@ -138,14 +138,15 @@ def steps_of(src):
 
 
 def sections(nb):
-    """{section: [steps]} by the notebook's top headings (0, S, C, the cells when needed)."""
+    """{section: [steps]} by the notebook's top headings (0, S, C, the unattended end of commit 32, the cells when
+    needed)."""
     out, name = {}, None
     for c in nb["cells"]:
         src = "".join(c["source"])
         if c["cell_type"] == "markdown":
             for line in src.splitlines():
                 if line.startswith("## 0.") or line.startswith("# S.") or line.startswith("# C.") \
-                        or line.startswith("# 必要なときだけ"):
+                        or line.startswith("# 見ていなくてよいとき") or line.startswith("# 必要なときだけ"):
                     name = line.split()[1]
             out.setdefault(name, [])
             continue
@@ -171,7 +172,7 @@ def test_16_the_notebook_is_valid_its_commands_parse_and_its_cells_are_in_order(
                     continue
                 M.parse(args)  # argparse exits on a bad command
     sec = sections(nb)
-    assert list(sec) == [None, "0.", "S.", "C.", "必要なときだけ"]
+    assert list(sec) == [None, "0.", "S.", "C.", "見ていなくてよいとき（任意）", "必要なときだけ"]
     assert sec["0."] == [["probe"]]
     assert sec["S."] == [
         ["session", "begin", "--units", "100", "--read-at", "2026-12-26T09:00:00-05:00"], ["setup"], ["next"],
@@ -181,6 +182,7 @@ def test_16_the_notebook_is_valid_its_commands_parse_and_its_cells_are_in_order(
     assert sec["C."] == [
         ["session", "begin", "--units", "100", "--read-at", "2026-12-26T09:00:00-05:00"], ["drivecheck"],
         ["todo4_upload_wandb.py"], ["exp07_todo4_check.py"], ["session", "end", "--units", "80"], ["finish-check"]]
+    assert sec["見ていなくてよいとき（任意）"] == [["watch"], ["finish-check"]]
     assert sec["必要なときだけ"] == [
         ["stop", "--run-id", "exp07-todo4-x_a1"], ["classify", "--run-id", "exp07-todo4-x_a1"],
         ["session", "units", "--units", "90"], ["session", "purchase", "--units-added", "10"],

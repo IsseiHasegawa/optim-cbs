@@ -50,7 +50,9 @@ The supervisor (one group process) reads the group's plan.jsonl on the Drive mou
 after the process_start row whose argv names this start's inputs file. A run row's ledger opens when the run's
 config.json appears in the local runs root; a resume row's old interrupted ledger opens again once train_exp07's
 exp07_resume_select: line chose a slot (an old ledger still running is first closed as interrupted when this process's
-classified row says so); a resume_refused row is added to the old ledger, which stays interrupted. Ledgers close at
+classified row says so); a resume_refused row is added to the old ledger (commit 32: an old ledger still running is
+first closed as interrupted in the same way when this process's classified row says so, and one still running without
+that row stays running and goes into the process's errors). Ledgers close at
 their end.json (with its common); at the process's end the runs without one close with this process's classified
 status, else as todo3's supervisor does, and the process's process_end row is recorded (or that there is none).
 
@@ -1162,14 +1164,7 @@ class Supervisor(R1.Supervisor):
         if select is not None:
             if old is None:
                 raise C.ToolError(f"{rid}: the resume has no old ledger on Drive")
-            c = self.classified.get(rid, (None, None))[1]
-            if old.get("status") == "running" and c is not None and c.get("status") == "interrupted":
-                start = dict(old)
-                old = dict(old, status="interrupted", status_note=f"classified by the group process {c.get('process')}"
-                           f": {(c.get('evidence') or {}).get('rule')}", classify_evidence=c.get("evidence"),
-                           classified_at=c.get("at"), classified_by_runtime_id=C.runtime_id(),
-                           classified_by_boot_id=C.boot_id())
-                TC.check_required(old, start)
+            old = self.closed_as_interrupted(rid, old)
             if old.get("status") not in REOPEN:
                 raise C.ToolError(f"{rid}: its ledger is {old.get('status')}, not one of {REOPEN}")
             led = dict(old, status="running", status_note=None, runtime_id=C.runtime_id(), boot_id=C.boot_id(),
@@ -1195,21 +1190,43 @@ class Supervisor(R1.Supervisor):
         TC.drive_write(TC.ledger_path(self.drive, rid), C.json_text(led))  # the start is on Drive before training
         return led
 
+    def closed_as_interrupted(self, rid, old):
+        """The old ledger closed as interrupted when it is still running and this process's classified row says
+        interrupted (the classify fields), else the old ledger as it is; nothing is written here. Commit 32: shared by
+        open_ledger and record_refusal."""
+        c = self.classified.get(rid, (None, None))[1]
+        if old.get("status") == "running" and c is not None and c.get("status") == "interrupted":
+            start = dict(old)
+            old = dict(old, status="interrupted", status_note=f"classified by the group process {c.get('process')}"
+                       f": {(c.get('evidence') or {}).get('rule')}", classify_evidence=c.get("evidence"),
+                       classified_at=c.get("at"), classified_by_runtime_id=C.runtime_id(),
+                       classified_by_boot_id=C.boot_id())
+            TC.check_required(old, start)
+        return old
+
     def record_refusal(self, rid, row):
-        """A resume_refused row added to the old ledger, which stays interrupted (todo4.md 止める条件 2)."""
+        """A resume_refused row added to the old ledger (todo4.md 止める条件 2). Commit 32: an old ledger still running is
+        first closed as interrupted when this process's classified row says so (closed_as_interrupted, as a resume
+        does); one still running without that row stays running and goes into the process's errors."""
         old = TC.read_ledger(self.drive, rid)
         if old is None:
             self.spec.setdefault("errors", []).append(f"{rid}: resume_refused without an old ledger on Drive")
             self.save_spec()
             return
-        led = dict(old)
+        led = dict(self.closed_as_interrupted(rid, old))
+        if led.get("status") == "running":
+            self.spec.setdefault("errors", []).append(
+                f"{rid}: resume_refused while its Drive ledger is running and this process has no classified row "
+                "interrupted for it; the ledger stays running")
+            self.save_spec()
         led["resume_refused"] = list(old.get("resume_refused", [])) + [dict(
             row=row, process_id=self.spec["process_id"], at=C.iso(), runtime_id=C.runtime_id(), boot_id=C.boot_id())]
         TC.check_required(led, old)
         self.seen(rid)
         self.write_ledger(rid, led)
         TC.drive_write(TC.ledger_path(self.drive, rid), C.json_text(led))
-        print(f"{C.iso()} {rid}: the resume was refused (no usable slot); it stays interrupted", flush=True)
+        why = "no config.json on the mirror" if row.get("slots") is None else "no usable slot"
+        print(f"{C.iso()} {rid}: the resume was refused ({why}); its ledger is {led.get('status')}", flush=True)
 
     def watch_runs(self, cmd):
         """todo3_run's watch_runs over this process's rows: a run's ledger opens at its local config.json, a resume's

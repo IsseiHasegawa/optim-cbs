@@ -1840,8 +1840,8 @@ def test_14_a_the_summary_of_a_finished_production(tmp_path, monkeypatch):
                                                         run_ids=[])]
     u = res["units"]
     assert u["used"] == "24" and u["limit"] == "340" and u["passed"] is True
-    assert u["groups"][I4.group_id(3, 524288)] == dict(estimate_at_start="2", actual="2",
-                                                       start_at="2026-12-26T100")
+    assert u["groups"][I4.group_id(3, 524288)] == dict(estimate_at_first_start="2", first_start_at="2026-12-26T100",
+                                                       starts=1, actual="2")
     assert res["criteria"]["4"]["passed"] is True and res["trash"][0]["found"] == 0
     assert [p["ended_by"] for p in res["groups"]["l3_b524288"]["processes"]] == ["stop"]
     assert res["reference_65536"]["stage2"] == K.UNREADABLE and "FileNotFoundError" in res["reference_65536"][

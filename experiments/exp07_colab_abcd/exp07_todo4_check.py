@@ -13,12 +13,15 @@ the ones rule 13 added) done, an unreached one recorded as unreached (a line who
 the planned groups unknown, so it does not pass); 2 every decision whose "when" holds is written and equals its value
 computed again from the groups' state.json results; 3 every training run's config.json (and config.resume<n>.json)
 on Drive has deterministic.enabled false, any other marked; 4 production's units at most 340, or the excess no more
-than the last group's actual over its estimate at its start (each group's estimate and actual listed), every
-storageQuota reading (setup and each start) below 350 x 10^9 bytes, and every trash reading 0 files; 5 every
-production run's ledger and every setup and drivecheck record on W&B, and the last drivecheck checked every run with
-every file matching. Reported as well: each run's state, copies, resumes, blank failures, the Drive estimates, the
-first check's ratio, the acks, the local deletions, the units lost outside sessions and each group process's ended_by
-(or "ない"); for reference only, line 3/65,536's points 4 and 5 beside the crossing of L* by stage 2's 65,536 run.
+than the units after the last start (in time) over that start's counted estimate (commit 32: the intervals of that
+start's process only; each group's estimate at its first start and its actual over all its intervals listed), every
+storageQuota reading (setup and each start) below 350 x 10^9 bytes, every Drive estimate in the groups' plan.jsonl
+(the run and resume rows' drive_estimate and the drive_stop rows, commit 32) below 350 x 10^9 bytes, and every trash
+reading 0 files; 5 every production run's ledger and every setup and drivecheck record on W&B, and the last drivecheck
+checked every run with every file matching. Reported as well: each run's state, copies, resumes, resume states written
+by time (the rows with a slot in Drive's state_index.jsonl, commit 32), blank failures, the Drive estimates, the first
+check's ratio, the acks, the local deletions, the units lost outside sessions and each group process's ended_by (or
+"ない"); for reference only, line 3/65,536's points 4 and 5 beside the crossing of L* by stage 2's 65,536 run.
 
 Copied from exp07_todo3_check.py: safe, norm (the same), fmt, write_outputs (todo4's name), blank_failures,
 session_rows, wandb_rows and drive_rows (todo4's runs and records). Copied from train_exp07.py, unchanged:
@@ -184,11 +187,15 @@ def run_rows(drive):
                 copies["ok"] += 1
             else:
                 copies["not_ok"].append(f"{f}: {row.get('result')}")
+        # commit 32: the resume states written by time, the rows with a slot in Drive's state_index.jsonl
+        idx, err = safe(C.read_jsonl, folder / "state_index.jsonl")
+        states = UNREADABLE if err else sum(1 for row in idx if isinstance(row, dict) and row.get("slot"))
         out[rid] = dict(status=led.get("status"), group_id=led.get("group_id"), role=led.get("role"),
                         point=led.get("point"), end=None if end is None else end.get("status"),
                         resumes=[(r.get("select") or {}).get("chosen") for r in led.get("resumes", [])],
                         resume_refused=len(led.get("resume_refused", [])), deterministic=modes, copies=copies,
-                        drive_estimates=estimates.get(rid, []), wandb_status=led.get("wandb_status"))
+                        drive_estimates=estimates.get(rid, []), time_states=states,
+                        wandb_status=led.get("wandb_status"))
     return out
 
 
@@ -251,24 +258,39 @@ def start_items(drive):
     return sorted(out, key=lambda it: it.get("at") or "")
 
 
+def counted_at(it):
+    """The counted units of a start's own group in its cost check (None when it has no such row)."""
+    row = next((r for r in (it.get("cost_check") or {}).get("rows", [])
+                if r.get("kind") == "group" and I4.group_id(r["line"], r["batch"]) == it["group_id"]), None)
+    return None if row is None else row["counted"]
+
+
 def units_rows(drive):
+    """Each group's estimate at its first start and its actual over all its intervals; commit 32: criterion 4 compares
+    the last start (in time) with the units after it, the intervals of that start's process only."""
     used = M.production_used(drive)
     units = R4.group_units(TC.sessions(drive))
     starts = start_items(drive)
     per = {}
     for it in starts:
-        row = next((r for r in (it.get("cost_check") or {}).get("rows", [])
-                    if r.get("kind") == "group" and I4.group_id(r["line"], r["batch"]) == it["group_id"]), None)
-        per[it["group_id"]] = dict(estimate_at_start=None if row is None else row["counted"],
-                                   actual=units["groups"].get(it["group_id"], "0"), start_at=it.get("at"))
+        e = per.setdefault(it["group_id"], dict(estimate_at_first_start=counted_at(it), first_start_at=it.get("at"),
+                                                starts=0, actual=units["groups"].get(it["group_id"], "0")))
+        e["starts"] += 1
     limit = I4.UNITS_LIMIT
     over = used - limit
-    last = starts[-1]["group_id"] if starts else None
-    over_by_last = None
-    if last is not None and per[last]["estimate_at_start"] is not None:
-        over_by_last = Decimal(per[last]["actual"]) - Decimal(per[last]["estimate_at_start"])
+    last_start, over_by_last = None, None
+    if starts:
+        it = starts[-1]
+        after = sum((Decimal(iv["units"]) for iv in units["intervals"] if iv.get("process_id") == it["process_id"]),
+                    Decimal(0))
+        counted = counted_at(it)
+        if counted is not None:
+            over_by_last = after - Decimal(counted)
+        last_start = dict(group_id=it["group_id"], process_id=it["process_id"], at=it.get("at"),
+                          estimate_at_start=counted, actual_after_start=str(after))
     passed = used <= limit or (over_by_last is not None and over <= over_by_last)
-    return dict(used=str(used), limit=str(limit), passed=passed, last_group=last,
+    return dict(used=str(used), limit=str(limit), passed=passed,
+                last_group=None if last_start is None else last_start["group_id"], last_start=last_start,
                 last_actual_over_estimate=None if over_by_last is None else str(over_by_last), groups=per,
                 intervals=units["intervals"])
 
@@ -296,11 +318,35 @@ def trash_rows(drive):
     return out
 
 
-def criterion4(units, readings, trash):
+def in_group_estimates(drive):
+    """Commit 32 (todo4.md 止める条件 5): every Drive estimate a group process made, from each group's plan.jsonl: the
+    run and resume rows' drive_estimate.estimate (a row without one is skipped) and the drive_stop rows' estimate."""
+    out = []
+    for gdir in sorted(M.groups_root(drive).glob(f"{I4.PREFIX}*")) if M.groups_root(drive).is_dir() else []:
+        for r in C.read_jsonl(gdir / "plan.jsonl"):
+            kind = r.get("kind")
+            if kind in ("run", "resume") and r.get("drive_estimate") is not None:
+                est = r["drive_estimate"].get("estimate")
+            elif kind == "drive_stop":
+                est = r.get("estimate")
+            else:
+                continue
+            out.append(dict(group_id=gdir.name, kind=kind, run_id=r.get("run_id"), run_ids=r.get("run_ids"),
+                            process=r.get("process"), estimate=est))
+    return out
+
+
+def criterion4(units, readings, trash, estimates):
     over = [f"{x['where']}: {x['usage']}" for x in readings if not R4.drive_ok(int(x["usage"]))]
     found = [f"{t['file']}: {t.get('found', UNREADABLE)}" for t in trash if t.get("found") != 0]
-    return dict(passed=units["passed"] and bool(readings) and not over and not found, units_used=units["used"],
-                limit=units["limit"], drive_over=over, trash_found=found,
+    # commit 32: an estimate that is not an integer below the limit (or not an integer at all) does not pass
+    est_over = [dict(group_id=e["group_id"], kind=e["kind"], run_id=e["run_id"], run_ids=e["run_ids"],
+                     estimate=e["estimate"]) for e in estimates
+                if not (isinstance(e["estimate"], int) and not isinstance(e["estimate"], bool)
+                        and R4.drive_ok(e["estimate"]))]
+    return dict(passed=units["passed"] and bool(readings) and not over and not found and not est_over,
+                units_used=units["used"], limit=units["limit"], drive_over=over, in_group_estimates=len(estimates),
+                in_group_estimates_over=est_over, trash_found=found,
                 trash_note=None if trash else "no trash reading (no complete run had its slots blanked)")
 
 
@@ -413,6 +459,7 @@ def summarize(drive):
     res["units"] = units_rows(drive)
     res["lost_outside_sessions"] = lost_outside(drive)
     res["drive_readings"] = drive_readings(drive)
+    res["in_group_estimates"] = in_group_estimates(drive)
     res["trash"] = trash_rows(drive)
     res["local_deletions"] = deletion_rows(drive)
     res["wandb"] = wandb_rows(drive, res["runs"])
@@ -422,7 +469,7 @@ def summarize(drive):
         "1": criterion1(res["groups"], unknown),
         "2": criterion2(res["decisions"]),
         "3": criterion3(res["runs"]),
-        "4": criterion4(res["units"], res["drive_readings"], res["trash"]),
+        "4": criterion4(res["units"], res["drive_readings"], res["trash"], res["in_group_estimates"]),
         "5": dict(passed=bool(res["wandb"]) and all(v == "ok" for v in res["wandb"].values())
                   and res["drivecheck"]["passed"],
                   wandb_missing=sorted(k for k, v in res["wandb"].items() if v != "ok"), drive=res["drivecheck"]),
@@ -466,26 +513,33 @@ def markdown(res):
     L.append(f"- 最初の確かめの比: {NOT_YET if fc is None else fc['ratio']}"
              + ("" if fc is None else f"（幅 {fc['lo']} 〜 {fc['hi']}, 通った {fc['passed']}）"))
     L.append(f"- 確認（ack）: {js(res['acks']) if res['acks'] else NONE}")
-    L += ["", "## run", "", "| run | 終わり方 | 組 | 役 | 再開 | 再開を拒まれた | 写し（okでない） | 決定的モード | Driveの見積もり |",
-          "|---|---|---|---|---|---|---|---|---|"]
+    L += ["", "## run", "", "| run | 終わり方 | 組 | 役 | 再開 | 再開を拒まれた | 時間で書いた状態 | 写し（okでない） | 決定的モード "
+          "| Driveの見積もり |", "|---|---|---|---|---|---|---|---|---|---|"]
     for rid, r in res["runs"].items():
         est = ", ".join(str(e.get("estimate")) for e in r["drive_estimates"]) or "-"
         L.append(f"| `{rid}` | {fmt(r['status'])} | {fmt(r['group_id'])} | {fmt(r['role'])} | "
                  f"{', '.join(str(x) for x in r['resumes']) or '-'} | {r['resume_refused'] or '-'} | "
-                 f"{r['copies']['ok']} ({len(r['copies']['not_ok'])}) | {js(r['deterministic'])} | {est} |")
+                 f"{r['time_states']} | {r['copies']['ok']} ({len(r['copies']['not_ok'])}) | "
+                 f"{js(r['deterministic'])} | {est} |")
     L += ["", "## 置き場を短い中身にする処理の失敗", ""]
     L += [f"- `{b['run_id']}` step {b['step']}: {js(b['files'])}" for b in res["blank_failures"]] or [f"- {NONE}"]
     u = res["units"]
-    L += ["", "## ユニット", "", "| 組 | startでの見込み | 実績 |", "|---|---|---|"]
+    L += ["", "## ユニット", "", "| 組 | 最初のstartでの見込み | startの数 | 実績（全部の区間） |", "|---|---|---|---|"]
     for gid, x in u["groups"].items():
-        L.append(f"| {gid} | {fmt(x['estimate_at_start'])} | {x['actual']} |")
-    L.append(f"\n- 本番の累計 {u['used']}（上限 {u['limit']}）; 最後の組 {fmt(u['last_group'])} の実績と見込みの差 "
-             f"{fmt(u['last_actual_over_estimate'])}")
+        L.append(f"| {gid} | {fmt(x['estimate_at_first_start'])} | {x['starts']} | {x['actual']} |")
+    ls = u["last_start"]
+    L.append(f"\n- 本番の累計 {u['used']}（上限 {u['limit']}）; 最後のstart: "
+             + (NOT_YET if ls is None else f"{ls['group_id']}（process {ls['process_id']}, {fmt(ls['at'])}）、"
+                f"見込み {fmt(ls['estimate_at_start'])}、そのstartの後の実績 {ls['actual_after_start']}、"
+                f"差 {fmt(u['last_actual_over_estimate'])}"))
     lo = res["lost_outside_sessions"]
     L.append(f"- セッションの外で減った分（数えない）: {lo['total']} {js(lo['rows'])}")
     L += ["", "## Drive・ゴミ箱・手元の保存点", ""]
     for x in res["drive_readings"]:
         L.append(f"- storageQuota usage {x['usage']} bytes: {x['where']} ({fmt(x['at'])})")
+    over = res["criteria"]["4"]["in_group_estimates_over"]
+    L.append(f"- 組の中のDriveの見積もり: {len(res['in_group_estimates'])} 件、上限以上 "
+             + (js(over) if over else NONE))
     L += [f"- ゴミ箱の読み {t['file']}: {t.get('found', UNREADABLE)} 件 ({fmt(t.get('run_id'))})" for t in res["trash"]] \
         or [f"- ゴミ箱の読み: {NONE}"]
     L += [f"- 手元の保存点を消した記録 {d['file']}: {d.get('deleted')} 件, {d.get('bytes')} bytes" for d in
