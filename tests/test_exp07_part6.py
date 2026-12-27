@@ -7,10 +7,11 @@ Tests 5 and 6 make attempt 1 with the tools themselves (session, setup, ns5gpu r
 on another (a new local disk and boot id, the same Drive). setup runs with part 5's fake exp04 fetch_data.py and its
 real test-4 child; ns5gpu's GPU child is replaced by a function that writes its out file, and real_dump (gpucheck's
 dump, which no run made here) by a fixed dump.
+
+文書のテストは部分17で test_exp07_docs.py に移した
 """
 import ast
 import builtins
-import hashlib
 import importlib.util
 import inspect
 import json
@@ -30,40 +31,9 @@ from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_te
                                exp07_process_state_module, exp07_process_state_test)
 # part 5's fake VM, fake exp04 fetch_data.py and records in todo1_run's form
 from test_exp07_part5 import BIG, fake_env, fake_fetch, put_session, put_setup  # noqa: E402
-# part 7 (todo1.md revision 5) undone first in tests 3 and 4: the notebook (part 5's helper), todo1.md and the README
-from test_exp07_part5 import undo_part7  # noqa: E402
-from test_exp07_part7 import undo_part7_readme, undo_part7_todo1  # noqa: E402
-# part 9 (stage 1's results in todo1.md; the README's status, todo1 line and Data section) undone first in test 4
-from test_exp07_part9 import undo_part9_readme, undo_part9_todo1  # noqa: E402
-# part 10 (the README's status, todo2 line and part 10 tools) undone before part 9 in test 4
-from test_exp07_part10 import undo_part10_readme  # noqa: E402
-# part 11 (the README's part 11 tools) undone first in the README's test
-from test_exp07_part11b import undo_part11_readme  # noqa: E402
-# stage 2's results (the README's status and todo2 line) undone first in the README's test
-from test_exp07_stage2_results import undo_stage2_readme  # noqa: E402
-# part 13 (the README's status, todo3 line and part 12 and 13 tools) undone first in the README's test
-from test_exp07_part13b import undo_part13_readme  # noqa: E402
-# stage 3's results (the README's status line and todo3 line) undone first in the README's test
-from test_exp07_stage3_results import undo_stage3_readme  # noqa: E402
-# todo4 (the README's precedence note and todo4 line) undone first in the README's test
-from test_exp07_todo4 import undo_todo4_readme  # noqa: E402
-# part 14b (README line 8 and the tools of parts 14a and 14b) undone first in the README's test
-from test_exp07_part14b_docs import undo_part14b_readme  # noqa: E402
-# todo5 (the README's todo5 line) undone first in the README's test
-from test_exp07_todo5 import undo_todo5_readme  # noqa: E402
-# part 15 (the README's part 15 tools) undone first in the README's test
-from test_exp07_part15b_docs import undo_part15_readme  # noqa: E402
-# part 16 (the README's close-setup line) undone first in the README's test
-from test_exp07_part16 import undo_part16_readme  # noqa: E402
-# commit 37 (the README's todo4 line) undone first in the README's test
-from test_exp07_todo4_results import undo_todo4_results_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
-NOTEBOOK = EXP / "notebooks" / "todo1_colab.ipynb"
-TODO1 = EXP / "todo" / "todo1.md"
-NOTEBOOK_BEFORE_SHA256 = "aa88b583a4a06d768b7e45e938be52a2b7f68a349b20f9235b8865344d39135f"  # 4153e31 (part 5)
-TODO1_BEFORE_SHA256 = "d8bbbaee75ac255dc5e3945de1ffc2489f05fc14a9daa8118e9f642f615b58bf"  # revision 3
 
 
 def _load(name, alias):
@@ -353,117 +323,6 @@ def test_02_d_another_account_without_exp07_is_refused(denv, monkeypatch, exp07)
                             "実行する")
     assert ("files.list", "trashed = true") not in api.calls and not any(c[0] == "files.get" for c in api.calls)
     assert snapshot(denv.content / "drive") == before
-
-
-# ----------------------------------------------------------------------------- test 3: the notebook
-
-MD_02B = ["### 0-2b. Drive APIの認証（測ること9）\n",
-          "`drive --when`（A1-4・A2-2・L1-3）が子processからDrive APIを読めるように、Googleのアカウントの許可をカーネルで"
-          "先に済ませる（子processの中では許可を求められない。todo1.md 改定4）。許可の画面が出たら、0-2と同じアカウントを"
-          "選ぶ。正常なら `auth ok` と出る。"]
-CODE_02B = 'from google.colab import auth\nauth.authenticate_user()\nprint("auth ok")'
-A14_BEFORE = "初めてのときは Google のアカウントの許可を求める画面が出る。"
-A14_AFTER = "許可は0-2bで済ませてある。`WARNING ... httplib2 ...` の行が出ても正常。"
-
-
-def heading(cells, head):
-    hits = [i for i, c in enumerate(cells) if c["cell_type"] == "markdown" and c["source"][0].startswith(head)]
-    assert len(hits) == 1, head
-    return hits[0]
-
-
-def test_03_the_notebook_adds_0_2b_and_changes_cell_0_and_a1_4_only():
-    text = NOTEBOOK.read_text(encoding="utf-8")
-    nb = json.loads(text)
-    assert json.dumps(nb, indent=1, ensure_ascii=False) + "\n" == text
-    undo_part7(nb)  # the checks below are part 6's, on its notebook (c8eead7)
-    cells = nb["cells"]
-    k02, k02b, k03 = heading(cells, "### 0-2. "), heading(cells, "### 0-2b. "), heading(cells, "### 0-3. ")
-    assert "".join(cells[k02 + 1]["source"]) == 'from google.colab import drive\ndrive.mount("/content/drive")'
-    assert (k02b, k03) == (k02 + 2, k02 + 4)
-    assert cells[k02b] == dict(cell_type="markdown", metadata={}, source=MD_02B)
-    assert cells[k02b + 1] == dict(cell_type="code", execution_count=None, metadata={}, outputs=[],
-                                   source=CODE_02B.splitlines(keepends=True))
-    assert "".join(cells[k02b + 1]["source"]) == CODE_02B
-    first = "".join(cells[0]["source"])
-    assert first.count("事前登録：`experiments/exp07_colab_abcd/todo/todo1.md`（改定4）。") == 1
-    assert "（改定3）" not in first and "もう一度" not in first
-    assert first.count("（そのときテスト5の `drivecheck` は、A100のセッションの後に、別のVMで行う）。") == 1
-    a14 = heading(cells, "### A1-4. ")
-    src14 = "".join(cells[a14]["source"])
-    assert src14.count(A14_AFTER) == 1 and A14_BEFORE not in src14
-    assert sum("authenticate_user" in "".join(c["source"]) for c in cells) == 1  # only 0-2b's cell calls it
-    # with those changes undone, every byte is the notebook of 4153e31: no other cell changed or moved
-    del cells[k02b:k02b + 2]
-    for k, old, new in ((0, "（改定4）", "（改定3）"), (0, "別のVMで行う", "別のVMでもう一度行う"),
-                        (a14 - 2, A14_AFTER, A14_BEFORE)):
-        src = cells[k]["source"]
-        hits = [i for i, line in enumerate(src) if old in line]
-        assert len(hits) == 1 and src[hits[0]].count(old) == 1, (k, old)
-        src[hits[0]] = src[hits[0]].replace(old, new)
-    before = json.dumps(nb, indent=1, ensure_ascii=False) + "\n"
-    assert hashlib.sha256(before.encode("utf-8")).hexdigest() == NOTEBOOK_BEFORE_SHA256
-
-
-# ----------------------------------------------------------------------------- test 4: todo1.md
-
-A_OLD = ("- 作成：2026-12-22（チャットのClaude）。状態：**承認済み（ユーザー、2026-12-22 01:08 EST）。改定2も承認済み（同日"
-         "07:58 EST）。改定3も承認済み（同日10:53 EST）**。runの前にcommitする（CLAUDE.md 4.1）。\n")
-A_NEW = ("- 作成：2026-12-22（チャットのClaude）。状態：**承認済み（ユーザー、2026-12-22 01:08 EST）。改定2も承認済み（同日"
-         "07:58 EST）。改定3も承認済み（同日10:53 EST）。改定4も承認済み（2026-12-23 10:26 EST）**。runの前にcommitする"
-         "（CLAUDE.md 4.1）。\n")
-B_NEW = (
-    "- 改定4（2026-12-23、段1の試行1の後。runは1本も走らせていない）【承認済み（ユーザー、2026-12-23 10:26 EST）】：\n"
-    "  (1) 段1の試行1の経過：2026-12-23 09:59〜10:16 EST、Colab Pro+のA100-SXM4-40GB。準備、`setup`（テスト4は通った）"
-    "の後、テスト1の乱数の行列の部分で、線1のSVDのpolarが基準を越えた（3つの行列とも、$P$の特異値と1の差の最大が$8.2$〜"
-    "$8.9\\times10^{-5}$、$\\langle C,P\\rangle$と$\\lVert C\\rVert_{\\mathcal S_1}$の相対差が$5.2$〜$5.9\\times10^{-5}$。"
-    "基準は$10^{-5}$）。NS5とcompileした経路のNS5は通った（最大$3.5\\times10^{-7}$）。行列積の精度は`highest`、TF32は"
-    "offだった。測ること9の道具（`drive --when`）は、Colabの認証（`auth.authenticate_user()`）を子processの中で呼ぶ誤り"
-    "で落ちた。止める規則のとおり止め、セッションを閉じた（使ったユニット2.02）。runは1本も走らせていない。試行1の記録"
-    "（セッション、`setup`、`ns5gpu`の記録）はDriveに残し、使ったユニットは段1の上限（30）に数える。\n"
-    "  (2) 線1の厳密なpolar（図A v3の1節「SVDの$UV^\\top$」）を、float64のthin SVDで計算し、$UV^\\top$をfloat32に戻して"
-    "使う（試行1まではfloat32のthin SVD）。テスト1の(b)の基準（$10^{-5}$）は変えない。理由：A100のfloat32のSVD（既定。"
-    "同じ値が出たことから、cuSOLVERのgesvdjが使われたと推測）は基準を越えた。試行1のセッションの中で、記録を変えない別の"
-    "processで、同じ乱数の行列を測った：float64は$1.8$〜$3.6\\times10^{-8}$（1行列あたり約31 ms）、float32のgesvdは"
-    "$4.0$〜$6.2\\times10^{-6}$（34〜45 ms）、float32のgesvdaは$1.3$〜$2.6\\times10^{-7}$（約5 ms）、float32の既定は"
-    "$8.2$〜$8.9\\times10^{-5}$（19〜24 ms）。float64は精度が行列の条件に左右されにくく、時間は既定の約1.6倍【推測：1 "
-    "stepの48行列で約1.5秒】。gesvdは余裕が約2倍しかなく、gesvdaは近似の手法を「厳密なpolar」の線に使う根拠が足りない"
-    "ので採らない。決めたのはユーザー（2026-12-23）。限界：基準を越えた結果を見た後に、計算のしかたを変えた。基準は変えて"
-    "いない。線1の1 stepの時間は、段1の時間のrunで測る。\n"
-    "  (3) 測ること9の道具の直し：Colabの認証をnotebookのカーネルで先に行い（0の準備に足すセル）、道具の子processはその"
-    "認証でDrive APIを読む。2026-12-23に、CPUのランタイムで、カーネルで認証した後に子processからDrive APIの`about.get`と"
-    "`files.list`が読めることを確かめた。事前登録の中身（測ること9）は変えないコードの直しだが、試行1で止まった理由なので"
-    "記録する。\n"
-    "  (4) やり直し：直しを確かめた後、段1をA100のセッションの初めから（0、A1-1から）やり直す。`setup`とテスト1もやり直す。"
-    "まとめのテスト1は、部分（乱数の行列、実際の入力）ごとに最新の記録で判定し、前の試行の記録も並べて出す。\n")
-C_OLD = "- 線1のSVDは1 stepあたり0.3〜1秒（図A v3の7節の仮定。未確認）。\n"
-C_NEW = ("- 線1のSVDは1 stepあたり0.3〜1秒（図A v3の7節の仮定。未確認）。【改定4】float64のSVDにしたので、1 stepあたり約1.5秒"
-         "の見込み（48行列×約31 ms。試行1の測定からの推測。段1の時間のrunで測る）。\n")
-D_NEW = "   - 【改定4】線1のpolarは、float64のthin SVDで計算した$UV^\\top$をfloat32に戻したもの。(b)の基準は同じ。\n"
-
-
-def test_04_todo1_md_has_revision_4_in_its_four_places_only():
-    # the checks below are part 6's, on c8eead7's file: part 9, then part 7, undone
-    text = undo_part7_todo1(undo_part9_todo1(TODO1.read_text(encoding="utf-8")))
-    lines = text.splitlines(keepends=True)
-    for part in (A_NEW, B_NEW, C_NEW, D_NEW):
-        assert text.count(part) == 1, part[:40]
-    # (b) right after the line of 改定3, (d) right after the line of 【改定2】 in test 1, (a) the third line
-    b0 = lines.index(B_NEW.splitlines(keepends=True)[0])
-    assert lines[b0 - 1].startswith("- 改定3（") and lines[2] == A_NEW
-    d0 = lines.index(D_NEW)
-    assert lines[d0 - 1].startswith("   - 【改定2】同じ行列で、(a) compileした学習の経路")
-    assert len(B_NEW.splitlines()) == 5 and all(x.startswith(f"  ({k}) ") for k, x in
-                                                  enumerate(B_NEW.splitlines()[1:], 1))
-    # the four undone: every byte is revision 3's file
-    before = text.replace(A_NEW, A_OLD).replace(B_NEW, "").replace(C_NEW, C_OLD).replace(D_NEW, "")
-    assert hashlib.sha256(before.encode("utf-8")).hexdigest() == TODO1_BEFORE_SHA256
-    readme = undo_part7_readme(undo_part9_readme(undo_part10_readme(undo_part11_readme(undo_stage2_readme(
-        undo_part13_readme(undo_stage3_readme(undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(
-            undo_part15_readme(undo_part16_readme(undo_todo4_results_readme(
-                (EXP / "README.md").read_text(encoding="utf-8"))))))))))))))
-    assert readme.count("[todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 4).") == 1
-    assert "revision 3" not in readme
 
 
 # ----------------------------------------------------------------------------- tests 5 and 6: stage 1 again

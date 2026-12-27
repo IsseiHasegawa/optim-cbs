@@ -7,6 +7,8 @@ todo1_gputests.main or figb_estimate.main with the CPU, compile off and seq_len 
 tests). The gpucheck run they read is a small train_exp07 run of line 3 (B = 512 tokens = 8 sequences, 4 steps, the
 dump at step 3), named as gpucheck seed 1 (A100), with I.DUMP_STEP and I.GPUCHECK_STEPS moved to 3 and 4. Tests that
 train or estimate are SLOW (skipped with EXP07_QUICK=1).
+
+文書のテストは部分17で test_exp07_docs.py に移した
 """
 import importlib.util
 import json
@@ -721,37 +723,6 @@ def test_15_wandb_offline_momtest_and_esttime(tmp_path, monkeypatch):
     assert mom["wandb_status"] == "ok" and est["wandb_status"] == "ok"
     seen.clear()
     assert U.upload_all(env.drive) == 0 and seen == []
-
-
-# ----------------------------------------------------------------------------- test 16: the notebook
-
-def test_16_the_notebook_has_a4_in_order_and_a3_without_test_1():
-    path = EXP / "notebooks" / "todo1_colab.ipynb"
-    nb = json.loads(path.read_text())
-    assert json.dumps(nb, indent=1, ensure_ascii=False) + "\n" == path.read_text()
-    src = ["".join(c["source"]) for c in nb["cells"]]
-    kinds = [c["cell_type"] for c in nb["cells"]]
-    a3 = src.index("## A3. 時間のrun（65,536）、detprobe、中断と再開")
-    head = "## A4. 推定のテストと時間（momtest、テスト1の実際の入力、esttime）"
-    a4 = next(i for i, s in enumerate(src) if s.startswith(head))
-    a5 = next(i for i, s in enumerate(src) if s.startswith("## A5."))
-    assert a3 < a4 < a5 and not any("部分4で足す" in s for s in src)
-    run = "!python -u /content/optim-cbs/experiments/exp07_colab_abcd/todo1_run.py"
-    want = [f'UNITS_NOW = ""\n{run} momtest --units-now {{UNITS_NOW}}', f"{run} ns5gpu --part real",
-            f'UNITS_NOW = ""\n{run} esttime --probe 8 --units-now {{UNITS_NOW}}',
-            f'UNITS_NOW = ""\n{run} esttime --probe 32 --units-now {{UNITS_NOW}}']
-    code = [i for i in range(a4, a5) if kinds[i] == "code"]
-    assert [src[i] for i in code] == want
-    heads = ["### A4-1. テスト2（`momtest`）", "### A4-2. テスト1のうち実際の入力（`ns5gpu --part real`）",
-             "### A4-3. 推定1回の時間（`esttime --probe 8`：測ること7）",
-             "### A4-4. 推定1回の時間（`esttime --probe 32`：測ること7）"]
-    for i, h in zip(code, heads):
-        assert kinds[i - 1] == "markdown" and src[i - 1].startswith(h) and "正常なら" in src[i - 1]
-    for i in code[2:]:
-        assert "推定の値は表示も記録もしない（`todo1.md`）" in src[i - 1]
-    # nothing of test 1's real input left in A3
-    assert not any("ns5gpu" in s or "テスト1" in s for s in src[a3:a4])
-    assert sum(s == f"{run} ns5gpu --part real" for s in src) == 1
 
 
 # ----------------------------------------------------------------------------- test 17: ns5gpu real's gains

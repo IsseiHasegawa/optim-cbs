@@ -5,8 +5,9 @@ and the summary's decision 4, todo1.md, the README and the notebook. CPU only, n
 
 LINE1 to LINE3 are the training losses of stage 1's three 65,536 timing runs of 2026-12-23 (steps 1 to 60, 3 decimals),
 as the user read them on Colab with a read-only cell: line 1 svd_mu0000, line 2 ns5_mu0000, line 3 ns5_mu0950.
+
+文書のテストは部分17で test_exp07_docs.py に移した
 """
-import hashlib
 import importlib.util
 import json
 import random
@@ -22,40 +23,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
 # part 5's fake VM and records in todo1_run's form; its loss rows with the one-step rise; part 7's notebook undone
-from test_exp07_part5 import fake_env, loss_rows, put_run, undo_part7  # noqa: E402
-# part 9 (stage 1's results in todo1.md, the README's status, todo1 line and Data section) undone first in test 6
-from test_exp07_part9 import undo_part9_readme, undo_part9_todo1  # noqa: E402
-# part 10 (the README's status, todo2 line and part 10 tools) undone before part 9 in test 6
-from test_exp07_part10 import undo_part10_readme  # noqa: E402
-# part 11 (the README's part 11 tools) undone first in the README's test
-from test_exp07_part11b import undo_part11_readme  # noqa: E402
-# stage 2's results (the README's status and todo2 line) undone first in the README's test
-from test_exp07_stage2_results import undo_stage2_readme  # noqa: E402
-# part 13 (the README's status, todo3 line and part 12 and 13 tools) undone first in the README's test
-from test_exp07_part13b import undo_part13_readme  # noqa: E402
-# stage 3's results (the README's status line and todo3 line) undone first in the README's test
-from test_exp07_stage3_results import undo_stage3_readme  # noqa: E402
-# todo4 (the README's precedence note and todo4 line) undone first in the README's test
-from test_exp07_todo4 import undo_todo4_readme  # noqa: E402
-# part 14b (README line 8 and the tools of parts 14a and 14b) undone first in the README's test
-from test_exp07_part14b_docs import undo_part14b_readme  # noqa: E402
-# todo5 (the README's todo5 line) undone first in the README's test
-from test_exp07_todo5 import undo_todo5_readme  # noqa: E402
-# part 15 (the README's part 15 tools) undone first in the README's test
-from test_exp07_part15b_docs import undo_part15_readme  # noqa: E402
-# part 16 (the README's close-setup line) undone first in the README's test
-from test_exp07_part16 import undo_part16_readme  # noqa: E402
-# commit 37 (the README's todo4 line) undone first in the README's test
-from test_exp07_todo4_results import undo_todo4_results_readme  # noqa: E402
+from test_exp07_part5 import fake_env, loss_rows, put_run  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
-TODO1 = EXP / "todo" / "todo1.md"
-README = EXP / "README.md"
-NOTEBOOK = EXP / "notebooks" / "todo1_colab.ipynb"
-TODO1_BEFORE_SHA256 = "fec410951f73cc26b12798a00c7ad7e5ebfdcdb5238aaf30bc016a1b26e5ca92"  # revision 4 (c8eead7)
-README_BEFORE_SHA256 = "4ebd11b3dfba1b31a66d184c646421dcde34e575db8e46476fc3672cc3a2089b"  # c8eead7
-NOTEBOOK_BEFORE_SHA256 = "56215840896e53a0e3d8f9637b6b045b171a402191298826b8f570ebf7efb4aa"  # c8eead7 (part 6)
 
 
 def _load(name, alias):
@@ -94,52 +65,8 @@ LINE3 = [  # steps 1-60
     6.313, 6.432, 6.272, 6.375, 6.308, 6.322, 6.414, 6.524, 6.661, 6.344,
     6.352, 6.611, 6.491, 6.364, 6.300, 6.379, 6.416, 6.319, 6.281, 6.187]
 LINES = dict(svd_mu0000=LINE1, ns5_mu0000=LINE2, ns5_mu0950=LINE3)
-
-# todo1.md revision 5: the three places, as the request of 2026-12-23 gives them
-A_OLD = ("- 作成：2026-12-22（チャットのClaude）。状態：**承認済み（ユーザー、2026-12-22 01:08 EST）。改定2も承認済み（同日"
-         "07:58 EST）。改定3も承認済み（同日10:53 EST）。改定4も承認済み（2026-12-23 10:26 EST）**。runの前にcommitする"
-         "（CLAUDE.md 4.1）。\n")
-A_NEW = ("- 作成：2026-12-22（チャットのClaude）。状態：**承認済み（ユーザー、2026-12-22 01:08 EST）。改定2も承認済み（同日"
-         "07:58 EST）。改定3も承認済み（同日10:53 EST）。改定4も承認済み（2026-12-23 10:26 EST）。改定5も承認済み"
-         "（2026-12-23 13:20 EST）**。runの前にcommitする（CLAUDE.md 4.1）。\n")
-REV4_4 = ("  (4) やり直し：直しを確かめた後、段1をA100のセッションの初めから（0、A1-1から）やり直す。`setup`とテスト1もやり"
-          "直す。まとめのテスト1は、部分（乱数の行列、実際の入力）ごとに最新の記録で判定し、前の試行の記録も並べて出す。\n")
-B_NEW = r"""- 改定5（2026-12-23、段1のやり直しの途中。65,536の時間のrunの値を見た後）【承認済み（ユーザー、2026-12-23 13:20 EST）】：
-  (1) 経過：段1のやり直し（2026-12-23 12:05〜13:01 EST、A100-SXM4-40GB、セッション`20261223T171217Z`）で、0、A1-1〜A1-4、A2（gpucheck 2本と524,288の時間のrun 2本、Driveの使用量の後）、A3-1（65,536の時間のrun 3本）は正常に終わった（runはすべて`complete`）。A3-2の`start`が、65,536の時間のrun 3本について「決めること」の4の確かめで止まった（3本ともstep 34。5 step平均とそれより前の最小は、線1が6.5773と6.4708、線2が6.5761と6.4703、線3が6.6134と6.5099）。止める規則のとおり止め、セッションを閉じた（このセッションで8.38ユニット、段1の合計10.40ユニット）。
-  (2) 原因の分析（チャットのClaude、`claude/exp07_stage1_warmup_check_cause_2026-12-23.md`）：学習のloss $L_t$は、batch $t$の更新の前に、batch $t$の上で測る。step 30→31の上がりは、更新のしかたが違う3本で+0.309・+0.309・+0.311とほぼ同じで、stepごとの増減の分散の99.93%が3本に共通だった。線3の更新でbatch 30の勾配が占める割合は$1-\beta^2=0.0975$で、線1・線2では1なので【計算】、上がりは更新ではなくbatchの中身による【解釈】。上がりは続かず（隣り合うstepのずれの相関は−0.006〜+0.011）、同じtokenの上で65,536のrunは524,288のrunより低いlossだった。stepごとの揺れ（増減の標準偏差÷$\sqrt2$、step 22〜60）は65,536で0.098、524,288で0.040〜0.045。学習が安定していると仮定したシミュレーションでは、改定4までの規則は65,536で約22〜27%、524,288で0%の確率で当たる【計算：仮定に基づく値】。改定4までの規則は、どのバッチでも5 stepの移動平均と0.1をstep 1〜50に当てていた。0.1と5 stepの根拠は書いておらず、65,536での揺れは確かめていなかった。
-  (3) 規則の変更：「決めること」の4の確かめの移動平均と範囲を、step数でなくtoken数で決める。平均は2,621,440 token分（524,288の5 step）、範囲は26,214,400 tokenまで（524,288のstep 50まで）。閾値0.1は変えない。バッチ$B$のrunでは、平均は$w=2{,}621{,}440/B$ step、範囲はstep $26{,}214{,}400/B$まで（65,536では40 stepとstep 400、524,288では5 stepとstep 50で改定4までと同じ。段1のrunのバッチは65,536と524,288だけ）。runの長さが範囲より短ければ、最後のstepまでを見る。$w$ stepより短いrunは見ない（改定4までと同じ）。揺れが独立と仮定すると、平均の揺れは、65,536の40 stepで0.0154〜0.0155、524,288の5 stepで0.0179〜0.0200【計算】。
-  (4) 限界：規則を変えたのは、65,536の時間のrunの値を見た後である。新しい規則をその3本に当てると、step 40〜60の21点で、上がりの最大は−0.0093〜−0.0112で当たらない【計算】。ただし、この3本は60 stepしかなく、40 stepの平均には始まりの急な下がりが入るので、この3本での確かめは弱い。まだ走らせていない65,536のrun（中断と再開のu1・u2・r）には、前もって決めた規則として当てる。上がりがbatchの中身によることを、学習に使っていない固定の模型で直接は確かめていない。$W=0$は変えない。
-  (5) 続き：段1の記録はすべて残す。新しいA100のセッションで0、A1-1、A1-2（`setup`）を行い、A3-2（`detprobe`）から続ける。終わった項目は行い直さない。
-"""
-C_OLD = ("   - 段1での確かめ：全部のrunで、step 1〜50の学習のloss（5 stepの移動平均）が、それまでの最小値より0.1以上高くならない"
-         "こと。なったら止めて相談する。\n")
-C_NEW = ("   - 段1での確かめ【改定5】：全部のrunで、学習のlossの移動平均（2,621,440 token分。バッチ$B$では"
-         "$w=2{,}621{,}440/B$ step、524,288では5 step、65,536では40 step）が、それまでの最小値より0.1以上高くならないこと。"
-         "見る範囲は26,214,400 tokenまで（step $26{,}214{,}400/B$まで。524,288ではstep 50、65,536ではstep 400。runがそれより"
-         "短ければ最後のstepまで）。なったら止めて相談する。改定4までは、どのバッチでも5 stepの移動平均をstep 1〜50で見て"
-         "いた。\n")
-README_OLD = "[todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 4)."
-README_NEW = "[todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 5)."
 RULE5 = ("revision 5: the mean of the training loss over 2,621,440 tokens (2,621,440 / B steps), up to 26,214,400 "
          "tokens (step 26,214,400 / B), never 0.1 or more above its least before")
-
-
-def undo_part7_todo1(text):
-    """todo1.md of c8eead7 (revision 4) from today's: part 7's three places undone, each found exactly once."""
-    for now, before in ((A_NEW, A_OLD), (B_NEW, ""), (C_NEW, C_OLD)):
-        assert text.count(now) == 1, now[:40]
-        text = text.replace(now, before)
-    return text
-
-
-def undo_part7_readme(text):
-    """The README of c8eead7 from today's: todo1.md's revision 5 -> 4 in its one line."""
-    assert text.count(README_NEW) == 1
-    return text.replace(README_NEW, README_OLD)
-
-
-def sha(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def losses_of(values):
@@ -387,44 +314,3 @@ def test_05_decide4_reads_the_same(tmp_path, monkeypatch):
     assert d4["passed"] is False and d4["violations"] == [
         dict(run_id=smalls[1], step=114, average="6.105", least_before="6.0", batch_tokens=65536, window_steps=40),
         dict(run_id=big, step=30, average=str(v[1]), least_before=str(v[2]), batch_tokens=524288, window_steps=5)]
-
-
-# ----------------------------------------------------------------------------- tests 6 and 7: todo1.md, README, notebook
-
-def test_06_todo1_md_has_revision_5_in_its_three_places_only():
-    text = undo_part9_todo1(TODO1.read_text(encoding="utf-8"))  # the checks below are part 7's, on c8410c7's file
-    lines = text.splitlines(keepends=True)
-    assert lines[2] == A_NEW
-    b = B_NEW.splitlines(keepends=True)
-    b0 = lines.index(b[0])
-    assert len(b) == 6 and lines[b0 - 1] == REV4_4 and lines[b0:b0 + 6] == b
-    assert all(x.startswith(f"  ({k}) ") for k, x in enumerate(b[1:], 1))
-    c0 = lines.index(C_NEW)
-    assert lines[c0 - 1].startswith("   - 注：大きい$\\tau_{\\mathrm{EWA}}$の写し") and lines[c0 + 1].startswith(
-        "   - ほかの候補：$W=20$ step")
-    # the formulas as written (the user's rule: LaTeX, checked not garbled): $ paired on each line, the commands whole
-    for line in [A_NEW, C_NEW] + b:
-        assert line.count("$") % 2 == 0, line[:40]
-    for f in ("$L_t$", "$1-\\beta^2=0.0975$", "÷$\\sqrt2$", "$w=2{,}621{,}440/B$", "$26{,}214{,}400/B$", "$W=0$"):
-        assert B_NEW.count(f) >= 1, f
-    assert "\\b" not in B_NEW.replace("\\beta", "")  # no backspace or other escape slipped in
-    # the three undone: every byte is revision 4's file
-    assert sha(undo_part7_todo1(text)) == TODO1_BEFORE_SHA256
-    readme = undo_part9_readme(undo_part10_readme(undo_part11_readme(undo_stage2_readme(
-        undo_part13_readme(undo_stage3_readme(undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(
-            undo_part15_readme(undo_part16_readme(undo_todo4_results_readme(
-                README.read_text(encoding="utf-8")))))))))))))
-    assert readme.count(README_NEW) == 1 and "revision 4" not in readme
-    assert sha(undo_part7_readme(readme)) == README_BEFORE_SHA256
-
-
-def test_07_the_notebook_changes_cell_0s_revision_only():
-    text = NOTEBOOK.read_text(encoding="utf-8")
-    nb = json.loads(text)
-    assert json.dumps(nb, indent=1, ensure_ascii=False) + "\n" == text
-    first = "".join(nb["cells"][0]["source"])
-    assert first.count("事前登録：`experiments/exp07_colab_abcd/todo/todo1.md`（改定5）。") == 1
-    assert "（改定4）" not in first
-    assert sum("".join(c["source"]).count("（改定5）") for c in nb["cells"]) == 1
-    undo_part7(nb)
-    assert sha(json.dumps(nb, indent=1, ensure_ascii=False) + "\n") == NOTEBOOK_BEFORE_SHA256

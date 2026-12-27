@@ -16,6 +16,8 @@ Tests that train are SLOW (skipped with EXP07_QUICK=1).
 
 undo_part11_readme gives back part 10's README (commit 18) from today's; the README tests of parts 6, 7, 9 and 10
 import it and undo part 11 first.
+
+文書のテストは部分17で test_exp07_docs.py に移した
 """
 import hashlib
 import importlib.util
@@ -36,24 +38,6 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
-# stage 2's results (the README's status and todo2 line) undone first in test 7 b
-from test_exp07_stage2_results import undo_stage2_readme  # noqa: E402
-# part 13 (the README's status, todo3 line and part 12 and 13 tools) undone first in the README's test
-from test_exp07_part13b import undo_part13_readme  # noqa: E402
-# stage 3's results (the README's status line and todo3 line) undone first in the README's test
-from test_exp07_stage3_results import undo_stage3_readme  # noqa: E402
-# todo4 (the README's precedence note and todo4 line) undone first in the README's test
-from test_exp07_todo4 import undo_todo4_readme  # noqa: E402
-# part 14b (README line 8 and the tools of parts 14a and 14b) undone first in the README's test
-from test_exp07_part14b_docs import undo_part14b_readme  # noqa: E402
-# todo5 (the README's todo5 line) undone first in the README's test
-from test_exp07_todo5 import undo_todo5_readme  # noqa: E402
-# part 15 (the README's part 15 tools) undone first in the README's test
-from test_exp07_part15b_docs import undo_part15_readme  # noqa: E402
-# part 16 (the README's close-setup line) undone first in the README's test
-from test_exp07_part16 import undo_part16_readme  # noqa: E402
-# commit 37 (the README's todo4 line) undone first in the README's test
-from test_exp07_todo4_results import undo_todo4_results_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -86,34 +70,6 @@ SMALL_V = R.version_names(TAUS, I.EWA_RADIUS)  # raw, ewa0.9:keep, ewa0.9:restor
 PATCH_BASE = "TAUS = [0.9]\nI.EWA_TAUS = TAUS\nR.V15 = R.version_names(TAUS, I.EWA_RADIUS)\n"
 GRID3 = I.GRIDS[3]
 DUMP_SHAPES = ((16, 16), (16, 16), (32, 16), (32, 16), (16, 32), (16, 32))
-
-README = EXP / "README.md"
-README_SHA256 = "a41a202789b4b6ccbced2b1de5be5521ef642929a4399af3f5a28ca2eae78699"  # the request, sec. 3.5
-README_PART10_SHA256 = "0d5126a46978b8747f34492728f09eeedccea307ccf3f2fdd1df5d366dac71bb"  # commit 18
-TOOLS11 = (
-    "\n"
-    "## Tools (part 11)\n"
-    "- `todo2_items.py`: todo2's runs (keys, run ids, the LR grids, the process flags), items, prerequisites, GPU"
-    " rules and cost rows.\n"
-    "- `todo2_rules.py`: todo2's rules A to H as pure functions (scores, the edge and divergence runs, the parabola's"
-    " center, the radius, the auxiliary multiplier, the top tau, the mode).\n"
-    "- `todo2_run.py`: the Colab tool of todo2 (probe, session, setup, polar, start, watch, stop, classify, postcheck,"
-    " drivecheck, decisions, finish-check, close-todo1-drivecheck) and its detached supervisor.\n"
-    "- `exp07_todo2_check.py`: todo2's summary (runs, rules, decisions, tests, pass criteria, units) from the records on"
-    " Drive.\n"
-    "- `todo2_upload_wandb.py`: uploads todo2's runs and records to W&B (group `exp07-todo2`).\n"
-    "- `notebooks/todo2_colab.ipynb`: the Colab notebook of todo2's sessions.\n"
-)
-
-
-def undo_part11_readme(text):
-    """Part 10's README (commit 18) from today's: the blank line and the seven lines of part 11 taken off its end."""
-    assert text.count(TOOLS11) == 1 and text.endswith(TOOLS11)
-    return text[:-len(TOOLS11)]
-
-
-def sha(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 # ----------------------------------------------------------------------------- the environment of a test
@@ -1048,77 +1004,6 @@ def test_06_b_summary_fails_criteria_it_should(monkeypatch, tmp_path):
     write(M.decision_path(env.drive, "sweep3"), dict(s3, value=dict(s3["value"], center=0.5)))
     res = K.summarize(env.drive)
     assert res["lines"]["3"]["recomputed_same"] is False and res["criteria"]["2"]["passed"] is False
-
-
-# ----------------------------------------------------------------------------- test 7: the notebook and README
-
-def notebook():
-    return json.loads((EXP / "notebooks" / "todo2_colab.ipynb").read_text(encoding="utf-8"))
-
-
-SAMPLE = dict(UNITS_START="100", READ_AT="2026-12-25T09:00:00-05:00", UNITS_NOW="90", UNITS_END="80",
-              UNITS_ADDED="10", STOP_RUN_ID="exp07-todo2-x_a1", CLASSIFY_RUN_ID="exp07-todo2-x_a1",
-              OLD_SESSION="20261225T140000Z", ITEM="sweep3")
-
-
-def tool_commands(src):
-    """The todo2_run.py arguments of a code cell: its `!python -u .../todo2_run.py ...` lines and its subprocess
-    lists [..., ".../todo2_run.py", "<command>"]."""
-    out = []
-    for line in src.splitlines():
-        m = re.match(r"!python -u /content/optim-cbs/experiments/exp07_colab_abcd/todo2_run\.py (.*)$", line)
-        if m:
-            out.append(re.sub(r"\{(\w+)\}", lambda g: SAMPLE[g.group(1)], m.group(1)).split())
-        m = re.search(r'"/content/optim-cbs/experiments/exp07_colab_abcd/todo2_run\.py", "([\w-]+)"\]', line)
-        if m:
-            out.append([m.group(1)])
-    return out
-
-
-def test_07_a_notebook_is_valid_and_its_commands_parse():
-    nb = notebook()
-    assert nb["nbformat"] == 4 and nb["metadata"]["colab"]["gpuType"] == "A100"
-    cmds = []
-    for c in nb["cells"]:
-        assert c["cell_type"] in ("markdown", "code") and isinstance(c["source"], list)
-        src = "".join(c["source"])
-        assert "\u2014" not in src  # no em dash
-        if c["cell_type"] == "code":
-            assert c["outputs"] == [] and c["execution_count"] is None
-            for args in tool_commands(src):
-                M.parse(args)  # argparse exits on a bad command
-                cmds.append(args)
-    starts = [a[1] for a in cmds if a[0] == "start"]
-    assert starts[:8] == ["polar", "det", "sweep3", "aux", "sweep2", "sweep1", "ewa65k", "postcheck"]
-    assert "sweep1cur" in starts and ["start", "sweep3", "--units-now", "90", "--gpu-fallback-l4"] in cmds
-    names = [a[0] for a in cmds]
-    for want in ("probe", "session", "setup", "watch", "decisions", "finish-check", "stop", "classify", "drivecheck",
-                 "close-todo1-drivecheck"):
-        assert want in names, want
-    sessions = [a[1] for a in cmds if a[0] == "session"]
-    assert sessions == ["begin", "end", "units", "purchase", "end"]
-    assert ["session", "end", "--units", "80", "--session", "20261225T140000Z", "--from-other-runtime"] not in cmds
-    assert ["session", "end", "--units", "90", "--session", "20261225T140000Z", "--from-other-runtime"] in cmds
-    text = ["".join(c["source"]) for c in nb["cells"]]
-    code = [t for t, c in zip(text, nb["cells"]) if c["cell_type"] == "code"]
-    # the unmount and the runtime's end only after finish-check says OK
-    for t in code:
-        if "runtime.unassign()" in t or "flush_and_unmount" in t:
-            assert "if FINISH_OK:" in t or 'splitlines()[-1:] == ["OK"]:' in t, t
-    assert any("auth.authenticate_user()" in t for t in code)
-    assert any("torch==2.14.0 --index-url https://download.pytorch.org/whl/cu130" in t for t in code)
-    assert any("wandb==0.30.0" in t for t in code)
-    assert any("exp07_todo2_check.py" in t for t in code) and any("todo2_upload_wandb.py" in t for t in code)
-    assert any("session end --from-other-runtime" in t for t in text if "見ていなくてよいとき" in t)
-
-
-def test_07_b_readme_has_part_11_after_its_last_line():
-    text = undo_stage2_readme(undo_part13_readme(undo_stage3_readme(
-        undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(undo_part15_readme(undo_part16_readme(
-            undo_todo4_results_readme(README.read_text(encoding="utf-8"))))))))))  # part 11's checks below
-    assert sha(text) == README_SHA256 and len(text.splitlines()) == 46
-    before = undo_part11_readme(text)
-    assert sha(before) == README_PART10_SHA256 and len(before.splitlines()) == 38
 
 
 # ----------------------------------------------------------------------------- test 8: sessions, finish-check, drivecheck

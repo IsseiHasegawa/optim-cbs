@@ -6,13 +6,12 @@ up.
 
 This file imports tests/test_exp07_part14b.py's helpers (as tests/test_exp07_part14b_flow.py does) and no other test
 file.
+
+文書のテストは部分17で test_exp07_docs.py に移した
 """
-import ast
 import json
 import re
-import subprocess
 import sys
-import types
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,13 +21,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
-from test_exp07_part14b import (C, EXP, FAKE_HEAD, G, GB, GPU_A100, I4, K, LIMIT, M, T, TC, U,  # noqa: E402
+from test_exp07_part14b import (C, FAKE_HEAD, G, GB, GPU_A100, I4, K, LIMIT, M, T, TC, U,  # noqa: E402
                                 check_now, entry_argv, entry_env, fake_env, fake_group, finish, hand_group,
                                 inputs_file, plan_of, points_by_hand, put_ledger, rid_of, run_on_drive, run_tool,
                                 session_now, start_ok, summary_records)
-
-NOTEBOOK = EXP / "notebooks" / "todo4_colab.ipynb"
-TOOL4 = "/content/optim-cbs/experiments/exp07_colab_abcd/todo4_run.py"
 
 
 # ============================================================================= item 1 (sec. 2.1): no config.json
@@ -228,85 +224,6 @@ def test_02_b_without_this_processs_classified_row_a_running_ledger_stays_runnin
     assert U.running(env.drive) == [r8]
     code, out = run_tool("next")
     assert f"Drive ledgers still running: {[r8]}" in out
-
-
-# ============================================================================= item 3 (sec. 2.3): the notebook
-
-def unattended_cells():
-    nb = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
-    cells = nb["cells"]
-    src = ["".join(c["source"]) for c in cells]
-    at = [i for i, c in enumerate(cells) if c["cell_type"] == "markdown" and src[i].startswith("# 見ていなくてよいとき")]
-    need = [i for i, c in enumerate(cells) if c["cell_type"] == "markdown" and src[i].startswith("# 必要なときだけ")]
-    c_at = [i for i, c in enumerate(cells) if c["cell_type"] == "markdown" and src[i].startswith("# C.")]
-    assert len(at) == 1 and len(need) == 1 and len(c_at) == 1
-    i = at[0]
-    # right before "# 必要なときだけ": one markdown cell and one code cell, after section C
-    assert c_at[0] < i and need[0] == i + 2 and cells[i + 1]["cell_type"] == "code"
-    assert cells[i + 1]["outputs"] == [] and cells[i + 1]["execution_count"] is None
-    return src[i], src[i + 1]
-
-
-def test_03_a_the_unattended_section_says_when_and_what_follows():
-    md, _ = unattended_cells()
-    assert md.splitlines()[0] == "# 見ていなくてよいとき（任意）"
-    for phrase in ("S-6で`start`した後に、S-7の`watch`のセルの代わりに実行してよい。",
-                   "組のprocessが終わるまで`watch`を出し、終わったら`finish-check`を行い、`OK`ならDriveのmountを外してランタイムを切る。"
-                   "`OK`でなければ何もしない。",
-                   "次の組は始めない（次の`start`は、人が`next`を見てから）。",
-                   "セッションの最後のユニットの読みはない",
-                   "次のランタイムで0節を行った後、「必要なときだけ」の「失われたランタイムから続ける手順」のセル"
-                   "（`session end --from-other-runtime`）でこのセッションを閉じてから、S-1を行う",
-                   "そのセッションの1時間あたりのユニットは、接続の時間が分からないので書かれない",
-                   "理由：組のprocessが終わった後も接続が続くと、A100のユニットが減り続け、その分がその組の実績に入るため。"):
-        assert phrase in md, phrase
-    assert "\u2014" not in md
-
-
-def test_03_b_the_unattended_cell_runs_watch_and_finish_check_only_and_ends_the_runtime_only_on_ok():
-    _, code = unattended_cells()
-    tree = ast.parse(code)  # plain Python: no ! line
-    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and ast.unparse(n.func) == "subprocess.run"]
-    assert [[ast.unparse(e) for e in c.args[0].elts] for c in calls] == [
-        ["sys.executable", "'-u'", repr(TOOL4), "'watch'"], ["sys.executable", "'-u'", repr(TOOL4), "'finish-check'"]]
-    assert "!" not in "".join(line[:1] for line in code.splitlines()) and code.count("todo4_run.py") == 2
-    ifs = [n for n in tree.body if isinstance(n, ast.If)]
-    assert len(ifs) == 1 and ast.unparse(ifs[0].test) == "FINISH_OK"
-    body = ast.unparse(ast.Module(ifs[0].body, []))
-    assert "drive.flush_and_unmount()" in body and "runtime.unassign()" in body
-    others = [ast.unparse(n) for n in tree.body if n is not ifs[0]] + [ast.unparse(ast.Module(ifs[0].orelse, []))]
-    assert not any("unmount" in t or "unassign" in t for t in others)
-    ok = [n for n in tree.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "FINISH_OK"]
-    assert len(ok) == 1 and ast.unparse(ok[0].value) == "r.returncode == 0 and r.stdout.strip().splitlines()[-1:] == " \
-                                                        "['OK']"
-    order = [ast.unparse(n) for n in tree.body]
-    assert order.index(ast.unparse(ok[0])) > max(i for i, t in enumerate(order) if "'finish-check'" in t)
-
-
-@pytest.mark.parametrize("finish, done", [(("OK\n", 0), True), (("NOT OK: a ledger differs\n", 1), False),
-                                          (("NOTE: x\nOK\n", 0), True), (("OK\nlater\n", 0), False),
-                                          (("OK\n", 1), False)])
-def test_03_c_the_unattended_cell_run_with_stand_ins(monkeypatch, capsys, finish, done):
-    _, code = unattended_cells()
-    asked, ended = [], []
-
-    def run(args, **kw):
-        asked.append(list(args[1:]))
-        out, rc = ("the process has ended\n", 0) if args[-1] == "watch" else finish
-        return SimpleNamespace(stdout=out, stderr="", returncode=rc)
-    monkeypatch.setattr(subprocess, "run", run)
-    colab = types.ModuleType("google.colab")
-    colab.drive = SimpleNamespace(flush_and_unmount=lambda: ended.append("unmount"))
-    colab.runtime = SimpleNamespace(unassign=lambda: ended.append("unassign"))
-    google = types.ModuleType("google")
-    google.colab = colab
-    monkeypatch.setitem(sys.modules, "google", google)
-    monkeypatch.setitem(sys.modules, "google.colab", colab)
-    exec(compile(code, "unattended_cell", "exec"), {})
-    assert asked == [["-u", TOOL4, "watch"], ["-u", TOOL4, "finish-check"]]
-    assert ended == (["unmount", "unassign"] if done else [])
-    if not done:
-        assert "finish-check が OK でないので、mountを外さず、ランタイムも切らない" in capsys.readouterr().out
 
 
 # ============================================================================= item 4 (sec. 2.4): the summary

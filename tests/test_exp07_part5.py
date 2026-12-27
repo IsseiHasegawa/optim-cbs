@@ -6,6 +6,8 @@ CPU only, no GPU, no network, nothing trained.
 Tests 1 to 10 read records written here in the form todo1_run writes them. Test 11 runs todo1_run.setup with a fake
 exp04 fetch_data.py (21 small shards with real headers and a manifest of its own), a fake probe, the manifest's SHA-256
 and the 17 files' minimum moved to the fake data's; test 4's own process (todo1_gputests.py data) is run as on Colab.
+
+文書のテストは部分17で test_exp07_docs.py に移した
 """
 import hashlib
 import importlib.util
@@ -25,8 +27,6 @@ from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_te
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
-NOTEBOOK = EXP / "notebooks" / "todo1_colab.ipynb"
-NOTEBOOK_BEFORE_SHA256 = "911c7c69b224f6912928cd871380bf3a2265638e5c7fa12b0f2a632f8d35a0da"  # f8e7df6 (part 4b)
 
 
 def _load(name, alias):
@@ -535,94 +535,6 @@ def test_09_compile_s_on_each_process_first_run_only(tmp_path, monkeypatch):
     # a ledger with no segments: not known to be a process's first run
     write(TC.ledger_path(env.drive, r1), dict(TC.read_ledger(env.drive, r1), segments=[]))
     assert K.summarize(env.drive)["runs"][r1]["compile_s"] is None
-
-
-# ----------------------------------------------------------------------------- test 10: the notebook
-
-CHECK_CELL = ["!python -u /content/optim-cbs/experiments/exp07_colab_abcd/exp07_todo1_check.py"]
-# The answer of 2026-12-23 to the question on 測ること 6 and the notebook's order, (a) to (d), word for word
-L4_FIRST_ADDED = (
-    "そのときは、最初のL4のセッションのL1-4（drivecheck）を飛ばす（A100のrunがまだないので passed False になる）。"
-    "A100のセッションの後に、L4のランタイムでもう1つのセッションを開き（0とL1-1）、L1-4、L3-2、L3-3、L3-3b、L3-4の順に"
-    "実行して、L3-3bのまとめを段1の判定にする。まとめのテスト5はL4の drivecheck の記録だけを読む"
-    "（exp07_todo1_check.test5）ので、このVMはL4のランタイムにする。")
-L31_ADDED = ("この時点ではL4のセッションが開いていて、W&Bへの記録の前なので、合格基準1（測ること6）と合格基準6は満たさないと"
-             "出る。段1の判定はL3-3bのまとめで行う。")
-L33B_SOURCE = ["### L3-3b. まとめ（W&Bへの記録とセッションを閉じた後）\n",
-               "A5-1と同じ道具を、W&Bへの記録とセッションを閉じた後にもう一度走らせる。段1が終わっていれば、このまとめが段1の"
-               "判定（合格基準1〜6）になる。正常なら Markdown のまとめと `written: ...` が出る。"]
-L34_BEFORE, L34_AFTER = "まとめ（`todo1_<時刻>.md`）", "L3-3bのまとめ（`todo1_<時刻>.md`のうち、時刻が最も新しいもの）"
-
-
-def heading(nb, head):
-    return next(i for i, c in enumerate(nb["cells"]) if c["cell_type"] == "markdown" and any(
-        line.startswith(head) for line in c["source"]))
-
-
-# Part 6 (todo1.md revision 4): 0-2b's two cells added, cell 0's (改定4) and 別のVMで行う, A1-4's sentence on the
-# account's permission; tests/test_exp07_part6.py test 3 checks them and that nothing else changed since 4153e31
-PART6_CHANGES = ((None, "（改定4）", "（改定3）"), (None, "別のVMで行う）", "別のVMでもう一度行う）"),
-                 ("### A1-4. ", "許可は0-2bで済ませてある。`WARNING ... httplib2 ...` の行が出ても正常。",
-                  "初めてのときは Google のアカウントの許可を求める画面が出る。"))
-
-
-# Part 7 (todo1.md revision 5): cell 0's (改定5); tests/test_exp07_part7.py test 7 checks that nothing else changed
-# since c8eead7
-PART7_CHANGES = ((None, "（改定5）", "（改定4）"),)
-
-
-def undo_part7(nb):
-    """The notebook of c8eead7 (part 6) from today's: part 7's change undone, found exactly once."""
-    for head, now, before in PART7_CHANGES:
-        src = nb["cells"][0 if head is None else heading(nb, head)]["source"]
-        hits = [i for i, line in enumerate(src) if now in line]
-        assert len(hits) == 1 and src[hits[0]].count(now) == 1, now
-        src[hits[0]] = src[hits[0]].replace(now, before)
-
-
-def undo_part6(nb):
-    """The notebook of 4153e31 (part 5) from today's: part 6's changes undone, each found exactly once."""
-    k = heading(nb, "### 0-2b. ")
-    assert nb["cells"][k + 1]["source"][1] == "auth.authenticate_user()\n"
-    del nb["cells"][k:k + 2]
-    for head, now, before in PART6_CHANGES:
-        src = nb["cells"][0 if head is None else heading(nb, head)]["source"]
-        hits = [i for i, line in enumerate(src) if now in line]
-        assert len(hits) == 1 and src[hits[0]].count(now) == 1, now
-        src[hits[0]] = src[hits[0]].replace(now, before)
-
-
-def test_10_the_notebook_changed_only_in_revision_3_and_the_summary_after_the_l4_session():
-    text = NOTEBOOK.read_text(encoding="utf-8")
-    nb = json.loads(text)
-    assert json.dumps(nb, indent=1, ensure_ascii=False) + "\n" == text
-    undo_part7(nb)  # part 7's change first (c8eead7's notebook), then part 6's
-    undo_part6(nb)  # the checks below are part 5's, on its notebook (4153e31)
-    cells = nb["cells"]
-    first = "".join(cells[0]["source"])
-    assert first.count("事前登録：`experiments/exp07_colab_abcd/todo/todo1.md`（改定3）。") == 1
-    assert sum("".join(c["source"]).count("（改定2）") for c in cells) == 0
-    assert first.count("別のVMでもう一度行う）。" + L4_FIRST_ADDED + "\n") == 1
-    # L3-3b between L3-3 and L3-4, its code the same line as A5-1's and L3-1's
-    a51, l31, l33, l33b, l34 = (heading(nb, h) for h in ("### A5-1. ", "### L3-1. ", "### L3-3. ", "### L3-3b. ",
-                                                         "### L3-4. "))
-    assert (l33b, l34) == (l33 + 2, l33 + 4) and "session end" in "".join(cells[l33 + 1]["source"])
-    assert cells[l33b] == dict(cell_type="markdown", metadata={}, source=L33B_SOURCE)
-    assert cells[l33b + 1] == dict(cell_type="code", execution_count=None, metadata={}, outputs=[], source=CHECK_CELL)
-    assert cells[a51 + 1]["source"] == cells[l31 + 1]["source"] == CHECK_CELL
-    assert cells[l31]["source"][-1].endswith("が出る。" + L31_ADDED)
-    assert cells[l34]["source"][-1].count(L34_AFTER) == 1
-    # with those changes undone, every byte is the notebook of part 4b: no other cell changed or moved
-    del cells[l33b:l33b + 2]
-    src = cells[0]["source"]
-    k = next(i for i, line in enumerate(src) if L4_FIRST_ADDED in line)
-    src[k] = src[k].replace(L4_FIRST_ADDED, "")
-    k = next(i for i, line in enumerate(src) if "（改定3）" in line)
-    src[k] = src[k].replace("（改定3）", "（改定2）")
-    cells[l31]["source"][-1] = cells[l31]["source"][-1].replace(L31_ADDED, "")
-    cells[l33b]["source"][-1] = cells[l33b]["source"][-1].replace(L34_AFTER, L34_BEFORE)  # L3-4, two cells up now
-    before = json.dumps(nb, indent=1, ensure_ascii=False) + "\n"
-    assert hashlib.sha256(before.encode("utf-8")).hexdigest() == NOTEBOOK_BEFORE_SHA256
 
 
 # ----------------------------------------------------------------------------- test 11: setup

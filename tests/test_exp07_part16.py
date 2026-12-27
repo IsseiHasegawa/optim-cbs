@@ -9,12 +9,12 @@ tests/test_exp07_todo5.py apply undo_part16_readme as their outermost undo but c
 tests/test_exp07_part14b_docs.py applies undo_part16_notebook. This file imports no other test file but
 tests/test_exp07_todo4_results.py's undo_todo4_results_readme, which test 7 applies first (that file imports no
 test file, so those imports cannot loop).
+
+文書のテストは部分17で test_exp07_docs.py に移した
 """
 import copy
-import hashlib
 import importlib.util
 import json
-import shlex
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,13 +25,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # The answers of 2026-12-22: full float32 and the process state put back, as in the other exp07 tests
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
-# commit 37 (the README's todo4 line) undone first in the README's test
-from test_exp07_todo4_results import undo_todo4_results_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
-README = EXP / "README.md"
-NOTEBOOK = EXP / "notebooks" / "todo4_colab.ipynb"
 
 
 def _load(name, alias):
@@ -42,89 +38,6 @@ def _load(name, alias):
     sys.modules[alias] = mod
     spec.loader.exec_module(mod)
     return mod
-
-
-def sha(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-# ----------------------------------------------------------------------------- the README and the notebook (sec. 2.3, 2.4)
-
-README_SHA256 = "fc597292cd12868453f75dfd86bd9fe1892d0f806082feb3b324f9fd6ea80f08"  # commit 36
-README_LINES, README_BYTES = 88, 11_932
-README_COMMIT35_SHA256 = "6c50bb8d14c412407cb43638f16094daca0f51c058a4748a8fa9f5fb2103b848"
-README_LINE = ("- `todo4_run.py` (part 16): `close-setup` closes a setup record left `running` by an interrupted setup as "
-               "`interrupted`, from another VM than the one that wrote it.\n")
-NOTEBOOK_COMMIT35_SHA256 = "75939af12b7b15ca4e820361271cc547cd181a87eb9994efd3adea240f4cdff3"
-C1B_MD = """### C-1b. 中断したsetupの記録を閉じる（`status`が`running`のsetupの記録があるときだけ）
-setupをCtrl+Cなどで途中で止めると、そのsetupの記録は`running`のまま残り、W&Bに上がらず、まとめの合格基準5を満たせない。別のVM（このCPUのランタイム）から、その記録を`interrupted`として閉じる。`RECORD`に記録の名前（例 `exp07-todo4-setup_a100_a2`）、`NOTE`に理由を入れてから実行する。今のVMが書いた記録は閉じない。正常なら `<名前>: closed as interrupted (...)` と出る。閉じる記録がなければ、このセルは飛ばす。"""
-C1B_CODE = '''RECORD = ""
-NOTE = ""
-!python -u /content/optim-cbs/experiments/exp07_colab_abcd/todo4_run.py close-setup --record "{RECORD}" --note "{NOTE}"'''
-C1B_CELLS = [dict(cell_type="markdown", metadata={}, source=C1B_MD.splitlines(keepends=True)),
-             dict(cell_type="code", execution_count=None, metadata={}, outputs=[],
-                  source=C1B_CODE.splitlines(keepends=True))]
-
-
-def undo_part16_readme(text):
-    """Commit 35's README from today's: the close-setup line found exactly once and taken out."""
-    assert text.count(README_LINE) == 1
-    return text.replace(README_LINE, "", 1)
-
-
-def undo_part16_notebook(text):
-    """Commit 35's notebook (its text) from today's: the two C-1b cells, found once and next to each other, taken
-    out."""
-    nb = json.loads(text)
-    at = [i for i, c in enumerate(nb["cells"]) if c in C1B_CELLS]
-    assert len(at) == 2 and nb["cells"][at[0]:at[0] + 2] == C1B_CELLS
-    del nb["cells"][at[0]:at[0] + 2]
-    return json.dumps(nb, indent=1, ensure_ascii=False) + "\n"
-
-
-def test_06_the_notebook_has_the_two_cells_after_c1_and_every_other_cell_is_commit_35s():
-    text = NOTEBOOK.read_text(encoding="utf-8")
-    nb = json.loads(text)
-    assert text == json.dumps(nb, indent=1, ensure_ascii=False) + "\n"
-    cells = nb["cells"]
-    src = ["".join(c["source"]) for c in cells]
-    c1 = [i for i, t in enumerate(src) if t.startswith("### C-1. ")]
-    assert len(c1) == 1
-    i = c1[0]
-    assert cells[i + 1]["cell_type"] == "code" and "todo4_run.py session begin " in src[i + 1]
-    assert cells[i + 2:i + 4] == C1B_CELLS and src[i + 2:i + 4] == [C1B_MD, C1B_CODE]
-    assert src[i + 4].startswith("### C-2. ")
-    # without the two cells: commit 35's notebook byte for byte, so every other cell's source is as it was
-    undone = undo_part16_notebook(text)
-    assert sha(undone) == NOTEBOOK_COMMIT35_SHA256
-    assert json.loads(undone)["cells"] == cells[:i + 2] + cells[i + 4:]
-    with pytest.raises(AssertionError):
-        undo_part16_notebook(undone)
-    # the cell's command as the shell reads it, with a record and a note of several words
-    M = _load("todo4_run", "exp07_todo4_run_tool")
-    line = C1B_CODE.splitlines()[-1].replace("{RECORD}", RECORD).replace("{NOTE}", "stopped with Ctrl+C, 理由")
-    argv = shlex.split(line.lstrip("!"))
-    assert argv[:3] == ["python", "-u", "/content/optim-cbs/experiments/exp07_colab_abcd/todo4_run.py"]
-    args = M.parse(argv[3:])
-    assert (args.cmd, args.record, args.note) == ("close-setup", RECORD, "stopped with Ctrl+C, 理由")
-
-
-def test_07_the_readme_has_the_close_setup_line_once_and_undoes_to_commit_35():
-    # the checks below are commit 36's (commit 37's todo4 line is checked in tests/test_exp07_todo4_results.py)
-    text = undo_todo4_results_readme(README.read_bytes().decode("utf-8"))
-    data = text.encode("utf-8")
-    assert hashlib.sha256(data).hexdigest() == README_SHA256
-    assert len(text.splitlines()) == README_LINES and len(data) == README_BYTES
-    lines = text.splitlines(keepends=True)
-    i = lines.index(README_LINE)
-    assert lines.count(README_LINE) == 1
-    assert lines[i - 1].startswith("- `todo4_run.py`: the Colab tool of production (probe, session, setup, ")
-    assert lines[i + 1].startswith("- `todo4_rules.py` (part 14b): ")
-    assert "\u2014" not in text  # no em dash
-    undone = undo_part16_readme(text)
-    assert sha(undone) == README_COMMIT35_SHA256 and undone == "".join(lines[:i] + lines[i + 1:])
-    with pytest.raises(AssertionError):
-        undo_part16_readme(undone)
 
 
 # ----------------------------------------------------------------------------- the command (sec. 2.1)

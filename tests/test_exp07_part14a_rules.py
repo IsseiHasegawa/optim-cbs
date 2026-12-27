@@ -6,13 +6,14 @@ exp07_group.py to exp07_group_rules.py are compared with commit 29's exp07_group
 tree) as source text. The stopping check is compared with exp07_group.line3_check on records written by hand (the
 helpers of test_exp07_part3.py are copied, not imported). The cost rule is compared with numbers worked out by hand
 in the comments. This file imports no other part's test file.
+
+文書のテストは部分17で test_exp07_docs.py に移した
 """
 import ast
 import copy
 import importlib.util
 import json
 import math
-import re
 import subprocess
 import sys
 from decimal import Decimal
@@ -248,16 +249,6 @@ def test_05_constants():
     assert I4.AUX_ALWAYS == ((3, 65536), (3, 524288), (3, 1048576)) and I4.FIRST_CHECK_GROUP == (3, 524288)
     assert I4.UNITS_LIMIT == Decimal("340") and I4.DISK_MIN_BYTES == 40 * 10**9
     assert I4.DRIVE_LIMIT_BYTES == G.DRIVE_LIMIT_BYTES == 350 * 10**9 == R4.DRIVE_LIMIT_BYTES
-
-
-def test_05_the_input_files_of_stages_2_and_3_are_todo3_md_results():
-    text = (EXP / "todo" / "todo3.md").read_text()
-    results = text[text.index("\n## 結果"):]
-    for name in ("stage2_summary", "stage3_summary", "target", "common_tokens"):
-        assert I4.INPUT_FILES[name]["sha256"] in results, name
-        assert Path(I4.INPUT_FILES[name]["path"]).name in results, name
-    assert sorted(I4.INPUT_FILES) == ["common_tokens", "cost_table", "stage2_summary", "stage3_summary", "target"]
-    assert all(re.fullmatch(r"[0-9a-f]{64}", x["sha256"]) for x in I4.INPUT_FILES.values())
 
 
 def test_05_names_round_trip_with_exp07_group():

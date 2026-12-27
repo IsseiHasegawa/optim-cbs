@@ -9,9 +9,10 @@ tests/test_exp07_todo4_results.py's undo_todo4_results_readme, tests/test_exp07_
 tests/test_exp07_part15b_docs.py's undo_part15_readme, tests/test_exp07_todo5.py's undo_todo5_readme, tests/test_exp07_part14b_docs.py's undo_part14b_readme,
 tests/test_exp07_todo4.py's undo_todo4_readme and tests/test_exp07_stage3_results.py's undo_stage3_readme, which test
 4 applies first, in that order (the helpers it shares with part 13a are copied).
+
+文書のテストは部分17で test_exp07_docs.py に移した
 """
 import contextlib
-import hashlib
 import importlib.util
 import io
 import json
@@ -22,30 +23,12 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
-# stage 3's results (the README's status line and todo3 line) undone first in the README's test
-from test_exp07_stage3_results import undo_stage3_readme  # noqa: E402
-# todo4 (the README's precedence note and todo4 line) undone first in the README's test
-from test_exp07_todo4 import undo_todo4_readme  # noqa: E402
-# part 14b (README line 8 and the tools of parts 14a and 14b) undone first in the README's test
-from test_exp07_part14b_docs import undo_part14b_readme  # noqa: E402
-# todo5 (the README's todo5 line) undone first in the README's test
-from test_exp07_todo5 import undo_todo5_readme  # noqa: E402
-# part 15 (the README's part 15 tools) undone first in the README's test
-from test_exp07_part15b_docs import undo_part15_readme  # noqa: E402
-# part 16 (the README's close-setup line) undone first in the README's test
-from test_exp07_part16 import undo_part16_readme  # noqa: E402
-# commit 37 (the README's todo4 line) undone first in the README's test
-from test_exp07_todo4_results import undo_todo4_results_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
-README = EXP / "README.md"
-NOTEBOOK = EXP / "notebooks" / "todo3_colab.ipynb"
 
 
 def _load(name, alias):
@@ -62,44 +45,6 @@ M = _load("todo3_run", "exp07_todo3_run_tool")
 K = _load("exp07_todo3_check", "exp07_todo3_check_tool")
 U = _load("todo3_upload_wandb", "exp07_todo3_upload_tool")
 TC, C, I, RU = M.TC, M.C, M.I, M.RU
-
-# ----------------------------------------------------------------------------- the README (sec. 3.4)
-
-README_SHA256 = "d1880fe356835176d06cbed5bf6d3ec645e2b6dd568abcf7863e393874881663"  # commit 26
-README_LINES, README_BYTES = 59, 6_881
-README_COMMIT24_SHA256 = "dbf4b799e2a66c766cb3d1789fb86cb776a75c006adb877be464be1b5d0f3462"
-README_COMMIT24_LINES = 46
-STATUS_OLD, STATUS_NEW = " and its tools are being built.", " and its tools were built (parts 12 and 13)."
-TODO3_LINE = ("- todo3: pilot stage 3 (the target loss and the common token count, from one run of each line at 524,288 "
-              "for 763 steps): [todo/todo3.md](todo/todo3.md) (approved 2026-12-24).\n")
-TOOLS13 = """
-## Tools (part 12)
-- `train_exp07.py`: the resume slots (`resume/state_a.pt` and `resume/state_b.pt`, written in place on the mirror) by `--state-every-minutes` and `--state-at-steps`, the resume from them by `--resume-from-slots`, and the slots blanked after a complete run; a process without these flags runs as before.
-- `todo3_items.py`: todo3's runs (keys, run ids, the whole-val rows, the process flags), the values read from stage 2's summary, items, prerequisites and cost rows.
-- `todo3_rules.py`: todo3's rules T, E, C and F and the reported values as pure functions.
-
-## Tools (part 13)
-- `todo3_run.py`: the Colab tool of todo3 (probe, session, setup, start, watch, stop, classify, statecheck-wait, statecheck-judge, trash, decisions, drivecheck, finish-check) and its detached supervisor.
-- `todo3_statecheck_entry.py`: the entry of statecheck r's first process, which stops it with SIGKILL after step 50 once step 45's slot is on Drive.
-- `exp07_todo3_check.py`: todo3's summary (runs, stage 2's values used, rules T, E, C and F, the reported values, statecheck, pass criteria, units) from the records on Drive.
-- `todo3_upload_wandb.py`: uploads todo3's runs and records to W&B (group `exp07-todo3`) and writes the W&B fields to the local ledger too.
-- `notebooks/todo3_colab.ipynb`: the Colab notebook of todo3's A100 session and of the CPU runtime after it.
-"""
-
-
-def undo_part13_readme(text):
-    """Commit 24's README from today's: part 13's twelve lines taken off its end, the todo3 line taken out and the
-    status line's ending put back, each found exactly once."""
-    assert text.endswith(TOOLS13) and text.count(TOOLS13) == 1
-    text = text[:-len(TOOLS13)]
-    assert text.count(TODO3_LINE) == 1
-    text = text.replace(TODO3_LINE, "")
-    assert text.count(STATUS_NEW) == 1
-    return text.replace(STATUS_NEW, STATUS_OLD)
-
-
-def sha(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 # ----------------------------------------------------------------------------- the environment (copied from part 13a)
@@ -444,119 +389,3 @@ def test_02_b_a_failed_upload_and_a_running_run(monkeypatch, tmp_path):
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
         assert U.main(["--drive", str(env.drive)]) == 2
     assert "nothing is uploaded until none runs" in err.getvalue()
-
-
-# ----------------------------------------------------------------------------- test 3: the notebook
-
-SAMPLE = dict(UNITS_START="100", READ_AT="2026-12-25T09:00:00-05:00", UNITS_NOW="90", UNITS_END="80",
-              UNITS_ADDED="10", STOP_RUN_ID="exp07-todo3-x_a1", CLASSIFY_RUN_ID="exp07-todo3-x_a1",
-              OLD_SESSION="20261225T140000Z")
-TOOL = "/content/optim-cbs/experiments/exp07_colab_abcd/"
-
-
-def steps_of(src):
-    """The steps of a code cell, in order: todo3_run.py's arguments (from its !python lines and its subprocess lists)
-    and the summary's and W&B's scripts by name."""
-    out = []
-    for line in src.splitlines():
-        m = re.match(r"!python -u /content/optim-cbs/experiments/exp07_colab_abcd/todo3_run\.py (.*)$", line)
-        if m:
-            out.append(re.sub(r"\{(\w+)\}", lambda g: SAMPLE[g.group(1)], m.group(1)).split())
-        m = re.search(r'"/content/optim-cbs/experiments/exp07_colab_abcd/todo3_run\.py", "([\w-]+)"\]', line)
-        if m:
-            out.append([m.group(1)])
-        for script in ("exp07_todo3_check.py", "todo3_upload_wandb.py"):
-            if TOOL + script in line:
-                out.append([script])
-    return out
-
-
-def sections(nb):
-    """{section: [steps]} by the notebook's top headings (0, S, C, the optional cells, the cells when needed)."""
-    out, name = {}, None
-    for c in nb["cells"]:
-        src = "".join(c["source"])
-        if c["cell_type"] == "markdown":
-            for line in src.splitlines():
-                if line.startswith("## 0.") or line.startswith("# S.") or line.startswith("# C.") \
-                        or line.startswith("# 見ていなくてよいとき") or line.startswith("# 必要なときだけ"):
-                    name = line.split()[1]
-            out.setdefault(name, [])
-            continue
-        out.setdefault(name, []).extend(steps_of(src))
-    return out
-
-
-def test_03_the_notebook_is_valid_its_commands_parse_and_its_cells_are_in_order():
-    text = NOTEBOOK.read_text(encoding="utf-8")
-    nb = json.loads(text)
-    assert nb["nbformat"] == 4 and nb["metadata"]["colab"]["gpuType"] == "A100"
-    assert "\u2014" not in text  # no em dash
-    code = []
-    for c in nb["cells"]:
-        assert c["cell_type"] in ("markdown", "code") and isinstance(c["source"], list)
-        if c["cell_type"] == "code":
-            assert c["outputs"] == [] and c["execution_count"] is None
-            src = "".join(c["source"])
-            code.append(src)
-            for args in steps_of(src):
-                if args[0].endswith(".py"):
-                    continue
-                M.parse(args)  # argparse exits on a bad command
-    sec = sections(nb)
-    assert list(sec) == [None, "0.", "S.", "C.", "見ていなくてよいとき（任意）", "必要なときだけ"]
-    assert sec["0."] == [["probe"]]
-    assert sec["S."] == [
-        ["session", "begin", "--units", "100", "--read-at", "2026-12-25T09:00:00-05:00"], ["setup"],
-        ["start", "statecheck", "--units-now", "90"], ["watch"], ["statecheck-wait"],
-        ["start", "statecheck", "--units-now", "90"], ["watch"], ["statecheck-judge"],
-        ["start", "target3", "--units-now", "90"], ["watch"], ["trash"],
-        ["start", "target2", "--units-now", "90"], ["watch"], ["start", "target1", "--units-now", "90"], ["watch"],
-        ["decisions"], ["exp07_todo3_check.py"], ["session", "end", "--units", "80"], ["finish-check"]]
-    assert sec["C."] == [
-        ["session", "begin", "--units", "100", "--read-at", "2026-12-25T09:00:00-05:00"], ["drivecheck"],
-        ["todo3_upload_wandb.py"], ["exp07_todo3_check.py"], ["session", "end", "--units", "80"], ["finish-check"]]
-    assert sec["見ていなくてよいとき（任意）"] == [["watch"], ["finish-check"]]
-    assert sec["必要なときだけ"] == [
-        ["stop", "--run-id", "exp07-todo3-x_a1"], ["classify", "--run-id", "exp07-todo3-x_a1"],
-        ["session", "units", "--units", "90"], ["session", "purchase", "--units-added", "10"],
-        ["session", "end", "--units", "90", "--session", "20261225T140000Z", "--from-other-runtime"]]
-    # section 0: the Drive API's permission, torch and wandb; section C: wandb only, no torch and no probe
-    cells = nb["cells"]
-    c_at = next(i for i, c in enumerate(cells) if "".join(c["source"]).startswith("# C."))
-    before = ["".join(c["source"]) for c in cells[:c_at] if c["cell_type"] == "code"]
-    after = ["".join(c["source"]) for c in cells[c_at:] if c["cell_type"] == "code"]
-    assert any("auth.authenticate_user()" in t for t in before)
-    assert any("torch==2.14.0 --index-url https://download.pytorch.org/whl/cu130" in t for t in before)
-    assert not any("torch" in t for t in after) and any("wandb==0.30.0" in t for t in after)
-    assert sum('COMMIT = ""' == t for t in before) == 1 and sum('COMMIT = ""' == t for t in after) == 1
-    # the unmount and the runtime's end only after finish-check says OK
-    for t in code:
-        if "runtime.unassign()" in t or "flush_and_unmount" in t:
-            assert "if FINISH_OK:" in t or 'splitlines()[-1:] == ["OK"]:' in t, t
-    # the W&B key only in the child's environment
-    wb = [t for t in code if "todo3_upload_wandb.py" in t]
-    assert len(wb) == 1 and 'env["WANDB_API_KEY"] = userdata.get("WANDB_API_KEY")' in wb[0] and "env=env" in wb[0]
-    assert ".replace(env[\"WANDB_API_KEY\"], \"<key>\")" in wb[0]
-    assert not any("todo2_run.py" in t or "todo2_upload_wandb" in t for t in code)
-
-
-# ----------------------------------------------------------------------------- test 4: the README
-
-def test_04_the_readme_has_part_13_in_its_three_places_and_undoes_to_commit_24():
-    data = undo_stage3_readme(undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(undo_part15_readme(
-        undo_part16_readme(undo_todo4_results_readme(README.read_bytes().decode("utf-8")))))))).encode("utf-8")
-    text = data.decode("utf-8")
-    assert hashlib.sha256(data).hexdigest() == README_SHA256
-    assert len(text.splitlines()) == README_LINES and len(data) == README_BYTES
-    lines = text.splitlines(keepends=True)
-    assert lines[2].endswith(STATUS_NEW + "\n") and text.count(STATUS_NEW) == 1  # (1): the third line's end
-    i = lines.index(TODO3_LINE)  # (2): right after the todo2 line
-    assert lines[i - 1].startswith("- todo2:") and text.count(TODO3_LINE) == 1
-    assert text.endswith(TOOLS13) and len(TOOLS13.splitlines()) == 12  # (3): the twelve lines at the end
-    before = undo_part13_readme(text)
-    assert sha(before) == README_COMMIT24_SHA256 and len(before.splitlines()) == README_COMMIT24_LINES
-    assert before.count(STATUS_OLD) == 1 and "- todo3:" not in before and "## Tools (part 12)" not in before \
-        and "## Tools (part 13)" not in before
-    with pytest.raises(AssertionError):
-        undo_part13_readme(before)

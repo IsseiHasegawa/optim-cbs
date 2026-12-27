@@ -5,6 +5,8 @@ todo2_polar.py (measure, detcall, postcheck). CPU only, no GPU, no network, comp
 The README's texts are kept here once, as written: undo_part10_readme gives back 1e4afdb's README (part 9) byte for
 byte, and tests/test_exp07_part6.py, test_exp07_part7.py and test_exp07_part9.py undo part 10 first. This file imports
 none of them (they import it). Tolerances are the request's and are not loosened here.
+
+文書のテストは部分17で test_exp07_docs.py に移した
 """
 import hashlib
 import importlib.util
@@ -25,36 +27,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # The answers of 2026-12-22: full float32 and the process state put back, as in the other exp07 tests
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
-# part 11 (the README's part 11 tools) undone first in the README's test
-from test_exp07_part11b import undo_part11_readme  # noqa: E402
-# stage 2's results (todo2.md's last section; the README's status and todo2 line) undone first in tests 1 and 1 b
-from test_exp07_stage2_results import undo_stage2_readme, undo_stage2_todo2  # noqa: E402
-# part 13 (the README's status, todo3 line and part 12 and 13 tools) undone first in the README's test
-from test_exp07_part13b import undo_part13_readme  # noqa: E402
-# stage 3's results (the README's status line and todo3 line) undone first in the README's test
-from test_exp07_stage3_results import undo_stage3_readme  # noqa: E402
-# todo4 (the README's precedence note and todo4 line) undone first in the README's test
-from test_exp07_todo4 import undo_todo4_readme  # noqa: E402
-# part 14b (README line 8 and the tools of parts 14a and 14b) undone first in the README's test
-from test_exp07_part14b_docs import undo_part14b_readme  # noqa: E402
-# todo5 (the README's todo5 line) undone first in the README's test
-from test_exp07_todo5 import undo_todo5_readme  # noqa: E402
-# part 15 (the README's part 15 tools) undone first in the README's test
-from test_exp07_part15b_docs import undo_part15_readme  # noqa: E402
-# part 16 (the README's close-setup line) undone first in the README's test
-from test_exp07_part16 import undo_part16_readme  # noqa: E402
-# commit 37 (the README's todo4 line) undone first in the README's test
-from test_exp07_todo4_results import undo_todo4_results_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
-TODO2 = EXP / "todo" / "todo2.md"
-README = EXP / "README.md"
-TODO2_SHA256 = "d2f8b0f6b78edbd4ffafdc8ba02482778039d420b023beb72366583f1f3fb88d"  # the bytes the user approved
-TODO2_BYTES, TODO2_LINES = 28_955, 228
-README_SHA256 = "0d5126a46978b8747f34492728f09eeedccea307ccf3f2fdd1df5d366dac71bb"  # part 10 (commit 18)
-README_COMMIT17_SHA256 = "c8d31ee71028ac004f9fd17cfebc4b4d881d9b81f29030495e69fdd2dc90f4b9"  # commit 17
-README_BEFORE_SHA256 = "f8f94de611cd448d8cde1b9207eafc99097d68e9a8cbcee40af04d09c90b9313"  # 1e4afdb (part 9)
 BASE_COMMIT = "1e4afdb"
 TRAIN_BEFORE_SHA256 = "e6d74084215160302d165b0471c70290df036eaab71305a089ef7a655289c9d0"  # train_exp07.py at 1e4afdb
 SLOW = pytest.mark.skipif(os.environ.get("EXP07_QUICK") == "1", reason="EXP07_QUICK=1 skips the slow tests")
@@ -80,65 +55,6 @@ CPU_IMPLS = tuple(i for i in T.POLAR_IMPLS if i != "gesvda")
 
 def measured(label, value):
     print(f"MEASURED {label}: {value}")
-
-
-def sha(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-# ----------------------------------------------------------------------------- the README's texts (sec. 1.2, 2.7)
-
-STATUS_OLD = ("Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was run on Colab Pro+"
-              " (an A100 and an L4) and passed on 2026-12-24; stage 2 is not pre-registered yet.\n")
-STATUS_NEW = ("Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was run on Colab Pro+"
-              " (an A100 and an L4) and passed on 2026-12-24; stage 2 (todo2) was approved on 2026-12-24 and its tools"
-              " are being built.\n")
-TODO2_LINE = ("- todo2: pilot stage 2 (the three lines' LR centers, the auxiliary AdamW's multiplier, the EWA radius,"
-              " the top tau, line 1's polar method and the deterministic mode): [todo/todo2.md](todo/todo2.md)"
-              " (approved 2026-12-24).\n")
-TOOLS10 = ("\n## Tools (part 10)\n"
-           "- `train_exp07.py`: the optional run key `polar_impl` (line 1 only) picks one of todo2.md's six candidates"
-           " for the exact polar factor U V^T; a run without the key is computed as before.\n"
-           "- `todo2_polar.py`: todo2.md's line-1 polar candidates: `measure` (the accuracy on 99 matrices, the time of"
-           " the 48 matrices and the rule's choice), `detcall` (one call of each in the deterministic mode) and"
-           " `postcheck` (a line-1 run's last-step dump).\n")
-
-
-def undo_part10_readme(text):
-    """The README of 1e4afdb (part 9) from today's: part 10's three places undone, each found exactly once."""
-    for now, before in ((STATUS_NEW, STATUS_OLD), (TODO2_LINE, ""), (TOOLS10, "")):
-        assert text.count(now) == 1, now[:40]
-        text = text.replace(now, before)
-    return text
-
-
-# ----------------------------------------------------------------------------- test 1: todo2.md and the README
-
-def test_01_todo2_md_is_the_approved_bytes():
-    # stage 2's results undone first: the checks below are on the bytes the user approved
-    data = undo_stage2_todo2(TODO2.read_bytes().decode("utf-8")).encode("utf-8")
-    assert hashlib.sha256(data).hexdigest() == TODO2_SHA256
-    assert len(data) == TODO2_BYTES and data.count(b"\n") == TODO2_LINES and data.endswith(b"\n")
-
-
-def test_01_b_readme_has_part_10_in_its_three_places_only():
-    # the checks below are part 10's, on commit 18's file
-    text = undo_part11_readme(undo_stage2_readme(undo_part13_readme(undo_stage3_readme(
-        undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(undo_part15_readme(undo_part16_readme(
-            undo_todo4_results_readme(README.read_text(encoding="utf-8")))))))))))
-    assert sha(text) == README_SHA256 and len(text.splitlines()) == 38
-    for part in (STATUS_NEW, TODO2_LINE, TOOLS10):
-        assert text.count(part) == 1, part[:40]
-    lines = text.splitlines(keepends=True)
-    assert lines[2] == STATUS_NEW  # (a): the third line
-    i = lines.index(TODO2_LINE)  # (b): right after the todo1 line
-    assert lines[i - 1].startswith("- todo1: pilot stage 1")
-    assert text.endswith(TOOLS10)  # 2.7: after the last line, one blank line and three lines
-    # commit 17's README is today's without 2.7; undone: every byte is 1e4afdb's
-    assert sha(text[:-len(TOOLS10)]) == README_COMMIT17_SHA256
-    before = undo_part10_readme(text)
-    assert sha(before) == README_BEFORE_SHA256 and len(before.splitlines()) == 33
-    assert before.count(STATUS_OLD) == 1 and "todo2" not in before and "part 10" not in before
 
 
 # ----------------------------------------------------------------------------- inputs of the candidates
