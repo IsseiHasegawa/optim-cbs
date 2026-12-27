@@ -927,7 +927,7 @@ def draw(grecs, lines_out, png, pdf):
     ax.set_xlabel("Batch size (tokens)")
     ax.set_ylabel(r"Steps to target $\bar S$")
     ax.set_title(r"Training-level CBS $B_{\mathrm{crit}}$ (Figure A)")
-    ax.legend(loc="upper right", fontsize=8)
+    ax.legend(loc="upper right", fontsize=8, framealpha=1)
     fig.savefig(png, dpi=300, metadata={"Software": None})
     fig.savefig(pdf, metadata={"CreationDate": None, "ModDate": None, "Producer": None, "Creator": None})
     plt.close(fig)

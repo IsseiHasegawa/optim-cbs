@@ -5,7 +5,8 @@ README's todo5 line. Text only: no GPU, no network, nothing run.
 The request's README line is kept here once, as written: undo_todo5_readme gives back commit 32's README byte for byte.
 The README tests of parts 6, 7, 9, 10, 11b, 13b and 14b (tests/test_exp07_part14b_docs.py), of
 tests/test_exp07_stage2_results.py, tests/test_exp07_stage3_results.py and tests/test_exp07_todo4.py import it and
-apply it before their other undos. This file imports no test file (they import it).
+apply it before their other undos. This file imports no test file (they import it) but
+tests/test_exp07_part15b_docs.py's undo_part15_readme, which test 2 applies first.
 """
 import hashlib
 import sys
@@ -17,6 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # The answers of 2026-12-22: full float32 and the process state put back, as in the other exp07 tests
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
+# part 15 (the README's part 15 tools) undone first in the README's test
+from test_exp07_part15b_docs import undo_part15_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -59,8 +62,8 @@ def test_01_todo5_md_is_the_approved_bytes():
 # ----------------------------------------------------------------------------- test 2: the README
 
 def test_02_readme_has_the_todo5_line_and_undoes_to_commit_32():
-    data = README.read_bytes()
-    text = data.decode("utf-8")
+    text = undo_part15_readme(README.read_bytes().decode("utf-8"))  # the checks below are commit 33's
+    data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == README_SHA256 and len(text.splitlines()) == README_LINES
     assert text.count(TODO5_LINE) == 1
     lines = text.splitlines(keepends=True)

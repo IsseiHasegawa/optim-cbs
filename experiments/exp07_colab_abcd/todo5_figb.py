@@ -686,7 +686,7 @@ def draw_appendix_versions(runs, png, pdf):
     import matplotlib.pyplot as plt
     main = _main_runs(runs)
     lines = [l for l in (1, 2, 3) if l in main]
-    fig, axs = plt.subplots(1, max(len(lines), 1) + 1, figsize=(4.2 * (len(lines) + 1), 4.2), layout="constrained",
+    fig, axs = plt.subplots(1, max(len(lines), 1) + 1, figsize=(4.2 * (len(lines) + 1), 5.6), layout="constrained",
                             squeeze=False)
     axs = axs[0]
     cmap = ["#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a6761d"]
@@ -703,7 +703,8 @@ def draw_appendix_versions(runs, png, pdf):
         ax.set_xlabel("Training step")
         ax.set_ylabel(r"$B^{\mathrm{bnd}}_{\mathrm{CBS}}(0.9)$ (tokens)")
         ax.set_title(LEGEND[line], fontsize=9)
-        ax.legend(fontsize=6, loc="best")
+        if ax.get_legend_handles_labels()[0]:  # below the axes, so it covers no line
+            ax.legend(fontsize=6, loc="upper center", bbox_to_anchor=(0.5, -0.16), ncols=2, framealpha=1)
     ax = axs[-1]
     for line in lines:
         pts = sorted((p for p in main[line]["points"] if p["status"] == "estimated"
@@ -717,39 +718,88 @@ def draw_appendix_versions(runs, png, pdf):
     ax.set_ylabel(r"Bound quantity $\mathfrak{B}$ (tokens, no $\tau$ factor)")
     ax.set_title(r"$\mathfrak{B}$ itself", fontsize=9)
     if ax.get_legend_handles_labels()[0]:
-        ax.legend(fontsize=6, loc="best")
+        ax.legend(fontsize=6, loc="upper center", bbox_to_anchor=(0.5, -0.16), ncols=2, framealpha=1)
     _save(fig, png, pdf)
 
 
 def draw_appendix_matrices(runs, estimates, png, pdf):
-    """Per-matrix values (main constants, U side) of the main runs' drawn points."""
+    """Per-matrix values (main constants, U side) of the main runs' estimated points. A point the main figure leaves
+    out (drawn false, whatever the reason) is kept: its values are hollow markers and the line segments that touch it
+    are dotted and fainter; a point with non-finite weights has no values and is a dotted grey vertical line at its
+    step. Each panel's title gives the number of matrices in the points' composites (versions.main.per_matrix.U), or
+    "up to <largest>" when the points differ."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
     main = _main_runs(runs)
     lines = [l for l in (1, 2, 3) if l in main]
     fig, axs = plt.subplots(1, max(len(lines), 1), figsize=(4.4 * max(len(lines), 1), 4.2), layout="constrained",
                             squeeze=False)
+    kinds = set()
     for ax, line in zip(axs[0], lines):
         run = main[line]
-        series = {}
+        series, counts, no_values = {}, [], []
         for p in sorted(run["points"], key=lambda p: p["step"]):
+            if p["status"] == "nonfinite_weights":
+                no_values.append(p["step"])
+                continue
             if p["status"] != "estimated":
                 continue
             prefix = Path(estimates) / run["run_id"] / f"step{p['step']:07d}"
             comps = json.loads(prefix.with_name(prefix.name + ".json").read_text())["composites"]
             factor = comps["bnd_factors"][BND]
-            for name, e in comps["versions"]["main"]["per_matrix"]["U"].items():
+            per = comps["versions"]["main"]["per_matrix"]["U"]
+            counts.append(len(per))
+            for name, e in per.items():
                 v = num(e["token"])
                 if not nonfinite(v):
-                    series.setdefault(name, []).append((p["step"], v * factor))
+                    series.setdefault(name, []).append((p["step"], v * factor, bool(p["drawn"])))
+        col = COLORS[line]
         for name, q in series.items():
-            ax.plot([s for s, _ in q], [v for _, v in q], "-", color=COLORS[line], lw=0.5, alpha=0.5)
+            piece = []
+            for k, (s, v, d) in enumerate(q):
+                if d:
+                    piece.append((s, v))
+                if not d or k == len(q) - 1:
+                    if len(piece) > 1:
+                        ax.plot([x for x, _ in piece], [y for _, y in piece], "-", color=col, lw=0.5, alpha=0.5)
+                    piece = [(s, v)] if d else []
+            for (s0, v0, d0), (s1, v1, d1) in zip(q, q[1:]):
+                if not (d0 and d1):
+                    ax.plot([s0, s1], [v0, v1], ":", color=col, lw=0.5, alpha=0.3)
+            out = [(s, v) for s, v, d in q if not d]
+            if out:
+                ax.plot([s for s, _ in out], [v for _, v in out], "o", color=col, mfc="white", mew=0.5, ms=2.5,
+                        ls="none", gid="appendix_matrices_left_out")
+            if any(d for _, _, d in q):
+                kinds.add("drawn")
+            if out:
+                kinds.add("left_out")
+        for s in no_values:
+            ax.axvline(s, color="0.5", ls=":", lw=0.8, gid="appendix_matrices_nonfinite_weights")
+            kinds.add("nonfinite_weights")
         ax.set_xscale("log")
         ax.set_yscale("log")
         ax.set_xlabel("Training step")
         ax.set_ylabel(r"Per-matrix $B^{\mathrm{bnd}}_{\mathrm{CBS}}(0.9)$ (tokens)")
-        ax.set_title(f"{LEGEND[line]}: 48 matrices", fontsize=9)
+        if not counts:
+            what = "no estimated point"
+        elif min(counts) == max(counts):
+            what = f"{counts[0]} matrices"
+        else:
+            what = f"up to {max(counts)} matrices"
+        ax.set_title(f"{LEGEND[line]}: {what}", fontsize=9)
+    handles = []
+    if "drawn" in kinds:
+        handles.append(Line2D([], [], color="0.3", lw=0.8, label="point drawn in the main figure"))
+    if "left_out" in kinds:
+        handles.append(Line2D([], [], color="0.3", lw=0.8, ls=":", marker="o", mfc="white", ms=3,
+                              label="point left out of the main figure"))
+    if "nonfinite_weights" in kinds:
+        handles.append(Line2D([], [], color="0.5", lw=0.8, ls=":", label="non-finite weights (no values)"))
+    if handles:
+        fig.legend(handles=handles, loc="outside lower center", ncols=len(handles), fontsize=7, framealpha=1)
     _save(fig, png, pdf)
 
 
@@ -834,7 +884,9 @@ Appendix figures: figB_appendix_runs (line 3 at 65,536 and the other batches' se
 tokens and against the raw weights' validation loss; hollow markers are points left out of the main figure),
 figB_appendix_versions (versions A2, B, Naganuma et al.'s S1 GNS, Lemma 4's interval constants with the share of
 $+\infty$ points, $\rho_\ell = b/a$, and the ceiling, each as $B^{\mathrm{bnd}}_{\mathrm{CBS}}(0.9)$; and
-$\mathfrak{B}$ itself), figB_appendix_matrices (the 48 matrices' values) and figB_appendix_excluded (every point at
+$\mathfrak{B}$ itself), figB_appendix_matrices (the per-matrix values; a point left out of the main figure is kept
+as hollow markers with dotted, fainter segments to its neighbours, and a point with non-finite weights is a dotted grey
+vertical line at its step) and figB_appendix_excluded (every point at
 262,144, with the reason it was left out). Description 1 and description 2 (the comparison with Figure A's
 training-level CBS) are not drawn: they are in figB_descriptions.json. Whether the ratios agree or not is not evidence
 for or against the estimator, $\kappa_w$ or the draft. The two quantities can differ because (a) their definitions

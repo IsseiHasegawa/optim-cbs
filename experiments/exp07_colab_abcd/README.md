@@ -75,3 +75,13 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 - `todo4_upload_wandb.py`: uploads production's runs and records to W&B (group `exp07-todo4`) and writes the W&B fields to the local ledger too.
 - `notebooks/todo4_colab.ipynb`: the Colab notebook of production's A100 sessions and of the CPU runtime after them.
 - Part 14b's fixes: `todo4_items.read_cost_table` takes any finite number of runs of at least 0 in a group row, and `exp07_group.py` writes one `process_end` row (with `ended_by`) as the last row of every exit after `process_start`.
+
+## Tools (part 15)
+- `todo5_items.py` (part 15a): todo5's runs (the required and appendix runs in their order), each run's checkpoints and the estimate plan.
+- `todo5_estimate.py` (part 15a): F16, figb_estimate's estimate at many checkpoints in one process with one model, and the first check's comparison.
+- `todo5_figa.py` (part 15a): Figure A's analysis, figure, captions and the files Figures C and D read.
+- `todo5_figb.py` (part 15a): Figure B's analysis (windows, P1 and P2), figures, captions and the files Figures C and D read.
+- `todo5_run.py`: todo5's Colab tool (sessions, setup, next, Figure A's analysis, the first GPU check, estimate processes under a supervisor with one retry, the cost checks against 340 and 50, Figure B's analysis, watch, stop, classify, drivecheck, finish-check and consult flags).
+- `todo5_upload_wandb.py`: uploads todo5's records to W&B (group `exp07-todo5`) without any estimate value and writes the W&B fields back into the records.
+- `exp07_todo5_check.py`: todo5's summary (pass criteria 1 to 9) from the records on Drive, with no value in its Markdown.
+- `notebooks/todo5_colab.ipynb`: the Colab notebook of todo5's CPU runtimes (Figure A's and Figure B's analyses, drivecheck, W&B and the summary) and A100 sessions (the first check and the estimates).
