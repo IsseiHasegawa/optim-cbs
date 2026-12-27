@@ -6,7 +6,7 @@ The request's README line is kept here once, as written: undo_todo5_readme gives
 The README tests of parts 6, 7, 9, 10, 11b, 13b and 14b (tests/test_exp07_part14b_docs.py), of
 tests/test_exp07_stage2_results.py, tests/test_exp07_stage3_results.py and tests/test_exp07_todo4.py import it and
 apply it before their other undos. This file imports no test file (they import it) but
-tests/test_exp07_part16.py's undo_part16_readme and
+tests/test_exp07_todo4_results.py's undo_todo4_results_readme, tests/test_exp07_part16.py's undo_part16_readme and
 tests/test_exp07_part15b_docs.py's undo_part15_readme, which test 2 applies first, in that
 order.
 """
@@ -24,6 +24,8 @@ from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_te
 from test_exp07_part15b_docs import undo_part15_readme  # noqa: E402
 # part 16 (the README's close-setup line) undone first in the README's test
 from test_exp07_part16 import undo_part16_readme  # noqa: E402
+# commit 37 (the README's todo4 line) undone first in the README's test
+from test_exp07_todo4_results import undo_todo4_results_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -67,7 +69,7 @@ def test_01_todo5_md_is_the_approved_bytes():
 
 def test_02_readme_has_the_todo5_line_and_undoes_to_commit_32():
     # the checks below are commit 33's
-    text = undo_part15_readme(undo_part16_readme(README.read_bytes().decode("utf-8")))
+    text = undo_part15_readme(undo_part16_readme(undo_todo4_results_readme(README.read_bytes().decode("utf-8"))))
     data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == README_SHA256 and len(text.splitlines()) == README_LINES
     assert text.count(TODO5_LINE) == 1

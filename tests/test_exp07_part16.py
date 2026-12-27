@@ -5,9 +5,10 @@ no network, no Drive (the drive is a tmp_path folder), wandb is a stand-in and n
 The README's line and the notebook's cells are kept here once: undo_part16_readme and undo_part16_notebook give back
 commit 35's bytes. The README tests of parts 6, 7, 9, 10, 11b, 13b, 14b and 15b, of
 tests/test_exp07_stage2_results.py, tests/test_exp07_stage3_results.py, tests/test_exp07_todo4.py and
-tests/test_exp07_todo5.py apply undo_part16_readme as their outermost undo, and test 16 of
-tests/test_exp07_part14b_docs.py applies undo_part16_notebook. This file imports no other test file, so those imports
-cannot loop.
+tests/test_exp07_todo5.py apply undo_part16_readme as their outermost undo but commit 37's, and test 16 of
+tests/test_exp07_part14b_docs.py applies undo_part16_notebook. This file imports no other test file but
+tests/test_exp07_todo4_results.py's undo_todo4_results_readme, which test 7 applies first (that file imports no
+test file, so those imports cannot loop).
 """
 import copy
 import hashlib
@@ -24,6 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # The answers of 2026-12-22: full float32 and the process state put back, as in the other exp07 tests
 from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_test,  # noqa: E402,F401
                                exp07_process_state_module, exp07_process_state_test)
+# commit 37 (the README's todo4 line) undone first in the README's test
+from test_exp07_todo4_results import undo_todo4_results_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -107,8 +110,9 @@ def test_06_the_notebook_has_the_two_cells_after_c1_and_every_other_cell_is_comm
 
 
 def test_07_the_readme_has_the_close_setup_line_once_and_undoes_to_commit_35():
-    data = README.read_bytes()
-    text = data.decode("utf-8")
+    # the checks below are commit 36's (commit 37's todo4 line is checked in tests/test_exp07_todo4_results.py)
+    text = undo_todo4_results_readme(README.read_bytes().decode("utf-8"))
+    data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == README_SHA256
     assert len(text.splitlines()) == README_LINES and len(data) == README_BYTES
     lines = text.splitlines(keepends=True)

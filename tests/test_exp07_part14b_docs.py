@@ -5,7 +5,8 @@ GPU, no network, nothing run; todo4_run.py is loaded (standard library only) to 
 The README's part-14b texts are kept here once: undo_part14b_readme gives back commit 30's README byte for byte. The
 README tests of parts 6, 7, 9, 10, 11b and 13b, of tests/test_exp07_stage2_results.py,
 tests/test_exp07_stage3_results.py and tests/test_exp07_todo4.py import it and apply it before their other undos. This
-file imports no test file but tests/test_exp07_part16.py's undo_part16_readme,
+file imports no test file but tests/test_exp07_todo4_results.py's undo_todo4_results_readme,
+tests/test_exp07_part16.py's undo_part16_readme,
 tests/test_exp07_part15b_docs.py's undo_part15_readme and tests/test_exp07_todo5.py's
 undo_todo5_readme, which test 17 applies first, in that order, and tests/test_exp07_part16.py's
 undo_part16_notebook, which test 16 applies first.
@@ -30,6 +31,8 @@ from test_exp07_part15b_docs import undo_part15_readme  # noqa: E402
 # part 16 (the README's close-setup line, the notebook's C-1b cells) undone first in the README's and the notebook's
 # tests
 from test_exp07_part16 import undo_part16_notebook, undo_part16_readme  # noqa: E402
+# commit 37 (the README's todo4 line) undone first in the README's test
+from test_exp07_todo4_results import undo_todo4_results_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -93,7 +96,8 @@ def sha(text):
 
 def test_17_the_readme_has_part_14b_in_its_two_places_and_undoes_to_commit_30():
     # the checks below are commit 31's
-    text = undo_todo5_readme(undo_part15_readme(undo_part16_readme(README.read_bytes().decode("utf-8"))))
+    text = undo_todo5_readme(undo_part15_readme(undo_part16_readme(undo_todo4_results_readme(
+        README.read_bytes().decode("utf-8")))))
     data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == README_SHA256
     assert len(text.splitlines()) == README_LINES and len(data) == README_BYTES

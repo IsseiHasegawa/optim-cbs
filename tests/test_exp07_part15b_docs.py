@@ -6,9 +6,10 @@ notebook's commands.
 The README's part 15 text is kept here once: undo_part15_readme gives back commit 34's README byte for byte. The README
 tests of parts 6, 7, 9, 10, 11b, 13b and 14b, of tests/test_exp07_stage2_results.py,
 tests/test_exp07_stage3_results.py, tests/test_exp07_todo4.py and tests/test_exp07_todo5.py import it and apply it as
-their outermost undo but part 16's. This file imports no other test file at import time but
-tests/test_exp07_part16.py's undo_part16_readme, which test 14 applies first (that file imports none, so those
-imports cannot loop).
+their outermost undo but those of part 16 and commit 37. This file imports no other test file at import time but
+tests/test_exp07_todo4_results.py's undo_todo4_results_readme and tests/test_exp07_part16.py's
+undo_part16_readme, which test 14 applies first, in that order (the first imports no test file and the second
+only the first, so those imports cannot loop).
 """
 import hashlib
 import importlib.util
@@ -25,6 +26,8 @@ from exp07_full_float32 import (exp07_full_float32_module, exp07_full_float32_te
                                exp07_process_state_module, exp07_process_state_test)
 # part 16 (the README's close-setup line) undone first in the README's test
 from test_exp07_part16 import undo_part16_readme  # noqa: E402
+# commit 37 (the README's todo4 line) undone first in the README's test
+from test_exp07_todo4_results import undo_todo4_results_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -74,7 +77,8 @@ def undo_part15_readme(text):
 
 
 def test_14_the_readme_has_the_part_15_section_once_and_undoes_to_commit_34():
-    text = undo_part16_readme(README.read_bytes().decode("utf-8"))  # the checks below are commit 35's
+    # the checks below are commit 35's
+    text = undo_part16_readme(undo_todo4_results_readme(README.read_bytes().decode("utf-8")))
     data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == README_SHA256
     assert len(text.splitlines()) == README_LINES and len(data) == README_BYTES

@@ -5,7 +5,9 @@ and the todo4 line). Text only: no GPU, no network, nothing run.
 The request's two README lines are kept here once, as written: undo_todo4_readme gives back commit 28's README byte
 for byte. The README tests of parts 6, 7, 9, 10, 11b and 13b and the README tests of
 tests/test_exp07_stage2_results.py and tests/test_exp07_stage3_results.py import it and apply it before their other
-undos. This file imports no test file (they import it) but tests/test_exp07_part16.py's undo_part16_readme,
+undos. This file imports no test file (they import it) but tests/test_exp07_todo4_results.py's
+undo_todo4_results_todo4, which test 1 applies first, and its undo_todo4_results_readme,
+tests/test_exp07_part16.py's undo_part16_readme,
 tests/test_exp07_part15b_docs.py's undo_part15_readme,
 tests/test_exp07_todo5.py's undo_todo5_readme and tests/test_exp07_part14b_docs.py's undo_part14b_readme, which test 2
 applies first, in that order.
@@ -28,6 +30,8 @@ from test_exp07_todo5 import undo_todo5_readme  # noqa: E402
 from test_exp07_part15b_docs import undo_part15_readme  # noqa: E402
 # part 16 (the README's close-setup line) undone first in the README's test
 from test_exp07_part16 import undo_part16_readme  # noqa: E402
+# commit 37 (todo4.md's results, the README's todo4 line) undone first in tests 1 and 2
+from test_exp07_todo4_results import undo_todo4_results_readme, undo_todo4_results_todo4  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -67,7 +71,8 @@ def sha(text):
 # ----------------------------------------------------------------------------- test 1: todo4.md
 
 def test_01_todo4_md_is_the_approved_bytes():
-    data = TODO4.read_bytes()
+    # the checks below are commit 29's (commit 37's results section is checked in tests/test_exp07_todo4_results.py)
+    data = undo_todo4_results_todo4(TODO4.read_bytes().decode("utf-8")).encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == TODO4_SHA256
     assert len(data) == TODO4_BYTES and data.count(b"\n") == TODO4_LINES
 
@@ -76,8 +81,8 @@ def test_01_todo4_md_is_the_approved_bytes():
 
 def test_02_readme_has_the_two_todo4_lines_and_undoes_to_commit_28():
     # the checks below are commit 29's
-    text = undo_part14b_readme(undo_todo5_readme(undo_part15_readme(undo_part16_readme(
-        README.read_bytes().decode("utf-8")))))
+    text = undo_part14b_readme(undo_todo5_readme(undo_part15_readme(undo_part16_readme(undo_todo4_results_readme(
+        README.read_bytes().decode("utf-8"))))))
     data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == README_SHA256 and len(text.splitlines()) == README_LINES
     for line in (PRECEDENCE_LINE, TODO4_LINE):

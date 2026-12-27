@@ -13,7 +13,7 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 - todo1: pilot stage 1 (timing, sizes, GPU types and implementation tests): [todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 5). Passed on 2026-12-24 (the results are in its last section).
 - todo2: pilot stage 2 (the three lines' LR centers, the auxiliary AdamW's multiplier, the EWA radius, the top tau, line 1's polar method and the deterministic mode): [todo/todo2.md](todo/todo2.md) (approved 2026-12-24). Passed on 2026-12-24 (the results are in its last section).
 - todo3: pilot stage 3 (the target loss and the common token count, from one run of each line at 524,288 for 763 steps): [todo/todo3.md](todo/todo3.md) (approved 2026-12-24). Passed on 2026-12-25 (the results are in its last section).
-- todo4: production (all groups of Figure A, the analysis checkpoints that Figure B uses, the auxiliary AdamW check and rule 13's added batches): [todo/todo4.md](todo/todo4.md) (approved 2026-12-25, v4). Not started.
+- todo4: production (all groups of Figure A, the analysis checkpoints that Figure B uses, the auxiliary AdamW check and rule 13's added batches): [todo/todo4.md](todo/todo4.md) (approved 2026-12-25, v4). Passed on 2026-12-27 (the results are in its last section).
 - todo5: Figure B's estimates and the analysis tools of Figures A and B (estimates at every analysis checkpoint of the three lines' 262,144 seed 2 and seed 1 runs and of line 3's 65,536 seed 2 run, the appendix runs, Figure A's and Figure B's analysis, the files that Figures C and D read, and the sub-figure's measurement plan): [todo/todo5.md](todo/todo5.md) (approved 2026-12-26). Not started.
 
 ## Data
