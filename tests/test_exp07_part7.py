@@ -43,6 +43,8 @@ from test_exp07_part14b_docs import undo_part14b_readme  # noqa: E402
 from test_exp07_todo5 import undo_todo5_readme  # noqa: E402
 # part 15 (the README's part 15 tools) undone first in the README's test
 from test_exp07_part15b_docs import undo_part15_readme  # noqa: E402
+# part 16 (the README's close-setup line) undone first in the README's test
+from test_exp07_part16 import undo_part16_readme  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 EXP = REPO / "experiments" / "exp07_colab_abcd"
@@ -408,7 +410,7 @@ def test_06_todo1_md_has_revision_5_in_its_three_places_only():
     assert sha(undo_part7_todo1(text)) == TODO1_BEFORE_SHA256
     readme = undo_part9_readme(undo_part10_readme(undo_part11_readme(undo_stage2_readme(
         undo_part13_readme(undo_stage3_readme(undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(
-            undo_part15_readme(README.read_text(encoding="utf-8")))))))))))
+            undo_part15_readme(undo_part16_readme(README.read_text(encoding="utf-8"))))))))))))
     assert readme.count(README_NEW) == 1 and "revision 4" not in readme
     assert sha(undo_part7_readme(readme)) == README_BEFORE_SHA256
 

@@ -70,6 +70,7 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 
 ## Tools (part 14b)
 - `todo4_run.py`: the Colab tool of production (probe, session, setup, next, decide, ack, start, watch, stop, classify, drivecheck, finish-check): start's ordered checks (cost, trash, Drive's storageQuota, the local checkpoints and free disk, the input files) and the detached supervisor of one group process, which opens and closes the run ledgers from the group's records.
+- `todo4_run.py` (part 16): `close-setup` closes a setup record left `running` by an interrupted setup as `interrupted`, from another VM than the one that wrote it.
 - `todo4_rules.py` (part 14b): the decisions (when each is due and its value), `next_step` (what production does next) and `group_units` (each group's units from the sessions).
 - `exp07_todo4_check.py`: production's summary (groups, decisions, runs, units, Drive and trash readings, local deletions, W&B, drivecheck, pass criteria 1 to 5) from the records on Drive.
 - `todo4_upload_wandb.py`: uploads production's runs and records to W&B (group `exp07-todo4`) and writes the W&B fields to the local ledger too.

@@ -8,6 +8,7 @@ Standard library only: torch is used only in the process it starts (exp07_group.
     python -u todo4_run.py session purchase --units-added <units>
     python -u todo4_run.py session end --units <left> [--session <id> --from-other-runtime]
     python -u todo4_run.py setup
+    python -u todo4_run.py close-setup --record <record_id> --note <why>
     python -u todo4_run.py next
     python -u todo4_run.py decide
     python -u todo4_run.py ack <stopping_check|aux_rule> --note <the user's words>
@@ -29,6 +30,10 @@ next prints todo4_rules.next_step over the records: the groups (state.json, plan
 process_start), the decisions and the acks. decide computes every decision whose "when" holds and writes each once
 with its inputs (the groups, their state.json SHA-256s and the numbers used); a file there is compared (same or
 differs; differs stops for a talk, exit code 1). ack writes decisions/ack_<name>.json once, only when next asks for it.
+
+close-setup (部分16の依頼（2026-12-27）, sec. 2.1) closes a setup record that an interrupted setup left running, from
+another VM than the one that wrote it (a CPU runtime will do: no GPU, probe or open session is needed): its status
+becomes interrupted and closed is added, nothing else in it changes. setup itself is as it was.
 
 start checks, in the request's order, and starts nothing when one fails (each failure from step 2 on is written into
 the session's items): (1) the repository is this tool's commit (outside the test mode) and no todo4 process runs here;
@@ -500,6 +505,39 @@ def setup(drive):
     rec["ended_at"] = C.iso()
     TC.drive_write(folder / "record.json", C.json_text(rec))
     return rec
+
+
+def close_setup(drive, record, note):
+    """部分16の依頼（2026-12-27）, sec. 2.1: a setup record left running (setup closes its record on an Exception only, so
+    a KeyboardInterrupt leaves it running) becomes interrupted, with closed added and every other field as it was. A
+    refusal writes nothing. A record of this VM's boot id is refused, since that setup may still be running; so is one
+    when either boot id is unknown, since the two VMs cannot be told apart then."""
+    TC.require_drive()
+    if processes_here():
+        raise C.ToolError(f"todo4 processes still run here: {processes_here()}")
+    found = [(p, r) for p, r in records(drive, "setup") if p.name == record]
+    if not found:
+        raise C.ToolError(f"no setup record {record!r} in {drive}")
+    folder, rec = found[0]
+    if not note.strip():
+        raise C.ToolError("the note is empty: write why the record is closed")
+    if rec.get("status") != "running":
+        raise C.ToolError(f"{record}: its status is {rec.get('status')!r}, not 'running'; only a running setup record "
+                          "is closed")
+    wrote, here = rec.get("boot_id"), C.boot_id()
+    if not wrote:
+        raise C.ToolError(f"{record}: it has no boot id, so the VM that wrote it cannot be told from this one")
+    if here is None:
+        raise C.ToolError(f"this machine's boot id cannot be read, so it cannot be told from {record}'s ({wrote})")
+    if wrote == here:
+        raise C.ToolError(f"{record}: written from this machine's boot id ({here}), so its setup may still be running; "
+                          "close it from another runtime")
+    rec["status"] = "interrupted"
+    rec["closed"] = dict(by="close-setup", at=C.iso(), runtime_id=C.runtime_id(), boot_id=here, commit=TC.commit(),
+                         note=note, previous_status="running")
+    TC.drive_write(folder / "record.json", C.json_text(rec))
+    print(f"{record}: closed as interrupted (written from boot {wrote}; closed from boot {here})")
+    return 0
 
 
 def this_setup(drive):
@@ -1657,6 +1695,9 @@ def parse(argv):
         p.add_argument("--drive")
     for name in ("probe", "setup", "next", "decide", "drivecheck", "finish-check"):
         sub.add_parser(name)
+    cs = sub.add_parser("close-setup")
+    cs.add_argument("--record", required=True)
+    cs.add_argument("--note", required=True)
     a = sub.add_parser("ack")
     a.add_argument("name", choices=ACK_NAMES)
     a.add_argument("--note", required=True)
@@ -1670,8 +1711,8 @@ def parse(argv):
         p.add_argument("--run-id", required=True)
     sv = sub.add_parser("supervise")
     sv.add_argument("--process", required=True)
-    for name in ("probe", "setup", "next", "decide", "ack", "start", "watch", "stop", "classify", "drivecheck",
-                 "finish-check"):
+    for name in ("probe", "setup", "close-setup", "next", "decide", "ack", "start", "watch", "stop", "classify",
+                 "drivecheck", "finish-check"):
         sub.choices[name].add_argument("--drive")
     return ap.parse_args(argv)
 
@@ -1718,6 +1759,8 @@ def main(argv=None):
             for n in rec.get("notes") or []:
                 print(f"NOTE: {n}")
             return 0 if rec["status"] == "complete" else 1
+        if args.cmd == "close-setup":
+            return close_setup(drive, args.record, args.note)
         if args.cmd == "next":
             TC.require_drive()
             return next_command(drive)
