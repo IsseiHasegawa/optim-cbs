@@ -1,9 +1,9 @@
 # exp07: the mentor's four-panel figure (A-D) on Colab Pro+ (an independent experiment)
 
-Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was run on Colab Pro+ (an A100 and an L4) and passed on 2026-12-24; pilot stage 2 (todo2) was run on Colab Pro+ (an A100) and passed on 2026-12-24; pilot stage 3 (todo3) was run on Colab Pro+ (an A100) and passed on 2026-12-25.
+Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was run on Colab Pro+ (an A100 and an L4) and passed on 2026-12-24; pilot stage 2 (todo2) was run on Colab Pro+ (an A100) and passed on 2026-12-24; pilot stage 3 (todo3) was run on Colab Pro+ (an A100) and passed on 2026-12-25; production (todo4) was run on Colab Pro+ (A100 only) and passed on 2026-12-27.
 
 - Aim (the user's words, translated): reproduce the formulas used in the draft "Critical Batch Sizes of Stateful Non-Euclidean Optimizers" as faithfully as possible and show the results in the four-panel figure; the settings may keep the draft from being reproduced completely.
-- Designs: `design/newexp_figA_design_v3_2026-12-22.md` (Figure A), `design/newexp_figB_design_v3_2026-12-22.md` (Figure B). Figures C and D are not designed yet.
+- Designs: `design/newexp_figA_design_v3_2026-12-22.md` (Figure A), `design/newexp_figB_design_v3_2026-12-22.md` (Figure B). Figures C and D: their designs v3.1 (approved 2026-12-26) are the Project documents `claude/exp07_figC_design_v3_1_2026-12-26.md` and `claude/exp07_figD_design_v3_1_2026-12-26.md`, not files of this repository; where Figure C's pre-registration `todo/todo6.md` differs from its design, todo6.md takes precedence.
 - Precedence: where they differ, `todo/todo4.md` and rows 8 onward of the change log (the Project document `claude/exp07_change_log.md`, section 3) take precedence over the two design files above, which are not edited (todo4.md's decision 9).
 - Lines (all MuonH on the #37 code with 8 layers and width 384): line 1 = no momentum, exact polar factor (legend "MuonH, exact polar"; computed by ns_converged, the method stage 2 adopted: todo2.md, change log row 4); line 2 = no momentum, NS5; line 3 = Nesterov beta 0.95, NS5.
 - exp04 and exp05 are used as reference only; exp06 is a separate experiment.
@@ -15,6 +15,7 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 - todo3: pilot stage 3 (the target loss and the common token count, from one run of each line at 524,288 for 763 steps): [todo/todo3.md](todo/todo3.md) (approved 2026-12-24). Passed on 2026-12-25 (the results are in its last section).
 - todo4: production (all groups of Figure A, the analysis checkpoints that Figure B uses, the auxiliary AdamW check and rule 13's added batches): [todo/todo4.md](todo/todo4.md) (approved 2026-12-25, v4). Passed on 2026-12-27 (the results are in its last section).
 - todo5: Figure B's estimates and the analysis tools of Figures A and B (estimates at every analysis checkpoint of the three lines' 262,144 seed 2 and seed 1 runs and of line 3's 65,536 seed 2 run, the appendix runs, Figure A's and Figure B's analysis, the files that Figures C and D read, and the sub-figure's measurement plan): [todo/todo5.md](todo/todo5.md) (approved 2026-12-26). Not started.
+- todo6: Figure C's pre-registration (line 3's adaptive and token-proportional ramp runs against Figure A's fixed-batch frontier: the branch table, the interval gate, the dry run, the GPU tests on one GPU type (A100 or H100), the resume rule, the analysis and a cap of 8.5 hours of GPU work): [todo/todo6.md](todo/todo6.md) (approved 2026-12-27). Not started.
 
 ## Data
 - `data/reserved_files.json`: the 17 training files and the 3 reserved files (names and SHA-256) that stage 1's `setup` fixed (todo1.md 決めること 5), the same bytes as `MyDrive/optim-cbs/exp07/data/reserved_files.json` (SHA-256 `637e34c65b4e0674c76d04183d1d56b36a4ffb64392cbbaf47f3b8c61e08defd`).
