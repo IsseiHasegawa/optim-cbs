@@ -291,7 +291,7 @@ def test_04_todo1_md_has_revision_4_in_its_four_places_only():
         undo_part13_readme(undo_stage3_readme(undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(
             undo_part15_readme(undo_part16_readme(undo_todo4_results_readme(
                 undo_todo6_readme(undo_todo7_readme(undo_todo5_results_readme(
-                    (EXP / "README.md").read_text(encoding="utf-8")))))))))))))))))
+                    undo_part19_readme((EXP / "README.md").read_text(encoding="utf-8"))))))))))))))))))
     assert readme.count("[todo/todo1.md](todo/todo1.md) (approved 2026-12-22, revision 4).") == 1
     assert "revision 3" not in readme
 
@@ -368,7 +368,7 @@ def test_06_todo1_md_has_revision_5_in_its_three_places_only():
         undo_part13_readme(undo_stage3_readme(undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(
             undo_part15_readme(undo_part16_readme(undo_todo4_results_readme(
                 undo_todo6_readme(undo_todo7_readme(undo_todo5_results_readme(
-                    README.read_text(encoding="utf-8"))))))))))))))))
+                    undo_part19_readme(README.read_text(encoding="utf-8")))))))))))))))))
     assert readme.count(README_NEW) == 1 and "revision 4" not in readme
     assert sha(undo_part7_readme(readme)) == PART7_README_BEFORE_SHA256
 
@@ -538,7 +538,7 @@ def test_02_readme_has_part_9_in_its_three_places_only():
     text = undo_part10_readme(undo_part11_readme(undo_stage2_readme(undo_part13_readme(undo_stage3_readme(
         undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(undo_part15_readme(undo_part16_readme(
             undo_todo4_results_readme(undo_todo6_readme(undo_todo7_readme(
-                undo_todo5_results_readme(README.read_text(encoding="utf-8")))))))))))))))
+                undo_todo5_results_readme(undo_part19_readme(README.read_text(encoding="utf-8"))))))))))))))))
     assert sha(text) == PART9_README_SHA256
     for part in (PART9_STATUS_NEW, TODO1_LINE_NEW, DATA + TOOLS3):
         assert text.count(part) == 1, part[:40]
@@ -622,7 +622,7 @@ def test_01_b_readme_has_part_10_in_its_three_places_only():
     text = undo_part11_readme(undo_stage2_readme(undo_part13_readme(undo_stage3_readme(
         undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(undo_part15_readme(undo_part16_readme(
             undo_todo4_results_readme(undo_todo6_readme(undo_todo7_readme(undo_todo5_results_readme(
-                README.read_text(encoding="utf-8"))))))))))))))
+                undo_part19_readme(README.read_text(encoding="utf-8")))))))))))))))
     assert sha(text) == PART10_README_SHA256 and len(text.splitlines()) == 38
     for part in (PART10_STATUS_NEW, TODO2_LINE, TOOLS10):
         assert text.count(part) == 1, part[:40]
@@ -731,7 +731,7 @@ def test_07_b_readme_has_part_11_after_its_last_line():
     text = undo_stage2_readme(undo_part13_readme(undo_stage3_readme(
         undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(undo_part15_readme(undo_part16_readme(
             undo_todo4_results_readme(undo_todo6_readme(undo_todo7_readme(
-                undo_todo5_results_readme(README.read_text(encoding="utf-8")))))))))))))  # part 11's checks below
+                undo_todo5_results_readme(undo_part19_readme(README.read_text(encoding="utf-8"))))))))))))))  # part 11's checks below
     assert sha(text) == PART11B_README_SHA256 and len(text.splitlines()) == 46
     before = undo_part11_readme(text)
     assert sha(before) == README_PART10_SHA256 and len(before.splitlines()) == 38
@@ -887,7 +887,7 @@ def test_03_readme_has_stage_2_in_its_two_places_only():
     data = undo_part13_readme(undo_stage3_readme(undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(
         undo_part15_readme(undo_part16_readme(undo_todo4_results_readme(
             undo_todo6_readme(undo_todo7_readme(undo_todo5_results_readme(
-                README.read_bytes().decode("utf-8")))))))))))).encode("utf-8")
+                undo_part19_readme(README.read_bytes().decode("utf-8"))))))))))))).encode("utf-8")
     text = data.decode("utf-8")
     assert hashlib.sha256(data).hexdigest() == STAGE2_RESULTS_README_SHA256 and len(text.splitlines()) == STAGE2_RESULTS_README_LINES
     for part in (STAGE2_RESULTS_STATUS_NEW, TODO2_LINE_NEW):
@@ -1044,7 +1044,7 @@ def test_03_the_notebook_is_valid_its_commands_parse_and_its_cells_are_in_order(
 def test_04_the_readme_has_part_13_in_its_three_places_and_undoes_to_commit_24():
     data = undo_stage3_readme(undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(undo_part15_readme(
         undo_part16_readme(undo_todo4_results_readme(undo_todo6_readme(undo_todo7_readme(
-            undo_todo5_results_readme(README.read_bytes().decode("utf-8"))))))))))).encode("utf-8")
+            undo_todo5_results_readme(undo_part19_readme(README.read_bytes().decode("utf-8")))))))))))).encode("utf-8")
     text = data.decode("utf-8")
     assert hashlib.sha256(data).hexdigest() == PART13B_README_SHA256
     assert len(text.splitlines()) == PART13B_README_LINES and len(data) == PART13B_README_BYTES
@@ -1241,7 +1241,7 @@ def test_stage3_results_02_the_results_lines_and_formulas_as_written():
 def test_03_readme_has_stage_3_in_its_two_places_only():
     data = undo_todo4_readme(undo_part14b_readme(undo_todo5_readme(undo_part15_readme(undo_part16_readme(
         undo_todo4_results_readme(undo_todo6_readme(undo_todo7_readme(
-            undo_todo5_results_readme(README.read_bytes().decode("utf-8")))))))))).encode("utf-8")
+            undo_todo5_results_readme(undo_part19_readme(README.read_bytes().decode("utf-8"))))))))))).encode("utf-8")
     text = data.decode("utf-8")
     assert hashlib.sha256(data).hexdigest() == STAGE3_RESULTS_README_SHA256
     assert len(data) == STAGE3_RESULTS_README_BYTES and len(text.splitlines()) == STAGE3_RESULTS_README_LINES
@@ -1335,7 +1335,7 @@ def test_01_todo4_md_is_the_approved_bytes():
 def test_02_readme_has_the_two_todo4_lines_and_undoes_to_commit_28():
     # the checks below are commit 29's
     text = undo_part14b_readme(undo_todo5_readme(undo_part15_readme(undo_part16_readme(undo_todo4_results_readme(
-        undo_todo6_readme(undo_todo7_readme(undo_todo5_results_readme(README.read_bytes().decode("utf-8")))))))))
+        undo_todo6_readme(undo_todo7_readme(undo_todo5_results_readme(undo_part19_readme(README.read_bytes().decode("utf-8"))))))))))
     data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == TODO4_README_SHA256 and len(text.splitlines()) == TODO4_README_LINES
     for line in (PRECEDENCE_LINE, TODO4_LINE):
@@ -1410,7 +1410,7 @@ def undo_part14b_readme(text):
 def test_17_the_readme_has_part_14b_in_its_two_places_and_undoes_to_commit_30():
     # the checks below are commit 31's
     text = undo_todo5_readme(undo_part15_readme(undo_part16_readme(undo_todo4_results_readme(
-        undo_todo6_readme(undo_todo7_readme(undo_todo5_results_readme(README.read_bytes().decode("utf-8"))))))))
+        undo_todo6_readme(undo_todo7_readme(undo_todo5_results_readme(undo_part19_readme(README.read_bytes().decode("utf-8")))))))))
     data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == PART14B_DOCS_README_SHA256
     assert len(text.splitlines()) == PART14B_DOCS_README_LINES and len(data) == PART14B_DOCS_README_BYTES
@@ -1687,7 +1687,7 @@ def test_01_todo5_md_is_the_approved_bytes():
 def test_02_readme_has_the_todo5_line_and_undoes_to_commit_32():
     # the checks below are commit 33's
     text = undo_part15_readme(undo_part16_readme(undo_todo4_results_readme(undo_todo6_readme(undo_todo7_readme(
-        undo_todo5_results_readme(README.read_bytes().decode("utf-8")))))))
+        undo_todo5_results_readme(undo_part19_readme(README.read_bytes().decode("utf-8"))))))))
     data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == TODO5_README_SHA256 and len(text.splitlines()) == TODO5_README_LINES
     assert text.count(TODO5_LINE) == 1
@@ -1737,7 +1737,7 @@ def undo_part15_readme(text):
 def test_14_the_readme_has_the_part_15_section_once_and_undoes_to_commit_34():
     # the checks below are commit 35's
     text = undo_part16_readme(undo_todo4_results_readme(undo_todo6_readme(undo_todo7_readme(
-        undo_todo5_results_readme(README.read_bytes().decode("utf-8"))))))
+        undo_todo5_results_readme(undo_part19_readme(README.read_bytes().decode("utf-8")))))))
     data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == PART15B_DOCS_README_SHA256
     assert len(text.splitlines()) == PART15B_DOCS_README_LINES and len(data) == PART15B_DOCS_README_BYTES
@@ -2005,7 +2005,7 @@ def test_06_the_notebook_has_the_two_cells_after_c1_and_every_other_cell_is_comm
 def test_07_the_readme_has_the_close_setup_line_once_and_undoes_to_commit_35():
     # the checks below are commit 36's (commit 37's todo4 line is checked in tests/test_exp07_todo4_results.py)
     text = undo_todo4_results_readme(undo_todo6_readme(undo_todo7_readme(undo_todo5_results_readme(
-        README.read_bytes().decode("utf-8")))))
+        undo_part19_readme(README.read_bytes().decode("utf-8"))))))
     data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == PART16_README_SHA256
     assert len(text.splitlines()) == PART16_README_LINES and len(data) == PART16_README_BYTES
@@ -2212,7 +2212,7 @@ def test_02_todo4_md_up_to_the_results_heading_is_the_approved_bytes():
 
 def test_03_readme_has_the_todo4_line_passed_and_undoes_to_commit_36():
     # the checks below are commit 37's
-    text = undo_todo6_readme(undo_todo7_readme(undo_todo5_results_readme(README.read_bytes().decode("utf-8"))))
+    text = undo_todo6_readme(undo_todo7_readme(undo_todo5_results_readme(undo_part19_readme(README.read_bytes().decode("utf-8")))))
     data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == TODO4_RESULTS_README_SHA256
     assert len(data) == TODO4_RESULTS_README_BYTES and len(text.splitlines()) == TODO4_RESULTS_README_LINES
@@ -2286,7 +2286,7 @@ def test_01_todo6_md_is_the_approved_bytes():
 
 def test_02_readme_has_todo6_in_its_three_places_and_undoes_to_commit_38():
     # the checks below are commit 39's
-    text = undo_todo7_readme(undo_todo5_results_readme(README.read_bytes().decode("utf-8")))
+    text = undo_todo7_readme(undo_todo5_results_readme(undo_part19_readme(README.read_bytes().decode("utf-8"))))
     data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == TODO6_README_SHA256
     assert len(data) == TODO6_README_BYTES and len(text.splitlines()) == TODO6_README_LINES
@@ -2363,7 +2363,7 @@ def test_01_todo7_md_is_the_approved_bytes():
 
 def test_02_readme_has_todo7_in_its_three_places_and_undoes_to_commit_39():
     # the checks below are commit 40's
-    text = undo_todo5_results_readme(README.read_bytes().decode("utf-8"))
+    text = undo_todo5_results_readme(undo_part19_readme(README.read_bytes().decode("utf-8")))
     data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == TODO7_README_SHA256
     assert len(data) == TODO7_README_BYTES and len(text.splitlines()) == TODO7_README_LINES
@@ -2460,8 +2460,8 @@ def test_01_todo5_md_is_the_approved_bytes_with_the_results_appended():
 # ----------------------------------------------------------------------------- test 2: the README
 
 def test_02_readme_has_todo5_passed_in_its_two_places_and_undoes_to_commit_40():
-    data = README.read_bytes()
-    text = data.decode("utf-8")
+    text = undo_part19_readme(README.read_bytes().decode("utf-8"))
+    data = text.encode("utf-8")
     assert hashlib.sha256(data).hexdigest() == TODO5_RESULTS_README_SHA256
     assert len(data) == TODO5_RESULTS_README_BYTES and len(text.splitlines()) == TODO5_RESULTS_README_LINES
     assert TODO5_RESULTS_STATUS_OLD not in text and TODO5_RESULTS_LINE_OLD not in text
@@ -2482,3 +2482,60 @@ def test_02_readme_has_todo5_passed_in_its_two_places_and_undoes_to_commit_40():
     assert new[at] == old[at].replace(TODO5_RESULTS_LINE_OLD, TODO5_RESULTS_LINE_NEW)
     with pytest.raises(AssertionError):
         undo_todo5_results_readme(before)
+
+
+# ============================================================ commit 45: part 19b, the README's tools of parts 18 and 19
+# The block added after the README's last line (an empty line and the 12 lines of "## Tools (parts 18 and 19)").
+
+PART19_README_ADDED = "".join((
+    '\n'
+    '## Tools (parts 18 and 19)\n'
+    "- `todo6_inputs.py` (part 18): reads the todo5 outputs that Figure C uses, through todo5's passed summary, checked against their manifests.\n"
+    "- `todo6_rules.py` (part 18): Figure C's rules before the runs (the branch table, the scales, the LR fit, the decision functions, the dry run, the frontier sets, the model and the interval gate); its command gate writes gate.json.\n"
+    "- `todo6_analysis.py` (part 18): Figure C's analysis after the runs (M1, M2, M4, M3, the descriptions, the figures and the captions' draft); its command is analyze.\n"
+    '- `todo6_train.py` (part 19a): one Figure C run with a variable batch, its decision points and the resume rule (run and select).\n'
+    "- `todo6_estimate.py` (part 19a): the decision-point estimator process (serve), figb_estimate's functions in todo5_estimate's order.\n"
+    "- `todo6_plan.py` (part 19a): the runs' specs, their order and trials, the runs' summary for the analysis and the GPU work time.\n"
+    "- `todo6_gputest.py` (part 19a): the GPU tests t1 to t4 before Figure C's first run.\n"
+    "- `todo6_run.py`: todo6's Colab tool (sessions, setup, the GPU kind, the gate, the GPU tests, runs under a supervisor with the cap of 8.5 hours of GPU work, watch, stop, classify, release, the analysis, drivecheck, finish-check and consult flags).\n"
+    "- `todo6_upload_wandb.py`: uploads todo6's records and runs to W&B (group `exp07-todo6`) and writes the W&B fields back into the records.\n"
+    "- `exp07_todo6_check.py`: todo6's summary (pass criteria 1 to 7) from the records on Drive, with no value in its Markdown.\n"
+    "- `notebooks/todo6_colab.ipynb`: the Colab notebook of todo6's CPU runtimes (the gate, the analysis, drivecheck, W&B and the summary) and GPU sessions (the GPU tests and the runs).\n"
+))
+PART19_README_SHA256 = "81e7b9623ff8ad159734bfdd6333c17d3f519f319f110600d0aaf3ce754cb7a4"
+PART19_README_BYTES = 15199
+PART19_README_LINES = 103
+PART19_README_ADDED_SHA256 = "885e5789e647df7f2a87bfe232f66c351e5310ca6d4bab0b2b2a8b59a186be7c"
+PART19_README_ADDED_BYTES = 1730
+PART19_README_ADDED_LINES = 13
+PART19_README_BEFORE_SHA256 = "0ba7b79e34057d9df6a4dc2460c09000a4c6b8aee776f9c074a21f4433360c36"
+PART19_README_BEFORE_BYTES = 13469
+PART19_README_BEFORE_LINES = 90
+
+
+def undo_part19_readme(text):
+    """Commit 44's README from today's: the added block taken off its end, found exactly once (else AssertionError)."""
+    found = text.count(PART19_README_ADDED)
+    at_end = text.endswith(PART19_README_ADDED)
+    assert found == 1
+    assert at_end
+    return text[:-len(PART19_README_ADDED)]
+
+
+def test_01_part19_readme_has_the_tools_block_once_at_its_end_and_undoes_to_commit_44():
+    # the values are taken before the asserts, so a failing assert prints no document bytes
+    data = README.read_bytes()
+    text = data.decode("utf-8")
+    digest, size, n_lines = hashlib.sha256(data).hexdigest(), len(data), len(text.splitlines())
+    added = PART19_README_ADDED.encode("utf-8")
+    added_facts = (hashlib.sha256(added).hexdigest(), len(added), PART19_README_ADDED.count("\n"))
+    found, at_end, em_dash = text.count(PART19_README_ADDED), text.endswith(PART19_README_ADDED), "\u2014" in text
+    before = undo_part19_readme(text)
+    data0 = before.encode("utf-8")
+    facts0 = (hashlib.sha256(data0).hexdigest(), len(data0), len(before.splitlines()))
+    assert (digest, size, n_lines) == (PART19_README_SHA256, PART19_README_BYTES, PART19_README_LINES)
+    assert added_facts == (PART19_README_ADDED_SHA256, PART19_README_ADDED_BYTES, PART19_README_ADDED_LINES)
+    assert (found, at_end, em_dash) == (1, True, False)
+    assert facts0 == (PART19_README_BEFORE_SHA256, PART19_README_BEFORE_BYTES, PART19_README_BEFORE_LINES)
+    with pytest.raises(AssertionError):
+        undo_part19_readme(before)

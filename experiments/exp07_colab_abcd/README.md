@@ -88,3 +88,16 @@ Status: the designs of Figures A and B (v3) are done; pilot stage 1 (todo1) was 
 - `todo5_upload_wandb.py`: uploads todo5's records to W&B (group `exp07-todo5`) without any estimate value and writes the W&B fields back into the records.
 - `exp07_todo5_check.py`: todo5's summary (pass criteria 1 to 9) from the records on Drive, with no value in its Markdown.
 - `notebooks/todo5_colab.ipynb`: the Colab notebook of todo5's CPU runtimes (Figure A's and Figure B's analyses, drivecheck, W&B and the summary) and A100 sessions (the first check and the estimates).
+
+## Tools (parts 18 and 19)
+- `todo6_inputs.py` (part 18): reads the todo5 outputs that Figure C uses, through todo5's passed summary, checked against their manifests.
+- `todo6_rules.py` (part 18): Figure C's rules before the runs (the branch table, the scales, the LR fit, the decision functions, the dry run, the frontier sets, the model and the interval gate); its command gate writes gate.json.
+- `todo6_analysis.py` (part 18): Figure C's analysis after the runs (M1, M2, M4, M3, the descriptions, the figures and the captions' draft); its command is analyze.
+- `todo6_train.py` (part 19a): one Figure C run with a variable batch, its decision points and the resume rule (run and select).
+- `todo6_estimate.py` (part 19a): the decision-point estimator process (serve), figb_estimate's functions in todo5_estimate's order.
+- `todo6_plan.py` (part 19a): the runs' specs, their order and trials, the runs' summary for the analysis and the GPU work time.
+- `todo6_gputest.py` (part 19a): the GPU tests t1 to t4 before Figure C's first run.
+- `todo6_run.py`: todo6's Colab tool (sessions, setup, the GPU kind, the gate, the GPU tests, runs under a supervisor with the cap of 8.5 hours of GPU work, watch, stop, classify, release, the analysis, drivecheck, finish-check and consult flags).
+- `todo6_upload_wandb.py`: uploads todo6's records and runs to W&B (group `exp07-todo6`) and writes the W&B fields back into the records.
+- `exp07_todo6_check.py`: todo6's summary (pass criteria 1 to 7) from the records on Drive, with no value in its Markdown.
+- `notebooks/todo6_colab.ipynb`: the Colab notebook of todo6's CPU runtimes (the gate, the analysis, drivecheck, W&B and the summary) and GPU sessions (the GPU tests and the runs).

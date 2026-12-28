@@ -113,7 +113,8 @@ def cuda_reset_calls():
 
 
 def test_8a_3_the_only_cuda_resets_are_reset_cuda_peaks_and_train_one_runs():
-    assert sorted(cuda_reset_calls()) == [("figb_estimate.py", "reset_cuda_peak"), ("train_exp07.py", "train_one_run")]
+    assert sorted(cuda_reset_calls()) == [("figb_estimate.py", "reset_cuda_peak"), ("todo6_train.py", "train_run"),
+                                          ("train_exp07.py", "train_one_run")]
     # the counting sees calls only: both files also name the function in text
     for name in ("figb_estimate.py", "train_exp07.py"):
         assert (EXP / name).read_text().count("torch.cuda.reset_peak_memory_stats") > 1

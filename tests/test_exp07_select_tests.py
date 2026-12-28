@@ -167,8 +167,9 @@ def test_02_e_the_frozen_list_names_files_of_the_folder():
     for prefix in S.FROZEN_PREFIXES:
         assert any(n.startswith(prefix) for n in names), prefix
     assert sorted(n for n in names if not S.frozen(n)) == sorted(
-        ["exp07_todo5_check.py", "todo6_analysis.py", "todo6_estimate.py", "todo6_gputest.py", "todo6_inputs.py",
-         "todo6_plan.py", "todo6_rules.py", "todo6_train.py"]
+        ["exp07_todo5_check.py", "exp07_todo6_check.py", "todo6_analysis.py", "todo6_estimate.py",
+         "todo6_gputest.py", "todo6_inputs.py", "todo6_plan.py", "todo6_rules.py", "todo6_run.py", "todo6_train.py",
+         "todo6_upload_wandb.py"]
         + [n for n in names if n.startswith("todo5_")])
 
 
