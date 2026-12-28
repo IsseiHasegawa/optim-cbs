@@ -128,6 +128,14 @@ def test_03_g_the_lr_fit(base):
     assert RU.matrix_lr(B, fit) == RU.lr_ref_of(B, fit) * math.sqrt(B / 524288)
 
 
+def test_03_h_the_matrix_lr_is_train_exp07s(base):
+    # part 18's check S2: the decision rules' matrix LR is train_exp07.batch_hparams' muon_lr, bit for bit, at every
+    # multiple of 65,536 from 65,536 to 1,048,576 (the world's fit and a made-up one with gamma < -1/2)
+    for fit in (RU.lr_fit(base["groups"]), dict(alpha=-3.1, gamma=-0.62)):
+        for B in range(65536, 1048576 + 1, 65536):
+            assert RU.matrix_lr(B, fit) == T.batch_hparams(B, RU.lr_ref_of(B, fit), 1.0)["muon_lr"]
+
+
 # ----------------------------------------------------------------------------- item 4: scales
 
 def test_04_scales(base):
@@ -408,7 +416,19 @@ def test_08_b_the_hull_frontier_and_its_sets(base):
     f = RU.hull_frontier(inp["groups"], noise)
     g = inp["groups"]
     assert f.kind == "hull" and f.record["batches"] == list(W.BATCHES)
-    assert abs(f.point(g[2]["E2"]) / g[2]["S2"] - 1) < 1e-12 or f.point(g[2]["E2"]) < g[2]["S2"]
+    # the vertex set: in the world every point is a vertex of the lower hull, where the frontier is the point itself
+    x = [math.log(v["E2"]) for v in g]
+    y = [math.log(v["S2"]) for v in g]
+    assert [(v["lnE"], v["lnS"]) for v in f.record["vertices"]] == RU.lower_hull(x, y) == list(zip(x, y))
+    for v in g:
+        assert abs(f.point(v["E2"]) / v["S2"] - 1) < 1e-12
+    # a point moved above the chord of its neighbours leaves the vertex set, and the frontier there is the chord
+    g2 = copy.deepcopy(g)
+    g2[2]["S2"] *= 1.5
+    f2 = RU.hull_frontier(g2, noise)
+    assert [v["lnE"] for v in f2.record["vertices"]] == [x[0], x[1], x[3], x[4]]
+    chord = math.exp(y[1] + (x[2] - x[1]) * (y[3] - y[1]) / (x[3] - x[1]))
+    assert abs(f2.point(g2[2]["E2"]) / chord - 1) < 1e-12 and f2.point(g2[2]["E2"]) < g2[2]["S2"]
     assert math.isnan(f.point(g[0]["E2"] * 0.9)) and math.isnan(f.point(g[-1]["E2"] * 1.1))
     # set b: the hull of the points moved by that set's noise in both coordinates
     b = 7
@@ -483,6 +503,12 @@ def test_09_a_the_random_streams_and_the_cases():
         tp = pts["knee"] if c["p"] == 0 else pts["adapt"]
         a = RU.sim_arm(front, tp, obs[:, 0] * sd, iv[:, :, 0] * sd, RNG, 39)
         assert c["U_se"] == float(np.std(np.median(a["U"][idx], axis=1), ddof=1))
+        if c["p"] == 1:  # part 18's check S4: U_q's standard error takes the same indices
+            r = RU.sim_arm(front, pts["ramp"], obs[:, 1] * sd, iv[:, :, 1] * sd, RNG, 39)
+            q = RU.q_upper(a, r, 39)
+            assert c["Uq_se"] == float(np.std(np.median(q[idx], axis=1), ddof=1))
+        else:
+            assert c["Uq_se"] is None
 
 
 def test_09_b_the_knee_out_of_range_still_draws_8101_eight_times():
@@ -608,19 +634,41 @@ def test_09_h_rows_2_and_3_and_the_d_cases(base):
     inp["refit"].update(status="undetermined", arrays=dict(S_min=None, E_min=None))  # as todo5 has it: < 3 points
     comp = RU.compute_gate(inp, n_sim=4, n_front=10000, n_boot=3)
     assert comp["action"] == "do_not_run" and comp["stopped_at"] == "frontier"
-    # a model that cannot be built (row 6 with S-hat 0): (d)
+    # a model that cannot be built (part 18's check S3): row 5 (the refit's S_min,2 is 0, so the model takes the main
+    # fit's S-hat) with the main fit's S_min 0: (d) at "model", S-hat not positive
     inp = fresh(base)
     inp["refit"]["S_min_2"] = 0.0
     inp["refit"]["solved_by"] = FA.HOW[0]
     inp["fit"]["statement"] = {"kind": "interval"}
+    inp["fit"]["S_min"] = 0.0
     comp = RU.compute_gate(inp, n_sim=4, n_front=10000, n_boot=3, rank_hi=RU.RANK_HI)
-    assert comp["action"] == "do_not_run" and comp["n"] is None
+    assert comp["branch"]["row"] == 5 and comp["frontier"]["kind"] == "hull"
+    assert (comp["action"], comp["n"], comp["stopped_at"]) == ("do_not_run", None, "model")
+    assert comp["reasons"] == ["模型が作れない（S-hatかE-hatが正の有限の数でない）：門はM2を通さない"]
+    assert comp["model"]["status"] == "undetermined" and comp["model"]["source"] == "Figure A main fit"
+    # the model's window cannot be set (E_t = 262,144 S-hat + E-hat at or before T_a): (d) at "model"
+    inp = fresh(base)
+    inp["refit"]["S_min_2"] = 0.0
+    inp["refit"]["solved_by"] = FA.HOW[0]
+    inp["fit"]["statement"] = {"kind": "interval"}
+    inp["fit"]["S_min"], inp["fit"]["E_min"] = 50.0, 1e6  # E_t = 262,144 x 50 + 1e6, before step 100
+    comp = RU.compute_gate(inp, n_sim=4, n_front=10000, n_boot=3, rank_hi=RU.RANK_HI)
+    assert comp["branch"]["row"] == 5
+    assert (comp["action"], comp["n"], comp["stopped_at"]) == ("do_not_run", None, "model")
+    assert comp["reasons"] == ["模型が作れない（模型の窓が決まらない）：門はM2を通さない"]
+    assert comp["model"]["status"] == "undetermined" and comp["model"]["scale"]["status"] == "undetermined"
+    sc = comp["model"]["scale"]
+    assert sc["why"] == "E_t <= T_a" and sc["E_t"] <= sc["T_a"]
 
 
 def test_09_i_the_whole_gate_on_the_world(base):
     comp = RU.compute_gate(fresh(base))
     assert comp["branch"]["row"] == 6 and comp["frontier"]["kind"] == "hyperbola"
-    assert comp["action"] in ("run_both", "run_adaptive_only", "do_not_run")
+    # part 18's check N10: the made-up world's own action and n (M2 passes from n = 2 on, M4 at no n)
+    assert (comp["action"], comp["n"], comp["stopped_at"]) == ("run_adaptive_only", 2, None)
+    assert comp["reasons"] == ["門のM2だけが1.10以下になる最小の本数（(c)）"]
+    assert [c["M2_pass"] for c in comp["gate"]["choice"]] == [False, True, True, True]
+    assert not any(c["M4_pass"] for c in comp["gate"]["choice"])
     g = comp["gate"]
     assert len(g["cases"]) == 8 and [c["n"] for c in g["choice"]] == [1, 2, 3, 4]
     if comp["action"] != "do_not_run":

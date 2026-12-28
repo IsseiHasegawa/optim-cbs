@@ -995,7 +995,7 @@ def draw_plane(inp, res):
         grid = np.geomspace(min(Es) / 1.3, max(Es) * 1.3, 120)
         F = front.point_many(grid)
         ok = np.isfinite(F) & (F > 0)
-        ax.plot(grid[ok], F[ok], "-", color="black", lw=1.2, label="Frontier (seed-2 refit)")
+        ax.plot(grid[ok], F[ok], "-", color="black", lw=1.2, label=FRONT_LEGEND[front.kind])
         ax.plot(grid[ok], 1.1 * F[ok], ":", color="black", lw=1.0, label=r"$1.1\,F(E)$")
         Fb = front.sets(grid[:, None])
         und = np.isnan(Fb)
@@ -1083,10 +1083,28 @@ def _f(x, fmt="{:.3f}"):
     return fmt.format(x)
 
 
+FRONT_LEGEND = dict(hyperbola="Frontier (seed-2 refit)", hull="Frontier (lower convex hull of the fixed points)")
+FRONT_PLANE = dict(hyperbola="the frontier refit on seed 2 with its 95% band",
+                   hull="the lower convex hull of the fixed batches' points $(S_2, E_2)$, with its 95% band from the "
+                        "same resampling")
+
+
+def lr_direction(gamma):
+    """The matrix LR's direction at a batch increase: eta(B) = LR_ref(B) sqrt(B / 524,288) is proportional to
+    B^(gamma + 1/2)."""
+    if gamma > -0.5:
+        return "rises"
+    if gamma < -0.5:
+        return "falls"
+    return "stays the same"
+
+
 def captions(inp, gate, res):
     """figC_captions.md (English): design v3.1 sec. 6's six items, the verdicts, q, the notes that apply."""
     d = res["_draw"]
     sc = gate.get("scales") or {}
+    gamma = gate["lr_fit"]["gamma"]
+    kind = d["front"].kind if d["front"] is not None else "hyperbola"
     kept = sum(p["n_kept_nonfinite"] for p in res["decisions"]["runs"])
     lines = ["# Figure C captions (draft)", "",
              "## Main figure (figC_main)", "",
@@ -1098,8 +1116,10 @@ def captions(inp, gate, res):
              "1. Every larger fixed batch reaches the same target in fewer steps (and more tokens).",
              f"2. The scales $c_3$ = {_f(sc.get('c3'), '{:.4g}')} and $c_r$ = {_f(sc.get('c_r'), '{:.4g}')} were set "
              r"from Figures A and B ($\kappa_w$ is absorbed into $c_3$).",
-             "3. The learning rate changes with the batch (it rises at every batch increase; the fit of Figure A's "
-             r"selected rates, $\ln \mathrm{LR}_{\mathrm{ref}} = \alpha + \gamma \ln B$).",
+             f"3. The learning rate changes with the batch (the matrix learning rate {lr_direction(gamma)} at every "
+             r"batch increase, since $\eta(B) \propto B^{\gamma+1/2}$ with the fitted $\gamma$ = "
+             f"{_f(gamma, '{:.4g}')}; the fit of Figure A's selected rates, "
+             r"$\ln \mathrm{LR}_{\mathrm{ref}} = \alpha + \gamma \ln B$).",
              "4. The estimates were computed from checkpoints in a separate process, not during training (M3 is a "
              "description; the overhead of Naganuma et al.'s S1 GNS is +13.9% and +39.9%).",
              f"5. Decisions whose estimate was non-finite and kept the batch: {kept}.",
@@ -1148,7 +1168,7 @@ def captions(inp, gate, res):
                  "process; the estimator was checked before the runs (test t2, three decisions).")
     lines.append("")
     lines += ["## Appendix (figC_appendix_plane, figC_appendix_batches)", "",
-              "Plane: the fixed batches' points $(E_2, S_2)$, the frontier refit on seed 2 with its 95% band, "
+              f"Plane: the fixed batches' points $(E_2, S_2)$, {FRONT_PLANE[kind]}, "
               r"$1.1\,F(E)$ dotted, each arm's point with the bar $[L\,F(E), U\,F(E)]$ of its $r$ interval. $q$ is "
               "given in the text, not drawn.",
               "Batches: the batch sequences of the adaptive and ramp runs (seed 2) against tokens, and "

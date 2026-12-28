@@ -350,6 +350,88 @@ def test_10_j_both_arms(setup):
     assert res["fewer_steps_with_no_loss_degradation"] == (
         res["M1"]["adapt"]["main"]["verdict"] == AN.M1_WORDS[0] and res["M2"]["adapt"]["main"]["verdict"] in
         AN.M2_WORDS[:2])
+    # part 18's check N10: the intervals and the words rebuilt here; the adaptive arm's eps from the first draw of
+    # 8200, the ramp's from the second
+    zr = np.random.default_rng(8200)
+    z = {"adapt": zr.standard_normal(10000), "ramp": zr.standard_normal(10000)}
+    inp = setup["inp"]
+    noise = RU.frontier_noise(W.SIGMA, len(W.BATCHES))
+    front = RU.hyperbola_frontier(inp["refit"], RU.check_refit(inp, noise))
+
+    def m1_word(L, U):
+        return AN.M1_WORDS[0] if U < 1 else (AN.M1_WORDS[1] if L > 1 else AN.M1_WORDS[2])
+
+    def m2_word(L, U, words):
+        if U < 1:
+            return words[0]
+        if U <= 1 + RU.DELTA:
+            return words[1]
+        return words[2] if L > 1 + RU.DELTA else words[3]
+    assert m1["verdict"] == m1_word(*m1["step_interval"])
+    sets = {}
+    for a in ("adapt", "ramp"):
+        av = res["arms"][a]
+        eb = math.sqrt(av["v_main"] / av["n_prime"]) * z[a]
+        sb = np.exp(av["lnS"] + eb) / (g65["S2"] * np.exp(noise[:, 0]))
+        tb = (av["E"] + av["Bx"] * av["S"] * (np.exp(eb) - 1.0)) / (g65["E2"] * np.exp(noise[:, 0]))
+        mm = res["M1"][a]["main"]
+        assert mm["step_interval_paired"] == [np.sort(sb)[249], np.sort(sb)[9750]]
+        assert mm["token_interval_paired"] == [np.sort(tb)[249], np.sort(tb)[9750]]
+        Sb = av["S"] * np.exp(eb)
+        Eb = av["E"] + av["Bx"] * av["S"] * (np.exp(eb) - 1.0)
+        r = Sb / front.sets(Eb)
+        u = np.isnan(r)
+        L, U = float(np.sort(np.where(u, 0.0, r))[249]), float(np.sort(np.where(u, INF, r))[9750])
+        assert res["M2"][a]["main"]["interval"] == [L, U]
+        assert res["M2"][a]["main"]["verdict"] == m2_word(L, U, AN.M2_WORDS)
+        sets[a] = (r, u)
+    q = sets["adapt"][0] / sets["ramp"][0]
+    uq = sets["adapt"][1] | sets["ramp"][1] | np.isnan(q)
+    L, U = float(np.sort(np.where(uq, 0.0, q))[249]), float(np.sort(np.where(uq, INF, q))[9750])
+    assert m4["main"]["interval"] == [L, U] and m4["main"]["verdict"] == m2_word(L, U, AN.M4_WORDS)
+
+
+def plane_fig(inp, res, monkeypatch):
+    monkeypatch.setattr(AN, "_fig_bytes", lambda fig: fig)
+    fig = AN.draw_plane(inp, res)
+    monkeypatch.undo()
+    labels = fig.axes[0].get_legend_handles_labels()[1]
+    import matplotlib.pyplot as plt
+    plt.close(fig)
+    return labels
+
+
+def test_10_j2_the_plane_and_the_captions_by_the_frontier(setup, monkeypatch):
+    # part 18's check S1: the legend and the appendix text by the frontier's kind
+    res = results(setup, W.all_runs(2))
+    inp = setup["inp"]
+    assert res["_draw"]["front"].kind == "hyperbola"
+    labels = plane_fig(inp, res, monkeypatch)
+    assert "Frontier (seed-2 refit)" in labels and not any("hull" in x for x in labels)
+    text = AN.captions(inp, setup["gate_doc"], res)
+    assert "the frontier refit on seed 2 with its 95% band" in text and "convex hull" not in text
+    noise = RU.frontier_noise(W.SIGMA, len(W.BATCHES))
+    res["_draw"]["front"] = RU.hull_frontier(inp["groups"], noise)
+    labels = plane_fig(inp, res, monkeypatch)
+    assert "Frontier (lower convex hull of the fixed points)" in labels and "Frontier (seed-2 refit)" not in labels
+    text = AN.captions(inp, setup["gate_doc"], res)
+    assert ("the lower convex hull of the fixed batches' points $(S_2, E_2)$, with its 95% band from the same "
+            "resampling") in text
+    assert "the frontier refit on seed 2" not in text
+
+
+def test_10_j3_caption_item_3_by_the_fitted_gamma(setup):
+    # part 18's check N8: caption item 3 by the fitted gamma of gate.json (the matrix LR is proportional to
+    # B^(gamma + 1/2))
+    res = results(setup, W.all_runs(2))
+    inp = setup["inp"]
+    for gamma, word in ((-0.3, "rises"), (-0.7, "falls"), (-0.5, "stays the same")):
+        gate = copy.deepcopy(setup["gate_doc"])
+        gate["lr_fit"] = dict(gate["lr_fit"], gamma=gamma)
+        text = AN.captions(inp, gate, res)
+        assert f"the matrix learning rate {word} at every batch increase" in text
+        assert r"$\eta(B) \propto B^{\gamma+1/2}$" in text
+        assert "it rises at every batch increase" not in text
 
 
 def test_10_k_the_wobble_mark_widens_the_main(setup):
