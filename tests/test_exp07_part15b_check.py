@@ -3,12 +3,14 @@ criteria 1 to 9), todo5_upload_wandb with a fake wandb module, what the commands
 finish-check. One made-up world goes through notebook todo5_colab.ipynb's sections A, S, B1 and B2 with todo5_run's
 commands (Figure A's child copies todo5_figa's real output, F16 and figb_estimate are stand-ins writing the part 15a
 world's made-up estimates, Figure B's child is todo5_figb itself); each break of a criterion is undone after its test.
-Every number is made up.
+Every number is made up. The world's runtime is at commit 35, as todo5's real sessions were (at_commit35).
 """
 import contextlib
+import hashlib
 import io
 import json
 import shutil
+import subprocess
 import sys
 import types
 from decimal import Decimal
@@ -28,6 +30,42 @@ E5 = _load("exp07_todo5_check", "exp07_todo5_check_tool")
 U5 = _load("todo5_upload_wandb", "exp07_todo5_upload_tool")
 RUN1 = "l3_b262144_s2"
 pytestmark = SLOW
+
+# Every todo5 session and setup ran at commit 35: the notebook checks COMMIT out (change log rows 32 and 43).
+# exp07_todo5_check's criteria 1 and 2 read the real repo's git and working tree, which have moved on since: commit 36
+# changed todo4_run.py and the todo4 notebook, commit 41 added todo5.md's results (change log rows 38, 50 and 51).
+COMMIT35 = "be61b2a1ab943bb056a96876c1e35ef69b78a299"
+TODO5_MD = "experiments/exp07_colab_abcd/todo/todo5.md"
+
+
+def bytes_at(commit, path):
+    """A file's bytes at a commit of the real repo (git show; the working tree is not touched)."""
+    return subprocess.run(["git", "--no-optional-locks", "show", f"{commit}:{path}"], cwd=TC.REPO,
+                          capture_output=True, check=True).stdout
+
+
+class CommonAt35:
+    """exp07_common as the summary sees it in the made-up world: todo/todo5.md has commit 35's bytes."""
+
+    def __init__(self, real, todo5_path, todo5_sha):
+        self._real, self._todo5, self._sha = real, Path(todo5_path).resolve(), todo5_sha
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+    def sha256_file(self, path):
+        return self._sha if Path(path).resolve() == self._todo5 else self._real.sha256_file(path)
+
+
+def at_commit35(mp):
+    """The made-up world's runtime at commit 35: HEAD in the summary's git commands, this runtime's commit (written into
+    the setup and other records) and todo/todo5.md's SHA-256 (read by the summary) are commit 35's. The summary's
+    constants (the approved SHA-256, c5720ed) are not changed, and neither are the repo's files."""
+    sha = hashlib.sha256(bytes_at(COMMIT35, TODO5_MD)).hexdigest()
+    git_out = E5.git_out
+    mp.setattr(TC, "commit", lambda: COMMIT35)
+    mp.setattr(E5, "git_out", lambda *args: git_out(*[COMMIT35 if a == "HEAD" else a for a in args]))
+    mp.setattr(E5, "C", CommonAt35(E5.C, E5.HERE / "todo" / "todo5.md", sha))
 
 
 # ----------------------------------------------------------------------------- a fake wandb
@@ -103,6 +141,7 @@ def w5(tmp_path_factory, figa_template):
     mp = pytest.MonkeyPatch()
     base = tmp_path_factory.mktemp("w5")
     try:
+        at_commit35(mp)  # before the first record is written: the records carry this runtime's commit
         # a module fixture's commands run in this process (they call train_exp07's functions and change torch's CPU
         # random state), so this one sets full float32 and gives the process state back itself, as small_run does
         with full_float32(), process_state():
@@ -214,6 +253,16 @@ def removed_after(*paths, later=None):
 
 # ----------------------------------------------------------------------------- 8. the summary
 
+def test_8_commit_35_has_the_approved_todo5_md_and_production_files_as_at_c5720ed():
+    """at_commit35's premise, from the real repo: at commit 35, criteria 1 and 2 hold for todo5.md and production's
+    files with the summary's own constants."""
+    assert hashlib.sha256(bytes_at(COMMIT35, TODO5_MD)).hexdigest() == E5.TODO5_SHA256
+    res = TC.git("diff", "--name-only", E5.TODO5_COMMIT, COMMIT35)
+    assert res.returncode == 0
+    assert not set(res.stdout.split()) & set(E5.production_files())
+    assert len(E5.production_files()) > 0
+
+
 def test_8_the_complete_world_meets_every_criterion(w5):
     check = sorted(R5.check_root(w5.t5).glob("todo5_*.json"))
     assert len(check) == 1
@@ -225,6 +274,9 @@ def test_8_the_complete_world_meets_every_criterion(w5):
     again, passed = crit(w5)
     assert all(passed.values()), passed
     assert not any("check" in n for n in again["criteria"]["9"]["wandb_not_ok"])
+    # criteria 1 and 2 were met at commit 35 (at_commit35): the approved todo5.md, no production file changed
+    assert again["criteria"]["1"]["approved"] is True
+    assert again["criteria"]["2"]["head"] == [] and set(again["criteria"]["2"]["setup_commits"]) == {COMMIT35}
     # the start refused by Drive's usage has its own cost record that no start names; criterion 5 still holds
     refused = [json.loads(p.read_text()) for p in sorted(R5.cost_root(w5.t5).glob("*.json"))]
     refused = [r for r in refused if r["item"] == f"start {RUN1}" and r["drive_ok"] is False]
