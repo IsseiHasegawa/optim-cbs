@@ -167,7 +167,8 @@ def test_02_e_the_frozen_list_names_files_of_the_folder():
     for prefix in S.FROZEN_PREFIXES:
         assert any(n.startswith(prefix) for n in names), prefix
     assert sorted(n for n in names if not S.frozen(n)) == sorted(
-        ["exp07_todo5_check.py"] + [n for n in names if n.startswith("todo5_")])
+        ["exp07_todo5_check.py", "todo6_analysis.py", "todo6_inputs.py", "todo6_rules.py"]
+        + [n for n in names if n.startswith("todo5_")])
 
 
 # ----------------------------------------------------------------------------- git: --base
