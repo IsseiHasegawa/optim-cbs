@@ -436,6 +436,55 @@ def test_12_cap_reached_in_the_main_measurement(tmp_path):
         assert len(hs) == (12 if arm in R.MAIN_ARMS else 6)
 
 
+def _first_extend(run, arm, calls):
+    """Drive the run to the first extend decision of the arm; the n_hist of every resample_v1 its value made."""
+    for _ in range(4000):
+        calls.clear()
+        act = run.next()
+        if act["action"] == "decision" and act["decision"]["kind"] == "extend" and \
+                act["decision"]["value"]["arm"] == arm:
+            return act["decision"], list(calls)
+        assert act["action"] not in ("end", "consult")
+        run.do(act)
+    raise AssertionError("no extend decision")
+
+
+def test_11_c_beta0_extends_when_only_the_48_side_is_short(tmp_path, monkeypatch):
+    """Part 20b sec. 5.2 (row 67 (d) (1)): through the planner, with resample_v1's frac_below and frac_above set per
+    n_hist; the 96-history and 48-history sets of P1's beta0 are ORed, the other arms and P2 have one set."""
+    real = R.resample_v1
+    fracs, calls = {}, []
+
+    def wrapped(q, points, n_hist, *a, **k):
+        out = real(q, points, n_hist, *a, **k)
+        calls.append(n_hist)
+        out["frac_below"], out["frac_above"] = fracs[n_hist]
+        return out
+    monkeypatch.setattr(R, "resample_v1", wrapped)
+
+    def scenario(name, f96, f48, arm="beta0"):
+        fracs.clear()
+        fracs.update({96: f96, 48: f48})
+        run = Run(tmp_path / name, ctx_of())
+        return _first_extend(run, arm, calls)
+    d, c = scenario("low48", (0.0, 0.0), (0.02, 0.0))
+    assert c == [96, 48] and [a[0] for a in d["value"]["added"]] == ["low"] and not d["value"]["finished"]
+    d, c = scenario("none", (0.0, 0.0), (0.0, 0.0))
+    assert c == [96, 48] and d["value"]["added"] == [] and d["value"]["finished"]
+    d, c = scenario("high96", (0.0, 0.02), (0.0, 0.0))
+    assert c == [96, 48] and [a[0] for a in d["value"]["added"]] == ["high"]
+    for arm, want in (("beta0.95", [96]), ("control", [96]), ("beta0.8", [48])):
+        d, c = scenario(f"one_{arm}", (0.0, 0.0), (0.0, 0.0), arm)
+        assert c == want and set(d["value"]["resample"]) == {str(want[0])}
+    fracs.clear()
+    fracs.update({96: (0.0, 0.0), 48: (0.0, 0.0)})
+    p1 = Run(tmp_path / "p1", ctx_of())
+    assert p1.drive()["action"] == "end"
+    fracs[48] = (0.02, 0.0)
+    d, c = _first_extend(Run(tmp_path / "p2", ctx_of(q=2, p1=p1_refs(p1))), "beta0", calls)
+    assert c == [48] and set(d["value"]["resample"]) == {"48"} and [a[0] for a in d["value"]["added"]] == ["low"]
+
+
 def test_14_m_an_arm_whose_grid_cannot_be_made(tmp_path):
     run = Run(tmp_path, ctx_of(), dict(Bs=2.0, B1=1.0, noise=0.001))
     run.drive(until=lambda a, r: a["action"] == "decision" and a["decision"]["kind"] == "include")

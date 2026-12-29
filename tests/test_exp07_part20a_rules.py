@@ -484,16 +484,6 @@ def test_11_b_version_i_limit_cannot_extend_and_one_side_short():
     assert added == [] and "cannot_extend_low" in marks
 
 
-def test_11_c_beta0_extends_when_only_the_48_side_is_short():
-    pts96 = made_up_points([64, 128, 256, 512], 1.0, 30.0, 96, 3)
-    short = []
-    for n in (96, 48):
-        out = R.resample_v1(1, pts96, n, 0.05, 0.9, n=100, lo=3, hi=98)
-        short.append(out["frac_below"] >= R.OUT_FRAC or out["frac_above"] >= R.OUT_FRAC)
-    # the rule: short on either set is short (the planner ORs the two sets)
-    assert any(short) == (short[0] or short[1])
-
-
 def st2(points, jlo=-3, jhi=2):
     return dict(jlo=jlo, jhi=jhi, points=list(points), count=dict(low=0, high=0), blocked=dict(low=False, high=False))
 

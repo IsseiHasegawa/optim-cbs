@@ -318,12 +318,16 @@ def usable(pieces, env, accept_commits=()):
 def load_records(point_dir_, trial, env, accept_commits=()):
     """The records the planner reads for trial a<trial>: the inherited pieces and decisions (inherit.json, checked by
     SHA-256 in the older trial's folder) and the trial's own usable confirmed ones. Unconfirmed files must have been
-    moved aside first."""
+    moved aside first. env None (part 20b's analysis, on a CPU runtime): every confirmed piece of the trial, with no
+    choice by environment."""
     td = Path(point_dir_) / f"a{trial}"
     own = read_trial(td)
     if own["unconfirmed"]:
         raise StopAndAsk(f"a{trial} has unconfirmed files; move them aside first")
-    pieces, bad, commit_differs = usable(own["pieces"], env, accept_commits)
+    if env is None:
+        pieces, bad, commit_differs = dict(own["pieces"]), [], False
+    else:
+        pieces, bad, commit_differs = usable(own["pieces"], env, accept_commits)
     decisions = list(own["decisions"])
     inh = td / "inherit.json"
     inherited = []
@@ -512,6 +516,8 @@ class Walk:
         self.phase = "preparation_and_search"
         self.included, self.estimates, self.current = [], {}, None
         self.arm_status, self.arm_points = {}, {}
+        # kept for replay's summary only (part 20b): values the walk computes anyway, never used by a decision
+        self.seen, self.track, self.ix_skipped = {}, {}, []
 
     # ------------------------------------------------------------------ pieces
 
@@ -552,16 +558,10 @@ class Walk:
         return a
 
     def payload(self, e, key):
-        p = e["doc"]["payload"]
-        if key not in p:
-            raise StopAndAsk(f"piece {e['name']}: payload has no {key}")
-        return unjson(p[key])
+        return payload_of(e, key)
 
     def num(self, e, key):
-        x = self.payload(e, key)
-        if isinstance(x, bool) or not isinstance(x, (int, float)):
-            raise StopAndAsk(f"piece {e['name']}: payload {key} is not a number")
-        return float(x)
+        return num_of(e, key)
 
     def used_sizes(self):
         out = set()
@@ -722,10 +722,26 @@ class Walk:
         return "ok"
 
 
-def _merge(W, entries, key):
+def payload_of(e, key):
+    """A piece's payload field, the jsonable forms back to floats."""
+    p = e["doc"]["payload"]
+    if key not in p:
+        raise StopAndAsk(f"piece {e['name']}: payload has no {key}")
+    return unjson(p[key])
+
+
+def num_of(e, key):
+    x = payload_of(e, key)
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        raise StopAndAsk(f"piece {e['name']}: payload {key} is not a number")
+    return float(x)
+
+
+def merge_rows(entries, key):
+    """{history: value} of the pieces' payload[key], each piece holding exactly its own histories."""
     out = {}
     for e in entries:
-        part = W.payload(e, key)
+        part = payload_of(e, key)
         if not isinstance(part, dict):
             raise StopAndAsk(f"piece {e['name']}: payload {key} is not a dict")
         hs = e["doc"]["histories"]
@@ -736,8 +752,14 @@ def _merge(W, entries, key):
     return out
 
 
-def _deltas(W, entries, L, n_cand):
-    raw = _merge(W, entries, "loss_after")
+def _merge(W, entries, key):
+    return merge_rows(entries, key)
+
+
+def progress_rows(entries, L, n_cand):
+    """Version (i) (stages 3 and 4): {history: [Delta of each candidate]} from the pieces' loss_after
+    (todo7_rules.delta against L)."""
+    raw = merge_rows(entries, "loss_after")
     D = {}
     for h, row in raw.items():
         if not isinstance(row, list) or len(row) != n_cand:
@@ -746,6 +768,20 @@ def _deltas(W, entries, L, n_cand):
             raise StopAndAsk(f"history {h}: a loss_after is not a number")
         D[h] = [R.delta(L, x) for x in row]
     return D
+
+
+def alpha_rows(entries):
+    """Version (ii) and stage 2: {history: alpha_h}."""
+    return merge_rows(entries, "alpha")
+
+
+def block_constants_of(entry):
+    """The piece's payload block_constants (todo7_estimates.check_block_constants checks its form)."""
+    return payload_of(entry, "block_constants")
+
+
+def _deltas(W, entries, L, n_cand):
+    return progress_rows(entries, L, n_cand)
 
 
 def _d_fp32(W, e):
@@ -776,7 +812,8 @@ def _walk(W):
     L = W.num(base, "loss_bf16")
     if not R.finite(L):
         raise StopAndAsk(f"piece {base['name']}: L(W) is not finite")
-    dinf = {k: R.delta(L, W.num(e, "loss_after_bf16")) for k, e in infs.items()}
+    W.seen["L"] = L
+    dinf ={k: R.delta(L, W.num(e, "loss_after_bf16")) for k, e in infs.items()}
 
     def inf_of(k):
         if k not in infs:
@@ -815,6 +852,7 @@ def _walk(W):
     for k in grid:
         inf_of(k)
     dsi = R.delta_star_inf([dinf[k] for k in grid])[0]
+    W.seen.update(grid=list(grid), dsi=dsi)
     if not R.finite_pos(dsi):
         W.decide("unmeasurable", lambda now: (dict(reason="delta_star_inf"), []),
                  pieces=[infs[k] for k in grid] + [base])
@@ -824,6 +862,7 @@ def _walk(W):
     # 3. stage 1, stage 2, B1hat
     W.unit([W.spec("s1", b=1, histories=h, n_lags=1) for h in _chunks(R.S1_HISTORIES)])
     a_inf = W.num(ainf, "alpha")
+    W.seen["a_inf"] = a_inf
     s2pts, s2used = [], []
     if R.finite_pos(a_inf):
         while True:
@@ -845,6 +884,7 @@ def _walk(W):
     adds = 0
     while True:
         dsi = R.delta_star_inf([dinf[k] for k in grid])[0]
+        W.seen.update(grid=list(grid), dsi=dsi)
         planned, meas, data, s3used, s3_of = list(start), {}, {}, [], {}
         while True:
             st3 = R.stage3_next(planned, meas)
@@ -982,12 +1022,15 @@ def _walk(W):
                         x for it in ("iii", "iv", "v", "vi", "vii") for x in W.estimate_arms.get(it, [])]:
                     st_a = W.arm_status.get(f"v1:{a}")
                     if st_a not in ("measured", "stopped_extending") or 256 in W.arm_points[f"v1:{a}"]:
+                        W.ix_skipped.append(a)
                         continue
                     W.current = dict(item=item, arm=a, base_done=False)
                     spec = W.spec("c256", arm=a, b=256, histories=list(R.C256_HISTORIES))
                     r = W.main_point(item, a, [spec], lambda tc, new, a=a: R.c256_point_s(tc, CP.K_OF[a], new),
                                      False)
                     W.arm_status[f"c256:{a}"] = "measured" if r == "ok" else r
+                    if r == "ok":
+                        W.track[f"c256:{a}"] = dict(points=[256], pieces={256: [W.used[-1]["name"]]})
                     W.current = None
         W.current = None
         W.decide("done", lambda now: (dict(measured=True, included=W.included, arms=W.arm_status,
@@ -1027,12 +1070,18 @@ def _walk(W):
     raise _End()
 
 
+def _track(W, tag, measured, entries):
+    """replay's summary: the arm's measured b's and each b's pieces (history order)."""
+    W.track[tag].update(points=sorted(measured), pieces={b: [e["name"] for e in entries[b]] for b in sorted(measured)})
+
+
 def _arm_v1(W, item, arm, n_hist, v_grids, bs):
     q = W.q
     ga = v_grids["arms"][arm]
     kappa = CP.KAPPA[arm]
     tag = f"v1:{arm}"
     W.current = dict(item=item, arm=arm, base_done=False)
+    W.track[tag] = dict(points=[], pieces={}, n_hist=n_hist)
     hs_chunks = histories_of(n_hist)
     grid = bs["grid"]
 
@@ -1051,6 +1100,7 @@ def _arm_v1(W, item, arm, n_hist, v_grids, bs):
             return
         measured.append(b)
         entries[b] = [W.by_name[e["name"]] for e in W.used[-len(hs_chunks):]]
+        _track(W, tag, measured, entries)
     W.current["base_done"] = True
     state = dict(b0s=list(ga["b0s"]), points=list(ga["points"]), count=dict(low=0, high=0),
                  blocked=dict(low=False, high=False))
@@ -1090,6 +1140,7 @@ def _arm_v1(W, item, arm, n_hist, v_grids, bs):
                 break
             measured.append(b)
             entries[b] = [W.by_name[e["name"]] for e in W.used[-len(hs_chunks):]]
+            _track(W, tag, measured, entries)
         if stopped:
             ins = [e for b in sorted(measured) for e in entries[b]] + bs["grid_inputs"]
             W.decide("extend", ext_value(True), pieces=ins)
@@ -1104,6 +1155,7 @@ def _arm_v2(W, item, arm, v_grids, bs):
     w = v_grids["window"][arm]
     tag = f"v2:{arm}"
     W.current = dict(item=item, arm=arm, base_done=False)
+    W.track[tag] = dict(points=[], pieces={})
 
     def specs(b):
         return [W.spec("s4ii", arm=arm, b=b, histories=h) for h in _chunks(R.V2_HISTORIES)]
@@ -1120,6 +1172,7 @@ def _arm_v2(W, item, arm, v_grids, bs):
             return
         measured.append(b)
         entries[b] = [W.by_name[e["name"]] for e in W.used[-2:]]
+        _track(W, tag, measured, entries)
     W.current["base_done"] = True
     state = dict(jlo=w["jlo"], jhi=w["jhi"], points=list(w["points"]), count=dict(low=0, high=0),
                  blocked=dict(low=False, high=False))
@@ -1152,6 +1205,7 @@ def _arm_v2(W, item, arm, v_grids, bs):
                 break
             measured.append(b)
             entries[b] = [W.by_name[e["name"]] for e in W.used[-2:]]
+            _track(W, tag, measured, entries)
         if stopped:
             ins = [e for b in sorted(measured) for e in entries[b]] + [bs["ainf"]]
             W.decide("extend", ext_value(True), pieces=ins)
@@ -1234,3 +1288,163 @@ def recompute_decisions(point_ctx, pieces, recorded_decisions):
     if W.pos < len(W.recorded):
         return dict(same=False, first_differing=W.pos + 1, compared=W.pos)
     return dict(same=True, first_differing=None, compared=W.pos)
+
+
+# ----------------------------------------------------------------------------- part 20b: replay
+
+ARM_STATUSES = ("measured", "stopped_extending", "cap_unmeasured", "unbuildable", "not_included", "dropped")
+MEASURED = ("measured", "stopped_extending")
+V1_ITEMS = ("i", "ii", "iii", "iv", "v", "vi", "vii")
+
+
+def replay(point_ctx, pieces, decisions):
+    """Part 20b sec. 2.2: the planner replayed on the confirmed records as recompute_decisions does (every decision
+    computed again and compared). Returns {same, first_differing, compared, ended, summary}: ended only when the plan
+    reached its end (a done or cap_reached read back, no decision left after it); summary (sec. 2.3) then, else
+    None."""
+    W = Walk(point_ctx, dict(pieces=pieces, decisions=decisions), None, recompute=True)
+    ended = False
+    try:
+        _run(W)
+        ended = True
+    except _Same:
+        res = dict(same=True, first_differing=None, compared=W.pos)
+    except _Diff as d:
+        res = dict(same=False, first_differing=d.number, compared=d.number - 1)
+    if ended:
+        if W.pos < len(W.recorded):
+            res = dict(same=False, first_differing=W.pos + 1, compared=W.pos)
+            ended = False
+        else:
+            res = dict(same=True, first_differing=None, compared=W.pos)
+    return dict(res, ended=ended, summary=_summary(W) if ended else None)
+
+
+def _docs(W, kind):
+    return [e["doc"] for e in W.recorded if e["doc"]["kind"] == kind]
+
+
+def _last_value(W, kind):
+    ds = _docs(W, kind)
+    return unjson(ds[-1]["value"]) if ds else None
+
+
+def _value_marks(W, kind):
+    ds = _docs(W, kind)
+    return dict(value=unjson(ds[-1]["value"]), marks=list(ds[-1]["marks"])) if ds else None
+
+
+def _item_of(W, tag):
+    kind, arm = tag.split(":", 1)
+    if kind == "v2":
+        return "viii"
+    if kind == "c256":
+        return "ix"
+    if W.q == 2:
+        return "x"
+    for item in V1_ITEMS:
+        if arm in R.ITEM_ARMS[item]:
+            return item
+    raise StopAndAsk(f"no item for {tag}")
+
+
+def _current_tag(W):
+    cur = W.current
+    if cur is None:
+        return None
+    item = cur["item"]
+    kind = "v2" if item == "viii" else "c256" if item == "ix" else "v1"
+    return f"{kind}:{cur['arm']}"
+
+
+def _summary(W):
+    """Part 20b sec. 2.3: the state at the end of the plan."""
+    last = W.recorded[-1]["doc"]
+    end = last["kind"]
+    if end not in ("done", "cap_reached"):
+        raise StopAndAsk(f"the plan ended at a {end} decision")
+    um = _last_value(W, "unmeasurable")
+    done = unjson(last["value"]) if end == "done" else None
+    grids = _last_value(W, "grids")
+    b1 = _value_marks(W, "b1hat")
+    incs = _docs(W, "include")
+    inc_included = list(unjson(incs[-1]["value"])["included"]) if incs else []
+    main_started = W.phase in ("main", "p2_main")
+    if W.q == 1:
+        included = list(W.included) if main_started else inc_included
+    else:
+        included = list(W.included) if main_started else []
+    dropped = [i for i in inc_included if i not in W.included] if (W.q == 1 and main_started) else []
+    estimate_arms = {k: list(v) for k, v in getattr(W, "estimate_arms", {}).items()}
+
+    gate_done = W.q == 2 and done is not None and done.get("measured") is False and \
+        done.get("reason") not in ("cap_unmeasured", "unmeasurable")
+    arms = {}
+    if um is None and not gate_done:
+        v1_arms = list(CP.ARMS) if W.q == 1 else ["beta0", "beta0.95"]
+        v2_known_none = (b1 is not None and b1["value"]["mode"] == "v2_unmeasurable") or \
+            (grids is not None and grids.get("window") is None)
+        tags = [f"v1:{a}" for a in v1_arms]
+        if W.q == 1 and not v2_known_none:
+            tags += [f"v2:{a}" for a in R.ITEM_ARMS["viii"]]
+        if W.q == 1 and main_started:
+            tags += [f"c256:{a}" for a in estimate_arms.get("ix", []) if a not in W.ix_skipped]
+        cur = _current_tag(W)
+        for tag in tags:
+            st = W.arm_status.get(tag)
+            if st is None:
+                if tag == cur:
+                    st = "stopped_extending" if W.current["base_done"] else "cap_unmeasured"
+                elif not main_started:
+                    st = "cap_unmeasured"
+                else:
+                    item = _item_of(W, tag)
+                    if W.q == 1 and item not in inc_included:
+                        st = "not_included"
+                    elif item not in W.included:
+                        st = "dropped"
+                    elif end == "cap_reached":
+                        st = "cap_unmeasured"
+                    else:
+                        raise StopAndAsk(f"{tag} has no status at the end of the plan")
+            if st not in ARM_STATUSES:
+                raise StopAndAsk(f"{tag}: the status is not one of the summary's")
+            tr = W.track.get(tag, {})
+            row = dict(status=st, points=list(tr.get("points", [])), pieces={b: list(v) for b, v in
+                                                                           tr.get("pieces", {}).items()})
+            if tag.startswith("v1:"):
+                row["n_hist"] = tr.get("n_hist", (96 if tag[3:] in R.MAIN_ARMS else 48) if W.q == 1 else 48)
+            arms[tag] = row
+    if done is not None:
+        for tag, st in (done.get("arms") or {}).items():
+            if tag not in arms or arms[tag]["status"] != st:
+                raise StopAndAsk(f"{tag}: the summary's status is not done's")
+        for tag, pts in (done.get("points") or {}).items():
+            if tag not in arms or arms[tag]["points"] != list(pts):
+                raise StopAndAsk(f"{tag}: the summary's points are not done's")
+
+    constants = {}
+    if W.q == 1:
+        for a in CP.ARMS:
+            name = None
+            v1 = arms.get(f"v1:{a}")
+            c = arms.get(f"c256:{a}")
+            if v1 is not None and 256 in v1["points"]:
+                first = v1["pieces"][256][0]
+                if W.by_name[first]["doc"]["histories"] != list(R.C256_HISTORIES):
+                    raise StopAndAsk(f"{first}: the first piece at 256 is not histories 1 to 8")
+                name = first
+            elif c is not None and c["status"] == "measured":
+                name = c["pieces"][256][0]
+            constants[a] = name
+    env = sorted({tuple(e["doc"][k] for k in ("gpu_name", "torch", "cuda", "commit")) for e in W.used},
+                 key=lambda t: tuple(str(x) for x in t))
+    return dict(point=W.ctx["point"], q=W.q, end=end, phase=W.phase, unmeasurable=um, done=done,
+                cap_reached=unjson(last["value"]) if end == "cap_reached" else None,
+                L=W.seen.get("L"), a_inf=W.seen.get("a_inf"), eta_star=_value_marks(W, "eta_star"),
+                grid=W.seen.get("grid"), grid_version=W.version,
+                grid_marks=[m for d in _docs(W, "grid") + _docs(W, "edge") for m in d["marks"]],
+                dsi=W.seen.get("dsi"), b1hat=b1, tau=_last_value(W, "tau"), grids=grids, included=included,
+                dropped=dropped, estimate_arms=estimate_arms, arms=arms, constants=constants,
+                env=[dict(gpu_name=g, torch=t, cuda=c, commit=m) for g, t, c, m in env],
+                pieces_used=[e["name"] for e in W.used])
