@@ -181,6 +181,14 @@ class FakeRun:
         self.finished = True
 
 
+class FakeSettings:
+    def __init__(self, **kw):
+        self.kw = kw
+
+
+SILENT = dict(quiet=True, silent=True, console="off")  # part 19c, sec. 2.1: no wandb line on the screen
+
+
 class FakeArtifact:
     def __init__(self, name, type):
         self.name, self.type, self.files = name, type, []
@@ -194,8 +202,10 @@ def fake_wandb(monkeypatch, store):
     mod = types.ModuleType("wandb")
     mod.init = lambda **kw: FakeRun(store, **kw)
     mod.Artifact = FakeArtifact
+    mod.Settings = FakeSettings
     monkeypatch.setitem(sys.modules, "wandb", mod)
     monkeypatch.setenv("WANDB_DIR", "unset")
+    monkeypatch.delenv("WANDB_SILENT", raising=False)
 
 
 def records_world(monkeypatch, ns):
@@ -242,6 +252,7 @@ def test_15_one_run_per_record_skipped_when_ok_and_only(monkeypatch, tmp_path, c
     assert g.kw["name"] == g.kw["id"] == f"exp07-todo6-gate-{R6.existing_gate(ns.t6).name}"
     assert g.kw["entity"] == "hasegawa01-allegheny-college" and g.kw["project"] == "soap-cbs"
     assert g.kw["group"] == "exp07-todo6" and g.kw["resume"] == "allow"
+    assert g.kw["settings"].kw == SILENT
     files = g.artifacts[0].files
     assert "run_record.json" in files and "out/gate.json" in files and "out/manifest.json" in files
     rr = C.read_json(R6.existing_gate(ns.t6) / "run_record.json")
@@ -274,6 +285,7 @@ def test_15_one_run_per_record_skipped_when_ok_and_only(monkeypatch, tmp_path, c
     for k in ("setup", "gpu_kind", "cap", "trash"):
         assert all(r.kw["job_type"] == k for r in kinds[k])
     assert C.read_json(R6.runs_root(ns.t6) / rid / "supervisor" / "ledger.json")["wandb_status"] == "ok"
+    assert all(r.kw["settings"].kw == SILENT for r in store)
     store.clear()
     assert U6.main([]) == 0 and store == []  # everything is ok: nothing goes up twice
 

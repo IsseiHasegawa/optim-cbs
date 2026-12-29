@@ -22,11 +22,12 @@ The criteria, as the request's sec. 4 reads them:
 3 GPU kind and versions: every GPU process (train, estimate, gputest, the tests' children) has a GPU name of
   GPU_NAMES of the decision's kind; no gpu_kind_*.json after the first training process; the counted trials'
   config.json spec has test null and the normal mode (no determinism, no --no-compile, --state-at-steps or
-  --die-at); the GPU setups' torch is 2.14.0+cu130; each counted trial ran at one commit (the list is reported).
+  --die-at); the GPU setups' torch is 2.14.0+cu130; each counted trial ran at one commit (the list is reported). A
+  trial stopped at the cap with no config.json (no record) is judged by its argv and its first spec.json's test.
 4 Run ends: every run of the order has a counted trial that ended by a rule (todo6_plan.next_action says done), every
   ask trial is released (leftovers at the cap are reported, not judged); the decisions recomputed with
   todo6_rules.next_batch_adaptive (batch_after, x, m, marks, kept_nonfinite, near_border) and next_batch_ramp
-  (batch_after and x) are decisions.jsonl's.
+  (batch_after and x) are decisions.jsonl's (a trial stopped at the cap with no record has none to recompute).
 5 Drive copy and W&B: no file of drivecheck's is new since the last drivecheck, which found every file matching and
   none it could not check here; every record of todo6_upload_wandb's table but check/ has wandb_status ok; the trash
   was read and found no file (or "当たらない" when no run has its slots written over); per counted trial, no
@@ -251,21 +252,28 @@ def criterion3(t6):
     late = []
     if first is not None:
         late = [p.name for p in R6.kind_decisions(t6) if epoch(C.read_json(p)["at"]) > epoch(first)]
-    not_normal, commits = [], {}
+    not_normal, commits, missing = [], {}, []
     for name, t in counted(t6):
         folder = R6.runs_root(t6) / t["run_id"]
-        cfg = C.read_json(folder / "config.json")
-        argv_bad = any(a in NOT_NORMAL for r in R6.training_starts(t6, t["run_id"]) for a in (r.get("argv") or []))
-        if cfg["spec"].get("test") is not None or (cfg.get("deterministic") or {}).get("enabled") or argv_bad:
-            not_normal.append(name)
         led = C.read_json(TC().ledger_path(R6.runs_root(t6), t["run_id"]))
+        argv_bad = any(a in NOT_NORMAL for r in R6.training_starts(t6, t["run_id"]) for a in (r.get("argv") or []))
+        if R6.record_missing(t6, t["run_id"], t["status"]):
+            # no config.json (the part 19c request's sec. 2.2): the argv and the first spec.json's test decide
+            missing.append(name)
+            spec = R6.cap_trial_spec(t6, led)
+            if spec is None or spec.get("test") is not None or argv_bad:
+                not_normal.append(name)
+        else:
+            cfg = C.read_json(folder / "config.json")
+            if cfg["spec"].get("test") is not None or (cfg.get("deterministic") or {}).get("enabled") or argv_bad:
+                not_normal.append(name)
         commits[name] = sorted({s.get("commit") for s in led.get("segments") or []})
     torch_bad = [r["record_id"] for r in R6.setup_records(t6) if r.get("role") in R6.GPU_KINDS and
                  r.get("status") == "complete" and (r.get("versions") or {}).get("torch") != EXPECT_TORCH]
     one_commit = all(len(v) == 1 for v in commits.values())
     return dict(passed=not bad_names and not late and not not_normal and not torch_bad and one_commit,
                 gpu_names_not_of_kind=bad_names, gpu_kind_after_first_training=late, not_normal_mode=not_normal,
-                setups_torch_not_expected=torch_bad, commits=commits)
+                setups_torch_not_expected=torch_bad, commits=commits, record_missing=missing)
 
 
 def unjson(x):
@@ -312,9 +320,12 @@ def criterion4(root, t6):
     unreleased = [a for a in asks if not a["released"]]
     leftovers = [dict(run=n, attempt=ts[-1]["attempt"], status=ts[-1]["status"]) for n, ts in att.items()
                  if ts[-1]["status"] not in R6.FINISHED and not ts[-1].get("released")]
-    differ = {}
+    differ, missing = {}, []
     for name, t in R6.counted_trials_light(att):
         folder = R6.runs_root(t6) / t["run_id"]
+        if t.get("record_missing"):  # no decision was written: nothing to recompute (sec. 2.2 of part 19c)
+            missing.append(name)
+            continue
         spec = C.read_json(folder / "config.json")["spec"]
         rows = C.read_jsonl(folder / "decisions.jsonl") if (folder / "decisions.jsonl").is_file() else []
         d = recompute(rows, spec)
@@ -327,7 +338,7 @@ def criterion4(root, t6):
         ends_ok = na["action"] == "done" and not unreleased
     return dict(passed=bool(ends_ok and not differ), next_action=na["action"], cap_reached=capped,
                 asks=asks, unreleased=unreleased, leftovers_at_cap=leftovers if capped else [],
-                decisions_differ=differ)
+                decisions_differ=differ, record_missing=missing)
 
 
 def trial_counts(t6, rid):
@@ -542,10 +553,14 @@ def criterion_line(k, v):
         extra.append(f"最初の訓練の後の種類の決定 {'ない' if not v.get('gpu_kind_after_first_training') else 'ある'}")
         extra.append(f"普通のモードでないrun {', '.join(v.get('not_normal_mode') or []) or NONE}")
         extra.append(f"commit {json.dumps(v.get('commits'), ensure_ascii=False)}")
+        if v.get("record_missing"):
+            extra.append(f"記録なし {', '.join(v['record_missing'])}")
     elif k == "4":
         extra.append(f"releaseされていないask {'ない' if not v.get('unreleased') else 'ある'}")
         extra.append(f"上限での残り {'ない' if not v.get('leftovers_at_cap') else 'ある（報告のみ）'}")
         extra.append(f"決定の計算し直し {'合う' if not v.get('decisions_differ') else '合わない'}")
+        if v.get("record_missing"):
+            extra.append(f"記録なし {', '.join(v['record_missing'])}（計算し直しはなし）")
     elif k == "5":
         extra.append(f"drivecheck {fmt(v.get('drivecheck'))}")
         extra.append(f"W&B {'全部ok' if not v.get('wandb_not_ok') else 'okでないものがある'}")

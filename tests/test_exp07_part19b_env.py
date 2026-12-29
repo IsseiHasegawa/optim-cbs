@@ -189,6 +189,17 @@ else:
     local, mirror = Path(arg("--out-dir")) / rid, Path(arg("--mirror-dir")) / rid
     plog = Path(arg("--process-log"))
     start(plog, "train", rid)
+    if mode.get("ignore_int"):  # part 19c: a child slow to stop, so the supervisor can be lost while stopping
+        import signal
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+    if mode.get("pre_sleep"):  # part 19c: stopped before config.json, the trial has no record at all
+        try:
+            t0 = time.time()
+            while time.time() - t0 < float(mode["pre_sleep"]):
+                time.sleep(0.05)
+        except KeyboardInterrupt:
+            row(plog, "process_end", exit_code=130, ended_by="stopped_by_user", error=None)
+            raise SystemExit(130)
     local.mkdir(parents=True, exist_ok=True)
     mirror.mkdir(parents=True, exist_ok=True)
     cfg = json.dumps(dict(spec=spec, deterministic=dict(enabled=False))) + "\n"

@@ -26,7 +26,7 @@ from test_exp07_part19b_env import (CK, PL, R6, SLOW, TC, U6, W18, W19, C, env6,
                                     exp07_full_float32_module, exp07_full_float32_test, exp07_process_state_module,
                                     exp07_process_state_test, flags_of, kill_tree, ledger, new_runtime, pid_of, run6,
                                     small_spec, wait_ended)
-from test_exp07_part19b_gate import FakeArtifact, FakeRun  # noqa: E402
+from test_exp07_part19b_gate import SILENT, FakeArtifact, FakeRun, FakeSettings  # noqa: E402
 
 pytestmark = SLOW
 S1 = "l3_adapt_s1"
@@ -40,6 +40,7 @@ def fake_wandb(mp, store):
     mod = types.ModuleType("wandb")
     mod.init = lambda **kw: FakeRun(store, **kw)
     mod.Artifact = FakeArtifact
+    mod.Settings = FakeSettings
     mp.setitem(sys.modules, "wandb", mod)
 
 
@@ -217,6 +218,7 @@ def test_16_the_screen_shows_no_value_and_no_file_of_a_run(world):
     assert not re.search(rf"runs/{RID}/\S", text)  # no file name under a run's folder
     assert "step" not in re.sub(r"[0-9a-f]{64}", "", text).lower()
     assert "時間：ok" in text
+    assert W.store and all(r.kw["settings"].kw == SILENT for r in W.store)  # wandb's own lines stay off the screen
 
 
 # ============================================================================= test 14: the summary

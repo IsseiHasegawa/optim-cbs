@@ -2,6 +2,7 @@
 change can affect. Text only: no torch, no GPU, no network. The rules are checked on a small made-up tree and, for the
 choice of each test file, on this repository; git runs only in a temporary repository.
 """
+import ast
 import re
 import subprocess
 import sys
@@ -251,3 +252,93 @@ def test_04_a_tool_that_a_test_file_imports_or_loads_chooses_it(repo_tree):
                 assert t in chosen_by(repo_tree, path), (t, m)
                 pairs += 1
     assert pairs >= 20
+
+
+# ----------------------------------------------------------------------------- 5: the test files that list the folder
+
+LIST_ATTRS = {"glob", "rglob", "iterdir"}
+OS_LISTS = {"listdir", "walk", "scandir"}
+
+
+def names_of_the_folder(tree):
+    """The names bound anywhere in a module to a path of the exp07 folder: an expression with a string that holds
+    exp07_colab_abcd, an attribute EXP (the tool's constant and the worlds'), or another such name. A temporary
+    folder's path never has them, so a listing of it is not counted."""
+    bound, assigns = set(), [n for n in ast.walk(tree) if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value]
+    while True:
+        new = {t.id for n in assigns if of_the_folder(n.value, bound)
+               for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)} - bound
+        if not new:
+            return bound
+        bound |= new
+
+
+def of_the_folder(expr, bound):
+    return any((isinstance(x, ast.Constant) and isinstance(x.value, str) and "exp07_colab_abcd" in x.value)
+               or (isinstance(x, ast.Attribute) and x.attr == "EXP") or (isinstance(x, ast.Name) and x.id in bound)
+               for x in ast.walk(expr))
+
+
+def folder_listings(text):
+    """The calls of a test file that list the exp07 folder: <path>.glob/rglob/iterdir(), os.listdir/walk/scandir(<path>)
+    with a path of names_of_the_folder, and any call with the string ls-files (git ls-files)."""
+    tree = ast.parse(text)
+    bound, out = names_of_the_folder(tree), []
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        f, target = n.func, None
+        if isinstance(f, ast.Attribute) and f.attr in LIST_ATTRS:
+            target = f.value
+        elif isinstance(f, ast.Attribute) and f.attr in OS_LISTS and isinstance(f.value, ast.Name) and f.value.id == "os":
+            target = n.args[0] if n.args else None
+        if (target is not None and of_the_folder(target, bound)) or \
+                any(isinstance(x, ast.Constant) and x.value == "ls-files" for x in ast.walk(n)):
+            out.append(ast.unparse(n))
+    return out
+
+
+def test_05_a_the_listing_finder_tells_the_folder_from_a_temporary_one():
+    text = ('EXP = REPO / "experiments" / "exp07_colab_abcd"\nE = S.EXP\nNB = EXP / "notebooks"\n'
+            'def f(tmp_path, env):\n    d = EXP / "todo"\n    a = sorted(EXP.glob("*.py"))\n    b = list(d.iterdir())\n'
+            '    c = (REPO / E).rglob("*")\n    e = os.listdir(NB)\n    g = subprocess.run(["git", "ls-files"])\n'
+            '    h = tmp_path.glob("*.py")\n    i = list(env.drive.iterdir())\n    j = os.listdir(tmp_path)\n')
+    assert sorted(folder_listings(text)) == sorted(["EXP.glob('*.py')", "d.iterdir()", "(REPO / E).rglob('*')",
+                                                    "os.listdir(NB)", "subprocess.run(['git', 'ls-files'])"])
+
+
+def test_05_b_every_test_file_that_lists_the_folder_is_in_listing():
+    """test_exp07_docs.py is not read here (sec. 1.3 of the part 19c request); it runs at every change (ALWAYS)."""
+    found = {}
+    for p in sorted((REPO / "tests").glob("test_exp07_*.py")):
+        if p.name != "test_exp07_docs.py":
+            calls = folder_listings(p.read_text(encoding="utf-8"))
+            if calls:
+                found[f"tests/{p.name}"] = calls
+    assert sorted(found) == sorted(t for t, _ in S.LISTING), found
+    assert "tests/test_exp07_part8.py" in found  # test_8a_3, which commit 44 did not choose
+
+
+def test_05_c_kinds():
+    assert S.kind_matches("todo6_train.py", "*.py") and not S.kind_matches("todo/x.py", "*.py")
+    assert S.kind_matches("notebooks/a.ipynb", "notebooks/*.ipynb") and not S.kind_matches("data/a.json", "design/*")
+    assert S.listing_tests("todo6_new.py") == ["test_exp07_part8", "test_exp07_select_tests"]
+    assert S.listing_tests("todo/todo9.md") == ["test_exp07_select_tests"]
+
+
+def test_05_d_a_new_tool_chooses_the_files_that_list_the_folder(capsys, root):
+    write(root, {"tests/test_exp07_part8.py": 'EXP = REPO / "experiments" / "exp07_colab_abcd"\n'
+                                              'NAMES = sorted(EXP.glob("*.py"))\n'})
+    git(root, "init", "-q")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "base")
+    git(root, "tag", "base")
+    write(root, {f"{E}/todo6_new.py": "X = 1\n"})  # untracked: nothing imports it
+    code, lines, chosen = run(capsys, root, "--base", "base")
+    assert code == 0 and chosen == {"part8"}
+    assert lines[0].startswith(f"[モジュール] {E}/todo6_new.py: ") and lines[1] == "  警告: このモジュールを確かめるテストがない"
+
+
+def test_05_e_in_this_repository_a_tool_of_figure_c_chooses_part8(capsys):
+    code, lines, chosen = run(capsys, REPO, "--files", f"{E}/todo6_train.py")
+    assert code == 0 and chosen != "ALL" and "part8" in chosen

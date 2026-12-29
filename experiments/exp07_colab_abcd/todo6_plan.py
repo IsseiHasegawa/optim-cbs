@@ -228,8 +228,33 @@ def batches_of(loss_rows):
     return out
 
 
-def summary_row(run_dir, name, status):
+def missing_row(name, status, spec_json):
+    """The part 19c request's sec. 2.2 (the user's decision 記録なしとして扱う): a trial stopped at the cap before its
+    training wrote config.json keeps its row, with its settings from the first process's spec.json and nothing
+    measured. todo6_analysis takes a stopped_at_cap row out of every judgement (run_shape, arm_values)."""
+    if status != "stopped_at_cap" or spec_json is None:
+        raise StopAndAsk(f"{name}: config.json is missing and the trial is not one stopped at the cap with no record")
+    try:
+        spec = json.loads(Path(spec_json).read_text())
+    except (OSError, ValueError) as e:
+        raise StopAndAsk(f"{name}: stopped at the cap with no record, and its spec.json cannot be read "
+                         f"({type(e).__name__})") from None
+    if not isinstance(spec, dict) or sorted(spec) != sorted(TR.SPEC_KEYS):
+        raise StopAndAsk(f"{name}: spec.json does not have the keys of config.json's spec")
+    if spec["name"] != name or spec["test"] is not None:
+        raise StopAndAsk(f"{name}: spec.json's spec is not this run's or is a test's")
+    seed = spec["seed"]
+    config = {k: spec[k] for k in AN.CONFIG_KEYS}
+    config["ewa_taus"] = [float(t) for t in config["ewa_taus"]]  # as todo6_train.validate_spec puts it in config.json
+    return dict(name=name, arm=spec["arm"], seed=seed, status=status, config=config,
+                selected_version=None if seed == 1 else spec["stop_versions"][0], val_rows=[], batches=[],
+                decisions=[], train_time_s=0.0, estimate_seconds_total=0.0, record_missing=True)
+
+
+def summary_row(run_dir, name, status, spec_json=None):
     rd = Path(run_dir)
+    if not (rd / "config.json").is_file():
+        return missing_row(name, status, spec_json)
     cfg = json.loads((rd / "config.json").read_text())
     spec = cfg["spec"]
     if spec["name"] != name or spec["test"] is not None:
@@ -268,7 +293,7 @@ def runs_summary(root_runs, attempts, gate, gpu_kind, gpu_names, stopped_at_cap)
         if not trials or trials[-1]["status"] not in FINISHED:
             continue
         t = trials[-1]
-        rows.append(summary_row(Path(root_runs) / t["run_id"], name, t["status"]))
+        rows.append(summary_row(Path(root_runs) / t["run_id"], name, t["status"], t.get("spec_json")))
     doc = dict(format=AN.RUNS_FORMAT, gpu_kind=gpu_kind, gpu_names=list(gpu_names), stopped_at_cap=stopped_at_cap,
                runs=rows)
     doc = json.loads(C.json_text(TR.jsonable(doc)))

@@ -18,10 +18,17 @@ the document's file name stands in one of its strings, docstrings included, or i
 and when a tool it depends on has a string that is exactly the document's name or path (exp07_todo5_check.py reads
 todo5.md so). A name put together at run time is not seen.
 
+A test file that lists the exp07 folder (glob, rglob, iterdir, os.listdir, os.walk, git ls-files) reads files it does
+not name, so the reading above cannot link them to it: LISTING names those test files with the kinds of file each
+lists, and a file of such a kind added or changed chooses them (part 19c, sec. 3; commit 44 missed
+tests/test_exp07_part8.py::test_8a_3 so). tests/test_exp07_select_tests.py checks that LISTING has every such test
+file. A removed file gives ALL anyway.
+
 When in doubt it chooses more: a file with no rule of its own gives ALL.
 """
 import argparse
 import ast
+import fnmatch
 import os
 import re
 import subprocess
@@ -40,6 +47,12 @@ FROZEN = ("train_exp07.py", "figb_estimate.py", "figb_probe.py", "exp07_common.p
 FROZEN_PREFIXES = ("todo1_", "todo2_", "todo3_", "todo4_")
 
 ALWAYS = ("tests/test_exp07_docs.py", "tests/test_exp07_select_tests.py")  # fast
+
+# The test files that list the exp07 folder, with the kinds (paths in the folder, one "*" per name) of file they list.
+LISTING = (
+    ("tests/test_exp07_part8.py", ("*.py",)),  # test_8a_3: the torch.cuda.reset_ calls of every tool
+    ("tests/test_exp07_select_tests.py", ("*.py", "README.md", "todo/*.md", "design/*", "notebooks/*.ipynb")),
+)
 RUN_ALL = "python -m pytest -q tests/test_exp07_*.py"
 WHOLE_SUITE = "テスト全体も走らせる（行20の(c)の(1)）"
 
@@ -102,6 +115,10 @@ class Tree:
     def tests_of_module(self, name):
         return [t for t in self.tests if name in self.closures[t]]
 
+    def listing(self, rel):
+        """The test files of LISTING in this tree that list a file like `rel` (a path in the exp07 folder)."""
+        return set(listing_tests(rel)) & set(self.tests)
+
     def tests_of_document(self, rel):
         """The test files that refer to the document `rel` (its path in the exp07 folder)."""
         base = rel.split("/")[-1]
@@ -117,6 +134,17 @@ class Tree:
 
 def frozen(name):
     return name in FROZEN or (name.startswith(FROZEN_PREFIXES) and name.endswith(".py"))
+
+
+def kind_matches(rel, kind):
+    """`rel` (a path in the exp07 folder) is of `kind`: as many parts, each matching ("*" does not cross a "/")."""
+    a, b = rel.split("/"), kind.split("/")
+    return len(a) == len(b) and all(fnmatch.fnmatchcase(x, y) for x, y in zip(a, b))
+
+
+def listing_tests(rel):
+    """The test modules of LISTING that list a file like `rel`."""
+    return [Path(t).stem for t, kinds in LISTING if any(kind_matches(rel, k) for k in kinds)]
 
 
 def classify(tree, path):
@@ -137,13 +165,15 @@ def classify(tree, path):
         if frozen(name):
             return "ALL", "変えないと決まった、または過去の実験が使った共通のコード（行37）", [], None
         chosen = tree.tests_of_module(name[:-3])
-        # the files that always run name tools as text (the README's lines, made-up trees) and check none of them
+        # the files that always run name tools as text (the README's lines, made-up trees) and check none of them;
+        # a test that only lists the folder does not count either
         checked = {f"tests/{t}.py" for t in chosen} - set(ALWAYS)
-        return "モジュール", "依存の閉包にこのモジュールを含むテスト", chosen, \
-            None if checked else "このモジュールを確かめるテストがない"
+        return "モジュール", "依存の閉包にこのモジュールを含むテストと、フォルダを並べるテスト", \
+            sorted(set(chosen) | tree.listing(name)), None if checked else "このモジュールを確かめるテストがない"
     rel = path[len(EXP) + 1:]
     if rel == "README.md" or re.fullmatch(r"todo/[^/]+\.md|design/[^/]+|notebooks/[^/]+\.ipynb", rel):
-        return "文書", "この文書の名前を持つテスト", tree.tests_of_document(rel), None
+        return "文書", "この文書の名前を持つテストと、フォルダを並べるテスト", \
+            sorted(set(tree.tests_of_document(rel)) | tree.listing(rel)), None
     return "ALL", "exp07 のフォルダの中で、どの分類にも当たらないファイル", [], None
 
 

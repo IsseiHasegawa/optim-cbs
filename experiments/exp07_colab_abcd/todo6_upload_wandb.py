@@ -24,7 +24,9 @@ exp07-todo6-<kind>-<the record's folder or file name> (a trial: its run_id):
 wandb_at (exp07_common.iso): in the record (a trial: its ledger), and in this runtime's local copy when there is one;
 these four keys are the only change. A record with wandb_status ok is skipped, so nothing is uploaded twice.
 WANDB_DIR is /content/wandb (outside the repository); the API key comes from the environment the notebook gives this
-process only. The screen shows each record's W&B name and state only.
+process only. The screen shows each record's W&B name and state only: wandb runs silent (WANDB_SILENT, and Settings
+quiet, silent and console off), since its own lines at finish() would show the summary's last values; this tool's own
+lines go to stdout, which the notebook shows, and stderr goes to a file (the part 19c request of 2026-12-28, sec. 2.1).
 
 Imported unchanged from todo1_upload_wandb.py: ENTITY, PROJECT, MAX_ID, version_key. Copied from todo5_upload_wandb.py
 and changed (todo6's records): running, targets, payload, write_back, upload, upload_all, main.
@@ -64,8 +66,15 @@ def TC():
 
 
 def wandb_module():
+    os.environ["WANDB_SILENT"] = "true"  # before the import: wandb reads it when it starts
     import wandb
     return wandb
+
+
+def wandb_settings(wandb):
+    """No wandb line on the screen; a module without Settings fails the upload (recorded), so the real wandb always
+    gets it."""
+    return wandb.Settings(quiet=True, silent=True, console="off")
 
 
 def running(t6):
@@ -204,19 +213,19 @@ def upload(t6, kind, name, path, local):
         print(f"{name}: ok（上げてある。上げ直さない）")
         return 2
     if rec.get("status") == "running":
-        print(f"{name}: running（上げない）", file=sys.stderr)
+        print(f"{name}: running（上げない）")
         return 2
     if rec.get("test_mode") and not C.test_mode():
-        print(f"{name}: a test record（上げない）", file=sys.stderr)
+        print(f"{name}: a test record（上げない）")
         return 2
     if len(name) > MAX_ID:
-        print(f"{name}: {len(name)} characters, W&B allows {MAX_ID}（上げない）", file=sys.stderr)
+        print(f"{name}: {len(name)} characters, W&B allows {MAX_ID}（上げない）")
         return 2
     try:
         job, cfg, rows, summary, files = payload(t6, kind, path)
         wandb = wandb_module()
         run = wandb.init(entity=ENTITY, project=PROJECT, group=GROUP, name=name, id=name, job_type=job, config=cfg,
-                         resume="allow")
+                         resume="allow", settings=wandb_settings(wandb))
         done = run.step  # rows before it were uploaded by an earlier attempt
         for row in rows:
             step = row.pop("step")
@@ -233,7 +242,7 @@ def upload(t6, kind, name, path, local):
     except Exception as e:  # noqa: BLE001 - recorded; the record's result is unchanged
         rec.update(wandb_status="failed", wandb_url=None, wandb_error=f"{type(e).__name__}: {e}", wandb_at=C.iso())
         write_back(path, local, rec)
-        print(f"{name}: failed（{type(e).__name__}）", file=sys.stderr)
+        print(f"{name}: failed（{type(e).__name__}）")
         return 1
     rec.update(wandb_status="ok", wandb_url=url, wandb_error=None, wandb_at=C.iso())
     write_back(path, local, rec)
@@ -244,7 +253,7 @@ def upload(t6, kind, name, path, local):
 def upload_all(t6, only=None):
     busy = running(t6)
     if busy:
-        print("Figure C processes may still run; nothing is uploaded until none runs", file=sys.stderr)
+        print("Figure C processes may still run; nothing is uploaded until none runs")
         return 2
     os.environ["WANDB_DIR"] = str(TC().wandb_dir())
     TC().wandb_dir().mkdir(parents=True, exist_ok=True)
@@ -254,7 +263,7 @@ def upload_all(t6, only=None):
             continue
         codes.append(upload(t6, kind, name, path, local))
     if only is not None and not codes:
-        print(f"{only}: no record of this kind", file=sys.stderr)
+        print(f"{only}: no record of this kind")
         return 2
     return 1 if 1 in codes else 0
 
@@ -271,8 +280,10 @@ def main(argv=None):
         TC().require_drive()
         return upload_all(t6, args.only)
     except (C.ToolError, OSError, ValueError, KeyError) as e:
-        print(f"ERROR: {type(e).__name__}（{e if isinstance(e, C.ToolError) else 'the text is not shown'}）",
-              file=sys.stderr)
+        print(f"ERROR: {type(e).__name__}（{e if isinstance(e, C.ToolError) else 'the text is not shown'}）")
+        return 1
+    except Exception as e:  # noqa: BLE001 - StopAndAsk and the like: the notebook shows no traceback (stderr is a file)
+        print(f"ERROR: {type(e).__name__}")
         return 1
 
 

@@ -62,7 +62,7 @@ session_purchase, session_end, session_item, refusal_item, hidden, flags, unreso
 processes_here, setup (setup_cpu and setup_gpu), setup_records, this_setup, run_twice, start, launch, Supervisor,
 watch, stop_request, classify, drivecheck, finish_check, parse, note_exception and main. Copied from todo4_run.py and
 changed: blank_candidates, trash_step, ended_processes_here, delete_local_checkpoints, free_disk_bytes. Copied from
-exp07_common.py with two marks added (todo6_run, todo6_train): alive_here.
+exp07_common.py with four marks added (todo6_run, todo6_train, todo6_estimate, todo6_gputest): alive_here.
 """
 import argparse
 import json
@@ -73,6 +73,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -558,18 +559,34 @@ def training_starts(t6, run_id=None):
     return sorted(out, key=lambda r: (r["at"], r["process"]))
 
 
+MARKS = ("torchrun", "train_exp07", "exp07_group", "todo1_run", "todo6_run", "todo6_train", "todo6_estimate",
+         "todo6_gputest")
+
+
+def has_mark(cmd, run_id):
+    return any(mark in cmd for mark in (run_id,) + MARKS)
+
+
 def alive_here(pid, run_id):
-    """exp07_common.alive_here with the marks todo6_run and todo6_train added."""
+    """exp07_common.alive_here with the marks todo6_run, todo6_train, todo6_estimate and todo6_gputest added."""
+    if not C.pid_alive(pid):
+        return False
+    return has_mark(C.command_line(pid), run_id)
+
+
+def counts_here(pid, run_id):
+    """The part 19c request's sec. 2.4: a process of this runtime with no process_end counts until now when its pid
+    lives and its command line has one of the marks, or cannot be read (exp07_common.command_line gives "" then; so
+    an error never counts too little). A live pid whose command line has no mark is another program's."""
     if not C.pid_alive(pid):
         return False
     cmd = C.command_line(pid)
-    return any(mark in cmd for mark in (run_id, "torchrun", "train_exp07", "exp07_group", "todo1_run", "todo6_run",
-                                        "todo6_train"))
+    return cmd == "" or has_mark(cmd, run_id)
 
 
 def gpu_time(t6):
     """The request's sec. 2.8: todo6_plan.gpu_work_seconds over copies of the top-level logs, a row at now added for
-    each process of this runtime with no process_end whose pid still lives. Raises todo6_inputs.StopAndAsk (a line
+    each process of this runtime with no process_end that counts_here counts. Raises todo6_inputs.StopAndAsk (a line
     that cannot be read) and OSError."""
     here = C.boot_id()
     now = C.iso()
@@ -593,7 +610,7 @@ def gpu_time(t6):
         for name, (row, dst) in sorted(starts.items()):
             if name in ended or here is None or row.get("boot_id") != here:
                 continue
-            if not alive_here(row.get("pid"), str(row.get("run_id") or "todo6_")) and not C.pid_alive(row.get("pid")):
+            if not counts_here(row.get("pid"), str(row.get("run_id") or "todo6_")):
                 continue
             running.append(name)
             with open(dst, "a") as f:
@@ -1142,10 +1159,32 @@ def released(t6, rid):
     return bool(folder.is_dir() and list(folder.glob(f"release_{rid}_*.json")))
 
 
+def first_spec_path(t6, led):
+    """The trial's first process's spec.json on Drive (launch copies it there before the supervisor starts), or None."""
+    first = first_process_of(led)
+    return None if first is None else drive_pdir(t6, first) / "spec.json"
+
+
+def record_missing(t6, rid, status):
+    """The part 19c request's sec. 2.2: a trial stopped at the cap before its training wrote config.json has no record
+    of its own (no val.jsonl, decisions.jsonl, train_loss.jsonl or end.json either)."""
+    return status == "stopped_at_cap" and not (runs_root(t6) / rid / "config.json").is_file()
+
+
+def cap_trial_spec(t6, led):
+    """The first process's spec.json of a trial with no record, or None when it cannot be read."""
+    path = first_spec_path(t6, led)
+    spec = read_json_or_none(path) if path is not None else None
+    return spec if isinstance(spec, dict) else None
+
+
 def attempts(t6, gate, kind):
     """{name: [trial]} for todo6_plan.next_action and runs_summary: each trial's attempt, status (the ledger's),
     released, run_id and, for a finished trial of seed 1, val_rows (extra left out), stop_versions and target_loss.
-    A running ledger is not a trial status: ToolError (classify or watch first)."""
+    A trial stopped at the cap with no record (record_missing) takes stop_versions and target_loss from its first
+    process's spec.json, no val row, record_missing true and spec_json (that file's path); a spec.json that cannot be
+    read stops (todo6_inputs.StopAndAsk). A running ledger is not a trial status: ToolError (classify or watch
+    first)."""
     out = {}
     for name in PL().run_order(gate):
         trials = []
@@ -1159,7 +1198,15 @@ def attempts(t6, gate, kind):
             if st not in TRIAL_STATUSES:
                 raise C.ToolError(f"{name} attempt {k}: its ledger's status is not one of the trials'")
             t = dict(attempt=k, status=st, released=released(t6, rid), run_id=rid)
-            if name.endswith("_s1") and st in PL().FINISHED:
+            if record_missing(t6, rid, st):
+                spec = cap_trial_spec(t6, led)
+                if spec is None:
+                    raise IN().StopAndAsk(f"{name} attempt {k}: stopped at the cap with no config.json, and its first "
+                                          "process's spec.json cannot be read")
+                t.update(record_missing=True, spec_json=str(first_spec_path(t6, led)))
+                if name.endswith("_s1"):
+                    t.update(val_rows=[], stop_versions=spec["stop_versions"], target_loss=spec["target_loss"])
+            elif name.endswith("_s1") and st in PL().FINISHED:
                 folder = runs_root(t6) / rid
                 spec = C.read_json(folder / "config.json")["spec"]
                 t.update(val_rows=[r for r in C.read_jsonl(folder / "val.jsonl") if "extra" not in r.get("kinds", [])],
@@ -1650,12 +1697,13 @@ class Supervisor:
         if self.spec["resume"]:
             if old is None or old.get("status") not in REOPEN:
                 raise C.ToolError(f"{self.rid}: the resume's ledger is not one of {REOPEN}")
-            led = dict(old, status="running", status_note=None, runtime_id=C.runtime_id(), boot_id=C.boot_id(),
-                       supervisor_pid=os.getpid(), torchrun_pid=self.proc.pid)
+            # the part 19c request's sec. 2.5: the W&B fields go, so the resumed trial is uploaded again once closed
+            led = dict(no_w(old), status="running", status_note=None, runtime_id=C.runtime_id(),
+                       boot_id=C.boot_id(), supervisor_pid=os.getpid(), torchrun_pid=self.proc.pid)
             led["segments"] = list(old.get("segments", [])) + [seg]
-            led["resumes"] = list(old.get("resumes", [])) + [dict(process_id=self.spec["process_id"],
-                                                                  reopened_from=old.get("status"),
-                                                                  select=self.spec["select"], at=C.iso())]
+            led["resumes"] = list(old.get("resumes", [])) + [dict(
+                process_id=self.spec["process_id"], reopened_from=old.get("status"), select=self.spec["select"],
+                at=C.iso(), wandb_before_resume={k: old[k] for k in W_KEYS if k in old})]
         else:
             if old is not None:
                 raise C.ToolError(f"{self.rid}: a ledger exists already and this is not a resume")
@@ -1726,9 +1774,19 @@ class Supervisor:
 
     def stop_child(self, kind):
         """SIGINT to the training process only (its own handler ends it with end.json stopped_by_user and
-        process_end); stop_tree with STOP_TERM_S after STOP_INT_S if it still lives."""
+        process_end); stop_tree with STOP_TERM_S after STOP_INT_S if it still lives. A stop of the tool's own (cap,
+        time_unreadable) goes into the ledger's tool_stops first, so classify can tell it if the VM is lost while
+        stopping (the part 19c request's sec. 2.7). It is written locally and copied to Drive by the Syncer: a Drive
+        write from this thread would race the Syncer's on the same temp file, and could hold the SIGINT for minutes."""
         self.stop_kind = kind
         self.stopping = dict(kind=kind, sigint_at=C.iso(), sigint_epoch=time.time(), term=None)
+        if kind != "user" and self.led is not None:
+            entry = dict(kind=kind, at=self.stopping["sigint_at"], process_id=self.spec["process_id"])
+            self.led["tool_stops"] = list(self.led.get("tool_stops") or []) + [entry]
+            try:
+                self.write_ledger()
+            except Exception as e:  # noqa: BLE001 - recorded; the SIGINT is sent all the same
+                self.sup["tool_stop_write_error"] = type(e).__name__
         try:
             os.kill(self.proc.pid, signal.SIGINT)
         except ProcessLookupError:
@@ -1777,7 +1835,10 @@ class Supervisor:
             args += ["--resume-from-slots", str(runs_root(self.t6) / self.rid / "resume")]
         return train_cmd(*args)
 
-    def run_child(self):
+    def start_child(self):
+        """The training process, started while this process has no other thread (the part 19c request's sec. 2.3:
+        preexec_fn is not safe in a process with threads, so the Sampler, the Syncer and every Drive call, whose time
+        limit runs it in a thread, come after it)."""
         cmd = self.child_command()
         env = TC().child_env()
         cache = self.pdir / "cache"
@@ -1790,6 +1851,10 @@ class Supervisor:
             # as KeyboardInterrupt and see SIGTERM, so both are put back in the child only
             signal.signal(signal.SIGINT, signal.SIG_DFL)
             signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM, signal.SIGHUP})
+        threads = threading.active_count()
+        if threads != 1:
+            raise C.ToolError(f"{threads} threads run in the supervisor before the training process starts; it is not "
+                              "started")
         signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGHUP})
         try:
             with open(self.pdir / "child.out", "ab") as out, open(self.pdir / "child.err", "ab") as err:
@@ -1799,9 +1864,13 @@ class Supervisor:
             signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM, signal.SIGHUP})
         self.sup["child"] = dict(pid=self.proc.pid, args=[str(x) for x in cmd[3:]], started_at=C.iso(),
                                  started_epoch=time.time(), ended_at=None, ended_epoch=None, exit_code=None,
-                                 signal=None, end_status=None, stop_reason=None)
+                                 signal=None, end_status=None, stop_reason=None, threads_at_start=threads)
         self.sup["torchrun_pid"] = self.proc.pid
         self.spec["status"] = "running"
+
+    def watch_child(self):
+        """The ledger opened, then the loop until the training process ends: heartbeats, stop requests, the time
+        against the cap and the stop's escalation."""
         self.open_ledger()
         self.save()
         C.write_checked(self.pdir / "started.json", C.json_text(dict(
@@ -1905,9 +1974,10 @@ class Supervisor:
         sampler = R1().Sampler(self.pdir / "nvidia_smi.csv", TC().tv("SMI_S"))
         error = None
         try:
+            self.start_child()
             sampler.start()
             self.sync.start()
-            code, end = self.run_child()
+            code, end = self.watch_child()
             status, note, closing, flag = self.outcome(code, end)
             try:
                 self.copy_mirror_log()
@@ -1934,13 +2004,15 @@ class Supervisor:
             elif self.led is None and self.sup.get("status") == "running":
                 self.sup.update(status="tool_error", closing=dict(kind="supervisor_error", error=error),
                                 end_time=C.iso(), end_epoch=time.time())
-            sampler.stop()
+            if sampler.ident is not None:  # not started when the training process was not
+                sampler.stop()
             self.spec.update(status="ended", ended_at=C.iso(), error=error, signals=self.signals,
                              nvidia_smi_failures=sampler.failures, drive_failures=self.sync.failures,
                              drive_errors_last=self.sync.errors)
             self.save()
             print(f"{C.iso()} process {self.spec['process_id']} ended" + (f": {error}" if error else ""), flush=True)
-            self.sync.stop()
+            if self.sync.ident is not None:
+                self.sync.stop()
             try:
                 if self.led is not None:
                     TC().drive_write(TC().ledger_path(self.drive, self.rid), C.json_text(self.led))
@@ -2072,10 +2144,23 @@ def last_trial_ledger(t6, name):
     return rid, path, C.read_json(path)
 
 
+def last_tool_stop(led):
+    """The ledger's last tool_stops entry when it belongs to the last segment's process (a stop of an earlier
+    process was followed by its own close and a resume), else None."""
+    stops = led.get("tool_stops") or []
+    segs = led.get("segments") or []
+    if not stops or not segs or stops[-1].get("process_id") != segs[-1].get("process_id"):
+        return None
+    return stops[-1]
+
+
 def classify(t6, name, now=None):
     """Copied from todo5_run.py and changed: the last trial's ledger, still running, closed by
     exp07_common.classify_ledger's rule (from any runtime): interrupted (the next start resumes it), stopped_by_user
-    (ask, flag trial_ask) or tool_error (ask, flag supervisor_lost)."""
+    (ask, flag trial_ask) or tool_error (ask, flag supervisor_lost). An interrupted trial whose last process was being
+    stopped by the tool (last_tool_stop; the part 19c request's sec. 2.7) is closed as its supervisor would have closed
+    it: the cap gives stopped_at_cap when a cap record is there (else ask, flag supervisor_lost), an unreadable time
+    gives ask with the flag time_unreadable."""
     rid, path, led = last_trial_ledger(t6, name)
     if led.get("status") != "running":
         raise C.ToolError(f"{name} attempt {led.get('attempt')} has status {led.get('status')}, not running; it is not "
@@ -2083,6 +2168,20 @@ def classify(t6, name, now=None):
     kind, evidence = C.classify_ledger(led, now=time.time() if now is None else now, current_runtime=C.runtime_id(),
                                        alive=alive_here)
     status = "interrupted" if kind == "interrupted" else "ask"
+    stop = last_tool_stop(led) if kind == "interrupted" else None
+    if stop is not None:
+        evidence = dict(evidence, tool_stop=stop)
+        if stop.get("kind") == "cap" and cap_files(t6):
+            kind = status = "stopped_at_cap"
+            led["closing"] = dict(kind="cap", classified=True)
+        elif stop.get("kind") == "cap":
+            kind, status = "stopped_at_cap_without_record", "ask"
+            write_flag(t6, "supervisor_lost", "the tool was stopping the trial at the cap, and no cap record is there",
+                       run_id=rid, attempt=led.get("attempt"))
+        elif stop.get("kind") == "time_unreadable":
+            kind, status = "time_unreadable", "ask"
+            write_flag(t6, "time_unreadable", "the tool was stopping the trial: the GPU work time could not be read",
+                       run_id=rid, attempt=led.get("attempt"))
     led.update(status=status, status_note=f"classified {kind}: {evidence['rule']}", classify_evidence=evidence,
                classified_as=kind, classified_at=C.iso(), classified_by_runtime_id=C.runtime_id(),
                classified_by_boot_id=C.boot_id(), end_time=C.iso(), end_epoch=time.time())
