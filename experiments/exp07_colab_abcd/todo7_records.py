@@ -752,10 +752,6 @@ def merge_rows(entries, key):
     return out
 
 
-def _merge(W, entries, key):
-    return merge_rows(entries, key)
-
-
 def progress_rows(entries, L, n_cand):
     """Version (i) (stages 3 and 4): {history: [Delta of each candidate]} from the pieces' loss_after
     (todo7_rules.delta against L)."""
@@ -771,8 +767,16 @@ def progress_rows(entries, L, n_cand):
 
 
 def alpha_rows(entries):
-    """Version (ii) and stage 2: {history: alpha_h}."""
-    return merge_rows(entries, "alpha")
+    """Version (ii) and stage 2: {history: alpha_h}. Each alpha_h must be a number (int or float, not bool; a
+    non-finite alpha is the float its jsonable form reads back as): null, a string or any other type stops."""
+    out = {}
+    for e in entries:
+        part = merge_rows([e], "alpha")
+        for h, v in part.items():
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                raise StopAndAsk(f"piece {e['name']}: payload alpha of history {h} is not a number")
+        out.update(part)
+    return out
 
 
 def block_constants_of(entry):
@@ -872,7 +876,7 @@ def _walk(W):
             b = st2[1]
             es = W.unit([W.spec("s2", arm="beta0", b=b, histories=h) for h in _chunks(R.V2_HISTORIES)])
             s2used += es
-            s2pts.append((b, R.R1_of(R.alpha_mean(_merge(W, es, "alpha"), R.V2_HISTORIES), a_inf)))
+            s2pts.append((b, R.R1_of(R.alpha_mean(alpha_rows(es), R.V2_HISTORIES), a_inf)))
         _, b1, mode, bmarks = st2
     else:
         b1, mode, bmarks = None, "v2_unmeasurable", ["v2_unmeasurable"]
@@ -1179,7 +1183,7 @@ def _arm_v2(W, item, arm, v_grids, bs):
 
     def ext_value(final):
         def compute(now):
-            pts = [(b, _merge(W, entries[b], "alpha")) for b in sorted(measured)]
+            pts = [(b, alpha_rows(entries[b])) for b in sorted(measured)]
             r = R.resample_v2(q, pts, bs["a_inf"])
             r.pop("crossings")
             if final:

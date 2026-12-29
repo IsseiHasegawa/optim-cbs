@@ -304,13 +304,51 @@ def test_09_a_stage2_four_ways():
 
 
 def test_09_b_stage3_start_rounding():
-    assert R.round_one(32.0) == 16 and R.round_one(128.0) == 64 and R.round_one(40.0) == 64
+    assert R.round_four(32.0) == 16 and R.round_four(128.0) == 64 and R.round_four(40.0) == 64
     assert R.stage3_start(16384.0, "value") == [1024, 4096, 16384]
-    assert R.stage3_start(32768.0, "ge32768") == [1024, 4096, 32768]
+    assert R.stage3_start(32768.0, "ge32768") == [1024, 4096, 16384]  # part 20c: 32,768 is not on the 4-times grid
     assert R.stage3_start(200.0, "value") == [16, 64, 256]  # 12.5 and 50 both go to 16 and 64
     assert R.stage3_start(100.0, "value") == [16, 64]  # 6.25 and 25 both round to 16
     assert R.stage3_start(16.0, "le16") == [16, 64]
     assert R.stage3_start(None, "v2_unmeasurable") == [16, 64]
+
+
+def adjacent_on_the_four_grid(pts):
+    return len(pts) == 3 and all(y == 4 * x for x, y in zip(pts, pts[1:])) and pts[-1] <= 16384
+
+
+def test_09_g_stage3_start_is_three_adjacent_points_of_the_four_grid():
+    """Part 20c sec. 1 (M1): the start is rounded to 16, 64, ..., 16,384, never 32,768."""
+    assert R.GRID_FOUR == (16, 64, 256, 1024, 4096, 16384) and 32768 not in R.GRID_FOUR
+    edge = 2 ** 14.5  # where the old rounding to GRID_ONE moved the top point from 16,384 to 32,768
+    for x in (math.nextafter(edge, 0), math.nextafter(edge, INF), edge * 0.999, edge * 1.001):
+        assert R.stage3_start(x, "value") == [1024, 4096, 16384], x
+    # only_32768: B1hat interpolated between 16,384 and 32,768 (stage2_next's own value)
+    pts = [(b, 0.5) for b in R.GRID_ONE[:-2]] + [(16384, 0.85), (32768, 0.92)]
+    st = R.stage2_next(pts)
+    assert st[2] == "only_32768" and 16384 < st[1] < 32768
+    assert R.stage3_start(st[1], st[2]) == [1024, 4096, 16384]
+    st = R.stage2_next(pts[:-1] + [(32768, 0.5)])
+    assert st[:3] == ("decide", 32768.0, "ge32768") and R.stage3_start(st[1], st[2]) == [1024, 4096, 16384]
+    # 2^13 exactly: B1hat, B1hat/4 and B1hat/16 are each equally near two grid points and go to the smaller
+    assert R.stage3_start(2.0 ** 13, "value") == [256, 1024, 4096]
+    assert R.stage3_start(2.0 ** 13 * 1.0001, "value") == [1024, 4096, 16384]
+    for x in np.geomspace(256.0, 32768.0, 101):
+        assert adjacent_on_the_four_grid(R.stage3_start(float(x), "value")), x
+
+
+def test_09_h_the_crossing_between_16384_and_32768_is_found():
+    """Part 20c sec. 1 (M1): from the ge32768 start, 16,384 is measured and the 0.9 crossing is inside; the old start
+    [1024, 4096, 32768] read tau 0.8 on the same curve."""
+    curve = {1024: 0.5, 4096: 0.85, 16384: 0.92, 32768: 0.95}
+    stop, pts = run_stage3(R.stage3_start(32768.0, "ge32768"), curve.__getitem__)
+    assert [b for b, _ in pts] == [1024, 4096, 16384, 32768] and stop == "inside"
+    tau, cr = R.decide_tau(pts, stop)
+    assert tau == 0.9 and cr["kind"] == "inside" and cr["pair"] == 2
+    t = (0.9 - 0.85) / (0.92 - 0.85)
+    assert cr["value"] == pytest.approx(math.exp(math.log(4096) + t * (math.log(16384) - math.log(4096))))
+    stop_old, pts_old = run_stage3([1024, 4096, 32768], curve.__getitem__)
+    assert 16384 not in [b for b, _ in pts_old] and R.decide_tau(pts_old, stop_old)[0] == 0.8
 
 
 def run_stage3(start, Rf):

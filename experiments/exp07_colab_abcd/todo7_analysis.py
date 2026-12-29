@@ -86,11 +86,23 @@ REPORT_NOT_PROC = "外れは手順ではなく、非Gaussianや実装による�
 REPORT_UNSPLIT = "原因が手順かどうかは分けない"
 STATUS_TEXT = dict(cap_unmeasured="上限で測れなかった", unbuildable="格子が作れない", not_included="入れていない",
                    dropped="外した（上限）")
+STATUS_EN = dict(cap_unmeasured="not measured within the cap", unbuildable="the arm's grid cannot be made",
+                 not_included="not included", dropped="dropped at the cap")
+# case 4 of the control arm (Figure D v3.1 sec. 5 5; the part 20c request sec. 2): the reasons, looked at in this order
+CTRL_WHY_ARM = "対照の腕が測られていない"
+CTRL_WHY_ARM_OUT = "対照の腕の交差が格子の外"
+CTRL_WHY_BASE = "beta0が測られていない"
+CTRL_WHY_BASE_OUT = "beta0の交差が格子の外"
+CTRL_WHY_EN = {CTRL_WHY_ARM: "the control arm was not measured",
+               CTRL_WHY_ARM_OUT: "the control arm's crossing is outside the measured grid",
+               CTRL_WHY_BASE: "β = 0 was not measured",
+               CTRL_WHY_BASE_OUT: "the β = 0 crossing is outside the measured grid"}
 LOW, HIGH = 2.0 / 3.0, 3.0 / 2.0
 D2_SENTENCE = ("推定量・$\\kappa_w$・原稿の正否の根拠にしない（$\\kappa_w$は重みを止めた1歩の量で、学習全体のCBSは1歩の"
                "解析の外にある。原稿の8節）")
 V2_SENTENCE = "$B^{(1)}$の一致は$B^{\\mathrm{loc}}$の証拠ではない（図D v3.1の2.3節）"
 NO_FIGB = "図Bの推定がない"
+NO_FIGB_EN = "there is no Figure B estimate"
 
 
 def tok(x):
@@ -372,9 +384,25 @@ def verdict(L, U, kappa):
     return W_SMALLER
 
 
-def control_reading(r):
-    """None (not measured or no ratio) gives case 4."""
-    if r is None:
+def control_reason(ctrl_arm, base96):
+    """Case 4's reason, the first that holds in this order, or None (then the interval decides cases 1 to 3): the
+    control arm is not measured (measured or stopped_extending), its point crossing is not inside, beta0 (96
+    histories) is not measured, beta0's point crossing is not inside."""
+    if not measured(ctrl_arm):
+        return CTRL_WHY_ARM
+    if ctrl_arm.get("crossing") != "inside":
+        return CTRL_WHY_ARM_OUT
+    if not measured(base96):
+        return CTRL_WHY_BASE
+    if base96.get("crossing") != "inside":
+        return CTRL_WHY_BASE_OUT
+    return None
+
+
+def control_reading(r, reason=None):
+    """Case 4 when control_reason gave a reason or there is no ratio (None); otherwise the ratio's interval gives
+    cases 1 to 3."""
+    if reason is not None or r is None:
         return CTRL_NONE
     k = CP.KAPPA[CONTROL]
     L, U = r["lower"], r["upper"]
@@ -480,7 +508,8 @@ def p1_results(rec):
         ratios[a]["denominator_n_hist"] = base["n_hist"]
         if a != CONTROL:
             words[a] = verdict(ratios[a]["lower"], ratios[a]["upper"], CP.KAPPA[a])
-    ctrl = control_reading(ratios.get(CONTROL))
+    ctrl_reason = control_reason(arms.get(f"v1:{CONTROL}"), base96)
+    ctrl = control_reading(ratios.get(CONTROL), ctrl_reason)
     main_word = words.get(MAIN)
     main_reason = None
     if main_word is None:
@@ -493,7 +522,7 @@ def p1_results(rec):
                 vals.append((beta_of(a), arms[f"v1:{a}"]["value"]))
     return dict(point=s["point"], end=s["end"], unmeasurable=um, arms=arms, beta0_48=base48, ratios=ratios,
                 words=words, word_reasons=reasons, statuses=statuses, control=ctrl,
-                control_case=CTRL_CASE[ctrl], main=dict(word=main_word, text=main_text(main_word, ctrl),
+                control_case=CTRL_CASE[ctrl], control_reason=ctrl_reason, main=dict(word=main_word, text=main_text(main_word, ctrl),
                                                         note=None if main_word in (None, W_NONE) else
                                                         main_note(ctrl), reason=main_reason),
                 claim=claim(main_word, ctrl), report=report_sentences(main_word, ctrl),
@@ -523,15 +552,22 @@ def estimator_columns(inp, items, rec, p1, materials):
     kap, comp = {}, {}
     if items is None:
         for a in CP.ARMS:
-            kap[a] = dict(estimate=None, reason=NO_FIGB, point=None, lower=None, upper=None)
+            kap[a] = dict(estimate=None, reason=NO_FIGB, reason_en=NO_FIGB_EN, point=None, lower=None, upper=None)
             comp[a] = dict(value=None, reason=NO_FIGB)
         return dict(kappa_only=kap, composite=comp, tau=tau)
     for a in CP.ARMS:
         e = ES.kappa_only_estimate(items["main_A_U"], items["K_ck"], CP.KAPPA[a], tau)
         arm = p1["arms"].get(f"v1:{a}")
-        row = dict(estimate=e["value"], reason=e["reason"], point=None, lower=None, upper=None)
-        if e["value"] is not None and measured(arm):
-            row.update(ES.estimate_over_local(e["value"], arm["value_token"], arm["lower_token"], arm["upper_token"]))
+        row = dict(estimate=e["value"], reason=e["reason"], reason_en=NO_FIGB_EN if e["reason"] == NO_FIGB
+                   else e["reason"], point=None, lower=None, upper=None)
+        if e["value"] is not None:
+            if measured(arm):
+                row.update(ES.estimate_over_local(e["value"], arm["value_token"], arm["lower_token"],
+                                                  arm["upper_token"]))
+            else:
+                row["reason"], row["reason_en"] = no_local_reason(a, p1["unmeasurable"], arm)
+        if row["point"] is None and row["reason"] is None:
+            raise StopAndAsk(f"{a}: the κ-only column has no local value and no reason")
         kap[a] = row
     if materials is None:
         comp = {a: dict(value=None, reason=NO_FIGB) for a in CP.ARMS}
@@ -543,6 +579,17 @@ def estimator_columns(inp, items, rec, p1, materials):
         got = ES.composite_ratios(materials, cba)
         comp = {a: dict(value=got[a]["value"], reason=got[a]["reason"]) for a in CP.ARMS}
     return dict(kappa_only=kap, composite=comp, tau=tau)
+
+
+def no_local_reason(arm_name, um, arm):
+    """(Japanese, English) of why an arm has no local value for the κ-only column: P1 not measurable, or the arm's
+    status (STATUS_TEXT); StopAndAsk when neither is known."""
+    if um is not None:
+        return f"P1では測れない（{um.get('reason')}）", f"not measurable at P1 ({um.get('reason')})"
+    st = None if arm is None else arm.get("status")
+    if st in STATUS_TEXT:
+        return STATUS_TEXT[st], STATUS_EN[st]
+    raise StopAndAsk(f"{arm_name}: the arm has no local value and its status is not known")
 
 
 def table_d2(inp):
@@ -695,12 +742,12 @@ def table_d1_rows(res):
             row.update(r=f"{f4(r['point'])} {iv(r['lower'], r['upper'])}",
                        r_over_kappa=f"{f4(r['point_over_kappa'])} {iv(r['lower_over_kappa'], r['upper_over_kappa'])}",
                        precise="入る" if r["precise"] else "入らない")
-            row["word"] = p1["control"] if a == CONTROL else (p1["words"][a] + (LARGER_NOTE if p1["words"][a] ==
-                                                                               W_LARGER else ""))
+            row["word"] = control_text(p1) if a == CONTROL else (p1["words"][a] + (LARGER_NOTE if p1["words"][a] ==
+                                                                                  W_LARGER else ""))
         else:
             row.update(r="-", r_over_kappa="-", precise="-")
             if a == CONTROL:
-                row["word"] = p1["control"]
+                row["word"] = control_text(p1)
             elif p1["words"].get(a) is not None:
                 row["word"] = p1["words"][a]
             else:
@@ -710,10 +757,16 @@ def table_d1_rows(res):
             w = p1["main"]["text"]
             row["word"] = w + (LARGER_NOTE if p1["main"]["word"] == W_LARGER else "")
         row["kappa_only"] = (f"{f4(k_only['point'])} {iv(k_only['lower'], k_only['upper'])}"
-                             if k_only["point"] is not None else f"null（{k_only['reason'] or '交差がない'}）")
+                             if k_only["point"] is not None else f"null（{k_only['reason']}）")
         row["composite"] = f4(comp["value"]) if comp["value"] is not None else f"null（{comp['reason']}）"
         rows.append(row)
     return rows
+
+
+def control_text(p1):
+    """The control arm's reading, with case 4's reason in brackets."""
+    why = p1.get("control_reason")
+    return p1["control"] if why is None else f"{p1['control']}（{why}）"
 
 
 def tables_md(res):
@@ -772,6 +825,9 @@ def tables_md(res):
         if r is not None:
             L.append(f"- r：{f4(r['point'])} {iv(r['lower'], r['upper'])}、r/κ：{f4(r['point_over_kappa'])} "
                      f"{iv(r['lower_over_kappa'], r['upper_over_kappa'])}")
+    t2 = (res["points"].get("P2") or {}).get("tau")
+    if t2 is not None:
+        L.append(f"- P2で使ったτ：{tau_label(t2['tau'])}")
     L.append("")
     d2 = res["table_d2"]
     L.append("## 表D-2（記述だけ）")
@@ -1070,13 +1126,15 @@ def captions(res):
         L.append(f"3. The estimator moved by κ_w only is {f4(k['point'])} times the local value at β = 0.95 "
                  f"(interval {iv(k['lower'], k['upper'])}).")
     else:
-        L.append(f"3. The estimator's ratio to the local value at β = 0.95 is not available ({k['reason'] or 'no crossing'}).")
-    L.append("4. Differences from the mentor's sketch: the local value falls with β; the horizontal axis is "
-             "1 - β on a log scale; the values are not from training (they are local values at a checkpoint with the "
-             "weights frozen, not the critical batch size of whole training); the line is the local value's κ_w "
+        L.append(f"3. The estimator's ratio to the local value at β = 0.95 is not available ({k['reason_en']}).")
+    L.append("4. Differences from the mentor's sketch: in the manuscript's formula, the local value falls with β; "
+             "the horizontal axis is 1 - β on a log scale; the values are not from training (they are local values "
+             "at a checkpoint with the weights frozen, not the critical batch size of whole training); the line is the local value's κ_w "
              "scaling matched at β = 0 (the estimator, a lower bound, stood about 200 to 430 times above the local "
              "value in the manuscript's Table 1).")
-    L.append(f"5. One run and one checkpoint. Control arm: {C_EN[p1['control']]}.")
+    why = p1.get("control_reason")
+    L.append(f"5. One run and one checkpoint. Control arm: {C_EN[p1['control']]}"
+             + ("" if why is None else f" ({CTRL_WHY_EN[why]})") + ".")
     extra = []
     if tau != R.TAU:
         extra.append(f"τ_fb = {tau_label(tau)} was used.")

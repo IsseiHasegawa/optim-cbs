@@ -322,8 +322,9 @@ def _remaining_order(points, p1_index):
 def subtopic_priority(p1_summary, p2_summary, lines):
     """todo5's subtopic 8 with the user's reading (2026-12-29). lines: {line: {"P1": name or None, "P1_step": step or
     None, "points": [{"name", "step"}] (version (ii)'s plotted points of the main figure, in order), "P2": name or
-    None}}. Returns [{item, point, map, version, how}] in priority order: map is the line whose map is used (1 svd,
-    2 beta 0, 3 beta 0.95), version "i", "ii" or "constants", how "share" or "measure"."""
+    None}}. Returns [{item, point, map, version, how}] in priority order: map is the line whose map is used (1 line 1's
+    map, the exact polar computed with train_exp07.polar_many's ns_converged; 2 beta 0; 3 beta 0.95), version "i",
+    "ii" or "constants", how "share" or "measure"."""
     out = []
     l3 = lines[3]
     p1_3 = l3["P1"]

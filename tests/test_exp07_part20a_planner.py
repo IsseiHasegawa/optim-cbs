@@ -686,3 +686,72 @@ def test_12_p2_reestimate_does_not_fit(ref, tmp_path):
     assert run.decisions("done")[0]["value"] == dict(measured=False, reason="cap_unmeasured", arms={})
     assert any(e["doc"]["kind"] == "s3" for e in run.records["pieces"].values())  # the search stays recorded
     assert not any(e["doc"]["kind"] == "s4" for e in run.records["pieces"].values())
+
+
+# ----------------------------------------------------------------------------- part 20c: M1 and N3 in the planner
+
+@pytest.mark.parametrize("B1,mode", [(3000.0, ("value", "only_32768")), (1e6, ("ge32768",))])
+def test_20c_a_stage3_measures_16384_when_b1hat_is_above_2_to_the_14_5(tmp_path, B1, mode):
+    """Part 20c sec. 4.2 3: B1hat above 2^14.5 = 23,170 sequences (the old start was [1024, 4096, 32768]); version
+    (i)'s search measures b = 16,384 and starts at 1,024, 4,096 and 16,384."""
+    run = Run(tmp_path, ctx_of(), dict(B1=B1))
+    run.drive(until=lambda a, r: a["action"] == "decision" and a["decision"]["kind"] == "tau")
+    b1 = run.decisions("b1hat")[0]["value"]
+    assert b1["mode"] in mode and RC.unjson(b1["B1hat"]) > 2 ** 14.5
+    s3 = sorted(e["doc"]["b"] for e in run.records["pieces"].values() if e["doc"]["kind"] == "s3")
+    assert 16384 in s3 and {1024, 4096, 16384} <= set(s3)
+    # planned order: the start's points from the smallest, two pieces (8 histories each) per point
+    order = sorted(run.records["pieces"].values(), key=lambda e: RC.piece_number(e["name"]))
+    s3_order = [e["doc"]["b"] for e in order if e["doc"]["kind"] == "s3" and e["doc"]["grid_version"] == 1]
+    assert s3_order[:6] == [1024, 1024, 4096, 4096, 16384, 16384]
+
+
+def records_copy(run):
+    return json.loads(json.dumps(run.records))
+
+
+def first_piece(recs, kind):
+    return min((n for n, e in recs["pieces"].items() if e["doc"]["kind"] == kind), key=RC.piece_number)
+
+
+@pytest.mark.parametrize("bad", [None, "0.5"])
+def test_20c_b_alpha_that_is_not_a_number_stops_the_planner(ref, bad):
+    """Part 20c sec. 3 N3: a null or a string alpha in a stage 2 or a version (ii) piece stops; a non-finite one (the
+    float jsonable's form reads back as) does not."""
+    run = ref["p1"]
+    # stage 2: read on every walk
+    recs = records_copy(run)
+    name = first_piece(recs, "s2")
+    h = recs["pieces"][name]["doc"]["histories"][0]
+    recs["pieces"][name]["doc"]["payload"]["alpha"][str(h)] = bad
+    with pytest.raises(StopAndAsk, match=f"^piece {name}: payload alpha of history {h} is not a number$"):
+        RC.next_action(run.ctx, recs, run.now())
+    with pytest.raises(StopAndAsk, match="payload alpha of history"):
+        RC.recompute_decisions(run.ctx, recs["pieces"], recs["decisions"])
+    # version (ii): read when its extend decision is computed (recompute, replay, or before it is recorded)
+    recs = records_copy(run)
+    name = first_piece(recs, "s4ii")
+    h = recs["pieces"][name]["doc"]["histories"][0]
+    recs["pieces"][name]["doc"]["payload"]["alpha"][str(h)] = bad
+    with pytest.raises(StopAndAsk, match=f"^piece {name}: payload alpha of history {h} is not a number$"):
+        RC.recompute_decisions(run.ctx, recs["pieces"], recs["decisions"])
+    with pytest.raises(StopAndAsk, match="payload alpha of history"):
+        RC.replay(run.ctx, recs["pieces"], recs["decisions"])
+    n_ext = next(d["doc"]["number"] for d in recs["decisions"] if d["doc"]["kind"] == "extend"
+                 and d["doc"]["value"]["version"] == "v2")
+    with pytest.raises(StopAndAsk, match="payload alpha of history"):
+        RC.next_action(run.ctx, dict(pieces=recs["pieces"], decisions=recs["decisions"][:n_ext - 1]), run.now())
+
+
+def test_20c_c_non_finite_alpha_is_a_number(ref):
+    run = ref["p1"]
+    recs = records_copy(run)
+    name = first_piece(recs, "s4ii")
+    h = recs["pieces"][name]["doc"]["histories"][0]
+    recs["pieces"][name]["doc"]["payload"]["alpha"][str(h)] = {"infinite": True, "sign": "negative"}
+    rows = RC.alpha_rows([recs["pieces"][name]])
+    assert rows[h] == -INF
+    rc = RC.recompute_decisions(run.ctx, recs["pieces"], recs["decisions"])
+    assert rc["same"] is False  # the value changes a decision, but nothing stops on its type
+    assert RC.alpha_rows([run.records["pieces"][name]]) == {
+        int(k): v for k, v in run.records["pieces"][name]["doc"]["payload"]["alpha"].items()}

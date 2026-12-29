@@ -10,7 +10,9 @@ printed. todo7_records' planner calls them; the pieces' own computation is todo7
     between the pair's first point and the point before it; b_i when that point's R is -inf), "below" (the pair starts
     at the first point; 0 in a resample) or "above" (no pair; +inf in a resample), with the marks.
   - coarse_next, rounding_grid, edge_sides (3.7): the step grid as integers k of eta_k = lr 2^k.
-  - stage2_next, stage3_start, stage3_next, decide_tau, p_of, base_b0, arm_points, window_points (3.8).
+  - stage2_next, stage3_start, stage3_next, decide_tau, p_of, base_b0, arm_points, window_points (3.8). Version (i)'s
+    search starts on the 4-times grid 16, 64, ..., 16,384 (GRID_FOUR; Figure D v3.1 sec. 3.4 2, the part 20c request
+    sec. 1) and is extended outward on GRID_ONE (16,384's neighbour above is the cap 32,768).
   - resample_v1, resample_v2, interval, ratio_point, ratio_interval (3.9), extend_v1, extend_v2 (3.10).
   - s_hat, excess_kurtosis (3.11); g_of_b, the point and item estimates (3.12); include_items, before_point (3.13).
 
@@ -53,6 +55,7 @@ COARSE_K = tuple(range(-4, 4))  # eta_k = lr 2^k, k = -4..3
 COARSE_EXT = 4  # extension points of the coarse grid, both sides together
 EDGE_ADDS = 2
 GRID_ONE = (16, 64, 256, 1024, 4096, 16384, 32768)
+GRID_FOUR = (16, 64, 256, 1024, 4096, 16384)  # 16 4^j: where version (i)'s search starts (32,768 is not on it)
 B_MAX = CP.B_MAX
 B_LOW = 16  # the low end of the search stages
 CAP_S = 34 * 3600  # 122,400 s of GPU work
@@ -280,18 +283,20 @@ def stage2_next(points):
     return ("decide", float(B_MAX), "ge32768", ["ge32768"])
 
 
-def round_one(x):
-    """The point of GRID_ONE nearest x in log2 (ties: the smaller)."""
+def round_four(x):
+    """The point of GRID_FOUR nearest x in log2 (ties: the smaller)."""
     lx = math.log2(x)
-    return min(GRID_ONE, key=lambda g: (abs(lx - math.log2(g)), g))
+    return min(GRID_FOUR, key=lambda g: (abs(lx - math.log2(g)), g))
 
 
 def stage3_start(b1hat, mode):
-    """Version (i)'s search: B1hat x {1/16, 1/4, 1} rounded to GRID_ONE (duplicates once); 16 and 64 for le16 and
-    when version (ii) cannot be measured."""
+    """Version (i)'s search: B1hat x {1/16, 1/4, 1} rounded to the 4-times grid GRID_FOUR (16 to 16,384; duplicates
+    once), so the start is three adjacent points of that grid unless it is cut at 16 ([1024, 4096, 16384] for B1hat in
+    (2^13, 2^15]); 16 and 64 for le16 and when version (ii) cannot be measured. 32,768 is reached only by stage3_next's
+    extension."""
     if mode in ("le16", "v2_unmeasurable"):
         return [16, 64]
-    return sorted({round_one(b1hat / 16), round_one(b1hat / 4), round_one(b1hat)})
+    return sorted({round_four(b1hat / 16), round_four(b1hat / 4), round_four(b1hat)})
 
 
 def stage3_next(planned, measured):
