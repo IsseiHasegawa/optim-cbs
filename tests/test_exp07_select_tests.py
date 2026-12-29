@@ -170,7 +170,7 @@ def test_02_e_the_frozen_list_names_files_of_the_folder():
     assert sorted(n for n in names if not S.frozen(n)) == sorted(
         ["exp07_todo5_check.py", "exp07_todo6_check.py", "todo6_analysis.py", "todo6_estimate.py",
          "todo6_gputest.py", "todo6_inputs.py", "todo6_plan.py", "todo6_rules.py", "todo6_run.py", "todo6_train.py",
-         "todo6_upload_wandb.py"]
+         "todo6_upload_wandb.py", "todo7_compute.py", "todo7_inputs.py", "todo7_records.py", "todo7_rules.py"]
         + [n for n in names if n.startswith("todo5_")])
 
 
